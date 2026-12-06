@@ -10,7 +10,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | --- | --- | --- | --- | --- | --- |
 | [tk-056d05](.tickets/tk-056d05.md) | open | high | task | Add Zig (ReleaseSafe and ReleaseFast) runner to cross-language benchmarks |  |
 | [tk-16ab53](.tickets/tk-16ab53.md) | open | high | task | Add Java (OpenJDK/HotSpot) runner to cross-language benchmark harness |  |
-| [tk-3ea687](.tickets/tk-3ea687.md) | open | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
 | [tk-7f44b2](.tickets/tk-7f44b2.md) | open | high | task | Add Go runner to cross-language benchmark harness |  |
 | [tk-8357d6](.tickets/tk-8357d6.md) | open | high | improvement | Build automated anti-cheating and fairness auditor for cross-language benchmarks |  |
 | [tk-9927a7](.tickets/tk-9927a7.md) | open | high | task | Port AWFY Towers benchmark (Arena and Handle stress) across languages |  |
@@ -221,6 +220,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-5f176c](.tickets/tk-5f176c.md) | done | high | bug | linux-language guide.sh resolves the repository root from the working directory and fails under the e2e runner |  |
 | [tk-a1cf85](.tickets/tk-a1cf85.md) | done | high | bug | Xvfb-based tests and the application benchmark can select the desktop's display :0 and lose their game window |  |
 | [tk-23674d](.tickets/tk-23674d.md) | done | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
+| [tk-3ea687](.tickets/tk-3ea687.md) | done | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
