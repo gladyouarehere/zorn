@@ -1,0 +1,63 @@
+# Docker benchmark environment (`bench/docker/`)
+
+This directory defines the shared Linux container image used for cross-language
+benchmarks and their tests, so external language toolchains (OpenJDK, Go,
+Node.js, Zig, LuaJIT, Ruby, etc.) stay isolated from the host machine and tests
+fail rather than pass with missing prerequisites or skipped cases. Native `make test`
+and release qualification do not use this image.
+
+## Fairness rules
+
+1. **Same container for every language (including `agentlang`).** Never compare
+   a host-built `agentlang` binary against a containerized reference language.
+   `bench/docker/run.sh` builds `agentlang` inside the container (cached in a
+   container-only Cargo target volume so host `compiler/target/` is untouched)
+   and runs `agentlang` alongside every comparison language inside that same
+   container.
+2. **Never benchmark disk I/O on container OverlayFS.** Temporary build and
+   execution artifacts use a RAM `--tmpfs /tmp` mount. For persistent disk,
+   WAL, or checkpoint benchmarks, pass `--io-dir <host-dir>` so I/O targets a
+   real host filesystem mounted at `/io-work` (`BENCH_IO_DIR`).
+3. **One CPU, balanced rotation.** Pass `--cpu N` to pin the entire container
+   (`--cpuset-cpus=N`) to one CPU core for timed runs; add `--pmu` to grant
+   `CAP_PERFMON` for `perf_event_open` hardware counter telemetry.
+4. **No root-owned files on the host.** The container runs as `--user $(id -u):$(id -g)`
+   and mounts linked Git worktrees cleanly (preserving `git rev-parse HEAD`).
+
+## Installed toolchains
+
+The Dockerfile pins the Arch base digest, package repository date and AWFY revision.
+The wrapper tags the image by Dockerfile hash and builds it on first use. Installed:
+- C/C++: `gcc`, `g++`, `clang`, `clang++`, `lld`, `binutils`
+- Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
+- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), `python3`, `luajit`, `lua`, `ruby`
+- Pinned *Are We Fast Yet?* checkout pre-cloned at `/opt/awfy` (`AWFY_CHECKOUT=/opt/awfy`)
+
+When implementing a ticket that requires an additional runtime or SDK (such as
+GraalVM, .NET, PyPy, Bun, Deno, OCaml, SBCL, or Erlang/BEAM), add it to
+`bench/docker/Dockerfile` rather than installing it on the host or skipping
+tests.
+
+## Commands
+
+```sh
+# Build (or rebuild after editing Dockerfile) the shared image
+./bench/docker/run.sh build
+
+# Build agentlang inside the container and run ALL cross-language tests (0 skips)
+./bench/docker/run.sh test
+
+# Select an allowed CPU for the examples below (5 is only an example)
+taskset -pc $$
+
+# Run the full cross-language kernel benchmark on pinned CPU 5 (all languages incl. Java & Zig)
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5
+
+# Run the AWFY Storage allocation benchmark across all 7 languages on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/storage_bench.py /opt/awfy --cpu 5
+
+# Open an interactive shell inside the container
+./bench/docker/run.sh shell
+```

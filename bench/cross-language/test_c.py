@@ -118,14 +118,16 @@ class RunnerReportTests(unittest.TestCase):
     def test_report_contains_same_compiler_ratios(self):
         compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
         rounds = 3 * len(compilers) + 4 + len(runner.ZIG_MODES)
+        java = all(runner.java_tools().values())
+        if java:
+            rounds += 2  # upstream and matched
         sizes = {name: (size, expected, 1, 1, 1, 1)
                  for name, (size, expected, *_) in runner.CASES.items()}
         affinity = os.sched_getaffinity(0)
         args = ["run.py", os.environ["AWFY_CHECKOUT"], "--agentlang", os.environ["AGENTLANG"],
-                "--rounds", str(rounds)]
+                "--rounds", str(rounds), "--java-warmup", "2", "--java-samples", "2"]
         try:
             with mock.patch.object(sys, "argv", args), mock.patch.object(runner, "CASES", sizes), \
-                 mock.patch.object(runner, "java_tools", return_value={"java": None, "javac": None}), \
                  contextlib.redirect_stdout(io.StringIO()) as stdout:
                 runner.run()
             report = json.loads(stdout.getvalue())
@@ -133,6 +135,9 @@ class RunnerReportTests(unittest.TestCase):
             os.sched_setaffinity(0, affinity)
         for name in sizes:
             workload = report["workloads"][name]
+            if java:
+                for variant in ("Java (upstream)", "Java (matched)"):
+                    self.assertEqual(len(workload["java"][variant]["runs"]), rounds)
             for cc in compilers:
                 for level in (2, 3):
                     key = f"agentlang ({cc}) / C ({cc} -O{level})"

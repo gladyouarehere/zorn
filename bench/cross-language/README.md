@@ -29,13 +29,11 @@ Each row describes its named workload and machine profile, not a universal langu
 
 ## Reproduce the comparison
 
-Run from the repository root on Linux with GCC, G++, Clang (optional), Rust, Zig, Python, Git, and optionally OpenJDK/HotSpot 9 or later with both `java` and `javac` on `PATH`. The Zig ports have been checked with Zig 0.17.0. Select a CPU in the current process's affinity mask. If either Java tool is missing, the report marks Java unavailable and the remaining languages still run.
+Use [the shared Linux benchmark image](../docker/README.md) from the repository root. It contains the pinned upstream sources and JDK and builds agentlang alongside the reference languages. Choose a CPU in your affinity mask (5 below).
 
 ```sh
-git clone https://github.com/smarr/are-we-fast-yet.git /tmp/are-we-fast-yet
-git -C /tmp/are-we-fast-yet checkout --detach 715573ac44d59a449eea593ceb3709fcb6b0cbf1
-cargo build --manifest-path compiler/Cargo.toml --release --locked -p al-cli --bin agentlang
-python3 -IB bench/cross-language/run.py /tmp/are-we-fast-yet --cpu 5 > run.json
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy > run.json
 ```
 
 The runner builds before timing and rotates all available implementations over balanced forward/reverse rounds (default: twice the implementation count). Each native or Python sample starts a fresh process, validates one invocation, and warms up before timing (native batches: 128 warmup / 2,048 timed sieves, 64 / 1,024 sets of ten queen solves, 4 / 8 Mandelbrot images; Python batches: 4 / 32 sieves, 4 / 32 queens, 2 / 4 images). Startup, compilation, loading, and the first validation fall outside those timers. The result is checked again after the batch. All child processes inherit the selected CPU affinity.
@@ -43,8 +41,6 @@ The runner builds before timing and rotates all available implementations over b
 The JSON records the Zig version, target and compiler flags, source digests, and separate samples for both modes.
 
 The JSON reports `agentlang_c_ratio` for each workload: agentlang built with GCC or Clang at `-O2` divided by its same-compiler C baseline at `-O2` and separately at `-O3`. Ratios greater than one mean agentlang took longer. `-O3` is an optimization reference, not the backend's shipping optimization level.
-
-Check the native adapters with `AGENTLANG="$PWD/compiler/target/release/agentlang" python3 -IB -m unittest discover -s bench/cross-language -p test_c.py`. Set `AWFY_CHECKOUT` to the pinned checkout as well to exercise the shortened end-to-end report.
 
 ### Java
 
@@ -57,13 +53,13 @@ Each Java sample is a fresh JVM. The report keeps three views separate in each w
 For shorter exploratory runs, for example:
 
 ```sh
-python3 -IB bench/cross-language/run.py /tmp/are-we-fast-yet --cpu 5 --java-warmup 200 --java-samples 20 > run.json
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --java-warmup 200 --java-samples 20 > run.json
 ```
 
 Run the focused adapter tests against that checkout and JDK:
 
 ```sh
-AWFY_CHECKOUT=/tmp/are-we-fast-yet python3 -IB -m unittest discover -s bench/cross-language -p test_java.py
+bench/docker/run.sh -- python3 -IB -m unittest discover -s bench/cross-language -p test_java.py
 ```
 
 Each invocation is checked against the shared numerical oracle and its result is written to a volatile sink; sizes enter at runtime. Upstream Sieve and Queens hard-code 5,000 and eight respectively; the adapter rejects other sizes for those upstream classes. The original Mandelbrot numeric method is private, so a typed method handle calls it directly, without changing its source or replacing its checksum with a boolean. Java's matched Sieve returns a primitive; matched Queens also observes the completed board; matched Mandelbrot uses the same arithmetic as the native ports. Java arrays remain heap objects, not native inline arrays.
@@ -75,7 +71,7 @@ The report records `java`/`javac` versions, requested flags, actual JVM input ar
 `storage_bench.py` compares the depth-7, four-way AWFY Storage tree on agentlang, upstream C++, Rust, Go, upstream Java, upstream JavaScript on Node, and upstream Python. It uses AWFY's seed 74755 and `(seed * 1309 + 13849) & 65535`; the 4,096 leaves contain 22,420 slots in total. Every implementation checks the 5,461-node result before and after each timed batch. The agentlang, Rust, Go, Node and Python runners also check the final random seed.
 
 ```sh
-python3 -IB bench/cross-language/storage_bench.py /tmp/are-we-fast-yet --cpu 5 > storage-run.json
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/storage_bench.py /opt/awfy > storage-run.json
 ```
 
 In addition to the prerequisites above, this runner requires Go, Node.js, and both `java` and `javac`. It builds before timing, pins each process to the selected CPU, rotates the language order, and reports raw individual invocation times, median, nearest-rank p95/p99, p99-minus-median jitter, and per-process peak RSS (`ru_maxrss`, KiB). `--rounds`, `--samples` and `--warmup` adjust the run; use enough invocations for tail percentiles. RSS includes each language runtime and the measurement harness, not only the tree. Java records its existing GC telemetry and warmup-stability heuristic; its warmup cap includes the first invocation.

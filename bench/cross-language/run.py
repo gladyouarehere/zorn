@@ -184,7 +184,7 @@ def run():
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("upstream", type=Path, help="local Are We Fast Yet? checkout")
-    p.add_argument("--agentlang", type=Path, default=ROOT / "compiler/target/release/agentlang")
+    p.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
     p.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     p.add_argument("--rounds", type=int, default=2 * n_langs)
     p.add_argument("--java-warmup", type=int, default=1000, help="maximum Java warmup iterations (including the first)")
