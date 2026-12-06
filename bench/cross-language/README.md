@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-These are three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory.
+These are three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -8,11 +8,11 @@ These are three workloads from [Are We Fast Yet? at the measured revision](https
 | Eight queens | Ten fresh boards, row-ordered backtracking to the first solution | All ten solved |
 | Mandelbrot | 130 × 130 pixels, up to 50 iterations per point, pad each final byte | Byte sum 232,154 |
 
-## Reference run
+## Historical reference run
 
 Median microseconds per complete invocation on 6 December 2026. CPU 5 of an Intel Core Ultra 7 255H was pinned throughout. The laptop reported AC power, the `performance` platform profile, the `powersave` governor, and the `performance` energy preference before and after timing. Tools: GCC/G++ 16.2.1, Clang 23.1.5, Rust 1.100.1, and CPython 3.14.10. The full record includes all 216 samples (12 balanced forward/reverse rounds across 6 implementations), execution order, source digests, and compiler settings. [Raw measurements](reference-run.json)
 
-This historical run predates the Zig ports. New runs report Zig ReleaseSafe and ReleaseFast separately.
+This historical run predates the Zig ports, runtime-sized native ports and C baselines. Re-run the comparison for C ratios; these numbers do not measure the current sources.
 
 | Workload | agentlang (gcc) | agentlang (clang) | C++ (upstream) | C++ (matched) | Rust | Python | agentlang (gcc) / C++ (matched) |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -42,6 +42,10 @@ The runner builds before timing and rotates all available implementations over b
 
 The JSON records the Zig version, target and compiler flags, source digests, and separate samples for both modes.
 
+The JSON reports `agentlang_c_ratio` for each workload: agentlang built with GCC or Clang at `-O2` divided by its same-compiler C baseline at `-O2` and separately at `-O3`. Ratios greater than one mean agentlang took longer. `-O3` is an optimization reference, not the backend's shipping optimization level.
+
+Check the native adapters with `AGENTLANG="$PWD/compiler/target/release/agentlang" python3 -IB -m unittest discover -s bench/cross-language -p test_c.py`. Set `AWFY_CHECKOUT` to the pinned checkout as well to exercise the shortened end-to-end report.
+
 ### Java
 
 Each Java sample is a fresh JVM. The report keeps three views separate in each workload's `java` object:
@@ -68,6 +72,8 @@ The report records `java`/`javac` versions, requested flags, actual JVM input ar
 
 ## Fairness and anti-cheating controls
 
+- **C baseline:** ISO C17 references use the same inline array/board layouts and checksum outputs as the native ports, built by GCC and, when available, Clang. `-O2` uses the full generated-C flags (`-std=c17 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off` and warning flags); `-O3` changes only the optimization level. The host supplies the input size after initialization, before validation and timing, to both cell and reference state. Sieve supports sizes 1–5,000 and Queens 1–8. Upstream C++ Sieve and Queens remain fixed at 5,000 and eight.
+- **Repeated work:** The C Queens kernel reads a C17 volatile local size for each solve, so all ten board resets and solutions remain observable to the optimizer without nonstandard assembly. All ports consume the result, and all matched Queens ports check the written board.
 - **Visibility and linkage parity:** C++ shared objects (`C++ (upstream)` and `C++ (matched)`) compile with `-O2 -ffp-contract=off -fPIC -shared -fvisibility=hidden` (matching agentlang's hidden visibility so recursive C++ calls do not pay `@plt` overhead). Rust compiles with `-C opt-level=2 -C relocation-model=pic --crate-type=staticlib` and links statically into its reference DSO. Zig compiles with `-target native -mcpu baseline -fPIC -fcompiler-rt` in both ReleaseSafe and ReleaseFast, then links statically into the same hidden-visibility adapter; its archive symbols are hidden with `--exclude-libs,ALL`.
 - **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, and per-solve `new[]`/`delete[]` in Queens). `C++ (matched)`, Rust and Zig use the same inline stack structures and direct `uint64_t` checksum return as agentlang.
 - **Dead-store prevention:** The Queens ports and `C++ (matched)` verify every written `queen_rows[0..8]` entry (`>= 0` and column sum `== 28`) on every solve; Rust, Zig and `C++ (matched)` additionally use optimization barriers around the board reset and solve.
