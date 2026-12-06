@@ -29,6 +29,40 @@ CASES = {
 }
 CPP_FLAGS = ["-std=c++17", "-O2", "-ffp-contract=off", "-fPIC", "-shared", "-fvisibility=hidden"]
 RUST_FLAGS = ["--edition=2024", "-C", "opt-level=2", "-C", "relocation-model=pic", "--crate-type=staticlib"]
+JAVA_FLAGS = ["-XX:+TieredCompilation", "-Xlog:gc:stderr:uptimemillis,level,tags"]
+
+
+def java_tools():
+    return {name: shutil.which(name) for name in ("java", "javac")}
+
+
+def java_sample(command):
+    with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as stderr:
+        start = time.perf_counter_ns()
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=stderr, text=True)
+        first = process.stdout.readline()
+        cold_ns = time.perf_counter_ns() - start
+        rest = process.stdout.read()
+        process.stdout.close()
+        _, status, usage = os.wait4(process.pid, 0)
+        process.returncode = os.waitstatus_to_exitcode(status)
+        stderr.seek(0)
+        log = stderr.read()
+    if process.returncode:
+        raise RuntimeError(f"Java benchmark failed (exit {process.returncode}):\n{log}")
+    sample = json.loads(first)
+    sample.update(json.loads(rest))
+    sample["cold_process_ns"] = cold_ns
+    sample["peak_rss_kib"] = usage.ru_maxrss
+    sample["gc_log"] = log.splitlines()
+    sample["gc_pause_count"] = sum(" Pause " in line for line in sample["gc_log"])
+    sample["ns_per_step"] = [statistics.median(sample["steady_ns"])]
+    return sample
+
+
+def stats(values):
+    return {"median": statistics.median(values), "p95": steady.p95(values),
+            "min": min(values), "max": max(values)}
 
 
 def output(*args, **kwargs):
@@ -52,7 +86,7 @@ def python_sample(upstream, name):
     return {"result": int(before), "result_final": int(after), "ns_per_step": [elapsed / steps]}
 
 
-def build(out, upstream, cli, has_clang):
+def build(out, upstream, cli, has_clang, java, java_warmup, java_samples):
     include = ROOT / "runtime/include"
     host = out / "bench_host"
     sources = [ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
@@ -60,6 +94,12 @@ def build(out, upstream, cli, has_clang):
     output("gcc", *steady.HOST_FLAGS, "-I", include, "-I", ROOT / "bench/ref",
            ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
     commands, artifacts = {}, {}
+    if all(java.values()):
+        classes = out / "java"
+        classes.mkdir()
+        source = upstream / "benchmarks/Java/src"
+        output(java["javac"], "-d", classes, *(source / f"{name}.java"
+               for name in ("Benchmark", "Sieve", "Queens", "Mandelbrot")), HERE / "CrossLanguageJava.java")
     for name, (size, expected, native_steps, native_warmup, _, _) in CASES.items():
         native = {}
         artifacts[name] = {}
@@ -93,6 +133,12 @@ def build(out, upstream, cli, has_clang):
             for label, (mode, so) in native.items()
         }
         commands[name]["Python"] = [sys.executable, "-IB", __file__, "--python-sample", str(upstream), name]
+        if all(java.values()):
+            for variant in ("upstream", "matched"):
+                commands[name][f"Java ({variant})"] = [
+                    java["java"], *JAVA_FLAGS, "-cp", classes, "CrossLanguageJava",
+                    name, variant, str(size), str(expected), str(java_warmup), str(java_samples),
+                ]
     return commands, artifacts
 
 
@@ -106,9 +152,12 @@ def conditions(cpu):
 
 def run():
     has_clang = shutil.which("clang") is not None
+    java = java_tools()
     languages = (["agentlang (gcc)", "agentlang (clang)"] if has_clang else ["agentlang (gcc)"]) + [
         "C++ (upstream)", "C++ (matched)", "Rust", "Python"
     ]
+    if all(java.values()):
+        languages += ["Java (upstream)", "Java (matched)"]
     n_langs = len(languages)
 
     p = argparse.ArgumentParser(description=__doc__)
@@ -116,9 +165,13 @@ def run():
     p.add_argument("--agentlang", type=Path, default=ROOT / "compiler/target/release/agentlang")
     p.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     p.add_argument("--rounds", type=int, default=2 * n_langs)
+    p.add_argument("--java-warmup", type=int, default=1000, help="maximum Java warmup iterations (including the first)")
+    p.add_argument("--java-samples", type=int, default=100, help="warm Java invocations per process")
     args = p.parse_args()
     if args.rounds < n_langs or args.rounds % n_langs:
         p.error(f"--rounds must be a positive multiple of {n_langs} for balanced ordering")
+    if args.java_warmup < 1 or args.java_samples < 1:
+        p.error("--java-warmup and --java-samples must be positive")
     affinity = sorted(os.sched_getaffinity(0))
     if args.cpu not in affinity:
         p.error(f"CPU {args.cpu} is outside the available set {affinity}")
@@ -126,12 +179,19 @@ def run():
     if output("git", "-C", upstream, "rev-parse", "HEAD") != UPSTREAM:
         p.error("checkout must be at " + UPSTREAM)
     source_dirs = ["benchmarks/C++/src", "benchmarks/Python"]
+    if all(java.values()):
+        source_dirs.append("benchmarks/Java/src")
     if output("git", "-C", upstream, "status", "--porcelain", "--", *source_dirs):
         p.error("upstream source directories have local changes")
 
     tools = {name: output(name, "--version").splitlines()[0] for name in ("gcc", "g++", "rustc")}
     if has_clang:
         tools["clang"] = output("clang", "--version").splitlines()[0]
+    if all(java.values()):
+        tools.update({name: output(path, "-version", stderr=subprocess.STDOUT).splitlines()[0]
+                      for name, path in java.items()})
+    else:
+        print("Java skipped: java and javac are both required", file=sys.stderr)
 
     data = {
         "upstream": UPSTREAM,
@@ -143,25 +203,33 @@ def run():
         "rounds": args.rounds,
         "validation_steps": 1,
         "tools": tools,
-        "flags": {"cpp": " ".join(CPP_FLAGS), "rust": " ".join(RUST_FLAGS)},
+        "flags": {"cpp": " ".join(CPP_FLAGS), "rust": " ".join(RUST_FLAGS), "java": JAVA_FLAGS},
         "python": platform.python_implementation() + " " + platform.python_version(),
         "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                   if f.suffix in (".rs", ".al", ".cpp", ".py")},
+                   if f.suffix in (".rs", ".al", ".cpp", ".py", ".java")},
+        "java": {"available": all(java.values()), "missing": [name for name, path in java.items() if not path],
+                 "warmup_max_iterations": args.java_warmup, "warm_invocations": args.java_samples},
         "workloads": {},
     }
     with tempfile.TemporaryDirectory(prefix="al-awfy-") as tmp:
-        commands, data["bundles"] = build(Path(tmp), upstream, args.agentlang.resolve(), has_clang)
+        commands, data["bundles"] = build(Path(tmp), upstream, args.agentlang.resolve(), has_clang,
+                                          java, args.java_warmup, args.java_samples)
         os.sched_setaffinity(0, {args.cpu})
         data["conditions_before"] = conditions(args.cpu)
         for name, (size, expected, native_steps, native_warmup, python_steps, python_warmup) in CASES.items():
             samples = {lang: [] for lang in languages}
+            java_runs = {lang: [] for lang in languages if lang.startswith("Java ")}
             orders = []
             for i in range(args.rounds):
                 order = languages if (i // n_langs) % 2 == 0 else languages[::-1]
                 order = order[i % n_langs:] + order[:i % n_langs]
                 orders.append(order)
                 for lang in order:
-                    sample = json.loads(output(*commands[name][lang]))
+                    if lang in java_runs:
+                        sample = java_sample(commands[name][lang])
+                        java_runs[lang].append(sample)
+                    else:
+                        sample = json.loads(output(*commands[name][lang]))
                     if sample.get("result") != expected or sample.get("result_final") != expected:
                         raise ValueError(f"{name} {lang}: expected {expected}, got {sample}")
                     samples[lang].append(sample["ns_per_step"][0])
@@ -173,6 +241,15 @@ def run():
                 "order": orders,
                 "ns_per_invocation": samples,
                 "median_ns": {lang: statistics.median(xs) for lang, xs in samples.items()},
+                "java": {
+                    lang: {
+                        "cold_process_ns": stats([run["cold_process_ns"] for run in runs]),
+                        "warm_ns": stats([ns for run in runs for ns in run["steady_ns"]]),
+                        "stable_runs": sum(run["warmup_stable"] for run in runs),
+                        "runs": runs,
+                    }
+                    for lang, runs in java_runs.items()
+                },
             }
         data["conditions_after"] = conditions(args.cpu)
         if data["conditions_before"] != data["conditions_after"]:

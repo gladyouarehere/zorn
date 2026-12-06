@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-These are three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++ and Python kernels come unmodified from that checkout. The agentlang and Rust ports, the matched-layout C++ reference adapter, and the [source notices](AWFY-LICENSE.md) are in this directory.
+These are three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang and Rust ports, matched C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -27,7 +27,7 @@ Each row describes its named workload and machine profile, not a universal langu
 
 ## Reproduce the comparison
 
-Run from the repository root on Linux with GCC, G++, Clang (optional), Rust, Python, and Git installed. Select a CPU in the current process's affinity mask.
+Run from the repository root on Linux with GCC, G++, Clang (optional), Rust, Python, Git, and optionally OpenJDK/HotSpot 9 or later with both `java` and `javac` on `PATH`. Select a CPU in the current process's affinity mask. If either Java tool is missing, the report marks Java unavailable and the remaining languages still run.
 
 ```sh
 git clone https://github.com/smarr/are-we-fast-yet.git /tmp/are-we-fast-yet
@@ -36,7 +36,31 @@ cargo build --manifest-path compiler/Cargo.toml --release --locked -p al-cli --b
 python3 -IB bench/cross-language/run.py /tmp/are-we-fast-yet --cpu 5 > run.json
 ```
 
-The runner builds before timing and rotates all implementations over balanced forward/reverse rounds (default: 12 rounds when Clang is present). Every sample starts a fresh process, validates one invocation, and warms up before timing (native batches: 128 warmup / 2,048 timed sieves, 64 / 1,024 sets of ten queen solves, 4 / 8 Mandelbrot images; Python batches: 4 / 32 sieves, 4 / 32 queens, 2 / 4 images). Startup, compilation, loading, and the first validation fall outside the timer. The result is checked again after the batch.
+The runner builds before timing and rotates all available implementations over balanced forward/reverse rounds (default: twice the implementation count). Each native or Python sample starts a fresh process, validates one invocation, and warms up before timing (native batches: 128 warmup / 2,048 timed sieves, 64 / 1,024 sets of ten queen solves, 4 / 8 Mandelbrot images; Python batches: 4 / 32 sieves, 4 / 32 queens, 2 / 4 images). Startup, compilation, loading, and the first validation fall outside those timers. The result is checked again after the batch. All child processes inherit the selected CPU affinity.
+
+### Java
+
+Each Java sample is a fresh JVM. The report keeps three views separate in each workload's `java` object:
+
+- `cold_process_ns`: parent wall time from process launch through the first validated invocation and its output. It includes JVM startup, class loading and the output handshake; `first_ns` is that invocation alone.
+- Each run's `warmup_ns`: individual invocation times, starting with the cold invocation. After at least 150 calls, three consecutive 50-call window medians within 10% mark the run stable. The cap is 1,000 calls by default; `warmup_stable: false` means the cap was reached, not that steady state was proven. Stability is only a heuristic: later recompilation remains possible.
+- `warm_ns`: median, nearest-rank p95, min and max of all individually timed warm invocations across JVMs. Each run also retains its raw `steady_ns`. The ordinary `median_ns` uses the median of each JVM's warm-invocation median, for comparison with the other process samples. Do not treat warm measurements from an unstable run as proven steady state.
+
+For shorter exploratory runs, for example:
+
+```sh
+python3 -IB bench/cross-language/run.py /tmp/are-we-fast-yet --cpu 5 --java-warmup 200 --java-samples 20 > run.json
+```
+
+Run the focused adapter tests against that checkout and JDK:
+
+```sh
+AWFY_CHECKOUT=/tmp/are-we-fast-yet python3 -IB -m unittest discover -s bench/cross-language -p test_java.py
+```
+
+Each invocation is checked against the shared numerical oracle and its result is written to a volatile sink; sizes enter at runtime. Upstream Sieve and Queens hard-code 5,000 and eight respectively; the adapter rejects other sizes for those upstream classes. The original Mandelbrot numeric method is private, so a typed method handle calls it directly, without changing its source or replacing its checksum with a boolean. Java's matched Sieve returns a primitive; matched Queens also observes the completed board; matched Mandelbrot uses the same arithmetic as the native ports. Java arrays remain heap objects, not native inline arrays.
+
+The report records `java`/`javac` versions, requested flags, actual JVM input arguments, VM version, effective tiered compilation settings, GC names, per-process peak RSS in KiB and GC logs/pause counts. Collection counts/time and current-thread allocated bytes cover warmup after the first invocation plus warm samples, including measurement-harness allocations; unavailable counters are `null`. Allocated bytes are not a count of allocated objects. `-Xlog:gc` covers the whole JVM including startup. Individual-call timers, the volatile sink, validation and telemetry add overhead; unlike the native batch timers, they are not subtracted.
 
 ## Fairness and anti-cheating controls
 
