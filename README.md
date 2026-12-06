@@ -334,14 +334,14 @@ and the operator's is `agentlang --json operator --socket "$RUNTIME/operator.soc
 
 ## Active post-1.0 backlog
 
-All 35 `linux-1.0` release tasks below are complete. Active work (bugs, codegen/stdlib/provider improvements, cross-language benchmarks, fuzzing, and tooling) is tracked in `.tickets/` without a `linux-1.0` tag. List or claim ready work directly:
+All 35 `linux-1.0` release tasks below are complete. **Every open ticket in `.tickets/` is concrete, ready-to-implement work** (gated only by `depends_on`). List or claim ready work directly without release-tag filters:
 
 ```sh
 agenticket list --available --json
 agenticket claim --next --by "$AGENT_NAME" --ttl 45m --json
 ```
 
-Filter by `--type bug`, `--type improvement`, `--type task`, or `--tag benchmark` when focusing on a specific area. Language/ABI design proposals remain `--type idea` and follow DESIGN.md §2.3 before altering the specification.
+Filter by `--type bug`, `--type improvement`, `--type task`, or `--tag benchmark` only when focusing on a specific area. Unscheduled language/design ideas belong in [`DESIGN.md` §10.7](DESIGN.md#107-unscheduled-language--authoring-ideas), not as open tickets.
 
 ## Linux language 1.0 implementation queue
 
@@ -438,7 +438,7 @@ All 14 release tasks below are complete. The [qualification record](tests/verifi
 | S6 — prove the boundary | [Production, distinct-UID end-to-end proofs](.tickets/tk-76f647.md) |
 | S7 — release decision | [Integrated qualification and latency evidence](.tickets/tk-f2c1f7.md) |
 
-**Ideas are not work assignments.** The nine [unscheduled sketches](DESIGN.md#10-linux-language-roadmap) have no release tag. The original supervisor sketch was superseded, not marked as implemented. All ten original records and discussions remain searchable with `agenticket list --all --type idea --tag idea-archive --json`. The tracker has no parked status: `cancelled` here closes the old assignment, not the idea. Admit a future idea in `DESIGN.md`, then create scoped `task`s with real dependencies.
+*Historical v0.2 note:* The nine early [unscheduled sketches](DESIGN.md#10-linux-language-roadmap) were archived as `cancelled` under `--tag idea-archive` (`agenticket list --all --type idea --tag idea-archive --json`). Going forward, unscheduled ideas live in [`DESIGN.md` §10.7](DESIGN.md#107-unscheduled-language--authoring-ideas) rather than `.tickets/`, so every open ticket is directly actionable work.
 
 ## Prototype v0.1 roadmap (historical)
 

@@ -1,11 +1,11 @@
 ---
 id: tk-3cd2e8
 type: idea
-status: open
+status: cancelled
 priority: medium
 title: Run ordinary project functions during a build and reuse their results in a live program
 created_at: 2026-12-05T17:57:16Z
-updated_at: 2026-12-06T10:21:58Z
+updated_at: 2026-12-06T19:55:58Z
 created_by: release-planning
 tags: compile-time, authoring
 depends_on:
@@ -26,3 +26,4 @@ See also tk-41e2a7 for a compile-time field query and a game settings editor exa
 - 2026-12-05T18:11:18Z [agent] updated
 - 2026-12-05T18:14:06Z [agent] updated
 - 2026-12-06T10:21:58Z [release-review] note: 1.0 review acceptance proposal: implement the same pure parser of a small game-level table at build time and at runtime. Compare the produced bytes, canonical IR and final game state across two checkout locations. Rebuilding after changing a declared input must invalidate just its result. Supply cases for malformed input and a computation exceeding deterministic instruction or memory limits, with diagnostics pointing to the call site and the input. Specify the explicit inputs and how results are verified under §2.3 before proposing language syntax.
+- 2026-12-06T19:55:58Z [agent] cancel: Moved unscheduled design idea to DESIGN.md §10.7; .tickets/ holds only actionable work tickets.

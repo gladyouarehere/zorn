@@ -55,19 +55,18 @@ If a proposed feature violates any of the 10 Core Principles or touches an Expli
 
 ## Working with `agenticket`
 
-The shared ticket store is `.tickets/*.md`. The [Linux language 1.0 queue](README.md#linux-language-10-implementation-queue) (`linux-1.0`, all 35 tasks) is **complete** and historical, like `v0.6` and earlier queues.
+The shared ticket store is `.tickets/*.md`. **Every open ticket in `.tickets/` is actionable work.** The only automatic gate is the structured `depends_on` graph — if `agenticket list --available --json` lists a ticket, any implementing agent may claim and execute it immediately.
 
-The active queue is the [post-1.0 backlog](README.md#active-post-10-backlog) (all open `bug`, `improvement`, and `task` tickets — including benchmarks, codegen optimizations, tests, and tooling). Do **not** filter by `--tag linux-1.0` unless explicitly asked to inspect that completed queue.
+- **Never file unworkable `--type idea` tickets.** Rough or unscheduled language/design ideas go into [`DESIGN.md` §10.7](DESIGN.md#107-unscheduled-language--authoring-ideas), not `.tickets/`. Only create tickets (`task`, `bug`, `improvement`) when they are concrete, self-contained work ready to be implemented.
+- **Do not invent tag or type filters.** The `linux-1.0` queue (all 35 tasks) is complete and historical, like `v0.6` and earlier queues. Never filter by `--tag linux-1.0` unless explicitly asked to inspect historical tickets.
 
-1. Claim **before** creating a worktree, then create each implementing agent's dedicated linked worktree from the current integration base (`origin/main`):
+1. Claim **before** creating a worktree, then create each implementing agent's dedicated linked worktree from `origin/main`:
    ```sh
    agenticket list --available --json
-   agenticket claim --next --type bug --by "$AGENT_NAME" --ttl 45m --json         # bugs first (or omit --type)
-   agenticket claim --next --type task --by "$AGENT_NAME" --ttl 45m --json        # or ready tasks / benchmarks
-   agenticket claim --next --by "$AGENT_NAME" --ttl 45m --json                    # highest-priority available ticket
+   agenticket claim --next --by "$AGENT_NAME" --ttl 45m --json
    ```
-   Read the claimed ticket in full (`agenticket show <id> --json`), retain its claim token, and renew if needed. Only add `--tag <RELEASE_TAG>` when the user explicitly assigns a specific release tag.
-2. The structured `depends_on` field is enforced by `list --available` and `claim`; inspect `agenticket deps <id> --json`. Phase labels are navigation, not barriers. Every new ticket gets concrete acceptance criteria, verification commands, and `--depends-on` (explicitly `''` for roots). Only language/IR/ABI design proposals (`--type idea`) require DESIGN.md §2.3 review before altering the language specification; open `bug`, `improvement`, and `task` tickets are ready for direct implementation.
+   Only add `--type` (`bug`, `improvement`, `task`) or `--tag` when the user explicitly requests a focus area. Read the claimed ticket in full (`agenticket show <id> --json`), retain its claim token, and renew if needed.
+2. The structured `depends_on` field is enforced by `list --available` and `claim`; inspect `agenticket deps <id> --json`. Every new ticket gets concrete acceptance criteria, verification commands, and `--depends-on` (explicitly `''` for roots). Only wait/poll when `agenticket list --available --json` genuinely returns `[]` because every open ticket is currently claimed or blocked by `depends_on`.
 
    | Phase | Tickets (parallel within a phase) |
    |---|---|

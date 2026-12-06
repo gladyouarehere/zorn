@@ -1,11 +1,11 @@
 ---
 id: tk-3cf5ae
 type: idea
-status: open
+status: cancelled
 priority: medium
 title: Explain generated declarations at their source before a live edit
 created_at: 2026-12-06T10:21:53Z
-updated_at: 2026-12-06T10:21:53Z
+updated_at: 2026-12-06T19:55:58Z
 created_by: release-review
 tags: metaprogramming, authoring, diagnostics
 depends_on:
@@ -17,3 +17,4 @@ Propose a read-only structured output with project-relative source locations, st
 
 ## Log
 - 2026-12-06T10:21:53Z [release-review] created
+- 2026-12-06T19:55:58Z [agent] cancel: Moved unscheduled design idea to DESIGN.md §10.7; .tickets/ holds only actionable work tickets.

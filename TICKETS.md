@@ -41,9 +41,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ec9f9c](.tickets/tk-ec9f9c.md) | open | high | task | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
 | [tk-061460](.tickets/tk-061460.md) | open | high | bug | Verify rebuilt ir&#95;hash and bundle&#95;hash against package.json on package rebuild and agentlang run |  |
 | [tk-2c8ebf](.tickets/tk-2c8ebf.md) | open | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
-| [tk-3cd2e8](.tickets/tk-3cd2e8.md) | open | medium | idea | Run ordinary project functions during a build and reuse their results in a live program |  |
-| [tk-41e2a7](.tickets/tk-41e2a7.md) | open | medium | idea | Inspect declared fields at compile time to generate a typed property editor |  |
-| [tk-3cf5ae](.tickets/tk-3cf5ae.md) | open | medium | idea | Explain generated declarations at their source before a live edit |  |
 | [tk-89eb7d](.tickets/tk-89eb7d.md) | open | medium | task | Compare binary I/O and text processing across languages on a shared corpus |  |
 | [tk-b8d307](.tickets/tk-b8d307.md) | open | medium | task | Attribute the gaps in the Sieve, Queens and Mandelbrot comparisons |  |
 | [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
@@ -68,7 +65,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-025c77](.tickets/tk-025c77.md) | open | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
-| [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Explore a Language Server Protocol (LSP) prototype reusing al-syntax and al-check |  |
+| [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Build a Language Server Protocol (LSP) prototype reusing al-syntax and al-check |  |
 | [tk-3cfb02](.tickets/tk-3cfb02.md) | open | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
 | [tk-4570b7](.tickets/tk-4570b7.md) | open | medium | task | Add canonical source formatter (agentlang fmt) built on al-syntax |  |
 | [tk-57c2fe](.tickets/tk-57c2fe.md) | open | medium | task | Add bytecode VM interpreter and AST evaluator dispatch benchmark across languages |  |
@@ -332,10 +329,13 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ee86bc](.tickets/tk-ee86bc.md) | done | medium | task | Open a Linux window and receive keyboard input |  |
 | [tk-fe7c79](.tickets/tk-fe7c79.md) | cancelled | medium | task | Supply exact arithmetic for Lisp workloads |  |
 | [tk-ffbe81](.tickets/tk-ffbe81.md) | done | medium | task | Package a native library for use from agentlang |  |
+| [tk-3cd2e8](.tickets/tk-3cd2e8.md) | cancelled | medium | idea | Run ordinary project functions during a build and reuse their results in a live program |  |
+| [tk-41e2a7](.tickets/tk-41e2a7.md) | cancelled | medium | idea | Inspect declared fields at compile time to generate a typed property editor |  |
 | [tk-747a5d](.tickets/tk-747a5d.md) | done | medium | bug | apply migration scaffolding does not know payload enums |  |
 | [tk-aaa7c3](.tickets/tk-aaa7c3.md) | done | medium | bug | Runtime incremental build includes event dependency paths from the wrong directory |  |
 | [tk-2299cb](.tickets/tk-2299cb.md) | done | medium | bug | linux-language guide.sh fails make test without Xvfb instead of skipping |  |
 | [tk-dde641](.tickets/tk-dde641.md) | done | medium | bug | Game input-to-visible tail reaches &#126;65 ms under concurrent load and can miss the 50 ms p95 budget |  |
+| [tk-3cf5ae](.tickets/tk-3cf5ae.md) | cancelled | medium | idea | Explain generated declarations at their source before a live edit |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |

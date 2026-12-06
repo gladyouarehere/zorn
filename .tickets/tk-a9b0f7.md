@@ -5,7 +5,7 @@ status: open
 priority: high
 title: Port AWFY NBody benchmark (5-planet symplectic integrator) across languages
 created_at: 2026-12-06T18:17:01Z
-updated_at: 2026-12-06T19:45:03Z
+updated_at: 2026-12-06T19:55:58Z
 created_by: agent
 tags: benchmark, awfy, fp, cross-language
 depends_on:
@@ -15,8 +15,9 @@ Port the Are We Fast Yet? NBody microkernel (5-body solar system gravitational s
 
 Requirements:
 - Use strict IEEE-754 f64 arithmetic with -ffp-contract=off across all native compilers (GCC, Clang, Rust, Zig) and compare against Java, Go, Node.js, and Python at multiple step counts (1,000, 25,000, 250,000).
-- Verify energy within upstream tolerance (1e-12) before and after every batch; pass step count from runtime state to prevent folding. Unversioned benchmark proposal.
+- Verify energy within upstream tolerance (1e-12) before and after every batch; pass step count from runtime state to prevent folding.
 
 ## Log
 - 2026-12-06T18:17:01Z [agent] created
 - 2026-12-06T19:45:03Z [agent] updated
+- 2026-12-06T19:55:58Z [agent] updated
