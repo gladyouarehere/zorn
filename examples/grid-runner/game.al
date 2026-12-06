@@ -42,8 +42,8 @@ fn target_x(score: u32) -> i64 {
 }
 
 fn move_player(inout s: Game, dx: i64, dy: i64) -> void {
-    if s.score >= 14 { return; }
     for _i in 0i64..movement_speed() {
+        if s.score >= 14 { return; }
         let x = s.player.x + dx;
         let y = s.player.y + dy;
         if blocked(x, y) { return; }

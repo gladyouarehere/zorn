@@ -1923,7 +1923,7 @@ fn collect_names(b: &Block, names: &mut BTreeSet<String>) {
 fn hashed(ty: &Type) -> bool {
     match &ty.kind {
         TypeKind::Named(n) => n.hash.is_some(),
-        TypeKind::Array(t, _) | TypeKind::Arena(t) | TypeKind::Handle(t) | TypeKind::Option(t) => hashed(t),
+        TypeKind::Array(t, _) | TypeKind::Arena(t) | TypeKind::Seq(t) | TypeKind::Handle(t) | TypeKind::Option(t) => hashed(t),
         _ => false,
     }
 }

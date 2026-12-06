@@ -14,6 +14,7 @@ static int inject(Display *display, Window window)
 {
     KeyCode key = XKeysymToKeycode(display, XK_a);
     if (!key) return 0;
+    xvfb_x_error = 0;
     XSetInputFocus(display, window, RevertToPointerRoot, CurrentTime);
     if (!XTestFakeKeyEvent(display, key, True, 0) || !XTestFakeKeyEvent(display, key, False, 0)) return 0;
     XResizeWindow(display, window, 420, 300);
@@ -25,7 +26,9 @@ static int inject(Display *display, Window window)
         .format = 32,
         .data.l = { (long)XInternAtom(display, "WM_DELETE_WINDOW", False), CurrentTime },
     }};
-    return XSendEvent(display, window, False, NoEventMask, &event);
+    int sent = XSendEvent(display, window, False, NoEventMask, &event);
+    XSync(display, False);
+    return sent && !xvfb_x_error;
 }
 
 int main(int argc, char **argv)
@@ -40,6 +43,7 @@ int main(int argc, char **argv)
         fputs("cannot open Xvfb display\n", stderr);
         return EXIT_FAILURE;
     }
+    xvfb_install_error_handler();
     struct ucred peer;
     socklen_t len = sizeof(peer);
     if (getsockopt(ConnectionNumber(display), SOL_SOCKET, SO_PEERCRED, &peer, &len) != 0 ||

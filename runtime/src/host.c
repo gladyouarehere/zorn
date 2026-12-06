@@ -308,10 +308,14 @@ static int copy_file(const char *src, const char *dst)
     int in = open(src, O_RDONLY | O_CLOEXEC);
     if (in < 0) return errno;
     struct stat st;
-    if (fstat(in, &st) != 0 || !S_ISREG(st.st_mode)) {
+    if (fstat(in, &st) != 0) {
         int e = errno ? errno : EINVAL;
         close(in);
-        return S_ISREG(st.st_mode) ? e : EINVAL;
+        return e;
+    }
+    if (!S_ISREG(st.st_mode)) {
+        close(in);
+        return EINVAL;
     }
     int out = open(dst, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0700);
     if (out < 0) {

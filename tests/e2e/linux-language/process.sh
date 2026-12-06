@@ -6,6 +6,7 @@ e2e_init
 root=$(cd "$E2E_LIB/../../.." && pwd)
 case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
 broker=${AGENTLANG_PROCESS_BROKER:-$root/runtime/build/tools/agentlang_process}
+case $broker in /*) ;; *) broker=$root/$broker ;; esac
 AGENTLANG_PROCESS_SOCKET=$E2E_TMP/process.sock
 export AGENTLANG_PROCESS_SOCKET
 broker_pid=

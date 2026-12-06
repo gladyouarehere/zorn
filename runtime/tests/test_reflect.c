@@ -827,12 +827,34 @@ static void sequences(void)
     al_domain_destroy(d);
 }
 
+static void type_graph_validation(void)
+{
+    /* Cycle and Copy-contains-Owned checks must run even without PayloadEnum or Seq. */
+    uint32_t idx = 0;
+    static const al_field_desc_t cycle_fields[] = {{"self", 0, 0}};
+    static const al_type_desc_t cyclic_struct[] = {
+        [0] = {.kind = AL_K_STRUCT, .size = 8, .align = 8, .is_copy = 0, .count = 1, .fields = cycle_fields},
+    };
+    const char *why = al_reflect_types_problem(cyclic_struct, 1, &idx);
+    assert(why && !strcmp(why, "cyclic type layout") && idx == 0);
+
+    static const al_field_desc_t owned_in_copy_fields[] = {{"buf", 0, 0}};
+    static const al_type_desc_t owned_in_copy[] = {
+        [0] = {.kind = AL_K_BYTES, .size = sizeof(al_bytes_t), .align = _Alignof(al_bytes_t), .is_copy = 0},
+        [1] = {.kind = AL_K_STRUCT, .size = sizeof(al_bytes_t), .align = _Alignof(al_bytes_t),
+               .is_copy = 1, .count = 1, .fields = owned_in_copy_fields},
+    };
+    why = al_reflect_types_problem(owned_in_copy, 2, &idx);
+    assert(why && !strcmp(why, "Copy-only layout contains an Owned element") && idx == 1);
+}
+
 int main(void)
 {
     nested_options();
     primitives();
     payload_enums();
     sequences();
+    type_graph_validation();
     state s = {0}, copy;
     al_domain_t *d = al_domain_create(0), *d2 = al_domain_create(0);
     assert(d && d2);

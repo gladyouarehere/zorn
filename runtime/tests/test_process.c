@@ -146,6 +146,17 @@ int main(int argc, char **argv) {
     int64_t result = 0; for (i = 0; i < 200; ++i) { result = p.write(&ctx, h, &b, 0, 1); if (result == -EPIPE) break; assert(result == 1 || result == -EAGAIN); pause_short(); }
     assert(result == -EPIPE); assert(p.close(&ctx, h));
     h = start(&p, &ctx, "/usr/bin/cat", "", 0); assert(await_status(&p, &ctx, h, false) == 0);
+    al_resources_begin(&table);
+    assert(p.close_stdin(&ctx, h) == 0 && p.close_stdin(&ctx, h) == -EPIPE);
+    assert(p.write(&ctx, h, &b, 0, 1) == -EPIPE);
+    al_resources_finish(&table, false);
+    assert(p.write(&ctx, h, &b, 0, 1) == 1);
+    al_resources_begin(&table);
+    assert(p.close_stdin(&ctx, h) == 0);
+    al_resources_finish(&table, true);
+    assert(p.write(&ctx, h, &b, 0, 1) == -EPIPE);
+    assert(await_status(&p, &ctx, h, true) == 1); assert(p.close(&ctx, h));
+    h = start(&p, &ctx, "/usr/bin/cat", "", 0); assert(await_status(&p, &ctx, h, false) == 0);
     assert(p.close_stdin(&ctx, h) == 0 && p.close_stdin(&ctx, h) == -EPIPE);
     assert(p.write(&ctx, h, &b, 0, 1) == -EPIPE);
     assert(await_status(&p, &ctx, h, true) == 1); assert(p.close(&ctx, h));

@@ -26,7 +26,7 @@ typedef struct {
     int accept_error, saved_accept_error;
     int process_fds[3], process_status;
     bool process_ready;
-    bool born, closing;
+    bool born, closing, stdin_closing;
 } al_resource_slot_t;
 
 typedef struct {

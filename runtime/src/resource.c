@@ -232,8 +232,12 @@ void al_resources_finish(al_resources_t *t, bool commit)
         al_resource_slot_t *s = &t->slots[i];
         if (commit ? s->closing : s->born) release(s);
         else {
+            if (commit && s->stdin_closing && s->process_fds[0] >= 0) {
+                drop_fd(s->process_fds[0]);
+                s->process_fds[0] = -1;
+            }
             if (!commit) s->accept_error = s->saved_accept_error;
-            s->closing = s->born = false;
+            s->closing = s->born = s->stdin_closing = false;
         }
     }
     if (!commit) t->poll = t->saved_poll;

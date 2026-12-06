@@ -636,6 +636,8 @@ static bool dec_seq(decoder *d, const al_type_desc_t *t, unsigned char *p)
         if (min_wire_size(d->types, t->elem) > (d->end - d->pos) / len)
             return dec_invalid(d, "sequence length exceeds the payload");
         const al_type_desc_t *elem = &d->types[t->elem];
+        if (!elem->size || len > SIZE_MAX / elem->size)
+            return dec_invalid(d, "sequence byte size overflows");
         s.data = dec_alloc(d, (size_t)len * elem->size, elem->align);
         if (!s.data) return false;
         for (uint32_t i = 0; i < len; i++) {

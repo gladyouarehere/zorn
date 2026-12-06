@@ -904,3 +904,42 @@ fn repeated_byte_push_keeps_contents_quota_and_safepoints() {
     assert_eq!(limited.json["trap"]["code"], "TRAP_OOM", "{} {}", limited.json, limited.stderr);
     assert_eq!(limited.json["state"]["data"]["hex"], "a5".repeat(32));
 }
+
+#[test]
+fn matching_owned_payload_enum_rvalue_drops_temporary_without_leaking() {
+    let src = r#"
+        enum Resp { Ok(Bytes), Empty }
+        struct State { seen: u64 }
+        cell c { state: State; }
+        fn make_resp(n: usize) -> Resp {
+            let mut b: Bytes = bytes_new();
+            for i in 0usize..n { bytes_push(inout b, 0x41u8); }
+            return Resp::Ok(move b);
+        }
+        fn c.init() -> State { return State { seen: 0 }; }
+        fn c.step(inout s: State, dt: f64) -> void {
+            for i in 0usize..64 {
+                match make_resp(256) {
+                    Resp::Ok(_) => { s.seen += 1; }
+                    Resp::Empty => {}
+                }
+            }
+        }
+    "#;
+    let ir = program(src);
+    for cc in compilers() {
+        let dir = TempDir::new("match-rvalue-drop");
+        let bundle = build(&ir, dir.path(), cc, "-O2", &[]).unwrap();
+        // 64 * 256 = 16 KiB if leaked; a 2 KiB quota proves every iteration drops its temporary.
+        let run = run_cell(&bundle.binary, false, &["--ticks".into(), "1".into(), "--mem-limit".into(), "2048".into()]);
+        assert_eq!(run.json["status"], "running", "{cc}: {} {}", run.json, run.stderr);
+        assert_eq!(run.json["state"]["seen"], 64);
+        assert_eq!(run.json["domain_blocks"], 1, "{cc}: leaked temporary bytes: {}", run.json);
+    }
+    let dir = TempDir::new("match-rvalue-drop-asan");
+    let bundle = build(&ir, dir.path(), compilers()[0], "-O1", SANITIZE).unwrap();
+    let run = run_cell(&bundle.binary, true, &["--ticks".into(), "1".into(), "--mem-limit".into(), "2048".into()]);
+    assert_eq!(run.json["status"], "running", "{} {}", run.json, run.stderr);
+    assert_eq!(run.json["state"]["seen"], 64);
+    assert_eq!(run.json["domain_blocks"], 1, "leaked temporary bytes under ASan: {}", run.json);
+}

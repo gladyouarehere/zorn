@@ -1446,6 +1446,19 @@ static void test_lifecycle(void)
     r = create_fails(&cfg, NULL);
     EXPECT(r, is_str(&r, "error.code", "E_LOAD_FAILED"));
     drop(&r);
+    {
+        /* Non-regular source path (directory) must fail cleanly in copy_file. */
+        config(&cfg);
+        char *dir = new_dir("gen");
+        cfg.gen_dir = dir;
+        cfg.so_path = tmp_root;
+        al_json_t err = {0};
+        CHECK(al_host_create(&cfg, &err) == NULL);
+        CHECK(al_json_data(&err) && strstr(al_json_data(&err), "\"E_LOAD_FAILED\""));
+        al_json_destroy(&err);
+        CHECK(dir_entries(dir) == 0 && rmdir(dir) == 0);
+        free(dir);
+    }
     config(&cfg);
     cfg.grants_set = true;
     r = create_fails(&cfg, "cell_counter_log");

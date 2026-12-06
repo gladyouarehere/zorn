@@ -53,7 +53,7 @@ asan:
 	$(MAKE) -C runtime asan
 ifneq ($(wildcard tests/e2e/run.sh),)
 	$(MAKE) build-compiler
-	AGENTLANG_HOST=runtime/build/asan/agentlang-host ./tests/e2e/run.sh
+	AGENTLANG_HOST=runtime/build/asan/agentlang-host AGENTLANG_PROCESS_BROKER=$(CURDIR)/runtime/build/asan/tools/agentlang_process ./tests/e2e/run.sh
 endif
 
 bench:

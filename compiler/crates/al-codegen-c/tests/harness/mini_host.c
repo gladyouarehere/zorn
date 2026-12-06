@@ -318,9 +318,18 @@ static uint64_t digest_value(uint64_t h, const al_type_desc_t *types, uint32_t t
     case AL_K_SEQ: {
         const al_seq_t *s = (const al_seq_t *)(const void *)p;
         size_t size = types[t->elem].size;
-        h = fnv(h, s->data, (size_t)s->len * size);
+        if (s->len) h = fnv(h, s->data, (size_t)s->len * size);
         for (uint32_t i = 0; i < s->len; ++i)
             h = digest_value(h, types, t->elem, s->data + (size_t)i * size);
+        return h;
+    }
+    case AL_K_OPTION:
+        return *p == 1 ? digest_value(h, types, t->elem, p + t->payload_offset) : h;
+    case AL_K_PAYLOAD_ENUM: {
+        uint32_t tag;
+        memcpy(&tag, p, sizeof tag);
+        if (tag < t->count && t->fields[tag].type != UINT32_MAX)
+            return digest_value(h, types, t->fields[tag].type, p + t->payload_offset);
         return h;
     }
     case AL_K_STRUCT:

@@ -70,11 +70,11 @@ and maximum at most 16.8 ms. The miss occurred during concurrent builds, at a re
 average of about 6: two of 24 samples took roughly 64–66 ms and missed the p95 target.
 These are observed conditions, not a guarantee based on the machine-wide load average.
 
-The game measurement includes the pixel oracle. If its first check precedes the new frame, the
-oracle sleeps 50 ms before checking again, even if the frame appears immediately afterwards.
-This can add nearly 50 ms to the measured latency; it is consistent with the observed tail, but
-the recorded runs have no stage timestamps to distinguish that wait from provider or scheduler
-delay. The 16 ms provider poll and CPU contention can also affect the result.
+The game measurement includes the pixel oracle (`tests/e2e/linux-language/game-x11.c`). In the
+qualifying run, the oracle slept 50 ms after a mismatched frame before checking again, which could
+add up to 50 ms of retry wait when the first probe preceded the new frame. The oracle now polls at
+1 ms intervals (same 5 s timeout) to remove that 50 ms quantization step; the 16 ms provider poll
+(`providers/window/window.c`) and CPU contention can still affect the measured latency.
 
 For comparison with the qualifying run, measure without competing CPU-intensive work on the
 selected CPU, record the load and inspect the distribution rather than treating the p95 as a

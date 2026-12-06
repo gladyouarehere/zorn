@@ -148,7 +148,7 @@ AL_SERVICE static int64_t process_transfer(al_ctx_t *ctx, al_handle_t h, const a
         if (status) return status;
     }
     int fd = s->process_fds[which];
-    if (fd < 0) return -EPIPE;
+    if (fd < 0 || (which == 0 && s->stdin_closing)) return -EPIPE;
     long n = which == 0 ? AL_SYS_WRITE(fd, buf->data + start, (size_t)count)
                         : AL_SYS_READ(fd, buf->data + start, (size_t)count);
     return n < 0 ? -(int64_t)errno : n;
@@ -180,7 +180,12 @@ AL_SERVICE static int64_t al_process_close_stdin(al_ctx_t *ctx, al_handle_t h)
         int64_t status = process_receive(ctx, s);
         if (status) return status;
     }
-    if (s->process_fds[0] < 0) return -EPIPE;
+    if (s->process_fds[0] < 0 || s->stdin_closing) return -EPIPE;
+    al_resources_t *t = ((al_ctx_host_t *)ctx->host)->resources;
+    if (t->trial && !s->born) {
+        s->stdin_closing = true;
+        return 0;
+    }
     (void)syscall(SYS_close, s->process_fds[0]);
     s->process_fds[0] = -1;
     return 0;

@@ -594,7 +594,7 @@ static const char *layout_graph_problem(const al_type_desc_t *types, uint32_t co
     enum { ACTIVE = 1, DONE };
     struct visit { uint32_t parent, next; uint8_t mark; };
     struct visit *seen = calloc(count, sizeof(*seen));
-    if (!seen) return "cannot check the sequence layout graph";
+    if (!seen) return "cannot check the type layout graph";
     const char *why = NULL;
     for (uint32_t root = 0; root < count && !why; root++) {
         if (seen[root].mark) continue;
@@ -633,16 +633,14 @@ const char *al_reflect_types_problem(const al_type_desc_t *types, uint32_t type_
 {
     *index_out = 0;
     if (type_count && !types) return "missing type table";
-    bool check_graph = false;
+    if (!type_count) return NULL;
     for (uint32_t i = 0; i < type_count; i++) {
         const al_type_desc_t *t = &types[i];
         const char *why = NULL;
         if (t->kind < AL_K_BOOL || t->kind > AL_K_STRING) why = "unknown type kind";
         else if (t->kind == AL_K_PAYLOAD_ENUM) {
-            check_graph = true;
             why = payload_enum_problem(types, type_count, t);
         } else if (t->kind == AL_K_SEQ) {
-            check_graph = true;
             why = seq_problem(types, type_count, t);
         } else if (t->kind == AL_K_STRING || t->kind == AL_K_BYTES) {
             if (t->size != sizeof(al_bytes_t) || t->align != _Alignof(al_bytes_t) || t->is_copy ||
@@ -654,5 +652,5 @@ const char *al_reflect_types_problem(const al_type_desc_t *types, uint32_t type_
             return why;
         }
     }
-    return check_graph ? layout_graph_problem(types, type_count, index_out) : NULL;
+    return layout_graph_problem(types, type_count, index_out);
 }

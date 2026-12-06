@@ -562,3 +562,10 @@ fn unit_effects_are_pure_or_bounded_by_capabilities() {
     assert_eq!(d.iter().map(at).collect::<Vec<_>>(), ["E_CAP_MISSING @ 1:1"]);
     assert_eq!(d[0].details["missing_caps"], serde_json::json!(["log"]));
 }
+
+#[test]
+fn hashed_seq_param_reports_migrate_only_syntax_once() {
+    let diags = check("struct P { x: i64 }\nfn f(in s: Seq<P#12345678>) -> void {}\n");
+    let codes: Vec<_> = errors(&diags).iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["E_MIGRATE_ONLY_SYNTAX"], "{diags:?}");
+}

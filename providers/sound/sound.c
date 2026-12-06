@@ -116,7 +116,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "sound socket needs an absolute path in a private, owned directory\n");
         return 1;
     }
-    int server = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    int server = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (server < 0) { perror("socket"); return 1; }
     mode_t old_mask = umask(0077);
     int bound = bind(server, (struct sockaddr *)&address, length);
@@ -149,7 +149,10 @@ int main(int argc, char **argv)
         if (ready < 0) { if (errno == EINTR) continue; break; }
         if (!ready || !(pfd.revents & POLLIN)) continue;
         int client = accept4(server, NULL, NULL, SOCK_CLOEXEC);
-        if (client < 0) { if (errno == EINTR) continue; break; }
+        if (client < 0) {
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK || errno == ECONNABORTED) continue;
+            break;
+        }
         struct ucred peer;
         socklen_t peer_len = sizeof peer;
         if (getsockopt(client, SOL_SOCKET, SO_PEERCRED, &peer, &peer_len) < 0 ||

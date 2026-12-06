@@ -663,9 +663,12 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let layout = self.ct().layout(&ty);
         let option = layout.kind == "option";
         let tagged = option || layout.kind == "payload_enum";
-        // A consuming match owns the scrutinee value `v` (DESIGN.md §10.6.3): an arm that does not
-        // bind an owned payload destroys it when the arm begins; a binder takes the payload over.
-        let consumed = self.drops.consumed.contains(&s.span.start) && !self.ct().is_copy(&ty);
+        // A consuming match (`move p`) or an owned rvalue temporary owns `v` (DESIGN.md §10.6.3):
+        // an arm that does not bind an owned payload destroys `v` when the arm begins; a binder
+        // takes the payload over. Place reads (`Name`, `Field`, `Index`) borrow an existing owner.
+        let owns_scrutinee = self.drops.consumed.contains(&s.span.start)
+            || !matches!(&value.kind, ExprKind::Name(_) | ExprKind::Field(..) | ExprKind::Index(..));
+        let consumed = owns_scrutinee && !self.ct().is_copy(&ty);
         // Every valid discriminant gets a case; anything else is TRAP_INVALID_STATE.
         let all: Vec<(u32, String)> = if option {
             vec![(1, "Some".into()), (0, "None".into())]
