@@ -5,15 +5,20 @@ status: open
 priority: medium
 title: Compare binary I/O and text processing across languages on a shared corpus
 created_at: 2026-12-06T10:21:53Z
-updated_at: 2026-12-06T10:21:53Z
+updated_at: 2026-12-06T18:15:42Z
 created_by: release-review
-tags: benchmark, linux, io
+tags: benchmark, linux, io, java, cross-language
 depends_on:
 ---
 
-Extend the warm CPU-kernel comparison in bench/cross-language/ with the same byte-stream word counter and bounded request-header parser in agentlang, C++, Rust, Go and Python. Add a JavaScript or JVM result if the harness can publish separate cold and warm timings. Generate small and large inputs from a recorded seed, including empty lines, non-ASCII text and a rejected over-limit header. Compare every result with an independent oracle and publish input hashes.
+Extend the cross-language benchmarks in bench/cross-language/ beyond small CPU kernels with the same byte-stream word counter and bounded HTTP/1.1 request-header parser across agentlang, C (GCC/Clang), C++, Rust, Go, Java (OpenJDK/HotSpot), JavaScript (Node.js/V8), Zig, LuaJIT, and Python.
 
-Measure an already-built end-to-end CLI and a warm in-process parser separately. Report wall time, throughput, peak RSS in KiB and raw samples on a pinned CPU with the power profile, compiler settings and dataset sizes. Repeat with at least two input sizes. Describe buffering, process startup and framing differences. This is an unversioned measurement idea.
+Dataset and anti-cheating requirements:
+- Generate small (64 KiB), medium (4 MiB), and large (64 MiB) deterministic inputs from a recorded seed, including empty lines, multibyte UTF-8 text (Latin, Greek, Cyrillic, CJK, emoji), invalid UTF-8 rejection cases where applicable, and an over-limit header rejection case.
+- Enforce strict semantic equivalence across every language: identical UTF-8 validation rules, identical whitespace/tokenization rules, identical byte-for-byte sorted output (verified against an independent oracle SHA-256 digest), and no skipped validation or shortcut fast paths.
+- Publish both cold end-to-end CLI runs (pre-built binary / JVM startup) and warm in-process parser runs separately so JIT runtimes (Java HotSpot, V8, LuaJIT) show their warmup curve alongside steady-state throughput.
+- Report wall time (median, p95, min, max), throughput (MiB/s), peak RSS (KiB), raw samples, compiler/runtime flags, buffering strategy, and CPU/power conditions on a pinned CPU. This is an unversioned measurement idea.
 
 ## Log
 - 2026-12-06T10:21:53Z [release-review] created
+- 2026-12-06T18:15:42Z [agent] updated

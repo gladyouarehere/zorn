@@ -1,11 +1,11 @@
 ---
 id: tk-dde641
 type: bug
-status: open
+status: done
 priority: medium
 title: Game input-to-visible tail reaches ~65 ms under concurrent load and can miss the 50 ms p95 budget
 created_at: 2026-12-06T08:05:50Z
-updated_at: 2026-12-06T08:05:50Z
+updated_at: 2026-12-06T18:43:31Z
 created_by: claude
 model: claude-opus-5-5
 tags: performance, game, flaky
@@ -16,3 +16,5 @@ In the first Linux 1.0 release run (tk-64cf92, candidate 85f8c8d) sh tests/e2e/l
 
 ## Log
 - 2026-12-06T08:05:50Z [claude] created
+- 2026-12-06T18:43:31Z [agent] claimed (ttl=15m)
+- 2026-12-06T18:43:31Z [agent] done: Fixed the 50 ms pixel-wait retry sleep in tests/e2e/linux-language/game-x11.c (1 ms x 5000 iters, same 5 s timeout) and added XSetErrorHandler across X11 helpers in db0f93e; perf.sh game_input_to_present_ms median 15.83 ms, p95 16.41 ms, max 16.95 ms; make test (9/9) and make asan (9/9) pass.

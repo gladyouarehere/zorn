@@ -1,0 +1,23 @@
+---
+id: tk-4b68ea
+type: idea
+status: open
+priority: high
+title: Add hash-map benchmark suite comparing stdlib/textmap against HashMap/unordered_map/dict across languages
+created_at: 2026-12-06T18:18:27Z
+updated_at: 2026-12-06T18:18:27Z
+created_by: agent
+tags: benchmark, stdlib, maps, cross-language
+depends_on:
+---
+
+Benchmark stdlib/textmap/map.al against Rust HashMap, C++ std::unordered_map, Java java.util.HashMap, Go map, Node.js Map, and Python dict at 1k, 10k, 100k, and 500k string keys.
+
+Operations to measure separately:
+- Bulk insert (fresh and pre-sized where supported)
+- 100% hit lookup, 100% miss lookup, and mixed 50/50 Zipfian lookup
+- In-place value update and steady-state insert+delete churn (explicitly exposing deletion scaling)
+- Full iteration + deterministic checksum verification and peak RSS (KiB). Unversioned benchmark proposal.
+
+## Log
+- 2026-12-06T18:18:27Z [agent] created
