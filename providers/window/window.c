@@ -17,6 +17,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <SDL.h>
+#include <SDL_syswm.h>
 
 #define CLIENTS_MAX 16
 #define OPEN_DIM_MAX 8192
@@ -87,10 +88,23 @@ static bool draw_frame(SDL_Renderer *renderer, SDL_Texture *texture)
     return true;
 }
 
+static int x11_display_fd(SDL_Window *window)
+{
+#if defined(SDL_VIDEO_DRIVER_X11) && !defined(SDL2COMPAT_DISABLE_X11)
+    SDL_SysWMinfo info = {0};
+    SDL_VERSION(&info.version);
+    if (SDL_GetWindowWMInfo(window, &info) && info.subsystem == SDL_SYSWM_X11 && info.info.x11.display)
+        return ConnectionNumber(info.info.x11.display);
+#else
+    (void)window;
+#endif
+    return -1;
+}
+
 static void serve(int fd)
 {
-    struct pollfd pfd = {fd, POLLIN, 0};
-    if (poll(&pfd, 1, -1) <= 0 || pfd.revents != POLLIN) return;
+    struct pollfd fds[] = {{fd, POLLIN, 0}, {-1, POLLIN, 0}};
+    if (poll(fds, 1, -1) <= 0 || fds[0].revents != POLLIN) return;
     packet_t request;
     ssize_t n = recv(fd, request, sizeof request, MSG_TRUNC);
     if (n != (ssize_t)sizeof request || request[0] != WINDOW_OPEN) {
@@ -116,15 +130,17 @@ static void serve(int fd)
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
             SDL_SetEventFilter(forward_event, &peer);
             SDL_ShowWindow(window);
+            fds[1].fd = x11_display_fd(window);
             while (true) {
-                int ready = poll(&pfd, 1, 16);
-                if (ready < 0) {
+                /* Periodic pumping also services SDL work without X11 readiness. */
+                if (poll(fds, 2, 16) < 0) {
                     if (errno == EINTR) continue;
                     break;
                 }
+                if (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
                 SDL_PumpEvents();
-                if (ready > 0) {
-                    if (!(pfd.revents & POLLIN)) break;
+                if (fds[0].revents) {
+                    if (!(fds[0].revents & POLLIN)) break;
                     ssize_t received = recv(fd, &frame, sizeof frame, MSG_TRUNC);
                     if (received < 0 && (errno == EAGAIN || errno == EINTR)) continue;
                     if (received < (ssize_t)sizeof frame.header) break;
