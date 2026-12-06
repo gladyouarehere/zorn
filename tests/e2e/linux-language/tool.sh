@@ -21,6 +21,7 @@ sh "$root/examples/word-count/install.sh" "$prefix" || e2e_fail 'install word-co
 python3 - "$prefix/bin/word-count" "$E2E_TMP" <<'PY' || e2e_fail 'word-count acceptance'
 from collections import Counter
 from pathlib import Path
+import fcntl
 import os
 import subprocess
 import sys
@@ -44,12 +45,18 @@ def run(cwd, args=(), data=None, files_root=None):
 def ok(result, output):
     assert result.returncode == 0, (result.returncode, result.stderr)
     assert result.stdout == output, (result.stdout, output)
-    assert result.stderr == b'', result.stderr
+    assert result.stderr == package_warnings, result.stderr
 
 def failed(result, message, status=1):
     assert result.returncode == status, (result.returncode, result.stderr)
     assert not result.stdout, result.stdout
     assert message in result.stderr, result.stderr
+
+# The CLI prints package verification warnings after running the tool.
+empty = run(root, data=b'')
+package_warnings = empty.stderr
+assert not package_warnings or package_warnings.startswith(b'warning['), package_warnings
+ok(empty, b'')
 
 # More than one map growth, mixed scripts, repeated words, Unicode separators, and EOF in a word.
 text = ('z café alpha café\u00a0β\u2003alpha\n' +
@@ -62,7 +69,6 @@ for name in ('fresh-one', 'fresh-two'):
     ok(run(directory, data=text.encode()), expected(text))
 
 work = root / 'fresh-one'
-ok(run(work, data=b''), b'')
 ok(run(work, data=' \t\r\n\u2003'.encode()), b'')
 # Exercise every Unicode White_Space separator and multi-digit counts.
 separators = [*range(9, 14), 0x20, 0x85, 0xa0, 0x1680, *range(0x2000, 0x200b),
@@ -98,6 +104,42 @@ try:
 finally:
     os.close(directory)
 failed(result, b'input read failed')
+# Keep the pipe full until the tool has had a chance to write, then release backpressure.
+(work / 'backpressure').write_bytes(b'word')
+for stream, args, status, message in (
+    ('stdout', ['backpressure'], 0, b'word\t1\n'),
+    ('stderr', ['one', 'two'], 2, b'usage: word-count [FILE]\n'),
+):
+    read_fd, write_fd = os.pipe()
+    with os.fdopen(read_fd, 'rb') as output, os.fdopen(write_fd, 'wb') as writer:
+        os.set_blocking(write_fd, False)
+        padding = b'x' * fcntl.fcntl(write_fd, fcntl.F_GETPIPE_SZ)
+        assert os.write(write_fd, padding) == len(padding)
+        streams = dict(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        streams[stream] = writer
+        settings = dict(env, AGENTLANG_FILES_ROOT=str(work))
+        with subprocess.Popen([program, *args], cwd=work, env=settings,
+                              stdin=subprocess.DEVNULL, **streams) as process:
+            writer.close()
+            try:
+                try:
+                    result = process.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+                else:
+                    raise AssertionError((stream, 'exited while the pipe was full', result))
+                assert output.read(len(padding)) == padding
+                stdout, stderr = process.communicate(timeout=30)
+                assert process.returncode == status, (stream, process.returncode, stdout, stderr)
+                if stream == 'stdout':
+                    assert stderr == package_warnings, stderr
+                else:
+                    assert stdout == b'', stdout
+                    message += package_warnings
+                assert output.read() == message, stream
+            finally:
+                if process.poll() is None:
+                    process.kill()
 # A closed output pipe is an I/O error, not success or a host crash.
 read_fd, write_fd = os.pipe()
 os.close(read_fd)

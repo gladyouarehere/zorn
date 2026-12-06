@@ -13,6 +13,8 @@ extern "C" fn al_files_dir_close(dir: Handle<FileDir>) caps [files] -> bool;
 extern "C" fn al_stdin_read(inout buffer: Bytes, start: usize, count: usize) caps [stdin] -> i64;
 extern "C" fn al_stdout_write(in buffer: Bytes, start: usize, count: usize) caps [stdout] -> i64;
 extern "C" fn al_stderr_write(in buffer: Bytes, start: usize, count: usize) caps [stderr] -> i64;
+extern "C" fn al_stdout_wait_writable(timeout_ms: u32) caps [stdout] -> i64;
+extern "C" fn al_stderr_wait_writable(timeout_ms: u32) caps [stderr] -> i64;
 
 enum Input { Stdin, File(Handle<File>) }
 
@@ -53,6 +55,7 @@ fn open_file(in path: Bytes) caps [files] -> OpenResult {
 
 fn write_all(in data: Bytes, stdout: bool) caps [stderr, stdout] -> bool {
     let mut offset = 0usize;
+    let mut retries = 0u32;
     while offset < bytes_len(in data) {
         let mut written = 0i64;
         if stdout {
@@ -61,8 +64,22 @@ fn write_all(in data: Bytes, stdout: bool) caps [stderr, stdout] -> bool {
             written = al_stderr_write(in data, offset, bytes_len(in data) - offset);
         }
         if written == -4 { continue; }
+        if written == -11 {
+            // Another writer may use the available space before we retry.
+            if retries == 8 { return false; }
+            retries += 1;
+            let mut ready = 0i64;
+            if stdout {
+                ready = al_stdout_wait_writable(5000);
+            } else {
+                ready = al_stderr_wait_writable(5000);
+            }
+            if ready != 1 && ready != -4 { return false; }
+            continue;
+        }
         if written <= 0 { return false; }
         offset += cast<usize>(written);
+        retries = 0;
     }
     return true;
 }
