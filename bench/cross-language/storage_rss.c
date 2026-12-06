@@ -1,0 +1,37 @@
+/* Measure the child's peak RSS without inheriting the Python runner's high-water mark. */
+#define _DEFAULT_SOURCE
+#define _XOPEN_SOURCE 700
+#include <errno.h>
+#include <stdio.h>
+#include <sys/resource.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) return 2;
+    pid_t pid = fork();
+    if (pid < 0) {
+        perror("fork");
+        return 2;
+    }
+    if (pid == 0) {
+        execvp(argv[1], &argv[1]);
+        perror("execvp");
+        _exit(127);
+    }
+    int status;
+    struct rusage usage;
+    pid_t waited;
+    do {
+        waited = wait4(pid, &status, 0, &usage);
+    } while (waited < 0 && errno == EINTR);
+    if (waited < 0) {
+        perror("wait4");
+        return 2;
+    }
+    fprintf(stderr, "\n__AL_PEAK_RSS_KIB__=%ld\n", usage.ru_maxrss);
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 2;
+}

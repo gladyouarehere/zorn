@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-These are three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. The Storage allocation benchmark uses a separate runner below.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -65,6 +65,21 @@ AWFY_CHECKOUT=/tmp/are-we-fast-yet python3 -IB -m unittest discover -s bench/cro
 Each invocation is checked against the shared numerical oracle and its result is written to a volatile sink; sizes enter at runtime. Upstream Sieve and Queens hard-code 5,000 and eight respectively; the adapter rejects other sizes for those upstream classes. The original Mandelbrot numeric method is private, so a typed method handle calls it directly, without changing its source or replacing its checksum with a boolean. Java's matched Sieve returns a primitive; matched Queens also observes the completed board; matched Mandelbrot uses the same arithmetic as the native ports. Java arrays remain heap objects, not native inline arrays.
 
 The report records `java`/`javac` versions, requested flags, actual JVM input arguments, VM version, effective tiered compilation settings, GC names, per-process peak RSS in KiB and GC logs/pause counts. Collection counts/time and current-thread allocated bytes cover warmup after the first invocation plus warm samples, including measurement-harness allocations; unavailable counters are `null`. Allocated bytes are not a count of allocated objects. `-Xlog:gc` covers the whole JVM including startup. Individual-call timers, the volatile sink, validation and telemetry add overhead; unlike the native batch timers, they are not subtracted.
+
+### Storage allocation and teardown
+
+`storage_bench.py` compares the depth-7, four-way AWFY Storage tree on agentlang, upstream C++, Rust, Go, upstream Java, upstream JavaScript on Node, and upstream Python. It uses AWFY's seed 74755 and `(seed * 1309 + 13849) & 65535`; the 4,096 leaves contain 22,420 slots in total. Every implementation checks the 5,461-node result before and after each timed batch. The agentlang, Rust, Go, Node and Python runners also check the final random seed.
+
+```sh
+python3 -IB bench/cross-language/storage_bench.py /tmp/are-we-fast-yet --cpu 5 > storage-run.json
+```
+
+In addition to the prerequisites above, this runner requires Go, Node.js, and both `java` and `javac`. It builds before timing, pins each process to the selected CPU, rotates the language order, and reports raw individual invocation times, median, nearest-rank p95/p99, p99-minus-median jitter, and per-process peak RSS (`ru_maxrss`, KiB). `--rounds`, `--samples` and `--warmup` adjust the run; use enough invocations for tail percentiles. RSS includes each language runtime and the measurement harness, not only the tree. Java records its existing GC telemetry and warmup-stability heuristic; its warmup cap includes the first invocation.
+Each sample is forked by a small native launcher before `wait4`, so the child's RSS high-water mark does not inherit the Python coordinator's resident memory. The launcher is outside the invocation timers; Java's cold-process number includes the launcher.
+
+The agentlang tree is rooted in state and uses one arena for nodes and a sequence of owned sequences for leaf storage. A **fresh domain** is created and initialized for each invocation, and destroyed inside the timer after reading the checksum. This also times domain/state creation, initialization, invariant checks and guarded dispatch. The upstream C++ tree is released with `delete[]`, Rust drops owned vectors, and Python's reference counting releases the tree before the call returns. Java, Go and Node leave reclamation to their runtimes; a timed invocation need not include a collection. Layouts and allocation counts differ: in particular, agentlang sequences grow to at least 16 slots, and its arena batches nodes. The results compare these implementations, not identical allocation layouts or isolated GC pause times.
+
+Node and Python invoke the upstream tree builder directly to retain the root until construction completes and check the RNG. Java uses the unmodified upstream benchmark and may be optimized by the JVM. The Go and Rust ports retain their trees until the end of each invocation. Cross-runtime timer and validation overhead are included; do not infer a universal language ratio from this microkernel.
 
 ## Fairness and anti-cheating controls
 

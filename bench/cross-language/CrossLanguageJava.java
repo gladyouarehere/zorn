@@ -26,6 +26,7 @@ public final class CrossLanguageJava {
                 case "sieve": return (int) upstream.benchmark();
                 case "queens": return (boolean) upstream.benchmark() ? 1 : 0;
                 case "mandelbrot": return (int) mandelbrot.invokeExact((Mandelbrot) upstream, size);
+                case "storage": return (int) upstream.benchmark();
                 default: throw new IllegalArgumentException(name);
             }
         }
@@ -163,6 +164,7 @@ public final class CrossLanguageJava {
                     mandelbrot = MethodHandles.lookup().unreflect(method);
                 }
                 break;
+            case "storage": upstream = (Benchmark) Class.forName("Storage").getConstructor().newInstance(); break;
             default: throw new IllegalArgumentException(name);
         }
 
