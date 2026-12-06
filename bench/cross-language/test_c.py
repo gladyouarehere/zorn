@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Exercise the C references and runtime-sized native ports through bench_host."""
+import contextlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import subprocess
+import unittest
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("cross_language_run", HERE / "run.py")
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+
+
+class NativeBenchmarkTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
+        if not shutil.which("gcc") or not shutil.which("g++") or not shutil.which("rustc"):
+            raise unittest.SkipTest("requires a C compiler, g++ and rustc")
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.directory.cleanup)
+        out = Path(cls.directory.name)
+        root = runner.ROOT
+        cls.host = out / "bench_host"
+        sources = [root / "runtime/src" / (src + ".c") for src in runner.steady.HOST_SOURCES]
+        providers = [root / "providers" / src for src in runner.steady.PROVIDER_SOURCES]
+        runner.output("gcc", *runner.steady.HOST_FLAGS, "-I", root / "runtime/include", "-I", root / "bench/ref",
+                      root / "bench/harness/bench_host.c", *sources, *providers,
+                      "-o", cls.host, "-pthread", "-ldl", "-lm")
+        cls.legacy = out / "arith.so"
+        runner.output("gcc", *runner.C_FLAGS[2], "-I", root / "bench/ref",
+                      root / "bench/ref/arith.c", "-o", cls.legacy)
+        cls.variants = {}
+        for name, (size, expected, *_) in runner.CASES.items():
+            variants = cls.variants[name] = {}
+            for cc in cls.compilers:
+                for level in (2, 3):
+                    so = out / f"{name}-{cc}-O{level}.so"
+                    runner.output(cc, *runner.C_FLAGS[level], "-I", root / "bench/ref",
+                                  f"-DAWFY_{name.upper()}", HERE / "reference.c", "-o", so)
+                    variants[f"C ({cc} -O{level})"] = ("ref", so)
+            rust = out / f"{name}.a"
+            runner.output("rustc", *runner.RUST_FLAGS, HERE / f"{name}.rs", "-o", rust)
+            for label, extra in (("C++ (matched)", [f"-DAWFY_MATCHED_{name.upper()}"]),
+                                 ("Rust", ["-DAWFY_RUST", str(rust)])):
+                so = out / f"{name}-{label.split()[0]}.so"
+                runner.output("g++", *runner.CPP_FLAGS, "-I", root / "bench/ref", f"-DAWFY_SIZE={size}",
+                              f"-DAWFY_EXPECTED={expected}", f"-DAWFY_INPUT_{name.upper()}",
+                              HERE / "reference.cpp", *extra, "-o", so)
+                variants[label] = ("ref", so)
+            if os.environ.get("AGENTLANG"):
+                for cc in cls.compilers:
+                    bundle = out / f"{name}-{cc}.albundle"
+                    runner.output(os.environ["AGENTLANG"], "--json", "build", HERE / f"{name}.al", "-o", bundle,
+                                  env={**os.environ, "CC": cc})
+                    manifest = json.loads((bundle / "manifest.json").read_text())
+                    variants[f"agentlang ({cc})"] = ("step", bundle / manifest["binary"])
+
+    def sample(self, mode, so, size):
+        return json.loads(runner.output(self.host, mode, so, "--size", str(size), "--steps", "3",
+                                        "--samples", "1", "--warmup", "2", "--validate", "1"))
+
+    def test_matched_variants_validate_runtime_sizes_before_and_after_batches(self):
+        cases = {"sieve": ((1, 0), (30, 10), (5000, 669)),
+                 "queens": ((1, 1), (2, 0), (4, 1), (8, 1)),
+                 "mandelbrot": ((1, 128), (130, 232154))}
+        for name, inputs in cases.items():
+            for label, (mode, so) in self.variants[name].items():
+                for size, expected in inputs:
+                    with self.subTest(workload=name, variant=label, size=size):
+                        sample = self.sample(mode, so, size)
+                        self.assertEqual((sample["result"], sample["result_final"]), (expected, expected))
+                        self.assertEqual((sample["validate_steps"], sample["steps"], sample["samples"]), (1, 3, 1))
+
+    def test_size_outside_fixed_reference_capacity_is_rejected(self):
+        for name, size in (("sieve", 5001), ("queens", 9)):
+            for label, (mode, so) in self.variants[name].items():
+                if mode != "ref":
+                    continue
+                with self.subTest(workload=name, variant=label):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        self.sample(mode, so, size)
+
+    def test_bad_sizes_and_legacy_reference(self):
+        mode, so = self.variants["sieve"]["C (gcc -O2)"]
+        for value in ("0", "4294967296", "30bad"):
+            with self.subTest(size=value), self.assertRaises(subprocess.CalledProcessError):
+                self.sample(mode, so, value)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.sample("ref", self.legacy, 30)
+        sample = json.loads(runner.output(self.host, "ref", self.legacy, "--steps", "1",
+                                          "--samples", "1", "--warmup", "1", "--validate", "1"))
+        self.assertEqual((sample["result"], sample["result_final"]),
+                         (runner.steady.EXPECTED["arith"], runner.steady.EXPECTED["arith"]))
+
+    def test_o3_changes_only_optimization_flag(self):
+        self.assertEqual(runner.C_FLAGS[3], ["-O3" if flag == "-O2" else flag for flag in runner.C_FLAGS[2]])
+        self.assertEqual(runner.C_FLAGS[2], runner.steady.SHIPPED_FLAGS)
+
+
+@unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG"),
+                     "requires AWFY_CHECKOUT and AGENTLANG")
+class RunnerReportTests(unittest.TestCase):
+    def test_report_contains_same_compiler_ratios(self):
+        compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
+        rounds = 3 * len(compilers) + 4
+        sizes = {name: (size, expected, 1, 1, 1, 1)
+                 for name, (size, expected, *_) in runner.CASES.items()}
+        affinity = os.sched_getaffinity(0)
+        args = ["run.py", os.environ["AWFY_CHECKOUT"], "--agentlang", os.environ["AGENTLANG"],
+                "--rounds", str(rounds)]
+        try:
+            with mock.patch.object(sys, "argv", args), mock.patch.object(runner, "CASES", sizes), \
+                 mock.patch.object(runner, "java_tools", return_value={"java": None, "javac": None}), \
+                 contextlib.redirect_stdout(io.StringIO()) as stdout:
+                runner.run()
+            report = json.loads(stdout.getvalue())
+        finally:
+            os.sched_setaffinity(0, affinity)
+        for name in sizes:
+            workload = report["workloads"][name]
+            for cc in compilers:
+                for level in (2, 3):
+                    key = f"agentlang ({cc}) / C ({cc} -O{level})"
+                    self.assertAlmostEqual(workload["agentlang_c_ratio"][key],
+                                           workload["median_ns"][f"agentlang ({cc})"] /
+                                           workload["median_ns"][f"C ({cc} -O{level})"])
+
+
+if __name__ == "__main__":
+    unittest.main()

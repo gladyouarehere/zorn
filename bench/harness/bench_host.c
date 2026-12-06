@@ -1,7 +1,7 @@
 /* bench_host: the in-process measurement harness of the steady-state benchmarks (tk-fe5ae0).
  *
- *   bench_host step  CELL.so --steps N --samples K [--warmup W] [--validate V]
- *   bench_host ref   REF.so  --steps N --samples K [--warmup W] [--validate V]
+ *   bench_host step  CELL.so --steps N --samples K [--warmup W] [--validate V] [--size N]
+ *   bench_host ref   REF.so  --steps N --samples K [--warmup W] [--validate V] [--size N]
  *   bench_host guard CELL.so --calls N --samples K [--freq-file PATH]
  *   bench_host clone CELL.so --runs R
  *
@@ -70,9 +70,12 @@ static int open_user_cycles(void)
 typedef struct {
     const char *mode, *so_path, *freq_file;
     unsigned long steps, samples, warmup, validate, runs;
+    uint32_t input_size;
+    bool has_size;
 
     const al_cell_descriptor_t *d;
     const bench_ref_t *ref;
+    int (*ref_set_size)(void *, uint32_t);
     al_ctx_t ctx;
     al_ctx_host_t hctx;
     al_resources_t resources;
@@ -328,7 +331,25 @@ static bool cell_start(bench_t *b, al_guard_t *g)
         return false;
     }
     memset(b->state, 0, st->size);
-    if (!guarded(b, g, call_init, "init") || !guarded(b, g, call_invariants, "invariants")) return false;
+    if (!guarded(b, g, call_init, "init")) return false;
+    if (b->has_size) {
+        bool found = false;
+        if (st->kind == AL_K_STRUCT) {
+            for (uint32_t i = 0; i < st->count; i++) {
+                const al_field_desc_t *f = &st->fields[i];
+                if (!strcmp(f->name, "size") && b->d->types[f->type].kind == AL_K_U32) {
+                    memcpy((unsigned char *)b->state + f->offset, &b->input_size, sizeof b->input_size);
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found) {
+            b->error = "the state has no u32 field named size";
+            return false;
+        }
+    }
+    if (!guarded(b, g, call_invariants, "invariants")) return false;
     if (b->invariant >= 0) {
         b->error = "invariant violated after init";
         return false;
@@ -409,6 +430,10 @@ static void ref_mode(bench_t *b)
     }
     memset(b->state, 0, size);
     b->ref->init(b->state);
+    if (b->has_size && !b->ref_set_size(b->state, b->input_size)) {
+        b->error = "invalid reference input size";
+        return;
+    }
     for (unsigned long v = 0; v < b->validate; v++) b->ref->step(b->state, DT);
     ref_result(b, b->result, sizeof b->result);
     time_steps(b, NULL);
@@ -484,7 +509,7 @@ static void print_ns(const double *v, size_t n)
 int main(int argc, char **argv)
 {
     static const char usage[] = "bench_host step|ref|guard|clone SO [--steps N] [--calls N] [--samples K] "
-                                "[--warmup W] [--validate V] [--runs R] [--freq-file PATH]";
+                                "[--warmup W] [--validate V] [--runs R] [--freq-file PATH] [--size N]";
     bench_t b = {.steps = 10, .samples = 5, .warmup = 2, .validate = 3, .runs = 5, .invariant = -1};
     if (argc < 3) return fail("usage", usage);
     b.mode = argv[1];
@@ -496,7 +521,15 @@ int main(int argc, char **argv)
             b.freq_file = argv[++i];
             continue;
         }
-        unsigned long v = strtoul(argv[++i], NULL, 10);
+        char *end;
+        const char *number = argv[++i];
+        unsigned long v = strtoul(number, &end, 10);
+        if (!strcmp(a, "--size")) {
+            if (!v || v > UINT32_MAX || end == number || *end) return fail("usage", "size must fit a positive u32");
+            b.has_size = true;
+            b.input_size = (uint32_t)v;
+            continue;
+        }
         if (!strcmp(a, "--steps") || !strcmp(a, "--calls")) b.steps = v;
         else if (!strcmp(a, "--samples")) b.samples = v;
         else if (!strcmp(a, "--warmup")) b.warmup = v;
@@ -506,6 +539,7 @@ int main(int argc, char **argv)
     }
     bool is_ref = !strcmp(b.mode, "ref"), is_clone = !strcmp(b.mode, "clone");
     if (!is_ref && !is_clone && strcmp(b.mode, "step") && strcmp(b.mode, "guard")) return fail("usage", usage);
+    if (b.has_size && strcmp(b.mode, "step") && !is_ref) return fail("usage", "--size requires step or ref");
     if (!b.steps || !b.samples || !b.runs) return fail("usage", "counts must be positive");
     size_t n_ns = is_clone ? b.runs : b.samples;
     if (!(b.ns = calloc(n_ns, sizeof(double))) || !(b.wall_ns = calloc(n_ns, sizeof(double))) ||
@@ -522,6 +556,11 @@ int main(int argc, char **argv)
         const bench_ref_t *(*describe)(void) = NULL;
         memcpy(&describe, &sym, sizeof describe);
         if (!describe || !(b.ref = describe())) return fail("dlsym", BENCH_REF_SYMBOL);
+        if (b.has_size) {
+            sym = dlsym(dl, BENCH_REF_SET_SIZE_SYMBOL);
+            memcpy(&b.ref_set_size, &sym, sizeof b.ref_set_size);
+            if (!b.ref_set_size) return fail("dlsym", BENCH_REF_SET_SIZE_SYMBOL);
+        }
     } else if (!load_cell(&b, dl, &why)) {
         return fail("load", why);
     }
