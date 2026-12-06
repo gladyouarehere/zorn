@@ -39,7 +39,7 @@ measure the game, HTTP server, CLI startup, word count and a live handler edit. 
 `sh tests/e2e/linux-language/perf.sh` to print the checked measurements.
 
 **Cross-language kernels.** The [Are We Fast Yet? comparison](cross-language/README.md) runs
-Sieve, Queens and Mandelbrot in agentlang, C++, Rust and Python on one pinned CPU.
+Sieve, Queens and Mandelbrot in agentlang, C++, Rust, Zig and Python on one pinned CPU.
 
 **Compiler scaling.** `python3 -IB bench/check_scaling.py BEFORE_CLI AFTER_CLI --cpu 5`
 times two release builds checking 2,500 functions and calls or an enum with 4,096 mixed

@@ -29,6 +29,9 @@ CASES = {
 }
 CPP_FLAGS = ["-std=c++17", "-O2", "-ffp-contract=off", "-fPIC", "-shared", "-fvisibility=hidden"]
 RUST_FLAGS = ["--edition=2024", "-C", "opt-level=2", "-C", "relocation-model=pic", "--crate-type=staticlib"]
+ZIG_FLAGS = ["-target", "native", "-mcpu", "baseline", "-fPIC", "-fcompiler-rt"]
+ZIG_MODES = ("ReleaseSafe", "ReleaseFast")
+ZIG_LINK_FLAGS = ["-Wl,--exclude-libs,ALL", "-Wl,-z,defs"]
 
 
 def output(*args, **kwargs):
@@ -77,8 +80,14 @@ def build(out, upstream, cli, has_clang):
         cpp_variants = [
             ("C++ (upstream)", f"{name}-cpp-upstream.so", [f"-DAWFY_{name.upper()}"]),
             ("C++ (matched)", f"{name}-cpp-matched.so", [f"-DAWFY_MATCHED_{name.upper()}"]),
-            ("Rust", f"{name}-rust.so", ["-DAWFY_RUST", str(rust_lib)]),
+            ("Rust", f"{name}-rust.so", ["-DAWFY_KERNEL", str(rust_lib)]),
         ]
+        for mode in ZIG_MODES:
+            zig_lib = out / f"lib{name}_zig_{mode}.a"
+            output("zig", "build-lib", *ZIG_FLAGS, "-O", mode, "--cache-dir", out / "zig-cache",
+                   f"-femit-bin={zig_lib}", HERE / (name + ".zig"))
+            cpp_variants.append((f"Zig ({mode})", f"{name}-zig-{mode}.so",
+                                 ["-DAWFY_KERNEL", str(zig_lib), *ZIG_LINK_FLAGS]))
         for label, filename, extra in cpp_variants:
             so = out / filename
             output("g++", *CPP_FLAGS,
@@ -107,7 +116,7 @@ def conditions(cpu):
 def run():
     has_clang = shutil.which("clang") is not None
     languages = (["agentlang (gcc)", "agentlang (clang)"] if has_clang else ["agentlang (gcc)"]) + [
-        "C++ (upstream)", "C++ (matched)", "Rust", "Python"
+        "C++ (upstream)", "C++ (matched)", "Rust", *(f"Zig ({mode})" for mode in ZIG_MODES), "Python"
     ]
     n_langs = len(languages)
 
@@ -130,6 +139,7 @@ def run():
         p.error("upstream source directories have local changes")
 
     tools = {name: output(name, "--version").splitlines()[0] for name in ("gcc", "g++", "rustc")}
+    tools["zig"] = output("zig", "version")
     if has_clang:
         tools["clang"] = output("clang", "--version").splitlines()[0]
 
@@ -143,10 +153,12 @@ def run():
         "rounds": args.rounds,
         "validation_steps": 1,
         "tools": tools,
-        "flags": {"cpp": " ".join(CPP_FLAGS), "rust": " ".join(RUST_FLAGS)},
+        "flags": {"cpp": " ".join(CPP_FLAGS), "rust": " ".join(RUST_FLAGS),
+                  "zig": {mode: " ".join([*ZIG_FLAGS, "-O", mode]) for mode in ZIG_MODES},
+                  "zig_link": " ".join(ZIG_LINK_FLAGS)},
         "python": platform.python_implementation() + " " + platform.python_version(),
         "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                   if f.suffix in (".rs", ".al", ".cpp", ".py")},
+                   if f.suffix in (".rs", ".zig", ".al", ".cpp", ".py")},
         "workloads": {},
     }
     with tempfile.TemporaryDirectory(prefix="al-awfy-") as tmp:
