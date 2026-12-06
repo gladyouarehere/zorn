@@ -1,11 +1,11 @@
 ---
 id: tk-ec9f9c
-type: idea
+type: task
 status: open
 priority: high
 title: Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages
 created_at: 2026-12-06T18:19:41Z
-updated_at: 2026-12-06T18:19:41Z
+updated_at: 2026-12-06T19:45:03Z
 created_by: agent
 tags: benchmark, ecs, arena, cross-language
 depends_on:
@@ -19,3 +19,4 @@ Requirements:
 
 ## Log
 - 2026-12-06T18:19:41Z [agent] created
+- 2026-12-06T19:45:03Z [agent] updated

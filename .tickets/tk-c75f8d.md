@@ -1,11 +1,11 @@
 ---
 id: tk-c75f8d
-type: idea
+type: task
 status: open
 priority: low
 title: Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks
 created_at: 2026-12-06T18:17:01Z
-updated_at: 2026-12-06T18:17:01Z
+updated_at: 2026-12-06T19:45:03Z
 created_by: agent
 tags: benchmark, dotnet, csharp, cross-language
 depends_on:
@@ -19,3 +19,4 @@ Requirements:
 
 ## Log
 - 2026-12-06T18:17:01Z [agent] created
+- 2026-12-06T19:45:03Z [agent] updated

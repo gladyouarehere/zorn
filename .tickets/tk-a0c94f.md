@@ -1,11 +1,11 @@
 ---
 id: tk-a0c94f
-type: idea
+type: task
 status: open
 priority: high
 title: Add sustained multi-client HTTP/1.1 server load and tail-latency benchmark across languages
 created_at: 2026-12-06T18:18:27Z
-updated_at: 2026-12-06T18:18:27Z
+updated_at: 2026-12-06T19:45:03Z
 created_by: agent
 tags: benchmark, network, http, cross-language
 depends_on:
@@ -19,3 +19,4 @@ Requirements:
 
 ## Log
 - 2026-12-06T18:18:27Z [agent] created
+- 2026-12-06T19:45:03Z [agent] updated

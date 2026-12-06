@@ -8,82 +8,82 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
-| [tk-056d05](.tickets/tk-056d05.md) | open | high | idea | Add Zig (ReleaseSafe and ReleaseFast) runner to cross-language benchmarks |  |
-| [tk-16ab53](.tickets/tk-16ab53.md) | open | high | idea | Add Java (OpenJDK/HotSpot) runner to cross-language benchmark harness |  |
-| [tk-23674d](.tickets/tk-23674d.md) | open | high | idea | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
-| [tk-3ea687](.tickets/tk-3ea687.md) | open | high | idea | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
-| [tk-7f44b2](.tickets/tk-7f44b2.md) | open | high | idea | Add Go runner to cross-language benchmark harness |  |
+| [tk-056d05](.tickets/tk-056d05.md) | open | high | task | Add Zig (ReleaseSafe and ReleaseFast) runner to cross-language benchmarks |  |
+| [tk-16ab53](.tickets/tk-16ab53.md) | open | high | task | Add Java (OpenJDK/HotSpot) runner to cross-language benchmark harness |  |
+| [tk-23674d](.tickets/tk-23674d.md) | open | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
+| [tk-3ea687](.tickets/tk-3ea687.md) | open | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
+| [tk-7f44b2](.tickets/tk-7f44b2.md) | open | high | task | Add Go runner to cross-language benchmark harness |  |
 | [tk-8357d6](.tickets/tk-8357d6.md) | open | high | improvement | Build automated anti-cheating and fairness auditor for cross-language benchmarks |  |
-| [tk-9927a7](.tickets/tk-9927a7.md) | open | high | idea | Port AWFY Towers benchmark (Arena and Handle stress) across languages |  |
+| [tk-9927a7](.tickets/tk-9927a7.md) | open | high | task | Port AWFY Towers benchmark (Arena and Handle stress) across languages |  |
 | [tk-a5b7fe](.tickets/tk-a5b7fe.md) | open | high | improvement | Add multi-size scaling sweeps to cross-language benchmarks |  |
-| [tk-a9b0f7](.tickets/tk-a9b0f7.md) | open | high | idea | Port AWFY NBody benchmark (5-planet symplectic integrator) across languages |  |
-| [tk-b56002](.tickets/tk-b56002.md) | open | high | idea | Port AWFY Json macro-benchmark (recursive-descent parser) across languages |  |
-| [tk-c06631](.tickets/tk-c06631.md) | open | high | idea | Add JavaScript and TypeScript (Node.js V8, Bun, Deno) runner to cross-language benchmarks |  |
-| [tk-c46eb7](.tickets/tk-c46eb7.md) | open | high | idea | Port AWFY Richards macro-benchmark (OS scheduler simulation) across languages |  |
-| [tk-f2befe](.tickets/tk-f2befe.md) | open | high | idea | Add cross-language memory footprint (RSS/PSS) and allocation-rate benchmark suite |  |
-| [tk-fa9150](.tickets/tk-fa9150.md) | open | high | idea | Port AWFY List benchmark (Takeuchi linked-list recursion) across languages |  |
-| [tk-232de3](.tickets/tk-232de3.md) | open | high | idea | Port Benchmarks Game fannkuch-redux and spectral-norm across languages |  |
-| [tk-34f694](.tickets/tk-34f694.md) | open | high | idea | Add String, UTF-8, substring-search, and CSV/log-parser benchmark suite across languages |  |
-| [tk-4b68ea](.tickets/tk-4b68ea.md) | open | high | idea | Add hash-map benchmark suite comparing stdlib/textmap against HashMap/unordered&#95;map/dict across languages |  |
-| [tk-665d7a](.tickets/tk-665d7a.md) | open | high | idea | Add graph and pathfinding benchmark suite (Dijkstra, A&#42;, BFS/DFS, topological sort) |  |
-| [tk-6c3bab](.tickets/tk-6c3bab.md) | open | high | idea | Add sorting and searching benchmark suite (quicksort, mergesort, heapsort, radix, binary search) |  |
-| [tk-a0c94f](.tickets/tk-a0c94f.md) | open | high | idea | Add sustained multi-client HTTP/1.1 server load and tail-latency benchmark across languages |  |
-| [tk-b52555](.tickets/tk-b52555.md) | open | high | idea | Port Benchmarks Game binary-trees, fasta, and revcomp across languages |  |
-| [tk-e03f62](.tickets/tk-e03f62.md) | open | high | idea | Add hashing, checksum, and lossless compression benchmark suite (SHA-256, CRC32, FNV-1a, LZ4/RLE) |  |
-| [tk-e745c6](.tickets/tk-e745c6.md) | open | high | idea | Add multi-megabyte CLI file I/O and word-count benchmark (1 MiB to 100 MiB multilingual UTF-8) |  |
-| [tk-2d7f98](.tickets/tk-2d7f98.md) | open | high | idea | Add realistic multi-module compiler throughput, peak RSS, and incremental patch-verification scaling benchmark |  |
+| [tk-a9b0f7](.tickets/tk-a9b0f7.md) | open | high | task | Port AWFY NBody benchmark (5-planet symplectic integrator) across languages |  |
+| [tk-b56002](.tickets/tk-b56002.md) | open | high | task | Port AWFY Json macro-benchmark (recursive-descent parser) across languages |  |
+| [tk-c06631](.tickets/tk-c06631.md) | open | high | task | Add JavaScript and TypeScript (Node.js V8, Bun, Deno) runner to cross-language benchmarks |  |
+| [tk-c46eb7](.tickets/tk-c46eb7.md) | open | high | task | Port AWFY Richards macro-benchmark (OS scheduler simulation) across languages |  |
+| [tk-f2befe](.tickets/tk-f2befe.md) | open | high | task | Add cross-language memory footprint (RSS/PSS) and allocation-rate benchmark suite |  |
+| [tk-fa9150](.tickets/tk-fa9150.md) | open | high | task | Port AWFY List benchmark (Takeuchi linked-list recursion) across languages |  |
+| [tk-232de3](.tickets/tk-232de3.md) | open | high | task | Port Benchmarks Game fannkuch-redux and spectral-norm across languages |  |
+| [tk-34f694](.tickets/tk-34f694.md) | open | high | task | Add String, UTF-8, substring-search, and CSV/log-parser benchmark suite across languages |  |
+| [tk-4b68ea](.tickets/tk-4b68ea.md) | open | high | task | Add hash-map benchmark suite comparing stdlib/textmap against HashMap/unordered&#95;map/dict across languages |  |
+| [tk-665d7a](.tickets/tk-665d7a.md) | open | high | task | Add graph and pathfinding benchmark suite (Dijkstra, A&#42;, BFS/DFS, topological sort) |  |
+| [tk-6c3bab](.tickets/tk-6c3bab.md) | open | high | task | Add sorting and searching benchmark suite (quicksort, mergesort, heapsort, radix, binary search) |  |
+| [tk-a0c94f](.tickets/tk-a0c94f.md) | open | high | task | Add sustained multi-client HTTP/1.1 server load and tail-latency benchmark across languages |  |
+| [tk-b52555](.tickets/tk-b52555.md) | open | high | task | Port Benchmarks Game binary-trees, fasta, and revcomp across languages |  |
+| [tk-e03f62](.tickets/tk-e03f62.md) | open | high | task | Add hashing, checksum, and lossless compression benchmark suite (SHA-256, CRC32, FNV-1a, LZ4/RLE) |  |
+| [tk-e745c6](.tickets/tk-e745c6.md) | open | high | task | Add multi-megabyte CLI file I/O and word-count benchmark (1 MiB to 100 MiB multilingual UTF-8) |  |
+| [tk-2d7f98](.tickets/tk-2d7f98.md) | open | high | task | Add realistic multi-module compiler throughput, peak RSS, and incremental patch-verification scaling benchmark |  |
 | [tk-3dee1c](.tickets/tk-3dee1c.md) | open | high | improvement | Strip-mine bounded non-unit-stride while loops and diagnose Clang codegen regressions on Mandelbrot and Sieve |  |
 | [tk-436a5b](.tickets/tk-436a5b.md) | open | high | improvement | Eliminate redundant safepoint polls on array-repeat initializers and coalesce safe leaf-helper checks |  |
-| [tk-8d7f96](.tickets/tk-8d7f96.md) | open | high | idea | Add continuous fuzzing and property-based testing harness for compiler frontend, verifier, reflection, and checkpoints |  |
+| [tk-8d7f96](.tickets/tk-8d7f96.md) | open | high | task | Add continuous fuzzing and property-based testing harness for compiler frontend, verifier, reflection, and checkpoints |  |
 | [tk-d35040](.tickets/tk-d35040.md) | open | high | improvement | Optimize stdlib/textmap remove() from O(cap + n) full-table rehash to amortized O(1) |  |
-| [tk-d9c714](.tickets/tk-d9c714.md) | open | high | idea | Add live hot-reload and state-migration latency benchmark for Linux 1.0 owned types |  |
-| [tk-79dbee](.tickets/tk-79dbee.md) | open | high | idea | Add real-time audio DSP synthesis and biquad/FIR filtering jitter benchmark across languages |  |
-| [tk-ec9f9c](.tickets/tk-ec9f9c.md) | open | high | idea | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
+| [tk-d9c714](.tickets/tk-d9c714.md) | open | high | task | Add live hot-reload and state-migration latency benchmark for Linux 1.0 owned types |  |
+| [tk-79dbee](.tickets/tk-79dbee.md) | open | high | task | Add real-time audio DSP synthesis and biquad/FIR filtering jitter benchmark across languages |  |
+| [tk-ec9f9c](.tickets/tk-ec9f9c.md) | open | high | task | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
 | [tk-061460](.tickets/tk-061460.md) | open | high | bug | Verify rebuilt ir&#95;hash and bundle&#95;hash against package.json on package rebuild and agentlang run |  |
 | [tk-2c8ebf](.tickets/tk-2c8ebf.md) | open | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
 | [tk-3cd2e8](.tickets/tk-3cd2e8.md) | open | medium | idea | Run ordinary project functions during a build and reuse their results in a live program |  |
 | [tk-41e2a7](.tickets/tk-41e2a7.md) | open | medium | idea | Inspect declared fields at compile time to generate a typed property editor |  |
 | [tk-3cf5ae](.tickets/tk-3cf5ae.md) | open | medium | idea | Explain generated declarations at their source before a live edit |  |
-| [tk-89eb7d](.tickets/tk-89eb7d.md) | open | medium | idea | Compare binary I/O and text processing across languages on a shared corpus |  |
-| [tk-b8d307](.tickets/tk-b8d307.md) | open | medium | idea | Attribute the gaps in the Sieve, Queens and Mandelbrot comparisons |  |
-| [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | idea | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
-| [tk-195677](.tickets/tk-195677.md) | open | medium | idea | Port AWFY Havlak macro-benchmark (CFG loop recognition) across languages |  |
-| [tk-37f6ce](.tickets/tk-37f6ce.md) | open | medium | idea | Port AWFY CD macro-benchmark (aircraft collision detector with red-black tree) |  |
-| [tk-3f13e8](.tickets/tk-3f13e8.md) | open | medium | idea | Port AWFY Permute benchmark across agentlang and reference languages |  |
-| [tk-46066e](.tickets/tk-46066e.md) | open | medium | idea | Add LuaJIT, Lua, PyPy, and Ruby (YJIT) runners to cross-language benchmarks |  |
-| [tk-70baf6](.tickets/tk-70baf6.md) | open | medium | idea | Port AWFY DeltaBlue macro-benchmark (incremental constraint solver) across languages |  |
-| [tk-9710d2](.tickets/tk-9710d2.md) | open | medium | idea | Add cross-language cold startup, binary size, and compile-time benchmark suite |  |
-| [tk-a8f435](.tickets/tk-a8f435.md) | open | medium | idea | Port AWFY Bounce benchmark (100 bouncing balls) across languages |  |
+| [tk-89eb7d](.tickets/tk-89eb7d.md) | open | medium | task | Compare binary I/O and text processing across languages on a shared corpus |  |
+| [tk-b8d307](.tickets/tk-b8d307.md) | open | medium | task | Attribute the gaps in the Sieve, Queens and Mandelbrot comparisons |  |
+| [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
+| [tk-195677](.tickets/tk-195677.md) | open | medium | task | Port AWFY Havlak macro-benchmark (CFG loop recognition) across languages |  |
+| [tk-37f6ce](.tickets/tk-37f6ce.md) | open | medium | task | Port AWFY CD macro-benchmark (aircraft collision detector with red-black tree) |  |
+| [tk-3f13e8](.tickets/tk-3f13e8.md) | open | medium | task | Port AWFY Permute benchmark across agentlang and reference languages |  |
+| [tk-46066e](.tickets/tk-46066e.md) | open | medium | task | Add LuaJIT, Lua, PyPy, and Ruby (YJIT) runners to cross-language benchmarks |  |
+| [tk-70baf6](.tickets/tk-70baf6.md) | open | medium | task | Port AWFY DeltaBlue macro-benchmark (incremental constraint solver) across languages |  |
+| [tk-9710d2](.tickets/tk-9710d2.md) | open | medium | task | Add cross-language cold startup, binary size, and compile-time benchmark suite |  |
+| [tk-a8f435](.tickets/tk-a8f435.md) | open | medium | task | Port AWFY Bounce benchmark (100 bouncing balls) across languages |  |
 | [tk-d7ba4f](.tickets/tk-d7ba4f.md) | open | medium | improvement | Add Linux perf&#95;event&#95;open hardware PMU counters to bench&#95;host and cross-language runner |  |
-| [tk-2f6e2f](.tickets/tk-2f6e2f.md) | open | medium | idea | Add dense linear algebra, FFT, and software rasterizer/raytracer benchmark suite |  |
+| [tk-2f6e2f](.tickets/tk-2f6e2f.md) | open | medium | task | Add dense linear algebra, FFT, and software rasterizer/raytracer benchmark suite |  |
 | [tk-2fc934](.tickets/tk-2fc934.md) | open | medium | improvement | Poll the X11 display file descriptor alongside the host socket in providers/window/window.c |  |
-| [tk-2ffdb2](.tickets/tk-2ffdb2.md) | open | medium | idea | Add managed two-UID production boundary overhead benchmark |  |
+| [tk-2ffdb2](.tickets/tk-2ffdb2.md) | open | medium | task | Add managed two-UID production boundary overhead benchmark |  |
 | [tk-378ed3](.tickets/tk-378ed3.md) | open | medium | bug | Decouple reference-machine diff check in tests/e2e/linux-language/tune.sh from make test and release.sh |  |
-| [tk-41ac12](.tickets/tk-41ac12.md) | open | medium | idea | Add durable checkpoint write/restore and journal replay benchmark for Linux 1.0 schemas |  |
+| [tk-41ac12](.tickets/tk-41ac12.md) | open | medium | task | Add durable checkpoint write/restore and journal replay benchmark for Linux 1.0 schemas |  |
 | [tk-6094ee](.tickets/tk-6094ee.md) | open | medium | task | Coordinate package and CLI version bump from 0.6.0 to 1.0.0 |  |
 | [tk-915e6c](.tickets/tk-915e6c.md) | open | medium | improvement | Add per-stage monotonic timestamps to the interactive game and render pipeline benchmark |  |
 | [tk-d3cabe](.tickets/tk-d3cabe.md) | open | medium | improvement | Extend byte&#95;fill codegen optimization in al-codegen-c to cover short constant-range loops (&#60;= 4096) |  |
-| [tk-e5d941](.tickets/tk-e5d941.md) | open | medium | idea | Add process spawn, pipe streaming, poll fan-in, and Unix RPC throughput benchmark |  |
-| [tk-ebd23a](.tickets/tk-ebd23a.md) | open | medium | idea | Add benchmark history tracker, regression alert dashboard, and Linux aarch64 portability benchmark target |  |
+| [tk-e5d941](.tickets/tk-e5d941.md) | open | medium | task | Add process spawn, pipe streaming, poll fan-in, and Unix RPC throughput benchmark |  |
+| [tk-ebd23a](.tickets/tk-ebd23a.md) | open | medium | task | Add benchmark history tracker, regression alert dashboard, and Linux aarch64 portability benchmark target |  |
 | [tk-025c77](.tickets/tk-025c77.md) | open | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
-| [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | idea | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
-| [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | idea | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
-| [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | idea | Explore a Language Server Protocol (LSP) prototype reusing al-syntax and al-check |  |
-| [tk-3cfb02](.tickets/tk-3cfb02.md) | open | medium | idea | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
-| [tk-4570b7](.tickets/tk-4570b7.md) | open | medium | idea | Add canonical source formatter (agentlang fmt) built on al-syntax |  |
-| [tk-57c2fe](.tickets/tk-57c2fe.md) | open | medium | idea | Add bytecode VM interpreter and AST evaluator dispatch benchmark across languages |  |
-| [tk-5905de](.tickets/tk-5905de.md) | open | medium | idea | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
-| [tk-6f3d64](.tickets/tk-6f3d64.md) | open | medium | idea | Add game AI search and cellular-automata benchmark (alpha-beta pruning, MCTS, Game of Life) |  |
-| [tk-7ef1c2](.tickets/tk-7ef1c2.md) | open | medium | idea | Add binary wire-protocol codec benchmark (MessagePack, CBOR, Protobuf varint, WebSocket framing) |  |
+| [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
+| [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
+| [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Explore a Language Server Protocol (LSP) prototype reusing al-syntax and al-check |  |
+| [tk-3cfb02](.tickets/tk-3cfb02.md) | open | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
+| [tk-4570b7](.tickets/tk-4570b7.md) | open | medium | task | Add canonical source formatter (agentlang fmt) built on al-syntax |  |
+| [tk-57c2fe](.tickets/tk-57c2fe.md) | open | medium | task | Add bytecode VM interpreter and AST evaluator dispatch benchmark across languages |  |
+| [tk-5905de](.tickets/tk-5905de.md) | open | medium | task | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
+| [tk-6f3d64](.tickets/tk-6f3d64.md) | open | medium | task | Add game AI search and cellular-automata benchmark (alpha-beta pruning, MCTS, Game of Life) |  |
+| [tk-7ef1c2](.tickets/tk-7ef1c2.md) | open | medium | task | Add binary wire-protocol codec benchmark (MessagePack, CBOR, Protobuf varint, WebSocket framing) |  |
 | [tk-7f4ee3](.tickets/tk-7f4ee3.md) | open | medium | improvement | Add differential compiler verification comparing GCC vs Clang generated cells across the full conformance corpus |  |
-| [tk-b95675](.tickets/tk-b95675.md) | open | medium | idea | Add regex NFA/DFA state-machine and lexer/tokenizer benchmark suite across languages |  |
-| [tk-dda221](.tickets/tk-dda221.md) | open | medium | idea | Add durable store journal inspector and time-travel state diff tool |  |
+| [tk-b95675](.tickets/tk-b95675.md) | open | medium | task | Add regex NFA/DFA state-machine and lexer/tokenizer benchmark suite across languages |  |
+| [tk-dda221](.tickets/tk-dda221.md) | open | medium | task | Add durable store journal inspector and time-travel state diff tool |  |
 | [tk-5ea4eb](.tickets/tk-5ea4eb.md) | open | medium | bug | Explicitly reject excess client connections in providers/sound/sound.c when CLIENTS&#95;MAX is reached |  |
 | [tk-9361ca](.tickets/tk-9361ca.md) | open | medium | bug | Propagate ASan builds to providers and perf.sh under make asan and guard redundant rebuilds in E2E scripts |  |
 | [tk-2c3eb8](.tickets/tk-2c3eb8.md) | open | medium | bug | Fix suite-level skip diagnostics in tests/e2e/run.sh and add sound-playback preflight checks to release.sh |  |
 | [tk-3f6413](.tickets/tk-3f6413.md) | open | medium | improvement | Upgrade bench/linux&#95;application.py CLI corpus, sample counts (p95 &#33;= max), and startup wait polling |  |
 | [tk-9c7165](.tickets/tk-9c7165.md) | open | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
-| [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | idea | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
+| [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-7f848c](.tickets/tk-7f848c.md) | open | low | bug | Replace hardcoded clang 23.1.3 patch version check in bench/steady/steady.py |  |
 | [tk-15a252](.tickets/tk-15a252.md) | open | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
 

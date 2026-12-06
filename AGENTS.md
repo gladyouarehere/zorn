@@ -55,16 +55,19 @@ If a proposed feature violates any of the 10 Core Principles or touches an Expli
 
 ## Working with `agenticket`
 
-The shared ticket store is `.tickets/*.md`. The active assignment is the [Linux language 1.0 queue](README.md#linux-language-10-implementation-queue), tag `linux-1.0`, under DESIGN.md §10.6 and amendments A59–A60. v0.6 and earlier queues are historical.
+The shared ticket store is `.tickets/*.md`. The [Linux language 1.0 queue](README.md#linux-language-10-implementation-queue) (`linux-1.0`, all 35 tasks) is **complete** and historical, like `v0.6` and earlier queues.
 
-1. For the assigned release, create each implementing agent's dedicated linked worktree from the current release integration base (`origin/main`). Set `RELEASE_TAG` to the assigned release's tag and inspect or atomically claim **only ready release tasks**:
+The active queue is the [post-1.0 backlog](README.md#active-post-10-backlog) (all open `bug`, `improvement`, and `task` tickets — including benchmarks, codegen optimizations, tests, and tooling). Do **not** filter by `--tag linux-1.0` unless explicitly asked to inspect that completed queue.
+
+1. Claim **before** creating a worktree, then create each implementing agent's dedicated linked worktree from the current integration base (`origin/main`):
    ```sh
-   RELEASE_TAG=linux-1.0
-   agenticket list --available --type task --tag "${RELEASE_TAG:?}" --json
-   agenticket claim --next --type task --tag "${RELEASE_TAG:?}" --by "$AGENT_NAME" --ttl 45m --json
+   agenticket list --available --json
+   agenticket claim --next --type bug --by "$AGENT_NAME" --ttl 45m --json         # bugs first (or omit --type)
+   agenticket claim --next --type task --by "$AGENT_NAME" --ttl 45m --json        # or ready tasks / benchmarks
+   agenticket claim --next --by "$AGENT_NAME" --ttl 45m --json                    # highest-priority available ticket
    ```
-   Read the claimed ticket in full (`agenticket show <id> --json`), retain its claim token and renew if needed. If no task is ready, another agent owns it or a prerequisite must land. Do not select an arbitrary unfiltered ticket.
-2. The structured `depends_on` field is enforced by `list --available` and `claim`; inspect `agenticket deps <id> --json`. Phase labels are navigation, not barriers. Every new release assignment gets concrete owned files, observable acceptance, verification commands and `--depends-on` (explicitly empty for roots). Ideas stay **unversioned and outside the ready queue**. Preserve them in §10/the idea archive until admitted; closing an old sketch is not shipping it.
+   Read the claimed ticket in full (`agenticket show <id> --json`), retain its claim token, and renew if needed. Only add `--tag <RELEASE_TAG>` when the user explicitly assigns a specific release tag.
+2. The structured `depends_on` field is enforced by `list --available` and `claim`; inspect `agenticket deps <id> --json`. Phase labels are navigation, not barriers. Every new ticket gets concrete acceptance criteria, verification commands, and `--depends-on` (explicitly `''` for roots). Only language/IR/ABI design proposals (`--type idea`) require DESIGN.md §2.3 review before altering the language specification; open `bug`, `improvement`, and `task` tickets are ready for direct implementation.
 
    | Phase | Tickets (parallel within a phase) |
    |---|---|

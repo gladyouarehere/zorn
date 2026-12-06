@@ -1,11 +1,11 @@
 ---
 id: tk-3cfb02
-type: idea
+type: task
 status: open
 priority: medium
 title: Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages
 created_at: 2026-12-06T18:19:41Z
-updated_at: 2026-12-06T18:19:41Z
+updated_at: 2026-12-06T19:45:03Z
 created_by: agent
 tags: benchmark, fp, physics, cross-language
 depends_on:
@@ -18,3 +18,4 @@ Requirements:
 
 ## Log
 - 2026-12-06T18:19:41Z [agent] created
+- 2026-12-06T19:45:03Z [agent] updated

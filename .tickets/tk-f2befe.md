@@ -1,11 +1,11 @@
 ---
 id: tk-f2befe
-type: idea
+type: task
 status: open
 priority: high
 title: Add cross-language memory footprint (RSS/PSS) and allocation-rate benchmark suite
 created_at: 2026-12-06T18:17:01Z
-updated_at: 2026-12-06T18:17:01Z
+updated_at: 2026-12-06T19:45:03Z
 created_by: agent
 tags: benchmark, memory, cross-language
 depends_on:
@@ -19,3 +19,4 @@ Workloads & metrics:
 
 ## Log
 - 2026-12-06T18:17:01Z [agent] created
+- 2026-12-06T19:45:03Z [agent] updated

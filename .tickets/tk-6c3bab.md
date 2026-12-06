@@ -1,11 +1,11 @@
 ---
 id: tk-6c3bab
-type: idea
+type: task
 status: open
 priority: high
 title: Add sorting and searching benchmark suite (quicksort, mergesort, heapsort, radix, binary search)
 created_at: 2026-12-06T18:18:27Z
-updated_at: 2026-12-06T18:18:27Z
+updated_at: 2026-12-06T19:45:03Z
 created_by: agent
 tags: benchmark, algorithms, seq, cross-language
 depends_on:
@@ -20,3 +20,4 @@ Workloads & anti-cheating checks:
 
 ## Log
 - 2026-12-06T18:18:27Z [agent] created
+- 2026-12-06T19:45:03Z [agent] updated

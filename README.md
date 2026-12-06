@@ -332,13 +332,20 @@ and the operator's is `agentlang --json operator --socket "$RUNTIME/operator.soc
 
 ---
 
-## Linux language 1.0 implementation queue
+## Active post-1.0 backlog
 
-Start with [the one-line program](.tickets/tk-d2b234.md). After it lands, independent language and tooling tasks become available. Use the actual dependency graph to choose work:
+All 35 `linux-1.0` release tasks below are complete. Active work (bugs, codegen/stdlib/provider improvements, cross-language benchmarks, fuzzing, and tooling) is tracked in `.tickets/` without a `linux-1.0` tag. List or claim ready work directly:
 
 ```sh
-agenticket list --available --type task --tag linux-1.0 --json
+agenticket list --available --json
+agenticket claim --next --by "$AGENT_NAME" --ttl 45m --json
 ```
+
+Filter by `--type bug`, `--type improvement`, `--type task`, or `--tag benchmark` when focusing on a specific area. Language/ABI design proposals remain `--type idea` and follow DESIGN.md §2.3 before altering the specification.
+
+## Linux language 1.0 implementation queue
+
+All 35 release tasks for `linux-1.0` are **complete** (historical queue). Inspect them with `agenticket list --all --type task --tag linux-1.0 --json`.
 
 | Milestone | Executable acceptance |
 |---|---|
