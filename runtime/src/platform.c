@@ -7,6 +7,8 @@
 #include <errno.h>
 #include <float.h>
 #include <inttypes.h>
+#include <limits.h>
+#include <poll.h>
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -189,6 +191,33 @@ AL_SERVICE static int64_t al_stderr_write(al_ctx_t *ctx, const al_bytes_t *buf, 
 {
     (void)ctx;
     return stream_write(error_fd, buf, start, count);
+}
+
+AL_SERVICE static int64_t stream_wait_writable(int fd, uint32_t timeout_ms)
+{
+    if (fd < 0) return -EBADF;
+    if (timeout_ms > INT_MAX) return -EINVAL;
+    struct pollfd stream = {.fd = fd, .events = POLLOUT};
+#ifdef __linux__
+    long ready = syscall(SYS_poll, &stream, 1, (int)timeout_ms);
+#else
+    int ready = poll(&stream, 1, (int)timeout_ms);
+#endif
+    if (ready < 0) return -(int64_t)errno;
+    if (stream.revents & POLLNVAL) return -EBADF;
+    return ready;
+}
+
+AL_SERVICE static int64_t al_stdout_wait_writable(al_ctx_t *ctx, uint32_t timeout_ms)
+{
+    (void)ctx;
+    return stream_wait_writable(output_fd, timeout_ms);
+}
+
+AL_SERVICE static int64_t al_stderr_wait_writable(al_ctx_t *ctx, uint32_t timeout_ms)
+{
+    (void)ctx;
+    return stream_wait_writable(error_fd, timeout_ms);
 }
 
 void al_platform_set_output_fd(int fd)
@@ -413,6 +442,12 @@ static const al_platform_import_t imports[] = {
     STREAM_IMPORT(stdin, read, "inout", "Read bytes from standard input."),
     STREAM_IMPORT(stdout, write, "in", "Write bytes to standard output."),
     STREAM_IMPORT(stderr, write, "in", "Write bytes to standard error."),
+    {"al_stdout_wait_writable", "fn al_stdout_wait_writable(u32) caps [stdout] -> i64", "stdout",
+     (al_fnptr_t)al_stdout_wait_writable, "Wait up to a timeout in milliseconds for standard output to become writable.",
+     PARAMS({"value", "u32"}), "i64", true},
+    {"al_stderr_wait_writable", "fn al_stderr_wait_writable(u32) caps [stderr] -> i64", "stderr",
+     (al_fnptr_t)al_stderr_wait_writable, "Wait up to a timeout in milliseconds for standard error to become writable.",
+     PARAMS({"value", "u32"}), "i64", true},
     {"al_arg_count", "fn al_arg_count() caps [args] -> usize", "args",
      (al_fnptr_t)al_arg_count, "Count the program arguments.", NULL, "usize", false},
     {"al_arg_len", "fn al_arg_len(usize) caps [args] -> usize", "args",
