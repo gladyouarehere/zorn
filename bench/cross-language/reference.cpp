@@ -46,59 +46,59 @@ struct MatchedBoard {
     int32_t queen_rows[8];
 };
 
-static bool matched_get_rc(const MatchedBoard &b, size_t r, size_t c) {
-    return b.free_rows[r] && b.free_maxs[c + r] && b.free_mins[c + 7 - r];
+static bool matched_get_rc(const MatchedBoard &b, size_t r, size_t c, size_t size) {
+    return b.free_rows[r] && b.free_maxs[c + r] && b.free_mins[c + size - 1 - r];
 }
 
-static void matched_set_rc(MatchedBoard &b, size_t r, size_t c, bool free) {
+static void matched_set_rc(MatchedBoard &b, size_t r, size_t c, size_t size, bool free) {
     b.free_rows[r] = free;
     b.free_maxs[c + r] = free;
-    b.free_mins[c + 7 - r] = free;
+    b.free_mins[c + size - 1 - r] = free;
 }
 
-static bool matched_place_queen(MatchedBoard &b, size_t c) {
-    for (size_t r = 0; r < 8; ++r) {
-        if (matched_get_rc(b, r, c)) {
+static bool matched_place_queen(MatchedBoard &b, size_t c, size_t size) {
+    for (size_t r = 0; r < size; ++r) {
+        if (matched_get_rc(b, r, c, size)) {
             b.queen_rows[r] = static_cast<int32_t>(c);
-            matched_set_rc(b, r, c, false);
-            if (c == 7) {
+            matched_set_rc(b, r, c, size, false);
+            if (c + 1 == size) {
                 return true;
             }
-            if (matched_place_queen(b, c + 1)) {
+            if (matched_place_queen(b, c + 1, size)) {
                 return true;
             }
-            matched_set_rc(b, r, c, true);
+            matched_set_rc(b, r, c, size, true);
         }
     }
     return false;
 }
 
-static bool matched_solve_queen() {
+static bool matched_solve_queen(size_t size) {
     MatchedBoard b;
     std::fill_n(b.free_rows, 8, true);
     std::fill_n(b.free_maxs, 16, true);
     std::fill_n(b.free_mins, 16, true);
     std::fill_n(b.queen_rows, 8, -1);
     __asm__ __volatile__("" : "+m"(b) : : "memory");
-    bool ok = matched_place_queen(b, 0);
+    bool ok = matched_place_queen(b, 0, size);
     __asm__ __volatile__("" : "+m"(b) : : "memory");
     if (!ok) {
         return false;
     }
     int32_t cols_sum = 0;
-    for (size_t row = 0; row < 8; ++row) {
+    for (size_t row = 0; row < size; ++row) {
         if (b.queen_rows[row] < 0) {
             return false;
         }
         cols_sum += b.queen_rows[row];
     }
-    return cols_sum == 28;
+    return cols_sum == static_cast<int32_t>(size * (size - 1) / 2);
 }
 
-static uint64_t matched_kernel(uint32_t) {
+static uint64_t matched_kernel(uint32_t size) {
     bool result = true;
     for (int32_t run = 0; run < 10; ++run) {
-        result = result && matched_solve_queen();
+        result = result && matched_solve_queen(size);
     }
     return result ? 1 : 0;
 }
@@ -161,6 +161,20 @@ struct State {
 static void init(void *memory) {
     State *s = new (memory) State{};
     s->size = AWFY_SIZE;
+}
+
+extern "C" int bench_ref_set_size(void *memory, uint32_t size) {
+    if (!size) return 0;
+#if defined(AWFY_INPUT_SIEVE)
+    if (size > 5000) return 0;
+#elif defined(AWFY_INPUT_QUEENS)
+    if (size > 8) return 0;
+#endif
+#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS)
+    if (size != AWFY_SIZE) return 0;
+#endif
+    static_cast<State *>(memory)->size = size;
+    return 1;
 }
 
 static void step(void *memory, double) {

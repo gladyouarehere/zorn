@@ -28,6 +28,8 @@ CASES = {
     "mandelbrot": (130, 232154, 8, 4, 4, 2),
 }
 CPP_FLAGS = ["-std=c++17", "-O2", "-ffp-contract=off", "-fPIC", "-shared", "-fvisibility=hidden"]
+C_FLAGS = {level: [f"-O{level}" if flag == "-O2" else flag for flag in steady.SHIPPED_FLAGS]
+           for level in (2, 3)}
 RUST_FLAGS = ["--edition=2024", "-C", "opt-level=2", "-C", "relocation-model=pic", "--crate-type=staticlib"]
 ZIG_FLAGS = ["-target", "native", "-mcpu", "baseline", "-fPIC", "-fcompiler-rt"]
 ZIG_MODES = ("ReleaseSafe", "ReleaseFast")
@@ -114,6 +116,14 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples):
             artifacts[name][cc] = {k: manifest[k] for k in ("ir_hash", "bundle_hash", "compiler_version", "build")}
             native[label] = ("step", bundle / manifest["binary"])
 
+        for cc in (("gcc", "clang") if has_clang else ("gcc",)):
+            for level in (2, 3):
+                label = f"C ({cc} -O{level})"
+                so = out / f"{name}-{cc}-O{level}-c.so"
+                output(cc, *C_FLAGS[level], "-I", ROOT / "bench/ref",
+                       f"-DAWFY_{name.upper()}", HERE / "reference.c", "-o", so)
+                native[label] = ("ref", so)
+
         rust_lib = out / f"lib{name}_kernel.a"
         output("rustc", *RUST_FLAGS, HERE / (name + ".rs"), "-o", rust_lib)
 
@@ -133,12 +143,13 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples):
             output("g++", *CPP_FLAGS,
                    "-I", ROOT / "bench/ref", "-I", upstream / "benchmarks/C++/src",
                    "-DAWFY_SIZE=" + str(size), "-DAWFY_EXPECTED=" + str(expected),
+                   f"-DAWFY_INPUT_{name.upper()}",
                    HERE / "reference.cpp", *extra, "-o", so)
             native[label] = ("ref", so)
 
         commands[name] = {
             label: [host, mode, so, "--steps", str(native_steps), "--samples", "1",
-                    "--warmup", str(native_warmup), "--validate", "1"]
+                    "--warmup", str(native_warmup), "--validate", "1", "--size", str(size)]
             for label, (mode, so) in native.items()
         }
         commands[name]["Python"] = [sys.executable, "-IB", __file__, "--python-sample", str(upstream), name]
@@ -163,6 +174,8 @@ def run():
     has_clang = shutil.which("clang") is not None
     java = java_tools()
     languages = (["agentlang (gcc)", "agentlang (clang)"] if has_clang else ["agentlang (gcc)"]) + [
+        *[f"C ({cc} -O{level})" for cc in (("gcc", "clang") if has_clang else ("gcc",))
+          for level in (2, 3)],
         "C++ (upstream)", "C++ (matched)", "Rust", *(f"Zig ({mode})" for mode in ZIG_MODES), "Python"
     ]
     if all(java.values()):
@@ -213,12 +226,13 @@ def run():
         "rounds": args.rounds,
         "validation_steps": 1,
         "tools": tools,
-        "flags": {"cpp": " ".join(CPP_FLAGS), "rust": " ".join(RUST_FLAGS), "java": JAVA_FLAGS,
+        "flags": {"c": {f"-O{level}": " ".join(flags) for level, flags in C_FLAGS.items()},
+                  "cpp": " ".join(CPP_FLAGS), "rust": " ".join(RUST_FLAGS), "java": JAVA_FLAGS,
                   "zig": {mode: " ".join([*ZIG_FLAGS, "-O", mode]) for mode in ZIG_MODES},
                   "zig_link": " ".join(ZIG_LINK_FLAGS)},
         "python": platform.python_implementation() + " " + platform.python_version(),
         "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                   if f.suffix in (".rs", ".zig", ".al", ".cpp", ".py", ".java")},
+                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".py", ".java")},
         "java": {"available": all(java.values()), "missing": [name for name, path in java.items() if not path],
                  "warmup_max_iterations": args.java_warmup, "warm_invocations": args.java_samples},
         "workloads": {},
@@ -245,6 +259,7 @@ def run():
                     if sample.get("result") != expected or sample.get("result_final") != expected:
                         raise ValueError(f"{name} {lang}: expected {expected}, got {sample}")
                     samples[lang].append(sample["ns_per_step"][0])
+            medians = {lang: statistics.median(xs) for lang, xs in samples.items()}
             data["workloads"][name] = {
                 "size": size,
                 "expected": expected,
@@ -252,7 +267,13 @@ def run():
                 "warmup_steps": {"native": native_warmup, "Python": python_warmup},
                 "order": orders,
                 "ns_per_invocation": samples,
-                "median_ns": {lang: statistics.median(xs) for lang, xs in samples.items()},
+                "median_ns": medians,
+                "agentlang_c_ratio": {
+                    f"agentlang ({cc}) / C ({cc} -O{level})":
+                        medians[f"agentlang ({cc})"] / medians[f"C ({cc} -O{level})"]
+                        if medians[f"C ({cc} -O{level})"] else None
+                    for cc in (("gcc", "clang") if has_clang else ("gcc",)) for level in (2, 3)
+                },
                 "java": {
                     lang: {
                         "cold_process_ns": stats([run["cold_process_ns"] for run in runs]),

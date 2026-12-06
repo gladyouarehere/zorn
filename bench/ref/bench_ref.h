@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #define BENCH_REF_SYMBOL "bench_ref_describe"
+#define BENCH_REF_SET_SIZE_SYMBOL "bench_ref_set_size"
 
 enum { BENCH_RESULT_U64 = 1, BENCH_RESULT_F64 = 2 };
 
@@ -26,5 +27,7 @@ typedef struct bench_ref {
 } bench_ref_t;
 
 __attribute__((visibility("default"))) const bench_ref_t *bench_ref_describe(void);
+/* Optional input for workloads with a runtime-sized kernel. */
+__attribute__((visibility("default"))) int bench_ref_set_size(void *state, uint32_t size);
 
 #endif
