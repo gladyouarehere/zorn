@@ -20,6 +20,9 @@ using Workload = Queens;
 #elif defined(AWFY_MANDELBROT)
 #include "mandelbrot.h"
 using Workload = Mandelbrot;
+#elif defined(AWFY_STORAGE)
+#include "storage.h"
+using Workload = Storage;
 #elif defined(AWFY_MATCHED_SIEVE)
 static uint64_t matched_kernel(uint32_t size) {
     bool flags[5000];
@@ -153,7 +156,7 @@ static uint64_t matched_kernel(uint32_t size) {
 struct State {
     uint64_t checksum;
     uint32_t size;
-#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS) || defined(AWFY_MANDELBROT)
+#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS) || defined(AWFY_MANDELBROT) || defined(AWFY_STORAGE)
     Workload workload;
 #endif
 };
@@ -187,6 +190,8 @@ static void step(void *memory, double) {
     s->checksum = std::any_cast<int32_t>(s->workload.benchmark());
 #elif defined(AWFY_QUEENS)
     s->checksum = std::any_cast<bool>(s->workload.benchmark());
+#elif defined(AWFY_STORAGE)
+    s->checksum = std::any_cast<int32_t>(s->workload.benchmark());
 #elif defined(AWFY_MANDELBROT)
     // The upstream public entry verifies its private numeric result for this image size.
     s->checksum = s->workload.inner_benchmark_loop(s->size) ? AWFY_EXPECTED : UINT64_MAX;

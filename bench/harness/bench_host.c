@@ -1,6 +1,7 @@
 /* bench_host: the in-process measurement harness of the steady-state benchmarks (tk-fe5ae0).
  *
  *   bench_host step  CELL.so --steps N --samples K [--warmup W] [--validate V] [--size N]
+ *   bench_host domain CELL.so --steps N --samples K [--warmup W] [--validate V]
  *   bench_host ref   REF.so  --steps N --samples K [--warmup W] [--validate V] [--size N]
  *   bench_host guard CELL.so --calls N --samples K [--freq-file PATH]
  *   bench_host clone CELL.so --runs R
@@ -13,6 +14,8 @@
  *        (default 3) and reads the state field "checksum" (u64 or f64): that is the validated
  *        "result". Then W warm-up steps and K samples of N steps, each step called through
  *        al_guard_run with no deadline, exactly as the host's hot path (DESIGN.md §7.2).
+ * domain: like step, but create and initialize a fresh domain for each invocation and
+ *         destroy it inside the timer. The checksum is read before destroying the domain.
  * ref:   the same protocol for a hand-written C reference (bench/ref/bench_ref.h), whose
  *        step is called directly through the function pointer the shared object returns.
  * guard: one warm-up batch, then K batches of N guarded calls of the empty step. CPU time
@@ -357,8 +360,44 @@ static bool cell_start(bench_t *b, al_guard_t *g)
     return true;
 }
 
+static bool domain_step(bench_t *b, al_guard_t *g, char *result)
+{
+    b->domain = al_domain_create(0);
+    b->hctx.domain = b->domain;
+    if (!b->domain) {
+        b->error = "domain allocation";
+        return false;
+    }
+    bool ok = cell_start(b, g) && guarded(b, g, call_step, "domain step");
+    if (ok && !cell_result(b, result, sizeof b->result)) {
+        b->error = "the state has no u64 or f64 field named checksum";
+        ok = false;
+    }
+    al_domain_destroy(b->domain);
+    b->domain = NULL;
+    b->hctx.domain = NULL;
+    b->state = NULL;
+    return ok;
+}
+
 static void cell_mode(bench_t *b, al_guard_t *g)
 {
+    if (!strcmp(b->mode, "domain")) {
+        al_domain_destroy(b->domain);
+        b->domain = NULL;
+        b->hctx.domain = NULL;
+        for (unsigned long v = 0; v < b->validate; v++)
+            if (!domain_step(b, g, b->result)) return;
+        for (unsigned long w = 0; w < b->warmup; w++)
+            if (!domain_step(b, g, b->result_final)) return;
+        for (unsigned long k = 0; k < b->samples; k++) {
+            uint64_t t0 = now_ns();
+            for (unsigned long n = 0; n < b->steps; n++)
+                if (!domain_step(b, g, b->result_final)) return;
+            b->ns[k] = (double)(now_ns() - t0) / (double)b->steps;
+        }
+        return;
+    }
     if (!cell_start(b, g)) return;
     if (!strcmp(b->mode, "guard")) {
         for (unsigned long n = 0; n < b->steps; n++)
@@ -508,7 +547,7 @@ static void print_ns(const double *v, size_t n)
 
 int main(int argc, char **argv)
 {
-    static const char usage[] = "bench_host step|ref|guard|clone SO [--steps N] [--calls N] [--samples K] "
+    static const char usage[] = "bench_host step|domain|ref|guard|clone SO [--steps N] [--calls N] [--samples K] "
                                 "[--warmup W] [--validate V] [--runs R] [--freq-file PATH] [--size N]";
     bench_t b = {.steps = 10, .samples = 5, .warmup = 2, .validate = 3, .runs = 5, .invariant = -1};
     if (argc < 3) return fail("usage", usage);
@@ -538,9 +577,11 @@ int main(int argc, char **argv)
         else return fail("usage", a);
     }
     bool is_ref = !strcmp(b.mode, "ref"), is_clone = !strcmp(b.mode, "clone");
-    if (!is_ref && !is_clone && strcmp(b.mode, "step") && strcmp(b.mode, "guard")) return fail("usage", usage);
+    if (!is_ref && !is_clone && strcmp(b.mode, "step") && strcmp(b.mode, "domain") &&
+        strcmp(b.mode, "guard")) return fail("usage", usage);
     if (b.has_size && strcmp(b.mode, "step") && !is_ref) return fail("usage", "--size requires step or ref");
-    if (!b.steps || !b.samples || !b.runs) return fail("usage", "counts must be positive");
+    if (!b.steps || !b.samples || !b.runs || (!strcmp(b.mode, "domain") && !b.validate))
+        return fail("usage", "counts must be positive");
     size_t n_ns = is_clone ? b.runs : b.samples;
     if (!(b.ns = calloc(n_ns, sizeof(double))) || !(b.wall_ns = calloc(n_ns, sizeof(double))) ||
         !(b.khz = calloc(n_ns, sizeof(unsigned long))))
