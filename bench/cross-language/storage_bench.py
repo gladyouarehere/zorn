@@ -16,6 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import go_bench
 import run as common
 
 ROOT = HERE.parents[1]
@@ -72,7 +73,7 @@ def sample(command, launcher, java=False):
             if process.returncode:
                 raise RuntimeError(f"Storage benchmark failed (exit {process.returncode}):\n" + "\n".join(log))
             result = json.load(stdout)
-    marker = "__AL_PEAK_RSS_KIB__="
+    marker = go_bench.RSS_MARKER
     if not log or not log[-1].startswith(marker):
         raise RuntimeError("Storage benchmark did not report peak RSS")
     result["peak_rss_kib"] = int(log.pop()[len(marker):])
@@ -106,8 +107,7 @@ def build(out, upstream, cli, warmup, samples):
                       "-DAWFY_EXPECTED=5461", HERE / "reference.cpp", *flags, "-o", target)
         references[label] = target
 
-    go = out / "storage-go"
-    common.output("go", "build", "-o", go, HERE / "storage.go")
+    go, go_build = go_bench.build(out)
     classes = out / "java"
     classes.mkdir()
     java_source = upstream / "benchmarks/Java/src"
@@ -118,14 +118,14 @@ def build(out, upstream, cli, warmup, samples):
     native_args = ["--steps", "1", "--samples", str(samples), "--warmup", str(warmup), "--validate", "1"]
     commands = {"agentlang (fresh domain)": [host, "domain", bundle / manifest["binary"], *native_args]}
     commands.update({label: [host, "ref", target, *native_args] for label, target in references.items()})
-    commands["Go"] = [go, str(warmup), str(samples)]
+    commands["Go"] = [go, "storage", "7", str(EXPECTED), str(warmup), "1", str(samples)]
     commands["Java (upstream)"] = ["java", *common.JAVA_FLAGS, "-cp", classes, "CrossLanguageJava",
                                    "storage", "upstream", "7", str(EXPECTED), str(max(1, warmup)), str(samples)]
     commands["Node.js (upstream)"] = ["node", HERE / "storage.js", upstream / "benchmarks/JavaScript",
                                        str(warmup), str(samples)]
     commands["Python (upstream)"] = [sys.executable, "-IB", __file__, "--python-sample",
                                       upstream, str(warmup), str(samples)]
-    return commands, {key: manifest[key] for key in ("ir_hash", "bundle_hash", "compiler_version", "build")}
+    return commands, {key: manifest[key] for key in ("ir_hash", "bundle_hash", "compiler_version", "build")}, go_build
 
 
 def main():
@@ -152,30 +152,35 @@ def main():
         parser.error("upstream source directories have local changes")
 
     versions = {name: common.output(name, "--version").splitlines()[0] for name in ("gcc", "g++", "rustc", "node")}
-    versions["go"] = common.output("go", "version")
     versions.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                      for name in ("java", "javac")})
     versions["python"] = platform.python_implementation() + " " + platform.python_version()
-    files = [HERE / name for name in ("storage.al", "storage.rs", "storage.go", "storage.js",
+    files = [HERE / name for name in ("storage.al", "storage.rs", "storage.js", *go_bench.SOURCES, "go_bench.py",
                                       "storage_bench.py", "storage_rss.c", "reference.cpp", "CrossLanguageJava.java")]
     files.append(ROOT / "bench/harness/bench_host.c")
     report = {"upstream": common.UPSTREAM, "project_revision": common.output("git", "-C", ROOT, "rev-parse", "HEAD"),
               "cpu": args.cpu, "rounds": args.rounds, "samples_per_round": args.samples, "warmup": args.warmup,
               "expected": EXPECTED, "tools": versions, "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
     with tempfile.TemporaryDirectory(prefix="al-storage-") as temporary:
-        commands, report["bundle"] = build(Path(temporary), upstream, args.agentlang.resolve(), args.warmup, args.samples)
         os.sched_setaffinity(0, {args.cpu})
+        out = Path(temporary)
+        commands, report["bundle"], report["go"] = build(out, upstream, args.agentlang.resolve(), args.warmup, args.samples)
+        versions["go"] = report["go"]["version"]
         report["conditions_before"] = common.conditions(args.cpu)
         languages = list(commands)
         runs = {language: [] for language in languages}
         report["order"] = []
         for round_number in range(args.rounds):
-            order = languages if (round_number // len(languages)) % 2 == 0 else languages[::-1]
-            offset = round_number % len(languages)
-            order = order[offset:] + order[:offset]
+            order = common.rotation(languages, round_number)
             report["order"].append(order)
             for language in order:
-                result = sample(commands[language], Path(temporary) / "storage_rss", java=language.startswith("Java "))
+                launcher = out / "storage_rss"
+                if language == "Go":
+                    result = go_bench.sample(commands[language], launcher)
+                    if (result.get("result"), result.get("result_final")) != (EXPECTED, EXPECTED):
+                        raise ValueError(f"Storage oracle mismatch: {result}")
+                else:
+                    result = sample(commands[language], launcher, java=language.startswith("Java "))
                 if len(result["ns_per_step"]) != args.samples:
                     raise ValueError(f"{language}: incorrect sample count")
                 runs[language].append(result)
@@ -187,6 +192,8 @@ def main():
                        "peak_rss_kib": stats([run["peak_rss_kib"] for run in samples]), "runs": samples}
             for language, samples in runs.items()
         }
+        for metric in ("cold_startup_ns", "cold_process_ns"):
+            report["implementations"]["Go"][metric] = stats([run[metric] for run in runs["Go"]])
     print(json.dumps(report, indent=2, sort_keys=True))
 
 

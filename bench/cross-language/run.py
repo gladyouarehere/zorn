@@ -16,7 +16,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "bench/steady"))
+import go_bench
 import steady
 
 UPSTREAM = "715573ac44d59a449eea593ceb3709fcb6b0cbf1"
@@ -74,6 +76,12 @@ def output(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
 
 
+def rotation(languages, round_number):
+    offset = round_number % len(languages)
+    order = languages if (round_number // len(languages)) % 2 == 0 else languages[::-1]
+    return order[offset:] + order[:offset]
+
+
 def python_sample(upstream, name):
     from importlib import import_module
     sys.path.insert(0, str(upstream / "benchmarks/Python"))
@@ -98,6 +106,8 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples):
     providers = [ROOT / "providers" / src for src in steady.PROVIDER_SOURCES]
     output("gcc", *steady.HOST_FLAGS, "-I", include, "-I", ROOT / "bench/ref",
            ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
+    output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", out / "storage_rss")
+    go, go_build = go_bench.build(out)
     commands, artifacts = {}, {}
     if all(java.values()):
         classes = out / "java"
@@ -153,13 +163,14 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples):
             for label, (mode, so) in native.items()
         }
         commands[name]["Python"] = [sys.executable, "-IB", __file__, "--python-sample", str(upstream), name]
+        commands[name]["Go"] = [go, name, str(size), str(expected), str(native_warmup), str(native_steps), "1"]
         if all(java.values()):
             for variant in ("upstream", "matched"):
                 commands[name][f"Java ({variant})"] = [
                     java["java"], *JAVA_FLAGS, "-cp", classes, "CrossLanguageJava",
                     name, variant, str(size), str(expected), str(java_warmup), str(java_samples),
                 ]
-    return commands, artifacts
+    return commands, artifacts, go_build
 
 
 def conditions(cpu):
@@ -176,7 +187,7 @@ def run():
     languages = (["agentlang (gcc)", "agentlang (clang)"] if has_clang else ["agentlang (gcc)"]) + [
         *[f"C ({cc} -O{level})" for cc in (("gcc", "clang") if has_clang else ("gcc",))
           for level in (2, 3)],
-        "C++ (upstream)", "C++ (matched)", "Rust", *(f"Zig ({mode})" for mode in ZIG_MODES), "Python"
+        "C++ (upstream)", "C++ (matched)", "Rust", *(f"Zig ({mode})" for mode in ZIG_MODES), "Python", "Go"
     ]
     if all(java.values()):
         languages += ["Java (upstream)", "Java (matched)"]
@@ -190,6 +201,8 @@ def run():
     p.add_argument("--java-warmup", type=int, default=1000, help="maximum Java warmup iterations (including the first)")
     p.add_argument("--java-samples", type=int, default=100, help="warm Java invocations per process")
     args = p.parse_args()
+    if not shutil.which("go"):
+        p.error("missing tool: go (use bench/docker/run.sh)")
     if args.rounds < n_langs or args.rounds % n_langs:
         p.error(f"--rounds must be a positive multiple of {n_langs} for balanced ordering")
     if args.java_warmup < 1 or args.java_samples < 1:
@@ -232,28 +245,33 @@ def run():
                   "zig_link": " ".join(ZIG_LINK_FLAGS)},
         "python": platform.python_implementation() + " " + platform.python_version(),
         "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".py", ".java")},
+                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".go", ".py", ".java")},
         "java": {"available": all(java.values()), "missing": [name for name, path in java.items() if not path],
                  "warmup_max_iterations": args.java_warmup, "warm_invocations": args.java_samples},
         "workloads": {},
     }
     with tempfile.TemporaryDirectory(prefix="al-awfy-") as tmp:
-        commands, data["bundles"] = build(Path(tmp), upstream, args.agentlang.resolve(), has_clang,
-                                          java, args.java_warmup, args.java_samples)
         os.sched_setaffinity(0, {args.cpu})
+        out = Path(tmp)
+        commands, data["bundles"], data["go"] = build(out, upstream, args.agentlang.resolve(), has_clang,
+                                                      java, args.java_warmup, args.java_samples)
+        data["tools"]["go"] = data["go"]["version"]
         data["conditions_before"] = conditions(args.cpu)
         for name, (size, expected, native_steps, native_warmup, python_steps, python_warmup) in CASES.items():
             samples = {lang: [] for lang in languages}
             java_runs = {lang: [] for lang in languages if lang.startswith("Java ")}
+            go_runs = []
             orders = []
             for i in range(args.rounds):
-                order = languages if (i // n_langs) % 2 == 0 else languages[::-1]
-                order = order[i % n_langs:] + order[:i % n_langs]
+                order = rotation(languages, i)
                 orders.append(order)
                 for lang in order:
                     if lang in java_runs:
                         sample = java_sample(commands[name][lang])
                         java_runs[lang].append(sample)
+                    elif lang == "Go":
+                        sample = go_bench.sample(commands[name][lang], out / "storage_rss")
+                        go_runs.append(sample)
                     else:
                         sample = json.loads(output(*commands[name][lang]))
                     if sample.get("result") != expected or sample.get("result_final") != expected:
@@ -268,6 +286,12 @@ def run():
                 "order": orders,
                 "ns_per_invocation": samples,
                 "median_ns": medians,
+                "go": {
+                    "cold_startup_ns": stats([run["cold_startup_ns"] for run in go_runs]),
+                    "cold_process_ns": stats([run["cold_process_ns"] for run in go_runs]),
+                    "peak_rss_kib": stats([run["peak_rss_kib"] for run in go_runs]),
+                    "runs": go_runs,
+                },
                 "agentlang_c_ratio": {
                     f"agentlang ({cc}) / C ({cc} -O{level})":
                         medians[f"agentlang ({cc})"] / medians[f"C ({cc} -O{level})"]
