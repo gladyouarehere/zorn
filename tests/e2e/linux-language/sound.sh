@@ -19,13 +19,16 @@ ${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror \
     -o "$E2E_TMP/agentlang-sound" $(pkg-config --libs libpulse-simple) || e2e_fail 'build sound provider'
 AGENTLANG_SOUND_SOCKET=$E2E_TMP/sound.sock
 export AGENTLANG_SOUND_SOCKET
-"$E2E_TMP/agentlang-sound" --capture "$E2E_TMP/capture.pcm" >"$E2E_TMP/sound.log" 2>&1 &
-sound_pid=$!
-for n in 1 2 3 4 5 6 7 8 9 10; do
-    [ -S "$AGENTLANG_SOUND_SOCKET" ] && break
-    sleep .1
-done
-[ -S "$AGENTLANG_SOUND_SOCKET" ] || e2e_fail "provider did not start: $(cat "$E2E_TMP/sound.log")"
+start_sound() {
+    "$E2E_TMP/agentlang-sound" --capture "$1" >"$E2E_TMP/sound.log" 2>&1 &
+    sound_pid=$!
+    for n in 1 2 3 4 5 6 7 8 9 10; do
+        [ -S "$AGENTLANG_SOUND_SOCKET" ] && break
+        sleep .1
+    done
+    [ -S "$AGENTLANG_SOUND_SOCKET" ] || e2e_fail "provider did not start: $(cat "$E2E_TMP/sound.log")"
+}
+start_sound "$E2E_TMP/capture.pcm"
 
 cat >"$E2E_TMP/sound.al" <<'AL'
 struct SoundStream { unused: u8 }
@@ -137,5 +140,42 @@ e2e_stop "$E2E_ID"
 kill "$sound_pid" 2>/dev/null || :
 wait "$sound_pid" 2>/dev/null || :
 sound_pid=
+
+# Keep all 16 worker slots occupied while the next connection is rejected.
+# Use a fresh socket path because the stalled sink does not unlink its socket.
+AGENTLANG_SOUND_SOCKET=$E2E_TMP/capacity.sock
+start_sound "$E2E_TMP/capacity.pcm"
+python3 - "$AGENTLANG_SOUND_SOCKET" "$E2E_TMP/capacity.pcm" <<'PY' || e2e_fail 'sound provider client limit'
+from contextlib import ExitStack
+import pathlib, socket, sys, time
+
+address, capture = sys.argv[1:]
+path = pathlib.Path(capture)
+with ExitStack() as stack:
+    def connect():
+        client = stack.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET))
+        client.settimeout(5)
+        client.connect(address)
+        return client
+
+    clients = [connect() for _ in range(16)]
+    excess = connect()
+    try:
+        if excess.recv(1) != b'':
+            raise SystemExit('excess client did not receive EOF')
+    except TimeoutError:
+        raise SystemExit('excess client stayed connected at capacity')
+
+    # Each admitted client can still send a frame after the rejection.
+    frame = b'\x01\x02\x03\x04'
+    for client in clients:
+        client.sendall(frame)
+    deadline = time.monotonic() + 5
+    while not path.exists() or path.read_bytes() != frame * len(clients):
+        if time.monotonic() >= deadline:
+            raise SystemExit('did not capture a frame from every admitted client')
+        time.sleep(.02)
+PY
+
 e2e_assert_clean
-echo 'PASS sound: exact PCM frames, bounds, probation rollback, close, device loss, backpressure'
+echo 'PASS sound: exact PCM frames, bounds, probation rollback, close, device loss, backpressure, client limit'
