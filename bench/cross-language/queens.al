@@ -49,7 +49,18 @@ fn solve() -> bool {
         free_mins: [true; 16],
         queen_rows: [-1; 8],
     };
-    return place_queen(inout board, 0);
+    if !place_queen(inout board, 0) {
+        return false;
+    }
+    // Observe every written queen_rows entry so no optimizer can drop those stores.
+    let mut cols_sum: i32 = 0;
+    for row in 0usize..8usize {
+        if board.queen_rows[row] < 0 {
+            return false;
+        }
+        cols_sum += board.queen_rows[row];
+    }
+    return cols_sum == 28;
 }
 
 fn queens.init() -> State {

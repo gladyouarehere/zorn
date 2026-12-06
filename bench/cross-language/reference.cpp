@@ -1,6 +1,9 @@
-// Adapt one upstream C++ benchmark or one separately compiled Rust kernel to bench_host.
+// Adapt one upstream C++ benchmark, one matched-layout C++ kernel, or one
+// statically linked Rust kernel to bench_host.
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <new>
 extern "C" {
 #include "bench_ref.h"
@@ -17,12 +20,140 @@ using Workload = Queens;
 #elif defined(AWFY_MANDELBROT)
 #include "mandelbrot.h"
 using Workload = Mandelbrot;
+#elif defined(AWFY_MATCHED_SIEVE)
+static uint64_t matched_kernel(uint32_t size) {
+    bool flags[5000];
+    std::fill_n(flags, 5000, true);
+    int32_t prime_count = 0;
+    int32_t limit = static_cast<int32_t>(size);
+    for (int32_t i = 2; i <= limit; i += 1) {
+        if (flags[i - 1]) {
+            prime_count += 1;
+            int32_t k = i + i;
+            while (k <= limit) {
+                flags[k - 1] = false;
+                k += i;
+            }
+        }
+    }
+    return static_cast<uint64_t>(prime_count);
+}
+#elif defined(AWFY_MATCHED_QUEENS)
+struct MatchedBoard {
+    bool free_rows[8];
+    bool free_maxs[16];
+    bool free_mins[16];
+    int32_t queen_rows[8];
+};
+
+static bool matched_get_rc(const MatchedBoard &b, size_t r, size_t c) {
+    return b.free_rows[r] && b.free_maxs[c + r] && b.free_mins[c + 7 - r];
+}
+
+static void matched_set_rc(MatchedBoard &b, size_t r, size_t c, bool free) {
+    b.free_rows[r] = free;
+    b.free_maxs[c + r] = free;
+    b.free_mins[c + 7 - r] = free;
+}
+
+static bool matched_place_queen(MatchedBoard &b, size_t c) {
+    for (size_t r = 0; r < 8; ++r) {
+        if (matched_get_rc(b, r, c)) {
+            b.queen_rows[r] = static_cast<int32_t>(c);
+            matched_set_rc(b, r, c, false);
+            if (c == 7) {
+                return true;
+            }
+            if (matched_place_queen(b, c + 1)) {
+                return true;
+            }
+            matched_set_rc(b, r, c, true);
+        }
+    }
+    return false;
+}
+
+static bool matched_solve_queen() {
+    MatchedBoard b;
+    std::fill_n(b.free_rows, 8, true);
+    std::fill_n(b.free_maxs, 16, true);
+    std::fill_n(b.free_mins, 16, true);
+    std::fill_n(b.queen_rows, 8, -1);
+    __asm__ __volatile__("" : "+m"(b) : : "memory");
+    bool ok = matched_place_queen(b, 0);
+    __asm__ __volatile__("" : "+m"(b) : : "memory");
+    if (!ok) {
+        return false;
+    }
+    int32_t cols_sum = 0;
+    for (size_t row = 0; row < 8; ++row) {
+        if (b.queen_rows[row] < 0) {
+            return false;
+        }
+        cols_sum += b.queen_rows[row];
+    }
+    return cols_sum == 28;
+}
+
+static uint64_t matched_kernel(uint32_t) {
+    bool result = true;
+    for (int32_t run = 0; run < 10; ++run) {
+        result = result && matched_solve_queen();
+    }
+    return result ? 1 : 0;
+}
+#elif defined(AWFY_MATCHED_MANDELBROT)
+static uint64_t matched_kernel(uint32_t size) {
+    uint64_t sum = 0;
+    uint32_t byte_acc = 0;
+    uint32_t bit_num = 0;
+    uint32_t y = 0;
+    while (y < size) {
+        const double ci = 2.0 * static_cast<double>(y) / static_cast<double>(size) - 1.0;
+        uint32_t x = 0;
+        while (x < size) {
+            double zrzr = 0.0;
+            double zi = 0.0;
+            double zizi = 0.0;
+            const double cr = 2.0 * static_cast<double>(x) / static_cast<double>(size) - 1.5;
+            uint32_t z = 0;
+            bool not_done = true;
+            uint32_t escape = 0;
+            while (not_done && z < 50) {
+                const double zr = zrzr - zizi + cr;
+                zi = 2.0 * zr * zi + ci;
+                zrzr = zr * zr;
+                zizi = zi * zi;
+                if (zrzr + zizi > 4.0) {
+                    not_done = false;
+                    escape = 1;
+                }
+                z += 1;
+            }
+            byte_acc = (byte_acc << 1) + escape;
+            bit_num += 1;
+            if (bit_num == 8) {
+                sum += static_cast<uint64_t>(byte_acc);
+                byte_acc = 0;
+                bit_num = 0;
+            } else if (x == size - 1) {
+                byte_acc <<= (8 - bit_num);
+                sum += static_cast<uint64_t>(byte_acc);
+                byte_acc = 0;
+                bit_num = 0;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    return sum;
+}
 #endif
 
 struct State {
     uint64_t checksum;
     uint32_t size;
-#ifndef AWFY_RUST
+#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS) || defined(AWFY_MANDELBROT)
     Workload workload;
 #endif
 };
@@ -36,6 +167,8 @@ static void step(void *memory, double) {
     State *s = static_cast<State *>(memory);
 #if defined(AWFY_RUST)
     s->checksum = awfy_kernel(s->size);
+#elif defined(AWFY_MATCHED_SIEVE) || defined(AWFY_MATCHED_QUEENS) || defined(AWFY_MATCHED_MANDELBROT)
+    s->checksum = matched_kernel(s->size);
 #elif defined(AWFY_SIEVE)
     s->checksum = std::any_cast<int32_t>(s->workload.benchmark());
 #elif defined(AWFY_QUEENS)

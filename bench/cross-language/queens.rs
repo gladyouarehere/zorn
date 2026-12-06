@@ -42,10 +42,20 @@ fn solve() -> bool {
         free_mins: [true; 16],
         queen_rows: [-1; 8],
     };
-    // Keep each reset and solve observable at the benchmark boundary.
+    // Keep each reset, solve, and written queen_rows array observable at the boundary.
     let result = place_queen(black_box(&mut board), 0);
     black_box(&board);
-    result
+    if !result {
+        return false;
+    }
+    let mut cols_sum = 0i32;
+    for row in 0..8 {
+        if board.queen_rows[row] < 0 {
+            return false;
+        }
+        cols_sum += board.queen_rows[row];
+    }
+    cols_sum == 28
 }
 
 #[unsafe(no_mangle)]

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import statistics
 import subprocess
 import sys
@@ -19,10 +20,15 @@ sys.path.insert(0, str(ROOT / "bench/steady"))
 import steady
 
 UPSTREAM = "715573ac44d59a449eea593ceb3709fcb6b0cbf1"
-# Size, upstream verification result, complete benchmark invocations per sample.
-CASES = {"sieve": (5000, 669, 256), "queens": (8, 1, 32), "mandelbrot": (130, 232154, 8)}
-LANGUAGES = ["agentlang", "C++", "Rust", "Python"]
-WARMUP = 3
+# Size, upstream verification result, native steps, native warmup, python steps, python warmup.
+# Native batches target >= 10 ms per sample after warmup to avoid cold-frequency spikes.
+CASES = {
+    "sieve": (5000, 669, 2048, 128, 32, 4),
+    "queens": (8, 1, 1024, 64, 32, 4),
+    "mandelbrot": (130, 232154, 8, 4, 4, 2),
+}
+CPP_FLAGS = ["-std=c++17", "-O2", "-ffp-contract=off", "-fPIC", "-shared", "-fvisibility=hidden"]
+RUST_FLAGS = ["--edition=2024", "-C", "opt-level=2", "-C", "relocation-model=pic", "--crate-type=staticlib"]
 
 
 def output(*args, **kwargs):
@@ -32,12 +38,12 @@ def output(*args, **kwargs):
 def python_sample(upstream, name):
     from importlib import import_module
     sys.path.insert(0, str(upstream / "benchmarks/Python"))
-    size, _, steps = CASES[name]
+    size, _, _, _, steps, warmup = CASES[name]
     obj = getattr(import_module(name), name.title())()
     # Mandelbrot's generic benchmark() is a stub. This is the kernel its own verifier calls.
     kernel = (lambda: obj._mandelbrot(size)) if name == "mandelbrot" else obj.benchmark
     before = kernel()
-    for _ in range(WARMUP):
+    for _ in range(warmup):
         kernel()
     start = time.perf_counter_ns()
     for _ in range(steps):
@@ -46,7 +52,7 @@ def python_sample(upstream, name):
     return {"result": int(before), "result_final": int(after), "ns_per_step": [elapsed / steps]}
 
 
-def build(out, upstream, cli):
+def build(out, upstream, cli, has_clang):
     include = ROOT / "runtime/include"
     host = out / "bench_host"
     sources = [ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
@@ -54,26 +60,38 @@ def build(out, upstream, cli):
     output("gcc", *steady.HOST_FLAGS, "-I", include, "-I", ROOT / "bench/ref",
            ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
     commands, artifacts = {}, {}
-    for name, (size, expected, steps) in CASES.items():
-        bundle = out / (name + ".albundle")
-        output(cli, "--json", "build", HERE / (name + ".al"), "-o", bundle, env={**os.environ, "CC": "gcc"})
-        manifest = json.loads((bundle / "manifest.json").read_text())
-        artifacts[name] = {k: manifest[k] for k in ("ir_hash", "bundle_hash", "compiler_version", "build")}
-        native = {"agentlang": ("step", bundle / manifest["binary"])}
-        rust = out / (name + "-kernel.so")
-        output("rustc", "--edition=2024", "-C", "opt-level=2", "--crate-type=cdylib", HERE / (name + ".rs"), "-o", rust)
-        for language in ("C++", "Rust"):
-            so = out / (name + ("-cpp.so" if language == "C++" else "-rust.so"))
-            flags = (["-DAWFY_" + name.upper()] if language == "C++" else
-                     ["-DAWFY_RUST", "-L", str(out), "-l:" + rust.name, "-Wl,-rpath,$ORIGIN"])
-            output("g++", "-std=c++17", "-O2", "-ffp-contract=off", "-fPIC", "-shared",
+    for name, (size, expected, native_steps, native_warmup, _, _) in CASES.items():
+        native = {}
+        artifacts[name] = {}
+        for cc in (("gcc", "clang") if has_clang else ("gcc",)):
+            label = f"agentlang ({cc})"
+            bundle = out / f"{name}-{cc}.albundle"
+            output(cli, "--json", "build", HERE / (name + ".al"), "-o", bundle, env={**os.environ, "CC": cc})
+            manifest = json.loads((bundle / "manifest.json").read_text())
+            artifacts[name][cc] = {k: manifest[k] for k in ("ir_hash", "bundle_hash", "compiler_version", "build")}
+            native[label] = ("step", bundle / manifest["binary"])
+
+        rust_lib = out / f"lib{name}_kernel.a"
+        output("rustc", *RUST_FLAGS, HERE / (name + ".rs"), "-o", rust_lib)
+
+        cpp_variants = [
+            ("C++ (upstream)", f"{name}-cpp-upstream.so", [f"-DAWFY_{name.upper()}"]),
+            ("C++ (matched)", f"{name}-cpp-matched.so", [f"-DAWFY_MATCHED_{name.upper()}"]),
+            ("Rust", f"{name}-rust.so", ["-DAWFY_RUST", str(rust_lib)]),
+        ]
+        for label, filename, extra in cpp_variants:
+            so = out / filename
+            output("g++", *CPP_FLAGS,
                    "-I", ROOT / "bench/ref", "-I", upstream / "benchmarks/C++/src",
                    "-DAWFY_SIZE=" + str(size), "-DAWFY_EXPECTED=" + str(expected),
-                   HERE / "reference.cpp", *flags, "-o", so)
-            native[language] = ("ref", so)
-        commands[name] = {language: [host, mode, so, "--steps", str(steps), "--samples", "1",
-                                     "--warmup", str(WARMUP), "--validate", "1"]
-                          for language, (mode, so) in native.items()}
+                   HERE / "reference.cpp", *extra, "-o", so)
+            native[label] = ("ref", so)
+
+        commands[name] = {
+            label: [host, mode, so, "--steps", str(native_steps), "--samples", "1",
+                    "--warmup", str(native_warmup), "--validate", "1"]
+            for label, (mode, so) in native.items()
+        }
         commands[name]["Python"] = [sys.executable, "-IB", __file__, "--python-sample", str(upstream), name]
     return commands, artifacts
 
@@ -87,14 +105,20 @@ def conditions(cpu):
 
 
 def run():
+    has_clang = shutil.which("clang") is not None
+    languages = (["agentlang (gcc)", "agentlang (clang)"] if has_clang else ["agentlang (gcc)"]) + [
+        "C++ (upstream)", "C++ (matched)", "Rust", "Python"
+    ]
+    n_langs = len(languages)
+
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("upstream", type=Path, help="local Are We Fast Yet? checkout")
     p.add_argument("--agentlang", type=Path, default=ROOT / "compiler/target/release/agentlang")
     p.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
-    p.add_argument("--rounds", type=int, default=8)
+    p.add_argument("--rounds", type=int, default=2 * n_langs)
     args = p.parse_args()
-    if args.rounds < 4 or args.rounds % 4:
-        p.error("--rounds must be a positive multiple of four for balanced ordering")
+    if args.rounds < n_langs or args.rounds % n_langs:
+        p.error(f"--rounds must be a positive multiple of {n_langs} for balanced ordering")
     affinity = sorted(os.sched_getaffinity(0))
     if args.cpu not in affinity:
         p.error(f"CPU {args.cpu} is outside the available set {affinity}")
@@ -105,32 +129,51 @@ def run():
     if output("git", "-C", upstream, "status", "--porcelain", "--", *source_dirs):
         p.error("upstream source directories have local changes")
 
-    data = {"upstream": UPSTREAM, "project_revision": output("git", "-C", ROOT, "rev-parse", "HEAD"),
-            "started_utc": datetime.now(timezone.utc).isoformat(), "kernel": platform.release(),
-            "initial_affinity": affinity, "rounds": args.rounds, "warmup": WARMUP, "validation_steps": 1,
-            "tools": {name: output(name, "--version").splitlines()[0] for name in ("gcc", "g++", "rustc")},
-            "python": platform.python_implementation() + " " + platform.python_version(),
-            "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                       if f.suffix in (".rs", ".al", ".cpp", ".py")}, "workloads": {}}
+    tools = {name: output(name, "--version").splitlines()[0] for name in ("gcc", "g++", "rustc")}
+    if has_clang:
+        tools["clang"] = output("clang", "--version").splitlines()[0]
+
+    data = {
+        "upstream": UPSTREAM,
+        "project_revision": output("git", "-C", ROOT, "rev-parse", "HEAD"),
+        "started_utc": datetime.now(timezone.utc).isoformat(),
+        "kernel": platform.release(),
+        "initial_affinity": affinity,
+        "languages": languages,
+        "rounds": args.rounds,
+        "validation_steps": 1,
+        "tools": tools,
+        "flags": {"cpp": " ".join(CPP_FLAGS), "rust": " ".join(RUST_FLAGS)},
+        "python": platform.python_implementation() + " " + platform.python_version(),
+        "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
+                   if f.suffix in (".rs", ".al", ".cpp", ".py")},
+        "workloads": {},
+    }
     with tempfile.TemporaryDirectory(prefix="al-awfy-") as tmp:
-        commands, data["bundles"] = build(Path(tmp), upstream, args.agentlang.resolve())
+        commands, data["bundles"] = build(Path(tmp), upstream, args.agentlang.resolve(), has_clang)
         os.sched_setaffinity(0, {args.cpu})
         data["conditions_before"] = conditions(args.cpu)
-        for name, (size, expected, steps) in CASES.items():
-            samples = {lang: [] for lang in LANGUAGES}
+        for name, (size, expected, native_steps, native_warmup, python_steps, python_warmup) in CASES.items():
+            samples = {lang: [] for lang in languages}
             orders = []
             for i in range(args.rounds):
-                order = LANGUAGES if (i // 4) % 2 == 0 else LANGUAGES[::-1]
-                order = order[i % 4:] + order[:i % 4]
+                order = languages if (i // n_langs) % 2 == 0 else languages[::-1]
+                order = order[i % n_langs:] + order[:i % n_langs]
                 orders.append(order)
                 for lang in order:
                     sample = json.loads(output(*commands[name][lang]))
                     if sample.get("result") != expected or sample.get("result_final") != expected:
                         raise ValueError(f"{name} {lang}: expected {expected}, got {sample}")
                     samples[lang].append(sample["ns_per_step"][0])
-            data["workloads"][name] = {"size": size, "expected": expected, "steps_per_sample": steps,
-                                       "order": orders, "ns_per_invocation": samples,
-                                       "median_ns": {lang: statistics.median(xs) for lang, xs in samples.items()}}
+            data["workloads"][name] = {
+                "size": size,
+                "expected": expected,
+                "steps_per_sample": {"native": native_steps, "Python": python_steps},
+                "warmup_steps": {"native": native_warmup, "Python": python_warmup},
+                "order": orders,
+                "ns_per_invocation": samples,
+                "median_ns": {lang: statistics.median(xs) for lang, xs in samples.items()},
+            }
         data["conditions_after"] = conditions(args.cpu)
         if data["conditions_before"] != data["conditions_after"]:
             raise RuntimeError("machine settings changed during the timed runs")

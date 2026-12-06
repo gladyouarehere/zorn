@@ -1,31 +1,64 @@
 {
   "bundles": {
     "mandelbrot": {
-      "build": {
-        "cc": "gcc 16.2.1",
-        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      "clang": {
+        "build": {
+          "cc": "clang 23.1.5",
+          "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+        },
+        "bundle_hash": "43c1301db3e24f03c63daa735b41e907f05b1a5a74d4baa13d44fd0a018aa6ea",
+        "compiler_version": "0.6.0",
+        "ir_hash": "a4ee51611f6c9e412cf4dcbab326bb869c7dc4a120bf7b0c5df29f30b39fda05"
       },
-      "bundle_hash": "43c1301db3e24f03c63daa735b41e907f05b1a5a74d4baa13d44fd0a018aa6ea",
-      "compiler_version": "0.6.0",
-      "ir_hash": "a4ee51611f6c9e412cf4dcbab326bb869c7dc4a120bf7b0c5df29f30b39fda05"
+      "gcc": {
+        "build": {
+          "cc": "gcc 16.2.1",
+          "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+        },
+        "bundle_hash": "43c1301db3e24f03c63daa735b41e907f05b1a5a74d4baa13d44fd0a018aa6ea",
+        "compiler_version": "0.6.0",
+        "ir_hash": "a4ee51611f6c9e412cf4dcbab326bb869c7dc4a120bf7b0c5df29f30b39fda05"
+      }
     },
     "queens": {
-      "build": {
-        "cc": "gcc 16.2.1",
-        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      "clang": {
+        "build": {
+          "cc": "clang 23.1.5",
+          "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+        },
+        "bundle_hash": "69c8151eb1e5035c2281166b96f2cb52a5d70c3eccf4b082b415a8a9d8bc3472",
+        "compiler_version": "0.6.0",
+        "ir_hash": "781e77d2af2bac874a3040b26e7b6b1e55f1469692cdb9d827c7f93fb8dd6999"
       },
-      "bundle_hash": "69c70366d799399ce1431f1004335ee9f2c561c0a32ac6ab98227c44d246fe36",
-      "compiler_version": "0.6.0",
-      "ir_hash": "5e73556f6a99f2e2ffcd318eb293ce6dc2404f08538ca229929bdf46397373a3"
+      "gcc": {
+        "build": {
+          "cc": "gcc 16.2.1",
+          "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+        },
+        "bundle_hash": "69c8151eb1e5035c2281166b96f2cb52a5d70c3eccf4b082b415a8a9d8bc3472",
+        "compiler_version": "0.6.0",
+        "ir_hash": "781e77d2af2bac874a3040b26e7b6b1e55f1469692cdb9d827c7f93fb8dd6999"
+      }
     },
     "sieve": {
-      "build": {
-        "cc": "gcc 16.2.1",
-        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      "clang": {
+        "build": {
+          "cc": "clang 23.1.5",
+          "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+        },
+        "bundle_hash": "927f6446456c837838acff1cf1eec8d2c40700f2c5edce9bab25e956caf9bc58",
+        "compiler_version": "0.6.0",
+        "ir_hash": "1da28e103108f8c278657f58ab9868b14b530b655641b8df27bd686a7a7b1ac4"
       },
-      "bundle_hash": "927f6446456c837838acff1cf1eec8d2c40700f2c5edce9bab25e956caf9bc58",
-      "compiler_version": "0.6.0",
-      "ir_hash": "1da28e103108f8c278657f58ab9868b14b530b655641b8df27bd686a7a7b1ac4"
+      "gcc": {
+        "build": {
+          "cc": "gcc 16.2.1",
+          "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+        },
+        "bundle_hash": "927f6446456c837838acff1cf1eec8d2c40700f2c5edce9bab25e956caf9bc58",
+        "compiler_version": "0.6.0",
+        "ir_hash": "1da28e103108f8c278657f58ab9868b14b530b655641b8df27bd686a7a7b1ac4"
+      }
     }
   },
   "conditions_after": {
@@ -33,24 +66,28 @@
     "arch": "x86_64",
     "cpu": 5,
     "driver": "intel_pstate",
-    "epp": "power",
+    "epp": "performance",
     "governor": "powersave",
     "model": "Intel(R) Core(TM) Ultra 7 255H",
     "os": "Linux",
-    "platform_profile": "low-power"
+    "platform_profile": "performance"
   },
   "conditions_before": {
     "ac_online": "1",
     "arch": "x86_64",
     "cpu": 5,
     "driver": "intel_pstate",
-    "epp": "power",
+    "epp": "performance",
     "governor": "powersave",
     "model": "Intel(R) Core(TM) Ultra 7 255H",
     "os": "Linux",
-    "platform_profile": "low-power"
+    "platform_profile": "performance"
   },
-  "finished_utc": "2026-12-06T10:20:07.320966+00:00",
+  "finished_utc": "2026-12-06T18:26:46.119915+00:00",
+  "flags": {
+    "cpp": "-std=c++17 -O2 -ffp-contract=off -fPIC -shared -fvisibility=hidden",
+    "rust": "--edition=2024 -C opt-level=2 -C relocation-model=pic --crate-type=staticlib"
+  },
   "initial_affinity": [
     0,
     1,
@@ -70,337 +107,648 @@
     15
   ],
   "kernel": "7.3.6-11-omarchy",
-  "project_revision": "41e410eb579563619a8123fb6b8aab23f61e13f6",
+  "languages": [
+    "agentlang (gcc)",
+    "agentlang (clang)",
+    "C++ (upstream)",
+    "C++ (matched)",
+    "Rust",
+    "Python"
+  ],
+  "project_revision": "9f54375f6d71ff02236cb238385ac34dc47e91a8",
   "python": "CPython 3.14.10",
-  "rounds": 8,
+  "rounds": 12,
   "sha256": {
     "mandelbrot.al": "beaca96895c5b73e8930435e54e9304b999dbe1a8990340d0aaa578a2c98561b",
     "mandelbrot.rs": "90ebfae81b4bd1679657d2ae1fc904ed79ad2e9276316257e25d746ce3f374e2",
-    "queens.al": "4dacb757858493842f8111d0a7c406300113e1d6d124545f1b777cfd62dc17a6",
-    "queens.rs": "16cf606d22a737ccf39a0c3d6c17d590ce48f7d261687f0ddb2d4919ad150c90",
-    "reference.cpp": "c451f9bc377c859b0bc705a0a72eac2add644f8069abeddb5b46d8332ab309dd",
-    "run.py": "4d5301e7cdbfe5a05bd2c293f39b33fd7c7e90da158eda0550877395129daa88",
+    "queens.al": "60dbe989f393116403b30e36cbe8cf9a0f370567c7f997d045c50eed9352a1c9",
+    "queens.rs": "1e8b53484041051e31dbbef6e8042c139ef2893c9df7b43bdb64ce6a44a4db50",
+    "reference.cpp": "32b6a146ba6e5cc54dea90d2c85101dd16693612e1127435f635cd182672b480",
+    "run.py": "9fe5d076c26a6311834c81e2cc15d8ebc5acf74a3e1a5786ac413d25280981ce",
     "sieve.al": "f3b777a4ba060eb2b5c041fcb51fe7d340e3e4c5d73f28e0c7041cff3c2592ac",
     "sieve.rs": "407e6f4f5972aa7bc2c46aeb5f94e0fee5214246bbd317cd151047ba3685a216"
   },
-  "started_utc": "2026-12-06T10:19:46.271678+00:00",
+  "started_utc": "2026-12-06T18:26:33.661250+00:00",
   "tools": {
+    "clang": "clang version 23.1.5",
     "g++": "g++ (GCC) 16.2.1 20260810",
     "gcc": "gcc (GCC) 16.2.1 20260810",
     "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
   },
   "upstream": "715573ac44d59a449eea593ceb3709fcb6b0cbf1",
   "validation_steps": 1,
-  "warmup": 3,
   "workloads": {
     "mandelbrot": {
       "expected": 232154,
       "median_ns": {
-        "C++": 2999100.1875,
-        "Python": 80939961.25,
-        "Rust": 2984539.625,
-        "agentlang": 3024258.8125
+        "C++ (matched)": 1678771.3125,
+        "C++ (upstream)": 1677759.0625,
+        "Python": 45702534.125,
+        "Rust": 1672015.6875,
+        "agentlang (clang)": 2035224.0,
+        "agentlang (gcc)": 1691791.5625
       },
       "ns_per_invocation": {
-        "C++": [
-          3001845.625,
-          2996444.0,
-          2998308.0,
-          2998038.875,
-          2999892.375,
-          3008589.25,
-          3003282.125,
-          2996464.25
+        "C++ (matched)": [
+          1638902.125,
+          1678231.5,
+          1677491.125,
+          1678711.375,
+          1678831.25,
+          1690977.5,
+          1733864.125,
+          1651368.875,
+          1679086.875,
+          1691896.625,
+          1678204.875,
+          1682050.25
+        ],
+        "C++ (upstream)": [
+          1638432.25,
+          1676966.125,
+          1676190.875,
+          1689977.125,
+          1680019.5,
+          1676073.625,
+          1698816.375,
+          1652233.125,
+          1689976.5,
+          1716115.25,
+          1675948.0,
+          1678552.0
         ],
         "Python": [
-          80312949.25,
-          81941956.875,
-          89496641.5,
-          80452545.875,
-          80835995.0,
-          84041730.625,
-          81043927.5,
-          80470733.875
+          44813712.5,
+          49900050.75,
+          45744545.0,
+          46104870.25,
+          45660523.25,
+          46089172.75,
+          46184292.25,
+          45232924.75,
+          45610194.0,
+          46802717.0,
+          45503693.75,
+          45119597.25
         ],
         "Rust": [
-          2982364.375,
-          2992702.875,
-          2990340.625,
-          2982504.375,
-          2997809.375,
-          2985542.125,
-          2982777.875,
-          2983537.125
+          1622719.375,
+          1671249.875,
+          1671518.875,
+          1672223.125,
+          1671009.25,
+          1671808.25,
+          1712132.375,
+          1645152.875,
+          1712953.875,
+          1714109.5,
+          1699398.375,
+          1712342.125
         ],
-        "agentlang": [
-          3017259.375,
-          3034689.5,
-          3034396.125,
-          3025699.125,
-          3006019.75,
-          3022818.5,
-          3022089.375,
-          3031772.375
+        "agentlang (clang)": [
+          1965141.875,
+          2084279.75,
+          2057884.0,
+          2055750.5,
+          2069543.875,
+          2068282.5,
+          2062999.0,
+          1973775.875,
+          2002681.0,
+          2014697.5,
+          2012420.875,
+          2007152.25
+        ],
+        "agentlang (gcc)": [
+          1652433.75,
+          1722241.25,
+          1723576.125,
+          1723426.25,
+          1722364.125,
+          1720796.0,
+          1699550.0,
+          1607666.25,
+          1638985.625,
+          1684033.125,
+          1682391.375,
+          1679986.5
         ]
       },
       "order": [
         [
-          "agentlang",
-          "C++",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)",
           "Rust",
           "Python"
         ],
         [
-          "C++",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang"
+          "agentlang (gcc)"
+        ],
+        [
+          "C++ (upstream)",
+          "C++ (matched)",
+          "Rust",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)"
+        ],
+        [
+          "C++ (matched)",
+          "Rust",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)"
         ],
         [
           "Rust",
           "Python",
-          "agentlang",
-          "C++"
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)"
         ],
         [
           "Python",
-          "agentlang",
-          "C++",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)",
           "Rust"
         ],
         [
           "Python",
           "Rust",
-          "C++",
-          "agentlang"
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)"
         ],
         [
           "Rust",
-          "C++",
-          "agentlang",
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
           "Python"
         ],
         [
-          "C++",
-          "agentlang",
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
           "Python",
           "Rust"
         ],
         [
-          "agentlang",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
           "Python",
           "Rust",
-          "C++"
+          "C++ (matched)"
+        ],
+        [
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Rust",
+          "C++ (matched)",
+          "C++ (upstream)"
+        ],
+        [
+          "agentlang (gcc)",
+          "Python",
+          "Rust",
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)"
         ]
       ],
       "size": 130,
-      "steps_per_sample": 8
+      "steps_per_sample": {
+        "Python": 4,
+        "native": 8
+      },
+      "warmup_steps": {
+        "Python": 2,
+        "native": 4
+      }
     },
     "queens": {
       "expected": 1,
       "median_ns": {
-        "C++": 12631.921875,
-        "Python": 924457.078125,
-        "Rust": 12325.90625,
-        "agentlang": 17569.453125
+        "C++ (matched)": 7526.560546500001,
+        "C++ (upstream)": 6888.330566500001,
+        "Python": 517895.53125,
+        "Rust": 6803.267578,
+        "agentlang (clang)": 8259.1762695,
+        "agentlang (gcc)": 9290.849609500001
       },
       "ns_per_invocation": {
-        "C++": [
-          12861.625,
-          12250.28125,
-          11921.8125,
-          12694.65625,
-          12569.1875,
-          12249.5625,
-          13774.71875,
-          12777.34375
+        "C++ (matched)": [
+          7355.517578,
+          7292.630859,
+          7464.873047,
+          7600.929688,
+          7436.244141,
+          7530.592773,
+          7522.52832,
+          7521.044922,
+          7644.765625,
+          7920.572266,
+          7587.197266,
+          7638.213867
+        ],
+        "C++ (upstream)": [
+          6752.412109,
+          6970.991211,
+          6738.477539,
+          7010.907227,
+          6751.06543,
+          7043.352539,
+          6888.964844,
+          7035.759766,
+          6887.696289,
+          7037.742188,
+          6879.5625,
+          6749.223633
         ],
         "Python": [
-          922193.4375,
-          912407.8125,
-          917392.21875,
-          935924.21875,
-          977582.46875,
-          923998.65625,
-          953102.875,
-          924915.5
+          504643.15625,
+          529537.28125,
+          514706.6875,
+          514734.125,
+          517449.28125,
+          520483.78125,
+          517144.03125,
+          518341.78125,
+          519391.5,
+          537267.59375,
+          516684.4375,
+          520759.65625
         ],
         "Rust": [
-          10615.8125,
-          13028.53125,
-          12188.15625,
-          12089.25,
-          12463.65625,
-          12793.59375,
-          12517.125,
-          11102.625
+          6712.333008,
+          5831.893555,
+          6711.798828,
+          5927.945312,
+          6756.073242,
+          7087.141602,
+          6805.845703,
+          6800.689453,
+          6825.094727,
+          6827.630859,
+          6836.078125,
+          6820.875
         ],
-        "agentlang": [
-          17046.25,
-          18159.125,
-          17667.78125,
-          16760.84375,
-          16756.1875,
-          18046.0,
-          17471.125,
-          18141.0625
+        "agentlang (clang)": [
+          8124.716797,
+          7928.256836,
+          8262.871094,
+          8074.519531,
+          8196.674805,
+          8047.017578,
+          8255.481445,
+          8265.876953,
+          8713.130859,
+          8584.139648,
+          8732.713867,
+          8636.114258
+        ],
+        "agentlang (gcc)": [
+          9156.075195,
+          9174.30957,
+          9337.539062,
+          9032.583984,
+          9356.895508,
+          9271.55957,
+          9301.542969,
+          9388.397461,
+          9428.355469,
+          9403.331055,
+          9280.15625,
+          9168.685547
         ]
       },
       "order": [
         [
-          "agentlang",
-          "C++",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)",
           "Rust",
           "Python"
         ],
         [
-          "C++",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang"
+          "agentlang (gcc)"
+        ],
+        [
+          "C++ (upstream)",
+          "C++ (matched)",
+          "Rust",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)"
+        ],
+        [
+          "C++ (matched)",
+          "Rust",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)"
         ],
         [
           "Rust",
           "Python",
-          "agentlang",
-          "C++"
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)"
         ],
         [
           "Python",
-          "agentlang",
-          "C++",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)",
           "Rust"
         ],
         [
           "Python",
           "Rust",
-          "C++",
-          "agentlang"
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)"
         ],
         [
           "Rust",
-          "C++",
-          "agentlang",
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
           "Python"
         ],
         [
-          "C++",
-          "agentlang",
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
           "Python",
           "Rust"
         ],
         [
-          "agentlang",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
           "Python",
           "Rust",
-          "C++"
+          "C++ (matched)"
+        ],
+        [
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Rust",
+          "C++ (matched)",
+          "C++ (upstream)"
+        ],
+        [
+          "agentlang (gcc)",
+          "Python",
+          "Rust",
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)"
         ]
       ],
       "size": 8,
-      "steps_per_sample": 32
+      "steps_per_sample": {
+        "Python": 32,
+        "native": 1024
+      },
+      "warmup_steps": {
+        "Python": 4,
+        "native": 64
+      }
     },
     "sieve": {
       "expected": 669,
       "median_ns": {
-        "C++": 8604.1171875,
-        "Python": 792130.404296875,
-        "Rust": 11270.693359500001,
-        "agentlang": 12382.6542965
+        "C++ (matched)": 4473.4560545,
+        "C++ (upstream)": 4532.385742,
+        "Python": 419447.3125,
+        "Rust": 5762.587891,
+        "agentlang (clang)": 7538.348633,
+        "agentlang (gcc)": 6552.8986815
       },
       "ns_per_invocation": {
-        "C++": [
-          11854.484375,
-          8566.734375,
-          8564.632812,
-          8623.863281,
-          8669.039062,
-          8578.15625,
-          8584.371094,
-          8659.359375
+        "C++ (matched)": [
+          3837.799316,
+          4035.691406,
+          4100.750977,
+          4279.424805,
+          4386.063477,
+          4466.571777,
+          4480.340332,
+          4562.916504,
+          4611.266113,
+          4582.070801,
+          4617.580566,
+          4599.477051
+        ],
+        "C++ (upstream)": [
+          4142.918457,
+          3983.979492,
+          4135.996582,
+          4331.515625,
+          4417.695801,
+          4531.323242,
+          4533.448242,
+          4634.515625,
+          4638.770996,
+          4645.913574,
+          4643.865723,
+          4626.610352
         ],
         "Python": [
-          789682.8125,
-          795038.45703125,
-          792967.48828125,
-          790574.96484375,
-          792248.19921875,
-          790394.29296875,
-          792725.62890625,
-          792012.609375
+          388125.5625,
+          385153.3125,
+          406510.625,
+          408333.125,
+          414510.0625,
+          428773.25,
+          418638.40625,
+          435511.1875,
+          446584.25,
+          440623.40625,
+          420256.21875,
+          434902.75
         ],
         "Rust": [
-          14565.226562,
-          11448.761719,
-          11153.925781,
-          11256.609375,
-          11225.121094,
-          11273.03125,
-          11277.972656,
-          11268.355469
+          4922.234863,
+          5149.141602,
+          5232.757812,
+          5483.658691,
+          5643.98877,
+          5751.928223,
+          5773.247559,
+          5914.758301,
+          5884.50293,
+          5914.639648,
+          5882.702637,
+          5901.180664
         ],
-        "agentlang": [
-          17571.160156,
-          12184.816406,
-          12462.78125,
-          12473.835938,
-          12385.007812,
-          12380.300781,
-          12339.789062,
-          12375.214844
+        "agentlang (clang)": [
+          6434.222168,
+          6658.258789,
+          7083.492676,
+          7232.293945,
+          7348.290527,
+          7524.008789,
+          7552.688477,
+          7724.720703,
+          7786.498047,
+          7878.704102,
+          7746.412598,
+          7725.57959
+        ],
+        "agentlang (gcc)": [
+          5554.589844,
+          6023.821289,
+          6088.799316,
+          6223.094238,
+          6366.074707,
+          6569.529785,
+          6536.267578,
+          6662.520996,
+          6668.529297,
+          6681.400391,
+          6661.769531,
+          6633.590332
         ]
       },
       "order": [
         [
-          "agentlang",
-          "C++",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)",
           "Rust",
           "Python"
         ],
         [
-          "C++",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang"
+          "agentlang (gcc)"
+        ],
+        [
+          "C++ (upstream)",
+          "C++ (matched)",
+          "Rust",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)"
+        ],
+        [
+          "C++ (matched)",
+          "Rust",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)"
         ],
         [
           "Rust",
           "Python",
-          "agentlang",
-          "C++"
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)"
         ],
         [
           "Python",
-          "agentlang",
-          "C++",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C++ (upstream)",
+          "C++ (matched)",
           "Rust"
         ],
         [
           "Python",
           "Rust",
-          "C++",
-          "agentlang"
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)"
         ],
         [
           "Rust",
-          "C++",
-          "agentlang",
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
           "Python"
         ],
         [
-          "C++",
-          "agentlang",
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
           "Python",
           "Rust"
         ],
         [
-          "agentlang",
+          "C++ (upstream)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
           "Python",
           "Rust",
-          "C++"
+          "C++ (matched)"
+        ],
+        [
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Rust",
+          "C++ (matched)",
+          "C++ (upstream)"
+        ],
+        [
+          "agentlang (gcc)",
+          "Python",
+          "Rust",
+          "C++ (matched)",
+          "C++ (upstream)",
+          "agentlang (clang)"
         ]
       ],
       "size": 5000,
-      "steps_per_sample": 256
+      "steps_per_sample": {
+        "Python": 32,
+        "native": 2048
+      },
+      "warmup_steps": {
+        "Python": 4,
+        "native": 128
+      }
     }
   }
 }
