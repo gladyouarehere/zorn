@@ -141,12 +141,10 @@ int main(int argc, char **argv)
     sigaction(SIGINT, &action, NULL);
     pid_t children[CLIENTS_MAX] = {0};
     while (!stopping) {
-        reap(children);
-        size_t slot = 0;
-        while (slot < CLIENTS_MAX && children[slot]) ++slot;
         struct pollfd pfd = {server, POLLIN, 0};
-        int ready = poll(&pfd, slot == CLIENTS_MAX ? 0 : 1, 200);
+        int ready = poll(&pfd, 1, 200);
         if (ready < 0) { if (errno == EINTR) continue; break; }
+        reap(children);
         if (!ready || !(pfd.revents & POLLIN)) continue;
         int client = accept4(server, NULL, NULL, SOCK_CLOEXEC);
         if (client < 0) {
@@ -157,6 +155,9 @@ int main(int argc, char **argv)
         socklen_t peer_len = sizeof peer;
         if (getsockopt(client, SOL_SOCKET, SO_PEERCRED, &peer, &peer_len) < 0 ||
             peer_len != sizeof peer || peer.uid != geteuid()) { close(client); continue; }
+        size_t slot = 0;
+        while (slot < CLIENTS_MAX && children[slot]) ++slot;
+        if (slot == CLIENTS_MAX) { close(client); continue; }
         pid_t child = fork();
         if (child == 0) {
             signal(SIGTERM, SIG_DFL);
