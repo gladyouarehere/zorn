@@ -1,5 +1,5 @@
 // Adapt one upstream C++ benchmark, one matched-layout C++ kernel, or one
-// statically linked Rust kernel to bench_host.
+// statically linked native kernel to bench_host.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -9,8 +9,8 @@ extern "C" {
 #include "bench_ref.h"
 }
 
-#if defined(AWFY_RUST)
-extern "C" uint64_t awfy_kernel(uint32_t size);
+#if defined(AWFY_KERNEL)
+extern "C" __attribute__((visibility("hidden"))) uint64_t awfy_kernel(uint32_t size);
 #elif defined(AWFY_SIEVE)
 #include "sieve.h"
 using Workload = Sieve;
@@ -165,7 +165,7 @@ static void init(void *memory) {
 
 static void step(void *memory, double) {
     State *s = static_cast<State *>(memory);
-#if defined(AWFY_RUST)
+#if defined(AWFY_KERNEL)
     s->checksum = awfy_kernel(s->size);
 #elif defined(AWFY_MATCHED_SIEVE) || defined(AWFY_MATCHED_QUEENS) || defined(AWFY_MATCHED_MANDELBROT)
     s->checksum = matched_kernel(s->size);
