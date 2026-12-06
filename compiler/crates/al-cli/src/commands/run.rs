@@ -89,9 +89,18 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let p = Path::new(target.as_str());
     let source = (stored.is_none() && (pipeline::is_project(target) || (!p.is_dir() && !target.ends_with(".so"))))
         .then(|| pipeline::check_file(ctx, target)).transpose()?;
-    // A package records whether its program runs once (DESIGN.md §10.6.9); a bundle or binary does not say.
-    let packaged = crate::package::descriptor(p)?.is_some_and(|package| package.run_once);
-    let run_once = packaged || source.as_ref().is_some_and(|ir| al_ir::is_run_once(&ir.ast));
+    // Validate the recorded program and generated C without requiring a C compiler at launch.
+    let packaged = if crate::package::descriptor(p)?.is_some() {
+        let (package, project) = crate::package::read(p)?;
+        let ast = pipeline::parse_project(ctx, &project)?;
+        let ir = pipeline::check(ctx, ast)?;
+        package.verify_run_once(p, al_ir::is_run_once(&ir.ast))?;
+        package.verify_hashes(p, &pipeline::finalize(&ir)?.ir_hash, &crate::package::generated_hash(p)?)?;
+        Some(package)
+    } else {
+        None
+    };
+    let run_once = packaged.as_ref().is_some_and(|package| package.run_once) || source.as_ref().is_some_and(|ir| al_ir::is_run_once(&ir.ast));
     if run_once { refuse_run_once_flags(args)?; }
     let host = launcher::find_host()?;
     let (so, facts, scratch) = match &stored {
@@ -104,6 +113,9 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
             (Some(so), facts, scratch)
         }
     };
+    if let Some(package) = &packaged {
+        package.verify_hashes(p, facts["ir_hash"].as_str().unwrap_or(""), facts["bundle_hash"].as_str().unwrap_or(""))?;
+    }
     // The store directory, passed explicitly when known: DIR, else the default for the cell name.
     let store_dir: Option<PathBuf> = store_opts.as_ref().and_then(|opts| stored.clone().or_else(|| opts.dir.clone())
         .or_else(|| facts["cell_name"].as_str().and_then(store::default_dir)));

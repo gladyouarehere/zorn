@@ -27,6 +27,26 @@ pub struct Package {
     units: Vec<Unit>,
 }
 
+impl Package {
+    pub fn verify_hashes(&self, dir: &Path, ir_hash: &str, bundle_hash: &str) -> Result<(), Failure> {
+        for (field, expected, actual) in [("ir_hash", self.ir_hash.as_str(), ir_hash), ("bundle_hash", self.bundle_hash.as_str(), bundle_hash)] {
+            if expected != actual {
+                let path = dir.join("package.json");
+                return Err(Failure::new(EXIT_TARGET, "E_PACKAGE", format!("invalid package {}: {field} does not match", path.display()),
+                    json!({"path": path, "reason": "hash", "field": field, "expected": expected, "actual": actual})));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn verify_run_once(&self, dir: &Path, actual: bool) -> Result<(), Failure> {
+        if self.run_once != actual {
+            return Err(invalid(&dir.join("package.json"), "schema", "run_once does not match the recorded program"));
+        }
+        Ok(())
+    }
+}
+
 /// One project of the recorded graph: the program (unit 0) or a library.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -82,8 +102,26 @@ fn recorded(root: &File, dir: &Path, hash: &str, budget: usize) -> Result<Vec<u8
     Ok(bytes)
 }
 
-/// The program input recorded in a package: every recorded file is verified before it is used.
-pub fn read(dir: &Path) -> Result<Project, Failure> {
+pub fn generated_hash(dir: &Path) -> Result<String, Failure> {
+    let path = dir.join("generated.c");
+    let mut file = File::open(&path).map_err(|e| invalid(&path, "hash", e))?;
+    let mut hash = Sha256::new();
+    std::io::copy(&mut file, &mut hash).map_err(|e| invalid(&path, "hash", e))?;
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+pub fn bundle_manifest(dir: &Path) -> Result<al_ir::Manifest, Failure> {
+    let path = dir.join("manifest.json");
+    let bytes = std::fs::read(&path).map_err(|e| invalid(&path, "schema", e))?;
+    let manifest: al_ir::Manifest = serde_json::from_slice(&bytes).map_err(|e| invalid(&path, "schema", e))?;
+    if manifest.target.is_none() || manifest.build.is_none() {
+        return Err(invalid(&path, "schema", "bundle target or build profile is missing"));
+    }
+    Ok(manifest)
+}
+
+/// The descriptor and program input, with every recorded file verified before it is used.
+pub fn read(dir: &Path) -> Result<(Package, Project), Failure> {
     let descriptor_path = dir.join("package.json");
     let root = File::open(dir).map_err(|e| Failure::io(dir, "open package", &e))?;
     let package = load(&root, dir)?.ok_or_else(|| invalid(&descriptor_path, "schema", "no package.json"))?;
@@ -94,7 +132,7 @@ pub fn read(dir: &Path) -> Result<Project, Failure> {
     let mut remaining = MAX_SOURCE_BYTES;
     let mut project = Project { units: Vec::with_capacity(count), manifests: Vec::with_capacity(count),
         versions: Vec::with_capacity(count), requires: Vec::with_capacity(count) };
-    for (index, unit) in package.units.into_iter().enumerate() {
+    for (index, unit) in package.units.iter().enumerate() {
         let label = format!("unit-{index}/manifest.alproj");
         let bytes = recorded(&root, dir, &unit.manifest, MAX_MANIFEST_BYTES)?;
         let manifest = input::descriptor(&label, &bytes).map_err(|e| invalid(&descriptor_path, "schema", e.message))?;
@@ -114,11 +152,11 @@ pub fn read(dir: &Path) -> Result<Project, Failure> {
         project.manifests.push((label, bytes));
         project.versions.push(manifest.version);
         project.requires.push(manifest.requires);
-        project.units.push(ProjectUnit { name: manifest.name, members, libraries: unit.libraries, commands: manifest.commands,
+        project.units.push(ProjectUnit { name: manifest.name, members, libraries: unit.libraries.clone(), commands: manifest.commands,
             element_type: manifest.element_type });
     }
     crate::project_input::check_versions(&project)?;
-    Ok(project)
+    Ok((package, project))
 }
 
 /// Store the bytes from the validated reads, never reopen a checkout path.

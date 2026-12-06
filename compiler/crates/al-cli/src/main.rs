@@ -41,8 +41,8 @@ codes![
         "A project's `requires` entry names a library that this program input does not list, that declares no `version`, or whose declared version is not compatible with the required one (DESIGN.md §10.6.9). details has the requiring manifest, the library name, the required and the found version, and the reason.",
         "agentlang pack wc/wc.alproj", "Install a version of the library with the same major and no older than the required one, or update the requirement."),
     (E_PACKAGE, "Package cannot be used",
-        "A package directory has no readable `package.json`, its descriptor is malformed or names another format, its units are not a program with distinct libraries, or a recorded input is missing or does not match its sha256 (DESIGN.md §10.6.9). details.reason is `schema`, `graph`, `input` or `hash`.",
-        "agentlang build wc.alpkg", "Package the project again with `agentlang package`; a package with a changed input is not the one that was built."),
+        "A package descriptor or its recorded inputs are invalid, or the recorded hashes do not match the program or bundle. details.reason is `schema`, `graph`, `input` or `hash`; a mismatched program or bundle hash also reports `field`, `expected` and `actual`.",
+        "agentlang build wc.alpkg", "Package the project again with `agentlang package`; changed inputs or artifacts are not the recorded package."),
 ];
 
 fn main() -> ExitCode {

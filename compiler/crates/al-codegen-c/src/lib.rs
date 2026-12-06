@@ -20,7 +20,7 @@ use al_syntax::diag::DiagCodeInfo;
 use serde_json::{Value, json};
 
 pub use bundle::{BuildOptions, BundleReport, CompilerProfile, StackPolicy, SymbolReport, Target, build_bundle,
-    build_bundle_preserving, check_symbols, detect_profile, ensure_distinct_output, write_atomic, SYMBOL_ALLOW_LIST};
+    build_bundle_preserving, check_symbols, copy_atomic, detect_profile, ensure_distinct_output, write_atomic, SYMBOL_ALLOW_LIST};
 pub use generate::{GenOptions, Generated, PRAGMA_BLOCK, canonical_program, generate};
 pub use lower::{Callee, FnLower, MigrationLowering, Param, Program, STRIP_ITERS, TrapSite, WHAT_LIMIT};
 pub use patch_bundle::{PatchBuild, build_patch_bundle, generate_patch};
