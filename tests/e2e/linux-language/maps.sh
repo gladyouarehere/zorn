@@ -29,10 +29,14 @@ words = "a q a café q café b c d e f g h i j k l m n o p r s t u".split() + ["
 expected = {}
 for word in words:
     expected[word] = expected.get(word, 0) + 1
+index = list(expected).index("q")
+expected = list(expected.items())
 if sys.argv[2] == "reinserted":
-    expected["q"] = expected.pop("q")
+    removed = expected[index]
+    expected[index] = expected.pop()
+    expected.append(removed)
 entries = [(e["key"]["text"], e["value"]) for e in value["entries"]]
-assert entries == list(expected.items()), entries
+assert entries == expected, entries
 assert len(value["buckets"]) == 64, value["buckets"]
 with open(sys.argv[1], "w", encoding="utf-8") as out:
     json.dump(value, out, ensure_ascii=False, sort_keys=True)
@@ -48,7 +52,8 @@ value = json.load(sys.stdin)["result"]["value"]
 words = "a q a café q café b c d e f g h i j k l m n o p r s t u".split() + ["", "\0"]
 expected = list(dict.fromkeys(words))
 if sys.argv[2] == "reinserted":
-    expected.remove("q")
+    index = expected.index("q")
+    expected[index] = expected.pop()
     expected.append("q")
 entries = [e["key"]["text"] for e in value["storage"]["entries"]]
 assert entries == expected, entries
@@ -158,5 +163,39 @@ al call census valid
 assert_exit 0
 assert_field "$AL_OUT" result.value true
 e2e_stop census
+
+# Measure the live host's CPU time so CLI startup and scheduler delays do
+# not dominate the scaling check. Alternate sizes and take the median.
+e2e_start "$program" --paused
+python3 - "$AGENTLANG" "$E2E_PID" <<'PY' || e2e_fail 'map churn or scaling check failed'
+import ctypes
+import json
+import os
+import statistics
+import subprocess
+import sys
+import time
+
+clock = ctypes.c_int()
+error = ctypes.CDLL(None).clock_getcpuclockid(int(sys.argv[2]), ctypes.byref(clock))
+if error:
+    raise OSError(error, os.strerror(error))
+samples = {12000: [], 24000: []}
+for _ in range(3):
+    for count, times in samples.items():
+        before = time.clock_gettime_ns(clock.value)
+        reply = subprocess.run(
+            [sys.argv[1], "--json", "call", "census", "churn", str(count), "--deadline-ms", "5000"],
+            check=False, capture_output=True, text=True,
+        )
+        times.append(time.clock_gettime_ns(clock.value) - before)
+        assert reply.returncode == 0, (reply.stdout, reply.stderr)
+        assert json.loads(reply.stdout)["result"]["value"] is True, reply.stdout
+small, large = (statistics.median(times) for times in samples.values())
+print(f"Map churn host CPU time: 12,000 cycles {small / 1e6:.2f} ms, "
+      f"24,000 cycles {large / 1e6:.2f} ms ({large / small:.2f}x)")
+assert large <= 3 * small, "doubling the workload took more than three times the CPU time"
+PY
+e2e_stop census
 e2e_assert_clean
-printf '%s\n' 'PASS maps: text keys, collisions, growth, equality, deletion, restart and OOM'
+printf '%s\n' 'PASS maps: text keys, wrapped collisions, growth, deletion, churn, restart and OOM'
