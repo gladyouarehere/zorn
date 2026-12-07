@@ -31,6 +31,7 @@ The wrapper tags the image by Dockerfile hash and builds it on first use. Instal
 - C/C++: `gcc`, `g++`, `clang`, `clang++`, `lld`, `binutils`
 - Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
 - Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `luajit`, `lua`, `ruby`
+- Live-code comparison: Erlang/BEAM (`erl`/`erlc`)
 - Java HTTP comparison: checksum-pinned Netty 4.1.68.Final at `/opt/netty-all.jar`
 - Pinned *Are We Fast Yet?* checkout pre-cloned at `/opt/awfy` (`AWFY_CHECKOUT=/opt/awfy`)
 
@@ -67,6 +68,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/check_scaling.py --cpu 5 > compiler-scaling.json
 
+# Measure mixed owned-state patches, restart, JVM HotSwap and BEAM loading
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/latency/owned_bench.py --runs 5 > owned-latency.json
+
 # Run the AWFY Json parser comparison on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/json_bench.py /opt/awfy --cpu 5
@@ -82,6 +87,10 @@ taskset -pc $$
 # Run AWFY Richards with process-wide hardware branch counters
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
+
+# Run the AWFY CD collision detector at 100 and 250 aircraft on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/cd_bench.py /opt/awfy --cpu 5
 
 # Run AWFY Havlak loop recognition with allocation profiles on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \

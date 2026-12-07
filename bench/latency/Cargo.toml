@@ -16,6 +16,10 @@ path = "src/main.rs"
 name = "al-bench-scaling"
 path = "src/scaling.rs"
 
+[[bin]]
+name = "al-bench-owned"
+path = "src/owned.rs"
+
 [dependencies]
 al-syntax = { path = "../../compiler/crates/al-syntax" }
 al-ir = { path = "../../compiler/crates/al-ir" }
