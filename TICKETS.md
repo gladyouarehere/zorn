@@ -42,7 +42,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
 | [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
-| [tk-46066e](.tickets/tk-46066e.md) | open | medium | task | Add LuaJIT, Lua, PyPy, and Ruby (YJIT) runners to cross-language benchmarks |  |
 | [tk-9710d2](.tickets/tk-9710d2.md) | open | medium | task | Add cross-language cold startup, binary size, and compile-time benchmark suite |  |
 | [tk-a8f435](.tickets/tk-a8f435.md) | open | medium | task | Port AWFY Bounce benchmark (100 bouncing balls) across languages |  |
 | [tk-d7ba4f](.tickets/tk-d7ba4f.md) | open | medium | improvement | Add Linux perf&#95;event&#95;open hardware PMU counters to bench&#95;host and cross-language runner |  |
@@ -401,3 +400,4 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-1872a1](.tickets/tk-1872a1.md) | done | low | bug | Flaky ETXTBSY in codegen test compiler&#95;arguments&#95;are&#95;admitted&#95;and&#95;recorded&#95;whatever&#95;carries&#95;them |  |
 | [tk-ea1e5a](.tickets/tk-ea1e5a.md) | done | low | bug | managed&#95;cli test helper races EPIPE when the CLI exits before reading stdin |  |
 | [tk-7d6a15](.tickets/tk-7d6a15.md) | done | low | bug | providers/sound/build/ is not git-ignored and is left untracked after make test |  |
+| [tk-46066e](.tickets/tk-46066e.md) | done | medium | task | Add LuaJIT, Lua, PyPy, and Ruby (YJIT) runners to cross-language benchmarks |  |
