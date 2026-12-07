@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::Command;
 use crate::args::{Args, Spec};
-use crate::output::{Ctx, Failure, Outcome, Success};
+use crate::output::{Ctx, EXIT_TARGET, Failure, Outcome, Success};
 use crate::package::{self, Package};
 use crate::pipeline;
 use crate::project_input::{self, Project};
@@ -25,14 +25,8 @@ fn default_out(path: &str) -> PathBuf { Path::new(path).with_extension("alpkg") 
 /// Build the bundle and record the inputs in `dir`: the bundle at its root, the input bytes under
 /// `inputs/<sha256>`, and `package.json` last.
 fn stage(dir: &Path, project: &Project, ir: &ProgramIr) -> Result<Package, Failure> {
-    let report = pipeline::build(ir, dir)?;
-    let inputs = dir.join("inputs");
-    std::fs::create_dir(&inputs).map_err(|e| Failure::io(&inputs, "create", &e))?;
-    let package = package::record(project, &inputs, report.manifest.ir_hash, report.bundle_hash, al_ir::is_run_once(&ir.ast))?;
-    let text = serde_json::to_vec_pretty(&package).map_err(|e| Failure::internal(format!("cannot encode package.json: {e}")))?;
-    let descriptor = dir.join("package.json");
-    std::fs::write(&descriptor, text).map_err(|e| Failure::io(&descriptor, "write", &e))?;
-    Ok(package)
+    let report = package::stage_build(ir, dir)?;
+    package::record(project, dir, report.manifest.ir_hash, report.bundle_hash, al_ir::is_run_once(&ir.ast))
 }
 
 fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
@@ -45,16 +39,20 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let project = project_input::read_project_recorded(path, |_, _| {})?;
     let ast = pipeline::parse_project(ctx, &project)?;
     let ir = pipeline::check(ctx, ast)?;
+    let recorded = project.units.iter().try_fold(project.manifests.len(), |sum, unit| sum.checked_add(unit.members.len()))
+        .ok_or_else(|| Failure::new(EXIT_TARGET, "E_INPUT_RESOURCE", "package input count does not fit in usize",
+            json!({"path": path, "reason": "representation", "kind": "input_count", "limit": usize::MAX})))?;
+    let mut libraries = Vec::<Value>::new();
+    libraries.try_reserve_exact(project.units.len() - 1).map_err(|e| project_input::allocation(path, e))?;
+    libraries.extend(project.units.iter().zip(&project.versions).skip(1)
+        .map(|(unit, version)| json!({"name": unit.name, "version": version})));
     // Staged beside the output and renamed into place, so a failed package leaves no output.
     let parent = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let staging = pipeline::Scratch::in_dir("package", parent)?;
+    let staging = package::stage_dir("package", parent)?;
     let package = stage(&staging.0, &project, &ir)?;
-    std::fs::rename(&staging.0, &out).map_err(|e| Failure::io(&out, "publish package", &e))?;
-    let libraries: Vec<Value> = project.units.iter().zip(&project.versions).skip(1)
-        .map(|(unit, version)| json!({"name": unit.name, "version": version})).collect();
-    let recorded: usize = project.manifests.len() + project.units.iter().map(|unit| unit.members.len()).sum::<usize>();
     let result = json!({"dir": out, "ir_hash": package.ir_hash, "bundle_hash": package.bundle_hash, "run_once": package.run_once,
         "libraries": libraries, "inputs": recorded});
     let human = format!("packaged #{} → {}\n  bundle_hash {}\n  inputs {recorded}", package.ir_hash, out.display(), package.bundle_hash);
+    std::fs::rename(&staging.0, &out).map_err(|e| package::output_io(&out, "publish package", &e))?;
     Ok(Success::with_human(result, human))
 }
