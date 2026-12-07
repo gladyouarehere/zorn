@@ -333,6 +333,50 @@ The branch estimates include process startup and runtime activity and should not
 be interpreted as counts from the scheduler alone. Peak RSS includes each
 runtime and its harness. The table describes this machine and run only.
 
+## Benchmarks Game: fannkuch-redux and spectral-norm
+
+`benchgame_bench.py` compares single-threaded scalar implementations of
+[fannkuch-redux](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fannkuchredux.html)
+and [spectral-norm](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/spectralnorm.html).
+It builds agentlang with GCC and Clang, C with each compiler, a matched C++
+baseline compiled from the same C-compatible source with G++, Rust, Zig in
+ReleaseSafe and ReleaseFast, Go, HotSpot Java, Node.js, LuaJIT and CPython in
+the same container. The kernels take their size from runtime input; the host
+sets the agentlang cell's state field before its first invocation.
+
+| Workload | N | Exact result |
+|---|---:|---|
+| fannkuch-redux | 10 | checksum 73,196; maximum flips 38 |
+| fannkuch-redux | 11 | checksum 556,355; maximum flips 51 |
+| fannkuch-redux | 12 | checksum 3,968,050; maximum flips 65 |
+| spectral-norm | 500 | 1.274224116 |
+| spectral-norm | 2,000 | 1.274224152 |
+| spectral-norm | 5,500 | 1.274224153 |
+
+Fannkuch's harness result encodes both answers as `(checksum + 1) * 128 + max_flips`;
+the bias preserves the negative checksum for N=2. Spectral-norm's result is the
+positive norm rounded to nine decimal places and scaled by one billion. These
+integers are exact in the host's numeric oracle.
+Each validation, warmup and timed invocation must match its size's complete
+oracle. Spectral-norm uses ten power iterations; native floating-point builds
+disable contraction, and Zig uses strict float mode in both optimization modes.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/benchgame_bench.py --cpu 5 > benchgame.json
+```
+
+Choose a CPU from the available affinity mask. Use `--workload fannkuch` or
+`--workload spectral` to run one workload. The complete comparison includes
+large scalar Python cases and can take a long time. The default is one timed
+invocation per implementation and size with no warmup; `--rounds`, `--warmup`
+and `--samples` increase those counts. The native host additionally runs one
+untimed validation invocation. Managed runtime startup and compilation are
+outside each kernel timer, but a default sample may still include JIT activity;
+it should not be interpreted as a proven steady-state measurement. The JSON
+records source digests, compiler flags, versions, execution order, raw timings,
+and CPU conditions. Run without other work on the selected CPU for timing data.
+
 ## Fairness and anti-cheating controls
 
 Run the automated auditor in the shared benchmark image on a single CPU.
@@ -544,3 +588,13 @@ contain all sizes, counts, source hashes and individual observations.
 These are cold, single-invocation process samples; Java and Node.js are not
 established at JIT steady state. Data layouts, reclamation and runtime overhead
 differ between ports. See the [method](graph/README.md) before comparing ratios.
+
+## UTF-8 text, CSV, and access logs
+
+The [text suite](text/README.md) compares strict UTF-8 validation, substring
+search, boundary-aware slicing, code-point iteration, RFC 4180 CSV and
+structured access-log parsing across agentlang, C++, Rust, Go, Zig, Python,
+Node.js and both Java string and UTF-8 byte views. It generates 1, 16 and
+64 MiB ASCII and multilingual corpora and rejects malformed UTF-8. Its report
+includes throughput, peak RSS and allocation counts with their measurement
+scopes.
