@@ -46,7 +46,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-b770bc](.tickets/tk-b770bc.md) | done | high | task | Query running definitions and reference slices without transferring the full program |  |
 | [tk-db70de](.tickets/tk-db70de.md) | open | high | task | Expose authorized navigation on a delegated managed stream without host access |  |
 | [tk-54120e](.tickets/tk-54120e.md) | open | high | task | Record a blind Grid Runner edit baseline from request to real pixels and PCM |  |
-| [tk-630bb5](.tickets/tk-630bb5.md) | open | high | task | Make Grid Runner walls, player, pickup and HUD inspectable from the rendered scene |  |
 | [tk-766373](.tickets/tk-766373.md) | open | high | task | Run a no-model controller on held-out visual requests without paths or patch hints |  |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
@@ -246,6 +245,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-8cef43](.tickets/tk-8cef43.md) | done | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
 | [tk-bab7e5](.tickets/tk-bab7e5.md) | done | high | task | Specify sound reuse of verified work for small edits to large live programs |  |
 | [tk-ed92b3](.tickets/tk-ed92b3.md) | done | high | task | Pick a visible object and property from the frame actually presented |  |
+| [tk-630bb5](.tickets/tk-630bb5.md) | done | high | task | Make Grid Runner walls, player, pickup and HUD inspectable from the rendered scene |  |
 | [tk-d785ba](.tickets/tk-d785ba.md) | done | high | task | Freeze and score intent-to-observed-effect latency before the target is known |  |
 | [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
