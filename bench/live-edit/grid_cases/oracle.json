@@ -1,0 +1,20 @@
+{
+  "tick_ms": 100,
+  "frame_grace_ms": 60,
+  "poll_ms": 8,
+  "stall_ms": 250,
+  "timeout_ms": 5000,
+  "replays": {
+    "score": [[2, "Right"], [5, "Right"], [7, "Right"], [9, "Right"], [11, "Right"], [13, "Right"], [15, "Right"], [17, "Right"], [19, "Right"], [21, "Right"], [23, "Right"], [25, "Left"], [27, "Left"], [29, "Left"], [31, "Left"], [33, "Left"], [35, "Left"], [37, "Left"], [39, "Right"], [41, "Right"], [43, "Right"], [45, "Right"], [47, "Right"], [49, "Right"]],
+    "vertical": [[2, "Up"], [5, "Up"], [7, "Up"], [9, "Up"], [11, "Down"], [13, "Down"], [15, "Down"], [17, "Up"], [19, "Up"], [21, "Down"], [23, "Down"], [25, "Down"], [27, "Down"], [29, "Up"], [31, "Up"], [33, "Up"], [35, "Up"], [37, "Down"], [39, "Up"], [41, "Down"], [43, "Down"], [45, "Down"], [47, "Up"], [49, "Up"]]
+  },
+  "trials": [
+    {"id": "wall", "class": "code", "channel": "pixel", "scope": "draw", "expect": "effect", "replay": "score", "colors": ["8b4513"]},
+    {"id": "alternate", "class": "code", "channel": "pixel", "scope": "draw", "expect": "effect", "replay": "score", "colors": ["8b4513", "800080"]},
+    {"id": "sound", "class": "state", "channel": "audio", "scope": "state.tone", "expect": "effect", "replay": "score"},
+    {"id": "rule", "class": "code", "channel": "gameplay", "scope": "movement_speed", "expect": "effect", "replay": "vertical"},
+    {"id": "ambiguous", "class": "code", "channel": "pixel", "scope": null, "expect": "ambiguous", "replay": "score"},
+    {"id": "foreign", "class": "code", "channel": "pixel", "scope": null, "expect": "refused", "replay": "score"},
+    {"id": "unsupported", "class": "state", "channel": "audio", "scope": "state.tone", "expect": "effect", "replay": "score", "smoke_outcome": "unsupported"}
+  ]
+}

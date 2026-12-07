@@ -11,18 +11,25 @@
 
 #include "xvfb-window.h"
 
-static int pixel_matches(Display *display, Window window, int x, int y, const char *color)
+static XImage *game_image(Display *display, Window window)
 {
     xvfb_x_error = 0;
     XWindowAttributes attrs;
     if (!XGetWindowAttributes(display, window, &attrs) || xvfb_x_error ||
         attrs.map_state != IsViewable || attrs.width != 320 || attrs.height != 240)
-        return 0;
+        return NULL;
     XImage *image = XGetImage(display, window, 0, 0, 320, 240, AllPlanes, ZPixmap);
-    if (!image || xvfb_x_error) {
-        if (image) XDestroyImage(image);
-        return 0;
+    if (image && xvfb_x_error) {
+        XDestroyImage(image);
+        return NULL;
     }
+    return image;
+}
+
+static int pixel_matches(Display *display, Window window, int x, int y, const char *color)
+{
+    XImage *image = game_image(display, window);
+    if (!image) return 0;
     unsigned long expected = 0;
     if (!strcmp(color, "red") || !strcmp(color, "yellow")) expected |= image->red_mask;
     if (!strcmp(color, "green") || !strcmp(color, "yellow")) expected |= image->green_mask;
@@ -31,6 +38,59 @@ static int pixel_matches(Display *display, Window window, int x, int y, const ch
     unsigned long pixel = XGetPixel(image, x * 20 + 10, y * 20 + 10);
     XDestroyImage(image);
     return (pixel & rgb) == expected;
+}
+
+/* One server-side snapshot, in tile order. Reject a partial draw or overlay even
+ * if the centre of every tile still has the expected colour. */
+static int sample(Display *display, Window window)
+{
+    XImage *image = game_image(display, window);
+    if (!image) return 0;
+    const unsigned long rgb = image->red_mask | image->green_mask | image->blue_mask;
+    unsigned long tiles[12][16];
+    int ok = image->red_mask == 0xff0000 && image->green_mask == 0xff00 && image->blue_mask == 0xff;
+    for (int y = 0; ok && y < 240; ++y) {
+        for (int x = 0; x < 320; ++x) {
+            unsigned long pixel = XGetPixel(image, x, y) & rgb;
+            if (x % 20 == 0 && y % 20 == 0) tiles[y / 20][x / 20] = pixel;
+            else if (tiles[y / 20][x / 20] != pixel) { ok = 0; break; }
+        }
+    }
+    XDestroyImage(image);
+    if (ok) {
+        for (int y = 0; y < 12; ++y)
+            for (int x = 0; x < 16; ++x)
+                printf("%06lx", tiles[y][x]);
+        putchar('\n');
+    }
+    return ok;
+}
+
+static int send_key(Display *display, Window window, const char *name)
+{
+    KeyCode key = XKeysymToKeycode(display, XStringToKeysym(name));
+    if (window == None || find_xvfb_window(display, window, 320, 240) != window || key == 0) return 0;
+    xvfb_x_error = 0;
+    XSetInputFocus(display, window, RevertToPointerRoot, CurrentTime);
+    int ok = XTestFakeKeyEvent(display, key, True, 0) && XTestFakeKeyEvent(display, key, False, 0);
+    XSync(display, False);
+    return ok && !xvfb_x_error;
+}
+
+static int watch(Display *display, Window window)
+{
+    char line[64], key[32], extra;
+    while (fgets(line, sizeof line, stdin)) {
+        if (strcmp(line, "sample\n") == 0) {
+            if (!sample(display, window)) puts("error");
+        } else if (sscanf(line, "key %31s %c", key, &extra) == 1) {
+            puts(send_key(display, window, key) ? "ok" : "error");
+        } else {
+            puts("error");
+        }
+        if (fflush(stdout) != 0) return 0;
+    }
+    return !ferror(stdin);
 }
 
 int main(int argc, char **argv)
@@ -57,15 +117,13 @@ int main(int argc, char **argv)
         }
     } else if (!strcmp(argv[3], "key") && argc == 6) {
         Window window = (Window)strtoul(argv[4], NULL, 10);
-        KeySym symbol = XStringToKeysym(argv[5]);
-        KeyCode key = XKeysymToKeycode(display, symbol);
-        if (window != None && find_xvfb_window(display, window, 320, 240) == window && key != 0) {
-            xvfb_x_error = 0;
-            XSetInputFocus(display, window, RevertToPointerRoot, CurrentTime);
-            ok = XTestFakeKeyEvent(display, key, True, 0) && XTestFakeKeyEvent(display, key, False, 0);
-            XSync(display, False);
-            if (xvfb_x_error) ok = 0;
-        }
+        ok = send_key(display, window, argv[5]);
+    } else if (!strcmp(argv[3], "watch") && argc == 5) {
+        Window window = (Window)strtoul(argv[4], NULL, 10);
+        if (window != None) ok = watch(display, window);
+    } else if (!strcmp(argv[3], "sample") && argc == 5) {
+        Window window = (Window)strtoul(argv[4], NULL, 10);
+        if (window != None) ok = sample(display, window);
     } else if (!strcmp(argv[3], "pixel") && argc == 8) {
         Window window = (Window)strtoul(argv[4], NULL, 10);
         int x = atoi(argv[5]), y = atoi(argv[6]);

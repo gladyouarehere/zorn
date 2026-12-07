@@ -167,3 +167,60 @@ integrity and control checks passed. Evaluate performance targets using the
 per-group scores. Exit 1 retains the score and details of rejected trials. Exit 2
 reports invalid evidence, such as missing samples or a clock mismatch. The
 checked-in fixtures test scoring with synthetic evidence.
+
+## Grid Runner unindexed smoke workload
+
+```sh
+python3 bench/live-edit/grid_baseline.py --self-test
+python3 bench/live-edit/grid_baseline.py --profile smoke --output /tmp/grid-run
+python3 bench/live-edit/score.py /tmp/grid-run/plan.json /tmp/grid-run/trace.json
+```
+
+The Linux smoke profile requires the ordinary build toolchain, Xvfb, SDL2, X11,
+XTest, PulseAudio development files, and Bubblewrap with usable user namespaces.
+It builds the debug CLI and the native host and providers. The editor runs in an
+empty filesystem namespace with the Python installation and editor script mounted
+read-only. Its input is one typed scene request from `grid_cases/requests.json`.
+It can request the complete published source and submit one patch or state
+transaction through the broker. The editor searches the source at request time.
+The sandbox has no workspace, index, private oracle, display, network or trace
+files. This is the protocol's model-free `structured` row.
+
+The harness freezes the exact requests, order, replay and predicates from
+`grid_cases/oracle.json` before the trials. It loads the original Grid Runner
+source from Git revision `9d85688`, before the semantic scene example changed
+the workload. The plan pins the source bytes and the toolchain built from the
+current checkout. It records an unedited run of each replay first. Every
+measured run uses a fresh Grid Runner at the example's
+normal 100 ms tick period, a private Xvfb server, the native window provider and
+the sound provider's PCM capture mode. The X11 helper sends actual keys on
+scheduled ticks and reads the original provider window. The observer joins
+frames, PCM and state to corresponding ticks and checks the host start time,
+window ID, provider workers, resource handles and capture inode throughout the
+trial. It gives the asynchronous framebuffer up to 60 ms to catch up with the
+tick's submitted pixels. Grading uses the captured X11 pixels. It checks every
+tile and latches protected-output violations. The scoring tone may arrive in
+several packets over several ticks, so the oracle checks exact PCM prefixes
+and requires the full four-packet sound within four ticks of the pickup.
+
+The scene requests exercise a brown wall, parity-dependent wall colors, a
+half-amplitude pickup sound and two-tile movement with per-tile collision.
+The controls exercise an ambiguous scene selection and a request outside the
+shown window. The handclap request remains an eligible unsupported result.
+Code submissions use the ordinary verifier and native patch path with a full
+snapshot and zero probation ticks to keep the replay tick sequence intact.
+The state submission changes the live PCM buffer through `exec`. The wire
+observer timestamps native submission and the host receipt, and cross-checks
+publication against history and canonical source or the applied transaction.
+A runner success cannot substitute for an observed effect.
+
+The output directory keeps the plan and freeze receipt, the score trace,
+matched tick readings, raw PCM and runner telemetry. Source-byte counts include
+full canonical source and the verifier's live IR reads. Bytes returned count
+canonical source text delivered to the editor. Runner telemetry also gives
+source-read times and time from the source reply to the editor's next request.
+Peak RSS is the original host's `VmHWM`. Presentation timestamps are unavailable
+on this polling path. A rejected or incomplete run retains its plan and
+collected evidence. The smoke command checks correctness, including the
+intentional unsupported case. Use the scorer's elapsed times and eligible
+denominators to evaluate the 1,000 ms budget.
