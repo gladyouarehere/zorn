@@ -1158,3 +1158,9 @@ A one-round [verification run](benchgame-dna-verification-run.json) records
 all requested sizes, raw wall times, node throughput, process peak RSS, source
 hashes, and output digests; it is a smoke run, not a steady-state comparison.
 The CPU was not isolated, other work was active, and AC power was reported offline.
+
+## Binary text and bounded HTTP
+
+[The shared-corpus I/O benchmark](stream/README.md) compares strict UTF-8
+word counting and bounded HTTP/1.1 request parsing across eleven adapters.
+It reports fresh-process CLI timings and ordered in-process timings separately.

@@ -1,5 +1,8 @@
 # `al-bench-latency`: patch latency, pause, eval and checkpoint
 
+For mixed owned states and comparisons with process restart, JVM HotSwap and BEAM code loading,
+see [OWNED.md](OWNED.md).
+
 Ticket tk-fe5ae0, items 4, 5 and the `eval`/checkpoint half of item 6. A standalone Cargo package
 (its own `[workspace]`, not a member of `compiler/`) that links the compiler crates in process and
 drives real `agentlang-host` processes over their socket.

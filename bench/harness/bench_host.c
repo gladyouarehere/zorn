@@ -508,7 +508,9 @@ static void cell_mode(bench_t *b, al_guard_t *g)
             uint64_t t0 = now_ns();
             bool ok = al_reflect_clone(types, root, b->state, dst, dom);
             b->ns[r] = (double)(now_ns() - t0);
-            if (ok && r == 0 && digest(UINT64_C(14695981039346656037), types, root, dst) != want) {
+            /* Check every clone outside the timed interval: a later sample can fail
+             * even when the first one happened to be correct. */
+            if (ok && digest(UINT64_C(14695981039346656037), types, root, dst) != want) {
                 b->error = "the clone differs from its source";
                 ok = false;
             } else if (!ok) {
