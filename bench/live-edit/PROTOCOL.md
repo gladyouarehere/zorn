@@ -1,0 +1,169 @@
+# Blind live-edit benchmark
+
+The authoring interval begins when a previously unseen user request arrives. It ends at
+the first independent observation of the requested pixel, PCM sample or gameplay event
+in the original running session. The benchmark includes scope discovery, model and tool
+time, preparing the edit, verification, native build when applicable, publication,
+and the wait for the real effect. It applies the existing live-edit and capability
+rules from [DESIGN.md](../../DESIGN.md#108-linux-live-authoring-with-source-and-frame-selections).
+
+## Freeze the trial before revealing the request
+
+1. Choose the workload and input replay, seeds, trial order, deadlines and expected
+   results before performance tuning or running the editor. Resolve eligibility and
+   the intended scope from a private oracle. A request with one intended action stays
+   eligible if the editor times out, is unsupported, refuses it or finds it ambiguous.
+   Include predeclared ambiguity and refusal controls, such as lookalikes and stale
+   selections. Run every planned trial.
+2. Write the private plan and have the independent harness retain its exact bytes,
+   SHA-256 and freeze time before delivering the first request. Give the editor only
+   the request and its authorized tools or view. Withhold oracle facts, source targets,
+   prepared solutions and trial identifiers that would allow looking up the answer.
+   A structured request names an observed region or role and a desired operation.
+   Begin task-specific discovery, inference, patch generation and build at request
+   arrival.
+3. Start an independently identified observation session. For a game, track the host
+   incarnation plus the provider connection, window or audio stream lifetime. Check
+   liveness continuously, including between frames. Drive replayed input across the
+   edit at the frozen cadence. Compare protected state and output with the unedited
+   counterfactual at corresponding ticks. Include sibling objects, progress such as
+   player position and score, and the affected resource lifetimes as appropriate.
+4. Timestamp the request at arrival, before queuing it for the editor. Hash the exact
+   delivered request, including any selection envelope. Collect telemetry and
+   monitor output through the entire fixed timeout window, including after an early
+   runner reply. Publish the exact private plan and the independent trace with the
+   score after the trials. Unavailable tiers get explicit outcomes when evidence can
+   be collected. Keep other incomplete runs as rejected reports with the original
+   plan so their sample counts remain visible.
+
+The capture harness owns the trace and the plan receipt. It obtains mutation class,
+scope and publication from the observed transaction and application, using the
+renderer, audio sink or replay oracle for effects. For example, an X11 pixel read
+comes from the original verified window and a PCM sample comes from the original
+capture sink. The editor cannot write either file or provide its own correctness
+verdict. The offline scorer validates these records against the plan. Trust in
+capture completeness and timestamps comes from the pinned harness and custody of
+its artifacts.
+
+## Experiment rows
+
+| Mode | Work |
+|---|---|
+| `structured` | No model. A deterministic editor receives a typed blind request and uses the ordinary discovery and verified-edit paths. |
+| `agent` | Low-effort agent. The editor receives a blind natural-language request in a fresh context. Model wait, inference and tool calls occur inside the interval. Use paired scene and replay seeds when comparing against the structured row. |
+| `throughput` | Fixed native game workload. Run the same replay and output checks in agentlang and native reference engines on the same recorded CPU. Report verified work per second by implementation. |
+
+Each edit row also pins one index condition. `none` disables the index, `cold` starts
+without a built index, `warm` uses a prebuilt index of the exact published base, and
+`post_edit` starts after a known base change, with the old index ineligible for
+answering the request. Record the base change, priming policy and index build or
+invalidation costs even when they occur before request arrival. Pin toolchain and
+artifact versions, launch and build flags, display and audio configuration, input
+cadence, stall threshold, measurement methods, and timeout policy in the workload
+or row settings. Use separate rows for different settings, permissions, profiles
+or checked project sizes.
+
+## Plan and trace format
+
+Both files use UTF-8 JSON with `schema: "agentlang.live-edit/v1"`. Use exact
+nonnegative integer nanoseconds and one Linux monotonic clock source and domain for
+all timestamps. A domain identifies the shared clock epoch, for example a boot and
+time namespace. A trace uses the same `clock: {source, domain}` as its plan. Use
+`CLOCK_MONOTONIC` or `CLOCK_MONOTONIC_RAW` consistently. SHA-256 values are lowercase
+hex. The [synthetic paired fixtures](fixtures/) show complete files.
+
+### Plan
+
+| Fields | Meaning |
+|---|---|
+| `frozen_ns`, `clock` | Freeze time in the recorded clock domain, earlier than each measured start. |
+| `hardware` | `cpu`, `os`, `cpu_affinity` (CPU IDs), `memory_bytes`, `environment` (machine and container or native profile). |
+| `observer` | Full `revision` and `method`, including presentation source and poll or event capture policy. |
+| `rows[]` | Unique `id`, `mode`, `index`, `implementation`, full Git `revision` or artifact digest, `workload_sha256`, `settings` object and `permissions` array. The workload digest pins the fixture and replay. Capture granted tools/capabilities and target scopes in permissions. Agent settings require `model`, `harness`, `effort: "low"`, `context`, `tool_budget`, `token_budget` and `model_seed` (null when the backend cannot supply it). |
+| `trials[]` common fields | Unique `id`, `row` ID, `seed` and `timeout_ns`. Edit deadlines allow at least 1,000 ms from arrival. |
+| Edit trial | `class` is `state` (state-only transaction), `code` (verified code change) or `schema` (verified layout change and migration). `expect` is `effect`, `ambiguous` or `refused`. Provide `request_sha256`, canonical `scope`, `channel` (`pixel`, `audio` or `gameplay`), `before_sha256`, `after_sha256`, `protected_sha256` and `scheduled_ns`. |
+| Throughput trial | A `pair` ID shared by agentlang and each native implementation with the same workload digest, seed, permissions, deadline, expected `units` of work and expected `output_sha256`. Use the same unit and timed boundaries in both engines, such as a fixed sequence of game ticks. |
+
+The scope string denotes the entire authorized mutation, such as one typed instance
+place or one canonical function. Where selection and base guards apply, the
+independent harness checks the lifetime and exact running base when attesting this
+scope, following DESIGN.md §8.8. The effect hashes identify normalized oracle output.
+Choose the normalization before the run so it checks the requested property and
+includes relevant spatial, audio or replay context. Protected hashes identify the
+oracle's normalized invariants, such as whether the surrounding scene still matches
+its replay at the same tick. Controls have null scope and after hash, a baseline
+hash and zero schedule delay. For positive scheduled effects, `scheduled_ns` is the
+minimum requested delay from commit to the independently captured trigger. Use zero
+for immediate effects.
+
+### Independent trace
+
+The trace contains `plan_sha256` over the frozen plan bytes and exactly one
+`samples[]` record with the corresponding `id` for every trial. Include a full record
+for unsuccessful attempts. Missing trials, telemetry or observer coverage invalidate
+the evidence.
+
+| Edit sample fields | Meaning |
+|---|---|
+| `request_ns`, `request_sha256`, `finished_ns`, `outcome` | Delivered request and terminal runner reply. Outcomes are `ok`, `ambiguous`, `refused`, `timeout`, `unsupported` or `error`. Record a timeout at the planned deadline. The runner may return before the effect becomes observable. |
+| `binding` | `{at_ns, scope}` for the target binding selected for the attempted edit, or null if none. Timestamp when that scope is usable. |
+| `stages` | Absolute timestamps for `patch_ready`, `verified`, `built`, `committed`. They mark the ready transaction or patch bytes, completed verification, completed native build or verified reuse, and publication after the required migration/probation. State-only transactions use null for `built`. Use null for unreached stages. |
+| `visible_ack_ns` | Optional claim by the runner that the effect is visible, recorded as a timestamp or null. A commit receipt by itself is only a runner outcome. |
+| `watch` | Independent `started_ns`, `ended_ns`, `session_start`, `session_end`, `restarts`, `edits` (every published edit as `{at_ns, scope, class}`), and `protected_changes` (latched violations over the whole watch). `triggered_ns` is the observed scheduled trigger, or null when inapplicable or unreached. |
+| `watch.readings[]` | Chronological `{observed_ns, presented_ns, session, channel, sha256, protected_sha256}`. Include an independently observed baseline before the request, readings of relevant changes, and a terminal probe at or after the deadline within the watch. Capture the first match as soon as the pinned observation method permits. Preserve transient changes in the readings or the watch's latched violations. |
+
+Presentation evidence must come from the independent observer. Use
+`presented_ns` only for an independently timestamped presentation that can be joined
+to the observed output. A poll-only clock uses null for that field and reports
+unknown lag. Where available, observer lag is `observed_ns - presented_ns`. An effect
+must occur at or after commit and any required scheduled trigger. A visible
+acknowledgment needs independent evidence by its reported time, using presentation
+time when available and capture time otherwise. Keep the actual trigger delay and
+the observer lag beside the raw request-to-observation interval.
+
+Throughput records contain `id`, `started_ns`, `finished_ns`, `outcome` (`ok`,
+`timeout`, `unsupported`, `error`), `units` completed and `output_sha256` (null when
+unavailable). Match the output digest and unit count before assigning throughput.
+
+All records carry `metrics` with integer `stalls`, `dropped_inputs`, `bytes_read`,
+`bytes_returned`, `tool_calls`, `peak_rss_bytes`, `index_build_ns`, `index_update_ns`
+and `agent_elapsed_ns`, plus `agent_wait_ns` and `agent_reasoning_ns`. Count source
+and index bytes actually read for the request, bytes delivered to the editor, and
+tool calls including retries. Use the pinned stall threshold and input sequence to
+count stalls and delivery failures, and the pinned process scope to sample peak RSS.
+Retain setup or maintenance costs for the row in its trial metrics. Measure the
+union of agent/model intervals inside the request window in `agent_elapsed_ns`.
+When accessible, attribute disjoint wait and reasoning time inside that total.
+Use null for an unavailable attribution, zero for absent work, and zero agent
+times in model-free rows. The scorer keeps these costs inside elapsed time whenever
+they occur between request and effect.
+
+## Score and verification
+
+The primary score is **eligible trials with a correct effect observed in at most
+1,000 ms divided by all eligible trials** within each row and task class. A late
+correct effect contributes to success rate. The frozen control trials contribute to
+their own pass counts and to the reported runner ambiguity rate over all trials
+in that group. A wrong scope, wrong mutation class, restart, false visible ACK or
+changed control is rejected even when a later frame matches. An edit with lost
+reply can earn credit if the independent record proves its binding, commit and
+effect. The runner's actual outcome stays in the report.
+
+Distributions report count, nearest-rank p50/p95/p99 and maximum. The warm binding
+target is strictly below 50 ms at p95 among verified correct bindings. Binding
+counts alongside eligible counts expose unresolved requests. Latency quantiles
+use independently verified effects. Counts and rates carry the failure and timeout
+denominators. A fully observed miss is scored even when every trial in its group
+misses. Keep the raw evidence alongside the score when comparing matched runs.
+
+```sh
+python3 -m unittest discover -s bench/live-edit -p test_score.py
+python3 bench/live-edit/score.py bench/live-edit/fixtures/plan.json bench/live-edit/fixtures/trace.json
+bench/docker/run.sh -- python3 -B -m unittest discover -s bench/live-edit -p test_score.py
+```
+
+The scorer emits one JSON result. Exit 0 means the trace can be scored and the
+integrity and control checks passed. Evaluate performance targets using the
+per-group scores. Exit 1 retains the score and details of rejected trials. Exit 2
+reports invalid evidence, such as missing samples or a clock mismatch. The
+checked-in fixtures test scoring with synthetic evidence.

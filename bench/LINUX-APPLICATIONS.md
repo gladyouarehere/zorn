@@ -26,6 +26,19 @@ word-count input and sample counts; they are not comparable with the current wor
 | Word-count peak RSS | ≤ 131072 KiB | A small input should not require more than 128 MiB for the largest process. |
 | Handler edit to visible response p95 | ≤ 3000 ms | A local edit should become observable within three seconds, including compilation. |
 
+## Timing boundaries
+
+| Track | Start | End |
+|---|---|---|
+| Grid Runner input-to-visible | Injection of a known key | The expected movement pixel after game input and tick processing |
+| HTTP handler patch-to-visible | Invocation of `agentlang patch` after writing the prepared patch | The first correct HTTP response from the existing listener |
+| [Blind live authoring](live-edit/PROTOCOL.md) | Arrival of a previously unseen edit request, before scope discovery | The first independently observed correct pixel, audio sample or gameplay event in the same game session |
+
+The first two tracks exercise application controls. Blind live authoring includes
+discovery, edit preparation, verification/build, commit and the wait for the
+observed effect. The protocol also reports matched native game throughput in its
+own rows with fixed replay inputs and independently verified outputs.
+
 ## Fixed protocol
 
 Run on Linux 5.3 or later with Python 3.9 or later, Rust/Cargo, a C compiler, Xvfb, SDL2,
