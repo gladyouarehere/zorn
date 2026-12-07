@@ -1,0 +1,95 @@
+{
+  "negotiation": [
+    {
+      "offer": [
+        2,
+        3
+      ],
+      "supported": [
+        3,
+        2
+      ],
+      "selected": 2
+    },
+    {
+      "offer": [
+        4,
+        3,
+        2
+      ],
+      "supported": [
+        3,
+        2
+      ],
+      "selected": 3
+    },
+    {
+      "offer": [
+        3
+      ],
+      "supported": [
+        2
+      ],
+      "error": "E_PROTOCOL_VERSION"
+    },
+    {
+      "offer": [
+        1,
+        4
+      ],
+      "supported": [
+        3,
+        2
+      ],
+      "error": "E_PROTOCOL_VERSION"
+    }
+  ],
+  "utf8": {
+    "text": "Aé𐐷\n",
+    "artifact": {
+      "length": 8,
+      "sha256": "f7b4f6b6db3789608d19d377c044051efa2860096c2e4ebf2f95516d37986b99"
+    },
+    "chunks": [
+      {
+        "offset": 0,
+        "length": 2,
+        "sha256": "e7ee374f83cafe488aca0492f16e17c8a208c2a08dc527b9fcd725ada7fd9df0",
+        "data": "QcM="
+      },
+      {
+        "offset": 2,
+        "length": 2,
+        "sha256": "ff0352fa052064aff8afad9f9851e6bfb394da83d7bf541f8c29137f55844f99",
+        "data": "qfA="
+      },
+      {
+        "offset": 4,
+        "length": 4,
+        "sha256": "a7fda3eacd1583c44f2f5bd27846cd195600eadea91fe6ba3b00789621a31eac",
+        "data": "kJC3Cg=="
+      }
+    ]
+  },
+  "proposal": {
+    "cell": "counter",
+    "base_commit": 9007199254740993,
+    "base_ir_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source": "patch counter base #aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa {\n    // café\t\"\\𐐷\"\n}\n",
+    "nonce": "00112233445566778899aabbccddeeff",
+    "patch": {
+      "length": 110,
+      "sha256": "a632a98f63b6dafdbe8395f5ea7ed5491885f104756a84dc71cc5dbfdea41c1c"
+    },
+    "proposal_id": "617250748110b217cb6254eccaf1de1251a89055d6a1fd8b4c1a8ed47ae25ed6"
+  },
+  "large_source": {
+    "prefix": "// café\n",
+    "repeat": 116509,
+    "suffix": "cell counter {\n    state: u64;\n}\n",
+    "artifact": {
+      "length": 1048614,
+      "sha256": "358eeaadaa60b113b95b596ff1ab1619722eca90af1643771a4df01cc610e3f6"
+    }
+  }
+}
