@@ -13,6 +13,7 @@ import select
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -22,6 +23,8 @@ TMP = Path(os.environ["E2E_TMP"])
 CLI = Path(os.environ["AGENTLANG"])
 HOST = Path(os.environ["AGENTLANG_HOST"])
 HELPER = TMP / "game-x11"
+WINDOW_TRACE = TMP / "window-trace.jsonl"
+SOUND_TRACE = TMP / "sound-trace.jsonl"
 SAMPLES = 20
 FRAMES = 24
 ROUNDS = 20
@@ -29,6 +32,19 @@ REQUESTS = 8
 EDITS = 20
 WORDS = 4096
 WORD_PREFIXES = ("café", "β", "東京", "мир", "नमस्ते", "mañana", "🍀", "plain")
+# Controlled CPU load: always-runnable workers pinned to the measured CPU at the inherited priority.
+LOAD_WORKERS = 1
+# Audio: the documented tone stream, ten 4096-byte packets (21.33 ms each) at one per 16 ms tick.
+TONE_STREAMS = 5
+TONE_PACKETS = 10
+TONE_PACKET = b"".join(bytes((0, 8 if i % 109 < 54 else 248, 0, 8 if i % 109 < 54 else 248)) for i in range(1024))
+SCANCODES = {"Right": 79, "Left": 80}
+# The causal chain from the benchmark's clock start to its observation of the oracle's exit; the
+# stages of one movement sum to its input-to-visible time (bench/LINUX-APPLICATIONS.md).
+STAGES = ("oracle_launch", "x11_to_provider", "host_pickup", "host_to_provider", "provider_render",
+          "display_to_oracle", "oracle_exit")
+# Measured inside the chain, not additional to it.
+CONCURRENT = ("x11_sync", "provider_forward", "host_step", "present_call")
 BUDGETS = {
     "game_input_to_present_p95_ms": 50.0,
     "server_throughput_median_requests_s": 100.0,
@@ -85,7 +101,102 @@ def x11(display, server_pid, *args):
                                    timeout=10).decode().strip()
 
 
+def x11_timed(display, server_pid, *args):
+    """Runs a key or pixel oracle command and returns its CLOCK_MONOTONIC readings."""
+    return json.loads(x11(display, server_pid, *args, "--timestamps"))
+
+
+def trace_records(path, stage, begin, end, field):
+    """The complete records of STAGE in the JSON-lines trace at PATH whose FIELD is in [BEGIN, END]."""
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        return []
+    records = []
+    for line in text.split("\n")[:-1]:  # a line still being appended has no newline yet
+        record = json.loads(line)
+        if record["stage"] == stage and record[field] is not None and begin <= record[field] <= end:
+            records.append(record)
+    return sorted(records, key=lambda record: record[field])
+
+
+def attribute(samples, events, frames):
+    """Matches each measured movement with its window-provider records and splits its latency.
+
+    A movement's key press is the first press of its scancode that reached the provider's SDL event
+    filter after the oracle injected it; its frame is the first one the provider received after the
+    consuming host step started. Milestones that may legitimately overlap (the host step ends after
+    its frame was sent; the oracle can read the pixel before SDL_UpdateWindowSurface returns to the
+    provider) are reported as concurrent measurements, not as stages."""
+    rows, pids, sequence = [], set(), None
+    for sample in samples:
+        inject, observed = sample["inject"], sample["observed"]
+        event = next((e for e in events if e["kind"] == 1 and e["a"] == sample["scancode"]
+                      and e["arrival_ns"] >= inject["inject_ns"]), None)
+        frame = next((f for f in frames if f["recv_ns"] >= sample["tick_start_ns"]), None)
+        if event is None or frame is None:
+            raise RuntimeError(f"window trace lacks the key event or frame of a movement: {sample}")
+        if sequence is not None and frame["seq"] != sequence + 1:
+            raise RuntimeError(f"movement frame is not the next provider frame: {frame} after {sequence}")
+        sequence = frame["seq"]
+        pids.update((event["pid"], frame["pid"]))
+        pickup = max(event["arrival_ns"], sample["tick_start_ns"])
+        chain = (sample["start_ns"], inject["inject_ns"], event["arrival_ns"], pickup, frame["recv_ns"],
+                 frame["submit_ns"], observed["observed_ns"], sample["end_ns"])
+        if any(b < a for a, b in zip(chain, chain[1:])):
+            raise RuntimeError(f"movement milestones are out of causal order: {chain}")
+        rows.append({
+            "total_ms": (sample["end_ns"] - sample["start_ns"]) / 1e6,
+            "ticks": sample["ticks"],
+            "oracle_probes": observed["probes"],
+            "stage_ms": {name: (b - a) / 1e6 for name, a, b in zip(STAGES, chain, chain[1:])},
+            "concurrent_ms": {
+                "x11_sync": (inject["synced_ns"] - inject["inject_ns"]) / 1e6,
+                "provider_forward": (event["sent_ns"] - event["arrival_ns"]) / 1e6,
+                "host_step": (sample["tick_end_ns"] - sample["tick_start_ns"]) / 1e6,
+                "present_call": (frame["present_ns"] - frame["submit_ns"]) / 1e6,
+            },
+        })
+    if len(pids) > 1:
+        raise RuntimeError(f"movement records come from more than one window process: {sorted(pids)}")
+    return rows
+
+
+def summarize(rows):
+    """Distributions of every stage over the measured movements and the slowest movement's split."""
+    slowest = max(rows, key=lambda row: row["total_ms"])
+    return {
+        "input_to_visible_ms": distribution([row["total_ms"] for row in rows]),
+        "stage_ms": {name: distribution([row["stage_ms"][name] for row in rows]) for name in STAGES},
+        "concurrent_ms": {name: distribution([row["concurrent_ms"][name] for row in rows])
+                          for name in CONCURRENT},
+        "ticks_per_input": distribution([row["ticks"] for row in rows]),
+        "slowest": dict(slowest, dominant_stage=max(STAGES, key=lambda name: slowest["stage_ms"][name])),
+        "samples": rows,
+    }
+
+
+def game_records(samples, begin, end):
+    """Waits until the window provider's trace holds the records of every measured movement."""
+    deadline = time.monotonic() + 5
+    while True:
+        events = trace_records(WINDOW_TRACE, "window_event", begin, end, "arrival_ns")
+        frames = trace_records(WINDOW_TRACE, "window_frame", begin, end, "recv_ns")
+        try:
+            return attribute(samples, events, frames)
+        except RuntimeError as error:
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"{error}; the window trace holds {len(events)} events and "
+                                   f"{len(frames)} frames of this game") from error
+        time.sleep(0.01)
+
+
+def step_timing(path):
+    return rpc(path, "inspect", {"brief": True})["timing"]
+
+
 def measure_game(display, server_pid):
+    begin = time.monotonic_ns()
     with cell(ROOT / "examples/grid-runner/game.al", "--paused", "--grant", "window,sound") as game:
         path = game["socket"]
         rpc(path, "tick", {"count": 1})
@@ -96,11 +207,12 @@ def measure_game(display, server_pid):
             raise RuntimeError(f"game window not found; display_error={state['display_error']}, "
                                f"closed={state['closed']}, window={state['window']}") from error
         x11(display, server_pid, "pixel", window, 2, 6, "green")
-        frames = []
+        frames, samples = [], []
+        steps = step_timing(path)["steps"]
         for i in range(FRAMES + 2):
             key, x, previous = ("Right", 3, 2) if i % 2 == 0 else ("Left", 2, 3)
             start = time.monotonic_ns()
-            x11(display, server_pid, "key", window, key)
+            injected = x11_timed(display, server_pid, "key", window, key)
             deadline = time.monotonic() + 5
             while True:
                 rpc(path, "tick", {"count": 1})
@@ -114,12 +226,95 @@ def measure_game(display, server_pid):
                     state["sound_error"], state["closed"]) != (
                     {"x": x, "y": 6}, 0, 79 if key == "Right" else 80, 0, 0, False):
                 raise RuntimeError(f"game state differs from the recorded movement: {state}")
-            x11(display, server_pid, "pixel", window, x, 6, "green")
-            elapsed = (time.monotonic_ns() - start) / 1e6
+            observed = x11_timed(display, server_pid, "pixel", window, x, 6, "green")
+            end = time.monotonic_ns()
+            elapsed = (end - start) / 1e6
             x11(display, server_pid, "pixel", window, previous, 6, "black")
+            # The movement's input was consumed by the last step run, and no step ran since.
+            timing = step_timing(path)
             if i >= 2:
                 frames.append(elapsed)
-        return distribution(frames)
+                samples.append({"start_ns": start, "end_ns": end, "scancode": SCANCODES[key],
+                                "inject": injected, "observed": observed, "ticks": timing["steps"] - steps,
+                                "tick_start_ns": timing["last_step_start_ns"],
+                                "tick_end_ns": timing["last_step_end_ns"]})
+            steps = timing["steps"]
+    return distribution(frames), summarize(game_records(samples, begin, time.monotonic_ns()))
+
+
+def measure_sound():
+    """Plays TONE_STREAMS tone streams in real time and returns the provider's underrun counts."""
+    capture = TMP / "sound.pcm"
+    offset = capture.stat().st_size if capture.exists() else 0
+    begin = time.monotonic_ns()
+    for _ in range(TONE_STREAMS):
+        result = command("run", ROOT / "providers/sound/tone.al", "--tick-ms", 16, "--max-ticks", 30,
+                         "--grant", "sound")
+        if result["detached"] or result["exit_status"] != 0:
+            raise RuntimeError(f"tone stream did not complete: {result}")
+    end = time.monotonic_ns()
+    deadline = time.monotonic() + 5
+    while True:
+        streams = trace_records(SOUND_TRACE, "sound_stream", begin, end, "first_ns")
+        if len(streams) >= TONE_STREAMS or time.monotonic() >= deadline:
+            break
+        time.sleep(0.01)
+    expected = TONE_PACKET * TONE_PACKETS
+    if len(streams) != TONE_STREAMS or any(
+            (s["sink"], s["ok"], s["packets"], s["bytes"]) != ("capture", True, TONE_PACKETS, len(expected))
+            for s in streams):
+        raise RuntimeError(f"sound provider did not record {TONE_STREAMS} complete tone streams: {streams}")
+    with capture.open("rb") as pcm:
+        pcm.seek(offset)
+        if pcm.read() != expected * TONE_STREAMS:
+            raise RuntimeError("captured tone PCM differs from the generated packets")
+    return {"streams": len(streams), "packets": sum(s["packets"] for s in streams),
+            "underruns": sum(s["underruns"] for s in streams),
+            "per_stream_underruns": [s["underruns"] for s in streams],
+            "underrun_ms": sum(s["underrun_ns"] for s in streams) / 1e6,
+            "max_gap_ms": max(s["max_gap_ns"] for s in streams) / 1e6}
+
+
+def cpu_times(cpu):
+    """(busy, total) clock ticks of CPU from /proc/stat: everything but idle and iowait, of the
+    user..steal columns (guest time is already counted in user and nice)."""
+    for line in Path("/proc/stat").read_text().splitlines():
+        fields = line.split()
+        if fields[0] == f"cpu{cpu}":
+            ticks = [int(value) for value in fields[1:9]]
+            return sum(ticks) - ticks[3] - ticks[4], sum(ticks)
+    raise RuntimeError(f"/proc/stat has no cpu{cpu}")
+
+
+@contextmanager
+def cpu_load(cpu, workers):
+    """Runs WORKERS always-runnable processes pinned to CPU; yields the scenario's measured conditions."""
+    conditions = {"load_workers": workers, "loadavg_before": list(os.getloadavg())}
+    before, started, procs = cpu_times(cpu), time.monotonic_ns(), []
+    code = f"import os\nos.sched_setaffinity(0, {{{cpu}}})\nwhile True: pass\n"
+    try:
+        for _ in range(workers):
+            procs.append(subprocess.Popen([sys.executable, "-I", "-S", "-c", code]))
+        yield conditions
+    finally:
+        worker_cpu = 0.0
+        for proc in procs:
+            proc.kill()
+            _, status, usage = os.wait4(proc.pid, 0)
+            proc.returncode = os.waitstatus_to_exitcode(status)
+            worker_cpu += usage.ru_utime + usage.ru_stime
+        wall = (time.monotonic_ns() - started) / 1e9
+        after = cpu_times(cpu)
+        conditions.update({"wall_s": wall, "worker_cpu_s": worker_cpu, "worker_cpu_share": worker_cpu / wall,
+                           "cpu_busy_share": (after[0] - before[0]) / max(1, after[1] - before[1]),
+                           "loadavg_after": list(os.getloadavg())})
+
+
+def measure_scenario(display, server_pid, cpu, workers):
+    with cpu_load(cpu, workers) as conditions:
+        game, pipeline = measure_game(display, server_pid)
+        sound = measure_sound()
+    return game, {"conditions": conditions, "game": pipeline, "sound": sound}
 
 
 def response(body):
@@ -378,13 +573,16 @@ def main():
         os.environ.update({"DISPLAY": display, "SDL_VIDEODRIVER": "x11", "XAUTHORITY": str(TMP / "Xauthority"),
                            "AGENTLANG_WINDOW_SOCKET": str(TMP / "window.sock"),
                            "AGENTLANG_SOUND_SOCKET": str(TMP / "sound.sock")})
-        window = start_process([str(TMP / "agentlang-window")], "window", processes)
-        sound = start_process([str(TMP / "agentlang-sound"), "--capture", str(TMP / "sound.pcm")], "sound", processes)
+        window = start_process([str(TMP / "agentlang-window"), "--trace", str(WINDOW_TRACE)], "window", processes)
+        sound = start_process([str(TMP / "agentlang-sound"), "--capture", str(TMP / "sound.pcm"),
+                               "--trace", str(SOUND_TRACE)], "sound", processes)
         wait_socket(TMP / "window.sock", window)
         wait_socket(TMP / "sound.sock", sound)
-        game = measure_game(display, xvfb.pid)
+        scenarios = {}
+        game, scenarios["idle"] = measure_scenario(display, xvfb.pid, cpu, 0)
         throughput, latency, edit = measure_server()
         startup, elapsed, rss, dataset = measure_cli()
+        _, scenarios["cpu_load"] = measure_scenario(display, xvfb.pid, cpu, LOAD_WORKERS)
     except Exception as error:
         logs = "\n".join(f"{name}: {(TMP / f'{name}.log').read_text(errors='replace')}"
                          for name in ("xvfb", "window", "sound") if (TMP / f"{name}.log").exists())
@@ -408,7 +606,10 @@ def main():
                     else value <= BUDGETS[key]) for key, value in observed.items()}
     print(json.dumps({"machine": machine, "dataset": dataset, "budgets": BUDGETS,
                       "observed": observed, "within_budget": within,
-                      "game_input_to_present_ms": game, "server_requests_per_s": throughput,
+                      "game_input_to_present_ms": game,
+                      "game_pipeline": {"clock": "CLOCK_MONOTONIC", "stages": list(STAGES),
+                                        "concurrent": list(CONCURRENT), "scenarios": scenarios},
+                      "server_requests_per_s": throughput,
                       "server_request_ms": latency, "cli_startup_ms": startup,
                       "word_count_elapsed_ms": elapsed, "word_count_peak_rss_kib": rss,
                       "edit_to_visible_ms": edit}, sort_keys=True))

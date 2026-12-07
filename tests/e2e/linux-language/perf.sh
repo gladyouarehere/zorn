@@ -1,6 +1,8 @@
 #!/bin/sh
 # Run from the repository root: sh tests/e2e/linux-language/perf.sh
 . "${E2E_LIB:=$(cd "$(dirname "$0")/../lib" && pwd)}/common.sh"
+# The game pipeline attribution logic is checked even where the measurement itself is skipped.
+python3 -IB "$E2E_LIB/../../../bench/test_linux_application.py" >&2 || e2e_fail 'game pipeline attribution tests'
 [ "$(uname -s)" = Linux ] || e2e_skip 'application benchmarks require Linux'
 command -v Xvfb >/dev/null || e2e_skip 'application benchmarks require Xvfb'
 command -v pkg-config >/dev/null && pkg-config --exists sdl2 x11 xtst libpulse-simple || \

@@ -26,6 +26,8 @@ Opening uses the 24-bit resize representation and the limits of the selected dis
 The provider checks the requested size before showing the window and reports a terminal `ENOTSUP` event when the backend cannot support it.
 The provider budget covers the queued arena, retained image, drawable storage and concurrent replacements.
 
+Start the provider with `--trace FILE` to append one JSON line per forwarded event and displayed frame with `CLOCK_MONOTONIC` timestamps; the application benchmark uses them to attribute input-to-visible latency ([stages](../../bench/LINUX-APPLICATIONS.md#game-pipeline-stages)).
+
 Run `sh tests/e2e/linux-language/window.sh` from the repository root to exercise the provider on a virtual X11 display; the test needs Xvfb and XTest development files.
 Run `sh tests/e2e/linux-language/render.sh` to check native pixels at 4K, 8K and 9001×257, scaling from a 20001-pixel source, resize redraw, and live editing on private Xvfb.
 Run `sh tests/e2e/linux-language/frame-transport.sh` to check 4K and 8K payloads byte for byte, backpressure, recovery and resource release; `make -C providers/window check` runs the transport's unit checks.
