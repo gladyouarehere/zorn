@@ -333,6 +333,50 @@ The branch estimates include process startup and runtime activity and should not
 be interpreted as counts from the scheduler alone. Peak RSS includes each
 runtime and its harness. The table describes this machine and run only.
 
+## Benchmarks Game: fannkuch-redux and spectral-norm
+
+`benchgame_bench.py` compares single-threaded scalar implementations of
+[fannkuch-redux](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fannkuchredux.html)
+and [spectral-norm](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/spectralnorm.html).
+It builds agentlang with GCC and Clang, C with each compiler, a matched C++
+baseline compiled from the same C-compatible source with G++, Rust, Zig in
+ReleaseSafe and ReleaseFast, Go, HotSpot Java, Node.js, LuaJIT and CPython in
+the same container. The kernels take their size from runtime input; the host
+sets the agentlang cell's state field before its first invocation.
+
+| Workload | N | Exact result |
+|---|---:|---|
+| fannkuch-redux | 10 | checksum 73,196; maximum flips 38 |
+| fannkuch-redux | 11 | checksum 556,355; maximum flips 51 |
+| fannkuch-redux | 12 | checksum 3,968,050; maximum flips 65 |
+| spectral-norm | 500 | 1.274224116 |
+| spectral-norm | 2,000 | 1.274224152 |
+| spectral-norm | 5,500 | 1.274224153 |
+
+Fannkuch's harness result encodes both answers as `(checksum + 1) * 128 + max_flips`;
+the bias preserves the negative checksum for N=2. Spectral-norm's result is the
+positive norm rounded to nine decimal places and scaled by one billion. These
+integers are exact in the host's numeric oracle.
+Each validation, warmup and timed invocation must match its size's complete
+oracle. Spectral-norm uses ten power iterations; native floating-point builds
+disable contraction, and Zig uses strict float mode in both optimization modes.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/benchgame_bench.py --cpu 5 > benchgame.json
+```
+
+Choose a CPU from the available affinity mask. Use `--workload fannkuch` or
+`--workload spectral` to run one workload. The complete comparison includes
+large scalar Python cases and can take a long time. The default is one timed
+invocation per implementation and size with no warmup; `--rounds`, `--warmup`
+and `--samples` increase those counts. The native host additionally runs one
+untimed validation invocation. Managed runtime startup and compilation are
+outside each kernel timer, but a default sample may still include JIT activity;
+it should not be interpreted as a proven steady-state measurement. The JSON
+records source digests, compiler flags, versions, execution order, raw timings,
+and CPU conditions. Run without other work on the selected CPU for timing data.
+
 ## Fairness and anti-cheating controls
 
 Run the automated auditor in the shared benchmark image on a single CPU.
@@ -606,6 +650,58 @@ The 500,000-key agentlang process used approximately 5.8 GiB at its peak in
 this run. Its prepared key strings and the map's owned keys each use the
 runtime's allocation domain; allow for that footprint when running the full
 suite.
+
+## Sorting and searching
+
+`sort_bench.py` compares the same five kernels in agentlang, C, C++, Rust, Java,
+Go, Zig, Node.js and Python. It builds every implementation in the shared image
+and reports each sample, the median, compiler versions, source hashes and the
+cell bundle identity. The default matrix is 10,000, 100,000 and 1,000,000
+values, both `i64` and `String`, four distributions and all five algorithms.
+For example, on an available CPU:
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/sort_bench.py --cpu 5
+# Shorter targeted run; sizes may also be supplied for development.
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/sort_bench.py \
+  --cpu 5 --sizes 10000 --distributions random duplicates --algorithms radix binary_search
+```
+
+The input is generated with the 32-bit LCG seed `0x12345678` (multiplier
+1664525, increment 1013904223). Random values span the signed 32-bit range in
+`i64`; nearly sorted values exchange adjacent positions at the start of each
+100-element block; reverse values descend; duplicate-heavy values have 16
+possible keys. Strings are the same signed values biased by 2^31 and encoded as
+fixed-width ten-digit ASCII, so byte order and numeric order agree. This suite
+measures these fixed-width strings, rather than arbitrary-length Unicode text.
+
+Quicksort uses a midpoint pivot and three-way partitioning, mergesort uses a
+bottom-up auxiliary buffer, heapsort uses a binary max heap, and radix sort uses
+stable least-significant-byte passes (four for the biased integer, ten for the
+text). Binary search computes lower bounds for one query per element, alternating
+a present key at `(q * 7919) % n` and a missing key above the generated range.
+The host prepares search input in sorted order before the timer; the agentlang
+cell prepares it with the same quicksort and the other implementations read the
+independently prepared ordered input. No standard-library sort is measured.
+
+Each invocation starts from the same input. Preparation, validation and input
+I/O are outside the timed interval. After **every** warmup and timed invocation,
+the implementation verifies adjacent sortedness and compares both the XOR and
+the wrapping sum of per-element FNV-1a hashes against an independently computed
+input checksum. Integers hash their biased four-byte little-endian value; text
+hashes its ten ASCII bytes. Search results are also checked for both misses and
+the first matching position for hits, including duplicates. The checks are
+non-cryptographic, but the paired multiset checks detect changes that XOR alone
+would miss when duplicate values cancel. Any failed verification aborts the run.
+
+Strings use each language's ordinary representation: agentlang moves owned
+`String` values between `Seq` buffers; C and Zig use owned null-terminated
+strings, and managed languages retain string references. C and Zig share the C
+input, timing and verification launcher; the measured Zig algorithms themselves
+are Zig. The runner performs warmup within each language process and rotates the
+language order across rounds. Runtime and GC behavior still differ by language;
+use multiple rounds and enough warmup for the question being measured, and do
+not treat a single sample as a stable performance claim.
 
 ## UTF-8 text, CSV, and access logs
 
