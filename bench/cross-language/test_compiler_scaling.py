@@ -1,8 +1,10 @@
 """Exercise the generated projects and the real stage/compile measurement path."""
 
 import argparse
+import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,6 +14,15 @@ import compiler_scaling as scaling
 
 
 class CompilerScalingTests(unittest.TestCase):
+    def test_historical_audit_accepts_cpu_before_compiler_paths(self):
+        cli = os.environ["AGENTLANG"]
+        cpu = str(min(os.sched_getaffinity(0)))
+        report = subprocess.check_output([sys.executable, "-IB", str(scaling.ROOT / "bench/check_scaling.py"),
+                                          "--cpu", cpu, cli, cli], text=True)
+        result = json.loads(report)
+        self.assertEqual(set(result["cases"]), {"2500_functions_and_calls", "4096_mixed_variants"})
+        self.assertEqual(result["rounds"], 8)
+
     def test_sizes_are_real_source_and_edit_changes_one_module(self):
         with tempfile.TemporaryDirectory(prefix="al-scale-test-", dir="/tmp") as temp:
             for size in scaling.SIZES:

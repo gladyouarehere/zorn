@@ -54,8 +54,27 @@ def historical(argv):
     print(json.dumps(report, indent=2))
 
 
+def historical_invocation(argv):
+    # argparse allowed --cpu before, between or after the two compiler paths.
+    operands = 0
+    args = iter(argv)
+    for arg in args:
+        if arg == "--cpu":
+            next(args, None)
+        elif arg.startswith("--cpu="):
+            continue
+        elif arg == "--":
+            operands += sum(1 for _ in args)
+            break
+        elif arg != "-" and arg.startswith("-"):
+            return False
+        else:
+            operands += 1
+    return operands == 2
+
+
 if __name__ == "__main__":
-    if len(sys.argv) >= 3 and not sys.argv[1].startswith("-") and not sys.argv[2].startswith("-"):
+    if historical_invocation(sys.argv[1:]):
         historical(sys.argv[1:])
     else:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
