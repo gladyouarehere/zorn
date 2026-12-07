@@ -547,3 +547,85 @@ fn response_budget_includes_the_terminator_and_never_sends_partial_json() {
     assert_eq!(refusal.code, "E_BAD_REQUEST");
     assert_eq!(refusal.details["reason"], "result_limit");
 }
+
+fn decode3(endpoint: Endpoint, method: &str, params: Value) -> Result<Method3, RpcError> {
+    Method3::decode(endpoint, method, &params.to_string())
+}
+
+#[test]
+fn wire3_tables_bind_transfers_to_roles_and_retire_inline_methods() {
+    let id = "0123456789abcdef0123456789abcdef";
+    let artifact = json!({"length": 3, "sha256": BASE});
+    let Method3::Agent(AgentMethod3::PatchOpen(open)) =
+        decode3(Endpoint::Agent, "patch_open", json!({"base_commit": 9007199254740993u64, "base_ir_hash": BASE, "patch": artifact})).unwrap()
+    else { panic!("expected patch_open") };
+    assert_eq!((open.base_commit, open.patch.length), (9007199254740993, 3));
+    assert!(matches!(decode3(Endpoint::Agent, "source_open", json!({})), Ok(Method3::Agent(AgentMethod3::SourceOpen(_)))));
+    assert!(matches!(decode3(Endpoint::Agent, "submit", json!({"transfer_id": id, "nonce": NONCE})),
+        Ok(Method3::Agent(AgentMethod3::Submit(_)))));
+    let approval = json!({"proposal_id": BASE, "base_commit": 1, "base_ir_hash": BASE, "patch": artifact,
+        "candidate_ir_hash": BASE, "added_caps": ["log"]});
+    assert!(matches!(decode3(Endpoint::Operator, "approve", json!({"approval": approval})),
+        Ok(Method3::Operator(OperatorMethod3::Approve(_)))));
+    for endpoint in [Endpoint::Agent, Endpoint::Operator] {
+        for verb in ["put_status", "put_seal", "transfer_close"] {
+            assert!(decode3(endpoint, verb, json!({"transfer_id": id})).is_ok(), "{verb}");
+        }
+        assert!(decode3(endpoint, "get_chunk", json!({"transfer_id": id, "offset": 0, "length": 1})).is_ok());
+    }
+
+    // Roles do not mix, and the whole-text forms are not part of wire 3.
+    let unknown = |endpoint, method: &str, params: Value| {
+        let e = decode3(endpoint, method, params).unwrap_err();
+        assert_eq!(e.code, "E_UNKNOWN_METHOD", "{method}");
+    };
+    unknown(Endpoint::Agent, "review_open", json!({"proposal_id": BASE}));
+    unknown(Endpoint::Agent, "source", json!({}));
+    unknown(Endpoint::Agent, "negotiate", json!({"versions": [3]}));
+    unknown(Endpoint::Operator, "review", json!({"proposal_id": BASE}));
+    unknown(Endpoint::Operator, "source_open", json!({}));
+    unknown(Endpoint::Operator, "patch_open", json!({"base_commit": 1, "base_ir_hash": BASE, "patch": artifact}));
+
+    let bad = |endpoint, method: &str, params: Value| {
+        let e = decode3(endpoint, method, params.clone()).unwrap_err();
+        assert_eq!((e.code.as_str(), &e.details["reason"]), ("E_BAD_REQUEST", &json!("invalid_params")), "{method} {params}");
+    };
+    // Wire 2 inline params, wrong IDs, unknown fields and non-integer byte counts.
+    bad(Endpoint::Agent, "verify", json!({"base_commit": 1, "base_ir_hash": BASE, "source": "x"}));
+    bad(Endpoint::Agent, "submit", json!({"base_commit": 1, "base_ir_hash": BASE, "source": "x", "nonce": NONCE}));
+    bad(Endpoint::Operator, "approve", json!({"proposal_id": BASE}));
+    bad(Endpoint::Operator, "approve", json!({"approval": {"proposal_id": BASE}}));
+    bad(Endpoint::Agent, "get_chunk", json!({"transfer_id": id.to_uppercase(), "offset": 0, "length": 1}));
+    bad(Endpoint::Agent, "get_chunk", json!({"transfer_id": &id[1..], "offset": 0, "length": 1}));
+    for n in [json!(-1), json!(1.0), json!(1e3), json!("1")] {
+        bad(Endpoint::Agent, "get_chunk", json!({"transfer_id": id, "offset": n, "length": 1}));
+    }
+    let wide = format!(r#"{{"transfer_id":"{id}","offset":18446744073709551616,"length":1}}"#);
+    assert_eq!(Method3::decode(Endpoint::Agent, "get_chunk", &wide).unwrap_err().code, "E_BAD_REQUEST");
+    bad(Endpoint::Agent, "put_chunk", json!({"transfer_id": id, "chunk": {"offset": 0, "length": 1, "sha256": BASE, "data": "QQ==", "x": 0}}));
+    bad(Endpoint::Agent, "patch_open", json!({"base_commit": 1, "base_ir_hash": BASE, "patch": {"length": 3}}));
+    bad(Endpoint::Agent, "source_open", json!({"commit_id": 1}));
+    let dup = Method3::decode(Endpoint::Agent, "put_seal", &format!(r#"{{"transfer_id":"{id}","transfer_id":"{id}"}}"#)).unwrap_err();
+    assert_eq!(dup.code, "E_BAD_REQUEST");
+    let long = format!(r#"{{"pad":"{}"}}"#, "a".repeat(REQUEST_LINE_LIMIT));
+    assert_eq!(Method3::decode(Endpoint::Agent, "inspect", &long).unwrap_err().details["reason"], "invalid_line");
+}
+
+#[test]
+fn wire3_replies_use_version_three_and_their_own_success_shape() {
+    let call = decode3(Endpoint::Operator, "checkpoint", json!({})).unwrap();
+    let reply: Reply3 = Ok(Success3::Operator(OperatorResult3::Checkpoint(CheckpointBriefResult { bytes: 7, tick: 2 })));
+    let frame = encode_reply3("c.1", &reply).unwrap();
+    assert_eq!(frame, b"{\"v\":3,\"id\":\"c.1\",\"ok\":true,\"result\":{\"bytes\":7,\"tick\":2}}\n");
+    assert!(call.decode_result(r#"{"bytes":7,"tick":2}"#).is_ok());
+    assert!(call.decode_result(r#"{"path":"/x","bytes":7,"tick":2}"#).is_err(), "no private path on wire 3");
+    let source = decode3(Endpoint::Agent, "source_open", json!({})).unwrap();
+    assert!(source.decode_result(&json!({"transfer_id": "0123456789abcdef0123456789abcdef",
+        "artifact": {"length": 0, "sha256": BASE}, "commit_id": 1, "ir_hash": BASE}).to_string()).is_ok());
+    assert!(source.decode_result(&json!({"text": "x", "ir_hash": BASE, "commit_id": 1}).to_string()).is_err());
+
+    let error: Reply3 = Err(RpcError::with_reason("E_TRANSFER_STATE", "no", "unknown_transfer"));
+    let frame = encode_reply3("e", &error).unwrap();
+    let value: Value = serde_json::from_slice(&frame).unwrap();
+    assert_eq!((&value["v"], &value["ok"], &value["error"]["details"]["reason"]), (&json!(3), &json!(false), &json!("unknown_transfer")));
+}
