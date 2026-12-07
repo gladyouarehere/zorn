@@ -87,6 +87,7 @@ summary = [line for line in lines if line.startswith(("PASS", "FAIL", "SKIP", "s
 print(json.dumps({"gate": name, "status": status, "exit": int(rc), "seconds": int(seconds),
                   "summary": summary[-12:], "tail": lines[-5:]}, sort_keys=True))
 PY
+    return "$rc"
 }
 
 preflight() {
@@ -96,7 +97,8 @@ preflight() {
     [ "$(uname -m)" = x86_64 ] || { echo 'not x86-64'; ok=1; }
     [ "$(id -u)" -ne 0 ] || { echo 'runs as root; an ordinary account is required'; ok=1; }
     ldd --version 2>&1 | head -n 1 | grep -q 'GNU libc' || { echo 'not glibc'; ok=1; }
-    for tool in cargo rustc cc make python3 objdump pkg-config Xvfb sha256sum git timeout; do
+    for tool in cargo rustc cc make python3 objdump pkg-config Xvfb sha256sum git timeout \
+                dbus-run-session pipewire pipewire-pulse wireplumber pactl parec; do
         need command -v "$tool"
     done
     need pkg-config --exists sdl2 x11 xtst libpulse-simple
@@ -237,22 +239,23 @@ main() {
     printf 'release: candidate %s\n' "$revision" >&2
     tools >"$out/tools.json"
 
-    gate preflight preflight
-    gate clean_before clean_tree
-    gate install install_candidate
-    gate first_program first_program
-    gate guide sh "$root/tests/e2e/linux-language/guide.sh"
-    gate package installed_cli package.sh
-    gate game installed game.sh
-    gate server installed server.sh
-    gate rejected_edit installed rejected-edit.sh
-    gate budgets budgets
-    gate make_test make_gate test
-    gate make_test_summary e2e_summary_clean make_test
-    gate make_asan make_gate asan
-    gate make_asan_summary e2e_summary_clean make_asan
-    gate evidence python3 -B "$root/tests/verification/check_evidence.py"
-    gate clean_after clean_tree
+    if gate preflight preflight; then
+        gate clean_before clean_tree
+        gate install install_candidate
+        gate first_program first_program
+        gate guide sh "$root/tests/e2e/linux-language/guide.sh"
+        gate package installed_cli package.sh
+        gate game installed game.sh
+        gate server installed server.sh
+        gate rejected_edit installed rejected-edit.sh
+        gate budgets budgets
+        gate make_test make_gate test
+        gate make_test_summary e2e_summary_clean make_test
+        gate make_asan make_gate asan
+        gate make_asan_summary e2e_summary_clean make_asan
+        gate evidence python3 -B "$root/tests/verification/check_evidence.py"
+        gate clean_after clean_tree
+    fi
 
     python3 -IB - "$out" "$revision" "$started_at" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" <<'PY'
 import json, pathlib, sys
