@@ -21,7 +21,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-7f4ee3](.tickets/tk-7f4ee3.md) | open | medium | improvement | Add differential compiler verification comparing GCC vs Clang generated cells across the full conformance corpus |  |
 | [tk-b95675](.tickets/tk-b95675.md) | open | medium | task | Add regex NFA/DFA state-machine and lexer/tokenizer benchmark suite across languages |  |
 | [tk-dda221](.tickets/tk-dda221.md) | open | medium | task | Add durable store journal inspector and time-travel state diff tool |  |
-| [tk-9361ca](.tickets/tk-9361ca.md) | open | medium | bug | Propagate ASan builds to providers and perf.sh under make asan and guard redundant rebuilds in E2E scripts |  |
 | [tk-bdebb2](.tickets/tk-bdebb2.md) | open | medium | task | Measure high-resolution frame pacing, copies and stalls during a live edit |  |
 | [tk-3d5448](.tickets/tk-3d5448.md) | open | medium | task | Qualify large-source managed edits across two UIDs, restart and exhausted quotas |  |
 | [tk-68368f](.tickets/tk-68368f.md) | open | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change |  |
@@ -382,6 +381,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ebd23a](.tickets/tk-ebd23a.md) | done | medium | task | Add benchmark history tracker, regression alert dashboard, and Linux aarch64 portability benchmark target |  |
 | [tk-025c77](.tickets/tk-025c77.md) | done | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
 | [tk-5ea4eb](.tickets/tk-5ea4eb.md) | done | medium | bug | Explicitly reject excess client connections in providers/sound/sound.c when CLIENTS&#95;MAX is reached |  |
+| [tk-9361ca](.tickets/tk-9361ca.md) | done | medium | bug | Propagate ASan builds to providers and perf.sh under make asan and guard redundant rebuilds in E2E scripts |  |
 | [tk-2c3eb8](.tickets/tk-2c3eb8.md) | done | medium | bug | Fix suite-level skip diagnostics in tests/e2e/run.sh and add sound-playback preflight checks to release.sh |  |
 | [tk-3f6413](.tickets/tk-3f6413.md) | done | medium | improvement | Upgrade bench/linux&#95;application.py CLI corpus, sample counts (p95 &#33;= max), and startup wait polling |  |
 | [tk-9c7165](.tickets/tk-9c7165.md) | done | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
