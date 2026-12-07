@@ -1,0 +1,38 @@
+{
+  "ticks_before": 1,
+  "request": {
+    "probation_ticks": 1
+  },
+  "verify": "ok",
+  "apply": {
+    "ok": true,
+    "state_after": {
+      "store": {
+        "Values": {
+          "len": 2,
+          "slots": 2,
+          "items": [
+            {
+              "handle": {
+                "index": 0,
+                "gen": 1
+              },
+              "value": 4
+            },
+            {
+              "handle": {
+                "index": 1,
+                "gen": 1
+              },
+              "value": 5
+            }
+          ]
+        }
+      },
+      "spare": {
+        "Sealed": 2
+      },
+      "total": 11
+    }
+  }
+}

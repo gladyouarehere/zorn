@@ -1,0 +1,207 @@
+{
+  "base": {
+    "comments": [],
+    "layout": {"points": "u64"},
+    "caps": [],
+    "imports": {"sample": {"type": "u64", "caps": []}},
+    "invariant": 20,
+    "functions": {
+      "rule": {"type": "u64", "body": ["literal", 1]},
+      "step": {"type": "u64", "body": ["call", "rule"]},
+      "read_points": {"type": "u64", "body": ["field", "points"]},
+      "read_import": {"type": "u64", "body": ["import", "sample"]},
+      "bridge": {"type": "u64", "body": ["call", "step"]},
+      "spare": {"type": "u64", "body": ["literal", 7], "unused": true}
+    }
+  },
+  "fanout": 32,
+  "profile": {"abi": 1, "verifier": "v1", "cc": "gcc", "flags": ["-O2"], "header": "rt1", "profile": "plain", "provider": "p1", "linker": "ld1"},
+  "cases": [
+    {
+      "name": "local",
+      "changes": {"functions/rule/body": ["literal", 2]},
+      "expect": {"misses": {"body": ["rule"], "graph": 0, "object": ["rule"]}, "state": 5, "commit": 8, "returns_to_seed": false}
+    },
+    {
+      "name": "high-fanout-signature",
+      "changes": {"functions/rule/type": "i64"},
+      "expect": {"misses": {"body": 34}, "codes": ["E_TYPE_MISMATCH", "W_UNUSED_VARIABLE"], "error_count": 33}
+    },
+    {
+      "name": "trivia-base",
+      "changes": {"comments": ["München", "new line"]},
+      "expect": {"misses": {"body": 0, "object": 0}, "returns_to_seed": false, "state": 4}
+    },
+    {
+      "name": "inherited-layout-error",
+      "base": "trivia-base",
+      "changes": {"comments": ["München", "new line"], "layout/points": "i64"},
+      "expect": {
+        "misses": {"body": ["read_points"]},
+        "codes": ["E_TYPE_MISMATCH", "W_UNUSED_VARIABLE"],
+        "error_count": 1,
+        "diagnostic": {
+          "code": "E_TYPE_MISMATCH", "details": {"expected": "u64", "actual": "i64"},
+          "span": {"file": "base.al", "line": 5, "col": 1, "end_line": 5, "end_col": 7}
+        }
+      }
+    },
+    {
+      "name": "relocated-warning",
+      "candidate": "trivia-base",
+      "authored": ["spare"],
+      "path": "moved/member.al",
+      "expect": {
+        "misses": {"body": 0, "object": 0},
+        "diagnostic": {
+          "code": "W_UNUSED_VARIABLE",
+          "span": {"file": "moved/member.al", "line": 8, "col": 1, "end_line": 8, "end_col": 7}
+        }
+      }
+    },
+    {
+      "name": "inferred-field-type",
+      "changes": {"layout/points": "i64", "functions/read_points/type": "i64"},
+      "migration": {"add": 4},
+      "expect": {"misses": {"body": ["read_points"], "invariant": ["state"], "migration": ["state"]}, "state": 8}
+    },
+    {
+      "name": "changed-import-effect",
+      "changes": {"imports/sample/caps": ["clock"]},
+      "expect": {"misses": {"body": ["read_import"]}, "codes": ["E_CAP_MISSING", "W_UNUSED_VARIABLE"], "error_count": 1}
+    },
+    {
+      "name": "new-recursive-edge",
+      "changes": {"functions/step/body": ["call", "bridge"]},
+      "expect": {"misses": {"body": ["step"], "graph": ["step", "bridge"], "object": ["step", "bridge"]}, "code": "E_PROBATION_TRAP", "fault": "TRAP_STACK_OVERFLOW", "rolled_back": true, "commit": 7, "state": 3}
+    },
+    {
+      "name": "warm-noop",
+      "expect": {"misses": {"body": 0, "link": 0}, "code": "E_PATCH_NOOP", "commit": 7, "state": 3}
+    },
+    {
+      "name": "stale-workspace",
+      "candidate": "local",
+      "seeds": ["local"],
+      "base_ir_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "expect": {"misses": {"body": 0, "object": 0, "link": 0}, "code": "E_PATCH_STALE_BASE", "commit": 7, "state": 3}
+    },
+    {
+      "name": "stale-same-ir-commit-before-build",
+      "candidate": "local",
+      "seeds": ["local"],
+      "base_commit": 6,
+      "expect": {"misses": {"body": 0, "link": 0}, "code": "E_PATCH_STALE_BASE", "commit": 7}
+    },
+    {
+      "name": "same-ir-commit-advanced-during-build",
+      "candidate": "local",
+      "seeds": ["local"],
+      "advance": true,
+      "expect": {"misses": {"body": 0, "object": 0, "qualify": 1}, "code": "E_PATCH_STALE_BASE", "commit": 8, "state": 3}
+    },
+    {
+      "name": "change-back",
+      "base": "local",
+      "seeds": ["local"],
+      "expect": {"misses": {"body": 0, "object": 0, "qualify": 1}, "state": 4, "commit": 8, "returns_to_seed": true}
+    },
+    {
+      "name": "same-schema-repair",
+      "migration": {"add": 4},
+      "expect": {"misses": {"body": 0, "object": 0, "migration": ["state"]}, "state": 8, "returns_to_seed": true}
+    },
+    {
+      "name": "different-repair-same-program",
+      "seeds": ["same-schema-repair"],
+      "migration": {"add": 10},
+      "expect": {"misses": {"body": 0, "migration": ["state"]}, "state": 14, "returns_to_seed": true}
+    },
+    {
+      "name": "precommit-invariant",
+      "changes": {"invariant": 2},
+      "expect": {"misses": {"body": 0, "invariant": ["state"], "qualify": 1}, "code": "E_INVARIANT_VIOLATION", "rolled_back": false, "commit": 7, "state": 3}
+    },
+    {
+      "name": "probation-rollback",
+      "changes": {"invariant": 4, "functions/rule/body": ["literal", 2]},
+      "expect": {"misses": {"body": ["rule"], "invariant": ["state"], "qualify": 1}, "code": "E_INVARIANT_VIOLATION", "rolled_back": true, "commit": 7, "state": 3}
+    },
+    {
+      "name": "warm-without-grant",
+      "seeds": ["warm-without-grant"],
+      "changes": {"caps": ["clock"]},
+      "expect": {"misses": {"body": 0, "object": 0, "qualify": 1}, "code": "E_CAP_NOT_GRANTED", "commit": 7, "state": 3, "grants": []}
+    },
+    {
+      "name": "granted",
+      "candidate": "warm-without-grant",
+      "approved": true,
+      "expect": {"misses": {"body": 0, "qualify": 1}, "commit": 8, "state": 4, "grants": ["clock"]}
+    },
+    {
+      "name": "managed-approval-rollback",
+      "changes": {"caps": ["clock"], "invariant": 3},
+      "approved": true,
+      "expect": {"misses": {"body": 0, "qualify": 1}, "code": "E_INVARIANT_VIOLATION", "rolled_back": true, "grants": [], "state": 3}
+    },
+    {
+      "name": "different-toolchain",
+      "profile": {"cc": "clang"},
+      "candidate": "local",
+      "expect": {"misses": {"body": ["rule"], "object": 38, "qualify": 1}, "state": 5}
+    },
+    {
+      "name": "different-flags",
+      "profile": {"flags": ["-O2", "-fno-inline"]},
+      "candidate": "local",
+      "expect": {"misses": {"body": ["rule"], "object": 38, "qualify": 1}, "state": 5}
+    },
+    {
+      "name": "different-profile",
+      "profile": {"profile": "asan"},
+      "candidate": "local",
+      "expect": {"misses": {"body": ["rule"], "object": 38, "qualify": 1}, "state": 5}
+    },
+    {
+      "name": "different-abi",
+      "profile": {"abi": 2},
+      "candidate": "local",
+      "gate": "E_ABI_MISMATCH",
+      "expect": {"misses": {"body": 38, "object": 38, "qualify": 1}, "code": "E_ABI_MISMATCH", "commit": 7}
+    },
+    {
+      "name": "linked-bounds-fail",
+      "profile": {"linker": "ld2"},
+      "candidate": "local",
+      "seeds": ["local"],
+      "qualification_failure": true,
+      "expect": {"misses": {"body": 0, "object": 0, "qualify": 1}, "code": "E_CC_FAILED", "commit": 7}
+    },
+    {
+      "name": "host-import-fail",
+      "candidate": "local",
+      "seeds": ["local"],
+      "gate": "E_IMPORT_UNAVAILABLE",
+      "expect": {"misses": {"body": 0, "object": 0, "qualify": 1}, "code": "E_IMPORT_UNAVAILABLE", "commit": 7}
+    },
+    {
+      "name": "corrupt-cache",
+      "candidate": "local",
+      "damage": "digest",
+      "expect": {"misses": {"body": 38, "object": 38}, "state": 5}
+    },
+    {
+      "name": "foreign-cache-entry",
+      "candidate": "local",
+      "damage": "owner",
+      "expect": {"misses": {"body": 38, "object": 38}, "state": 5}
+    },
+    {
+      "name": "evicted-cache",
+      "candidate": "local",
+      "damage": "missing",
+      "expect": {"misses": {"body": 38, "object": 38}, "state": 5}
+    }
+  ]
+}

@@ -29,11 +29,9 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-e745c6](.tickets/tk-e745c6.md) | open | high | task | Add multi-megabyte CLI file I/O and word-count benchmark (1 MiB to 100 MiB multilingual UTF-8) |  |
 | [tk-2d7f98](.tickets/tk-2d7f98.md) | open | high | task | Add realistic multi-module compiler throughput, peak RSS, and incremental patch-verification scaling benchmark |  |
 | [tk-3dee1c](.tickets/tk-3dee1c.md) | open | high | improvement | Strip-mine bounded non-unit-stride while loops and diagnose Clang codegen regressions on Mandelbrot and Sieve |  |
-| [tk-8d7f96](.tickets/tk-8d7f96.md) | open | high | task | Add continuous fuzzing and property-based testing harness for compiler frontend, verifier, reflection, and checkpoints |  |
 | [tk-d35040](.tickets/tk-d35040.md) | open | high | improvement | Optimize stdlib/textmap remove() from O(cap + n) full-table rehash to amortized O(1) |  |
 | [tk-d9c714](.tickets/tk-d9c714.md) | open | high | task | Add live hot-reload and state-migration latency benchmark for Linux 1.0 owned types |  |
 | [tk-061460](.tickets/tk-061460.md) | open | high | bug | Verify rebuilt ir&#95;hash and bundle&#95;hash against package.json on package rebuild and agentlang run |  |
-| [tk-84c7e8](.tickets/tk-84c7e8.md) | open | high | task | Admit native frame and window sizes determined by resources, not 128 or 8192 |  |
 | [tk-996a5a](.tickets/tk-996a5a.md) | open | high | task | Move full-size frames across the provider boundary without giant socket packets |  |
 | [tk-cac451](.tickets/tk-cac451.md) | open | high | task | Present native 4K, 8K and wide frames; remove the separate window-open ceiling |  |
 | [tk-2e192e](.tickets/tk-2e192e.md) | open | high | task | Admit resource-based project and package input sizes instead of format-wide caps |  |
@@ -43,16 +41,11 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-f54f67](.tickets/tk-f54f67.md) | open | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
 | [tk-5575b0](.tickets/tk-5575b0.md) | open | high | task | Reuse unaffected type and verifier results without weakening whole-program checks |  |
-| [tk-8cef43](.tickets/tk-8cef43.md) | open | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
 | [tk-a7f6cc](.tickets/tk-a7f6cc.md) | open | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
-| [tk-b770bc](.tickets/tk-b770bc.md) | open | high | task | Query running definitions and reference slices without transferring the full program |  |
-| [tk-bab7e5](.tickets/tk-bab7e5.md) | open | high | task | Specify sound reuse of verified work for small edits to large live programs |  |
+| [tk-b770bc](.tickets/tk-b770bc.md) | done | high | task | Query running definitions and reference slices without transferring the full program |  |
 | [tk-db70de](.tickets/tk-db70de.md) | open | high | task | Expose authorized navigation on a delegated managed stream without host access |  |
-| [tk-ed92b3](.tickets/tk-ed92b3.md) | open | high | task | Pick a visible object and property from the frame actually presented |  |
 | [tk-54120e](.tickets/tk-54120e.md) | open | high | task | Record a blind Grid Runner edit baseline from request to real pixels and PCM |  |
-| [tk-630bb5](.tickets/tk-630bb5.md) | open | high | task | Make Grid Runner walls, player, pickup and HUD inspectable from the rendered scene |  |
 | [tk-766373](.tickets/tk-766373.md) | open | high | task | Run a no-model controller on held-out visual requests without paths or patch hints |  |
-| [tk-d785ba](.tickets/tk-d785ba.md) | open | high | task | Freeze and score intent-to-observed-effect latency before the target is known |  |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
 | [tk-b80757](.tickets/tk-b80757.md) | open | high | task | Implement managed wire 3 private host and worker transfer prerequisites |  |
@@ -94,6 +87,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ed5024](.tickets/tk-ed5024.md) | open | medium | task | Measure low-effort agents on blind natural-language edits against the deterministic control |  |
 | [tk-f35f70](.tickets/tk-f35f70.md) | open | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
+| [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | al-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
+| [tk-54fc62](.tickets/tk-54fc62.md) | open | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-7f848c](.tickets/tk-7f848c.md) | open | low | bug | Replace hardcoded clang 23.1.3 patch version check in bench/steady/steady.py |  |
 | [tk-15a252](.tickets/tk-15a252.md) | open | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
@@ -240,13 +235,20 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-23674d](.tickets/tk-23674d.md) | done | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
 | [tk-3ea687](.tickets/tk-3ea687.md) | done | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
 | [tk-436a5b](.tickets/tk-436a5b.md) | done | high | improvement | Eliminate redundant safepoint polls on array-repeat initializers and coalesce safe leaf-helper checks |  |
+| [tk-8d7f96](.tickets/tk-8d7f96.md) | done | high | task | Add continuous fuzzing and property-based testing harness for compiler frontend, verifier, reflection, and checkpoints |  |
 | [tk-79dbee](.tickets/tk-79dbee.md) | done | high | task | Add real-time audio DSP synthesis and biquad/FIR filtering jitter benchmark across languages |  |
 | [tk-ec9f9c](.tickets/tk-ec9f9c.md) | done | high | task | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
 | [tk-2c8ebf](.tickets/tk-2c8ebf.md) | done | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
 | [tk-79ec9f](.tickets/tk-79ec9f.md) | done | high | bug | Fix GCC-optimized nested counted loop that never terminates |  |
+| [tk-84c7e8](.tickets/tk-84c7e8.md) | done | high | task | Admit native frame and window sizes determined by resources, not 128 or 8192 |  |
 | [tk-c257c8](.tickets/tk-c257c8.md) | done | high | task | Specify streaming large managed programs without unbounded control messages |  |
 | [tk-390235](.tickets/tk-390235.md) | done | high | task | Build a deterministic artifact index of symbols, property owners and reverse references |  |
 | [tk-7b7659](.tickets/tk-7b7659.md) | done | high | task | Admit generation-scoped source slices and frame-to-property lookup for agents |  |
+| [tk-8cef43](.tickets/tk-8cef43.md) | done | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
+| [tk-bab7e5](.tickets/tk-bab7e5.md) | done | high | task | Specify sound reuse of verified work for small edits to large live programs |  |
+| [tk-ed92b3](.tickets/tk-ed92b3.md) | done | high | task | Pick a visible object and property from the frame actually presented |  |
+| [tk-630bb5](.tickets/tk-630bb5.md) | done | high | task | Make Grid Runner walls, player, pickup and HUD inspectable from the rendered scene |  |
+| [tk-d785ba](.tickets/tk-d785ba.md) | done | high | task | Freeze and score intent-to-observed-effect latency before the target is known |  |
 | [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
