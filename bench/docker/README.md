@@ -79,6 +79,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
 
+# Run the AWFY CD collision detector at 100 and 250 aircraft on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/cd_bench.py /opt/awfy --cpu 5
+
 # Run graph and pathfinding comparisons with hardware cache and branch counters
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters
