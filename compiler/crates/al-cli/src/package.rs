@@ -2,8 +2,9 @@
 
 use std::collections::HashSet;
 use std::fmt::Display;
-use std::fs::File;
-use std::io::ErrorKind;
+use std::fs::{File, OpenOptions};
+use std::io::{ErrorKind, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use al_syntax::ProjectUnit;
@@ -14,7 +15,8 @@ use sha2::{Digest, Sha256};
 use crate::output::{EXIT_TARGET, Failure};
 use crate::project_input::{self as input, Project, MAX_LIBRARIES, MAX_MANIFEST_BYTES, MAX_SOURCE_BYTES};
 
-pub const FORMAT: &str = "agentlang.package/v1";
+const FORMAT_V1: &str = "agentlang.package/v1";
+pub const FORMAT: &str = "agentlang.package/v2";
 
 /// The `package.json` of a package directory.
 #[derive(Serialize, Deserialize)]
@@ -23,6 +25,8 @@ pub struct Package {
     pub format: String,
     pub ir_hash: String,
     pub bundle_hash: String,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub binary_hash: Option<String>,
     pub run_once: bool,
     units: Vec<Unit>,
 }
@@ -45,6 +49,37 @@ impl Package {
         }
         Ok(())
     }
+
+    pub fn stage_binary(&self, dir: &Path, source: &Path, destination: &Path, expected: &str) -> Result<(), Failure> {
+        if source != dir.join(format!("cell-{}.so", &self.bundle_hash[..16])) {
+            return Err(invalid(&dir.join("manifest.json"), "schema", "binary must use the bundle_hash file name"));
+        }
+        let mut input = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(source).map_err(|e| invalid(source, "hash", e))?;
+        if !input.metadata().map_err(|e| invalid(source, "hash", e))?.is_file() {
+            return Err(invalid(source, "hash", "binary is not a regular file"));
+        }
+        let mut output = OpenOptions::new().write(true).create_new(true).open(destination)
+            .map_err(|e| Failure::io(destination, "create", &e))?;
+        let mut hash = Sha256::new();
+        let mut buf = [0; 65536];
+        loop {
+            let n = match input.read(&mut buf) {
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                result => result.map_err(|e| invalid(source, "hash", e))?,
+            };
+            if n == 0 { break; }
+            output.write_all(&buf[..n]).map_err(|e| Failure::io(destination, "write", &e))?;
+            hash.update(&buf[..n]);
+        }
+        let actual = format!("{:x}", hash.finalize());
+        if actual != expected {
+            let path = dir.join("package.json");
+            return Err(Failure::new(EXIT_TARGET, "E_PACKAGE", format!("invalid package {}: binary_hash does not match", path.display()),
+                json!({"path": path, "reason": "hash", "field": "binary_hash", "expected": expected, "actual": actual})));
+        }
+        Ok(())
+    }
 }
 
 /// One project of the recorded graph: the program (unit 0) or a library.
@@ -56,6 +91,14 @@ struct Unit {
     libraries: Vec<usize>,
 }
 
+
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+fn valid_hash(hash: &str) -> bool {
+    hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
 
 fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -78,7 +121,12 @@ fn load(root: &File, dir: &Path) -> Result<Option<Package>, Failure> {
         return Err(invalid(&path, "schema", "expected a package object of at most 2 MiB"));
     }
     let p: Package = serde_json::from_slice(&bytes).map_err(|e| invalid(&path, "schema", e))?;
-    if p.format != FORMAT { return Err(invalid(&path, "schema", format_args!("expected {FORMAT}"))); }
+    match (p.format.as_str(), p.binary_hash.as_deref()) {
+        (FORMAT_V1, None) => {}
+        (FORMAT, Some(hash)) if valid_hash(hash) => {}
+        (FORMAT, Some(_)) => return Err(invalid(&path, "input", "binary_hash must be a lowercase SHA-256")),
+        _ => return Err(invalid(&path, "schema", "invalid package format or binary_hash")),
+    }
     Ok(Some(p))
 }
 
@@ -90,7 +138,7 @@ pub fn descriptor(dir: &Path) -> Result<Option<Package>, Failure> {
 
 /// One recorded file's bytes, verified against its hash before it is used.
 fn recorded(root: &File, dir: &Path, hash: &str, budget: usize) -> Result<Vec<u8>, Failure> {
-    if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) {
+    if !valid_hash(hash) {
         return Err(invalid(dir, "input", "expected a lowercase SHA-256"));
     }
     let name = format!("inputs/{hash}");
@@ -102,12 +150,15 @@ fn recorded(root: &File, dir: &Path, hash: &str, budget: usize) -> Result<Vec<u8
     Ok(bytes)
 }
 
-pub fn generated_hash(dir: &Path) -> Result<String, Failure> {
-    let path = dir.join("generated.c");
-    let mut file = File::open(&path).map_err(|e| invalid(&path, "hash", e))?;
+pub fn file_hash(path: &Path) -> Result<String, Failure> {
+    let mut file = File::open(path).map_err(|e| invalid(path, "hash", e))?;
     let mut hash = Sha256::new();
-    std::io::copy(&mut file, &mut hash).map_err(|e| invalid(&path, "hash", e))?;
+    std::io::copy(&mut file, &mut hash).map_err(|e| invalid(path, "hash", e))?;
     Ok(format!("{:x}", hash.finalize()))
+}
+
+pub fn generated_hash(dir: &Path) -> Result<String, Failure> {
+    file_hash(&dir.join("generated.c"))
 }
 
 pub fn bundle_manifest(dir: &Path) -> Result<al_ir::Manifest, Failure> {
@@ -160,7 +211,7 @@ pub fn read(dir: &Path) -> Result<(Package, Project), Failure> {
 }
 
 /// Store the bytes from the validated reads, never reopen a checkout path.
-pub fn record(project: &Project, inputs: &Path, ir_hash: String, bundle_hash: String, run_once: bool) -> Result<Package, Failure> {
+pub fn record(project: &Project, inputs: &Path, ir_hash: String, bundle_hash: String, binary_hash: String, run_once: bool) -> Result<Package, Failure> {
     let store = |bytes: &[u8]| -> Result<String, Failure> {
         let hash = sha256_hex(bytes);
         let path = inputs.join(&hash);
@@ -172,5 +223,5 @@ pub fn record(project: &Project, inputs: &Path, ir_hash: String, bundle_hash: St
         members: unit.members.iter().map(|(_, b)| store(b)).collect::<Result<_, Failure>>()?,
         libraries: unit.libraries.clone(),
     })).collect::<Result<_, Failure>>()?;
-    Ok(Package { format: FORMAT.into(), ir_hash, bundle_hash, run_once, units })
+    Ok(Package { format: FORMAT.into(), ir_hash, bundle_hash, binary_hash: Some(binary_hash), run_once, units })
 }

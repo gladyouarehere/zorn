@@ -28,7 +28,8 @@ fn stage(dir: &Path, project: &Project, ir: &ProgramIr) -> Result<Package, Failu
     let report = pipeline::build(ir, dir)?;
     let inputs = dir.join("inputs");
     std::fs::create_dir(&inputs).map_err(|e| Failure::io(&inputs, "create", &e))?;
-    let package = package::record(project, &inputs, report.manifest.ir_hash, report.bundle_hash, al_ir::is_run_once(&ir.ast))?;
+    let binary_hash = package::file_hash(&report.binary)?;
+    let package = package::record(project, &inputs, report.manifest.ir_hash, report.bundle_hash, binary_hash, al_ir::is_run_once(&ir.ast))?;
     let text = serde_json::to_vec_pretty(&package).map_err(|e| Failure::internal(format!("cannot encode package.json: {e}")))?;
     let descriptor = dir.join("package.json");
     std::fs::write(&descriptor, text).map_err(|e| Failure::io(&descriptor, "write", &e))?;

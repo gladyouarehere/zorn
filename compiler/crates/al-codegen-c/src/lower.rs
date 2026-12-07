@@ -544,15 +544,13 @@ impl<'p, 'a> FnLower<'p, 'a> {
 
     /// Opens a strip-mined counted loop over `i` (a temporary of type `ty`) up to the fixed bound
     /// `h` (DESIGN.md §7.4): the outer loop polls once per chunk of at most `STRIP_ITERS`
-    /// iterations, the inner loop runs the chunk without a poll. The body starts by advancing `i`
-    /// (as in every counted loop), so `continue` returns to the chunk test; `break` leaves both
-    /// loops through the break label of the outer one.
+    /// iterations, and the inner loop updates `i` even on `continue`. `break` leaves both loops
+    /// through the break label of the outer one.
     fn strip_open(&mut self, site: u32, ty: &str, tag: &str, i: &str, h: &str, entry_poll: bool) -> (usize, bool) {
         let label = self.chunk_open(site, entry_poll);
         self.line(&format!("if (!({i} < {h})) break;"));
         let e = self.let_temp(ty, &format!("al_strip_end_{tag}({i}, {h}, {STRIP_ITERS}u)"));
-        self.open("for (;;) {");
-        self.line(&format!("if (!({i} < {e})) break;"));
+        self.open(&format!("for (; {i} < {e}; {i} = al_wrapping_add_{tag}({i}, 1)) {{"));
         (label, true)
     }
 
@@ -619,7 +617,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
     /// Opens a counted loop whose constant trip count is at most `STRIP_ITERS`: one poll before
     /// the loop and none on its back-edge (DESIGN.md §7.4). An enclosing loop therefore still
     /// polls at least once per iteration of its own.
-    fn short_open(&mut self, site: u32, i: &str, h: &str, entry_poll: bool) -> (usize, bool) {
+    fn short_open(&mut self, site: u32, tag: &str, i: &str, h: &str, entry_poll: bool) -> (usize, bool) {
         // As in `loop_open`: a write later in the body can invalidate a preheader fact.
         self.forget_slots();
         if entry_poll {
@@ -630,8 +628,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let label = self.next_label;
         self.next_label += 1;
         self.loops.push((format!("al_g_brk{label}"), false));
-        self.open("for (;;) {");
-        self.line(&format!("if (!({i} < {h})) break;"));
+        // GCC 16 miscompiles nested loops when the update is at the start of the body.
+        self.open(&format!("for (; {i} < {h}; {i} = al_wrapping_add_{tag}({i}, 1)) {{"));
         (label, false)
     }
 
@@ -701,12 +699,10 @@ impl<'p, 'a> FnLower<'p, 'a> {
                     self.line(&format!("{i} = {end};"));
                     self.loop_close(label);
                 } else {
-                    let label = if short { self.short_open(site, &i, &h, entry_poll) }
+                    let label = if short { self.short_open(site, tag, &i, &h, entry_poll) }
                         else { self.strip_open(site, &ty, tag, &i, &h, entry_poll) };
                     let c = self.c_ty(&ty);
                     self.line(&format!("{c} {} = {i};", names::local(name)));
-                    // Cannot overflow: i < h.
-                    self.line(&format!("{i} = al_wrapping_add_{tag}({i}, 1);"));
                     self.scopes.push(Vec::new());
                     self.bind(name, names::local(name), &ty);
                     // An extent bound is the constant count of its array (§10.3).
@@ -744,7 +740,6 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 let g = self.let_temp("u32", &format!("{i} < {a}->high ? {a}->gens[{i}] : 0u"));
                 let h = names::local(name);
                 self.line(&format!("al_handle_t {h} = {{{i}, {g}}};"));
-                self.line(&format!("{i} = al_wrapping_add_u32({i}, 1u);"));
                 self.open(&format!("if (al_and_u32({g}, 1u) != 0u) {{"));
                 let elem = self.ct().elem(&self.ty(place));
                 let ty = format!("Handle<{elem}>");
@@ -1207,10 +1202,9 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let i = self.let_temp("usize", "0u");
         let h = format!("{count}u");
         let site = self.site(&e.span);
-        let label = if count <= STRIP_ITERS { self.short_open(site, &i, &h, false) }
+        let label = if count <= STRIP_ITERS { self.short_open(site, "usize", &i, &h, false) }
             else { self.strip_open(site, "usize", "usize", &i, &h, false) };
         self.line(&format!("{dest}.e[{i}] = {value};"));
-        self.line(&format!("{i} = al_wrapping_add_usize({i}, 1u);"));
         self.counted_close(label);
     }
 

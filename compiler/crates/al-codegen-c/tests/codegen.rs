@@ -772,7 +772,7 @@ fn counter.step(inout s: State, dt: f64) -> void {
         match lines[k - 1] {
             p if p.starts_with("al_stack_check(") => entry += 1,
             "for (;;) {" => top += 1,
-            _ if lines[k + 1] == "for (;;) {" => before += 1,
+            _ if lines[k + 1].starts_with("for (; ") => before += 1,
             p => panic!("unexpected poll after `{p}`:\n{body}"),
         }
     }

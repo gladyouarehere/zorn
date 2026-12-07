@@ -89,21 +89,21 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let p = Path::new(target.as_str());
     let source = (stored.is_none() && (pipeline::is_project(target) || (!p.is_dir() && !target.ends_with(".so"))))
         .then(|| pipeline::check_file(ctx, target)).transpose()?;
-    // Validate the recorded program and generated C without requiring a C compiler at launch.
+    // Validate the recorded program and generated C before using the package.
     let packaged = if crate::package::descriptor(p)?.is_some() {
         let (package, project) = crate::package::read(p)?;
         let ast = pipeline::parse_project(ctx, &project)?;
         let ir = pipeline::check(ctx, ast)?;
         package.verify_run_once(p, al_ir::is_run_once(&ir.ast))?;
         package.verify_hashes(p, &pipeline::finalize(&ir)?.ir_hash, &crate::package::generated_hash(p)?)?;
-        Some(package)
+        Some((package, ir))
     } else {
         None
     };
-    let run_once = packaged.as_ref().is_some_and(|package| package.run_once) || source.as_ref().is_some_and(|ir| al_ir::is_run_once(&ir.ast));
+    let run_once = packaged.as_ref().is_some_and(|(package, _)| package.run_once) || source.as_ref().is_some_and(|ir| al_ir::is_run_once(&ir.ast));
     if run_once { refuse_run_once_flags(args)?; }
     let host = launcher::find_host()?;
-    let (so, facts, scratch) = match &stored {
+    let (mut so, mut facts, mut scratch) = match &stored {
         Some(_) => (None, json!({}), None),
         None => {
             let (so, facts, scratch) = match &source {
@@ -113,8 +113,21 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
             (Some(so), facts, scratch)
         }
     };
-    if let Some(package) = &packaged {
+    if let Some((package, ir)) = &packaged {
         package.verify_hashes(p, facts["ir_hash"].as_str().unwrap_or(""), facts["bundle_hash"].as_str().unwrap_or(""))?;
+        if let Some(expected) = &package.binary_hash {
+            let stage = Scratch::new("package-run")?;
+            let binary = stage.0.join("cell.so");
+            package.stage_binary(p, so.as_deref().expect("a package has a binary"), &binary, expected)?;
+            so = Some(binary);
+            scratch = Some(stage);
+        } else {
+            let (binary, mut rebuilt_facts, rebuilt_scratch) = build_input(ir)?;
+            rebuilt_facts["dir"] = json!(p);
+            so = Some(binary);
+            facts = rebuilt_facts;
+            scratch = rebuilt_scratch;
+        }
     }
     // The store directory, passed explicitly when known: DIR, else the default for the cell name.
     let store_dir: Option<PathBuf> = store_opts.as_ref().and_then(|opts| stored.clone().or_else(|| opts.dir.clone())
