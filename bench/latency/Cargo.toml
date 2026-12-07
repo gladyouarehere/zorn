@@ -12,6 +12,10 @@ description = "Patch latency, pause, eval and checkpoint benchmarks against a re
 name = "al-bench-latency"
 path = "src/main.rs"
 
+[[bin]]
+name = "al-bench-scaling"
+path = "src/scaling.rs"
+
 [dependencies]
 al-syntax = { path = "../../compiler/crates/al-syntax" }
 al-ir = { path = "../../compiler/crates/al-ir" }
