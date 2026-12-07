@@ -371,7 +371,7 @@ def main():
                "benchmark_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                "cli_sha256": hashlib.sha256(CLI.read_bytes()).hexdigest(),
                "host_sha256": hashlib.sha256(HOST.read_bytes()).hexdigest(),
-               "build": "Cargo --release; runtime/providers C17 -O2; generated C17 -O2"}
+               "build": os.environ.get("AGENTLANG_PERF_BUILD", "unspecified toolchain and provider builds")}
     processes = []
     try:
         xvfb, display = start_private_xvfb(processes)

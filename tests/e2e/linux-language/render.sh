@@ -31,8 +31,9 @@ wait_for() {
 }
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-make -C "$root" build-compiler || e2e_fail 'build compiler and runtime'
-make -C "$root/providers/window" || e2e_fail 'build window provider'
+e2e_build_toolchain
+e2e_build_provider window
+window_provider=$E2E_PROVIDER
 ${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror \
     $(pkg-config --cflags x11) "$root/tests/e2e/linux-language/render-x11.c" \
     -o "$E2E_TMP/render-x11" $(pkg-config --libs x11) || e2e_fail 'build X11 pixel oracle'
@@ -43,7 +44,7 @@ xvfb_start "$E2E_TMP" -screen 0 640x480x24 -nolisten tcp -noreset ||
 DISPLAY=$xvfb_display SDL_VIDEODRIVER=x11 XAUTHORITY=$E2E_TMP/Xauthority
 AGENTLANG_WINDOW_SOCKET=$E2E_TMP/window.sock
 export DISPLAY SDL_VIDEODRIVER XAUTHORITY AGENTLANG_WINDOW_SOCKET
-"$root/providers/window/build/agentlang-window" >"$E2E_TMP/provider.log" 2>&1 &
+"$window_provider" >"$E2E_TMP/provider.log" 2>&1 &
 provider_pid=$!
 wait_for "$provider_pid" test -S "$AGENTLANG_WINDOW_SOCKET" || e2e_fail "window provider did not start: $(cat "$E2E_TMP/provider.log")"
 

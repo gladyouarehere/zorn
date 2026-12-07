@@ -36,7 +36,8 @@ wait_for() {
 }
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-make -C "$root/providers/sound" || e2e_fail 'build sound provider'
+e2e_build_provider sound
+sound_provider=$E2E_PROVIDER
 XDG_RUNTIME_DIR=$E2E_TMP/pw
 XDG_CONFIG_HOME=$E2E_TMP/config
 XDG_STATE_HOME=$E2E_TMP/state
@@ -60,7 +61,7 @@ pulse_pid=$!
 wait_for "$pulse_pid" test -S "$XDG_RUNTIME_DIR/pulse/native" || e2e_fail "Pulse server did not start: $(cat "$E2E_TMP/pulse.log")"
 pactl load-module module-null-sink sink_name=agentlang_test >"$E2E_TMP/sink.id" || e2e_fail 'create private audio sink'
 pactl set-default-sink agentlang_test || e2e_fail 'select private audio sink'
-"$root/providers/sound/build/agentlang-sound" >"$E2E_TMP/sound.log" 2>&1 &
+"$sound_provider" >"$E2E_TMP/sound.log" 2>&1 &
 sound_pid=$!
 wait_for "$sound_pid" test -S "$AGENTLANG_SOUND_SOCKET" || e2e_fail "sound provider did not start: $(cat "$E2E_TMP/sound.log")"
 

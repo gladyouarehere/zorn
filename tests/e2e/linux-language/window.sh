@@ -30,7 +30,8 @@ wait_for() {
 }
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-make -C "$root/providers/window" || e2e_fail 'build window provider'
+e2e_build_provider window
+window_provider=$E2E_PROVIDER
 ${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror \
     $(pkg-config --cflags x11 xtst) "$root/tests/e2e/linux-language/window-x11.c" \
     -o "$E2E_TMP/window-x11" $(pkg-config --libs x11 xtst) || e2e_fail 'build X11 event injector'
@@ -42,7 +43,7 @@ xvfb_start "$E2E_TMP" -screen 0 640x480x24 -nolisten tcp -noreset ||
 DISPLAY=$xvfb_display SDL_VIDEODRIVER=x11 XAUTHORITY=$E2E_TMP/Xauthority
 AGENTLANG_WINDOW_SOCKET=$E2E_TMP/window.sock
 export DISPLAY SDL_VIDEODRIVER XAUTHORITY AGENTLANG_WINDOW_SOCKET
-"$root/providers/window/build/agentlang-window" >"$E2E_TMP/provider.log" 2>&1 &
+"$window_provider" >"$E2E_TMP/provider.log" 2>&1 &
 provider_pid=$!
 wait_for "$provider_pid" test -S "$AGENTLANG_WINDOW_SOCKET" || e2e_fail "window provider did not start: $(cat "$E2E_TMP/provider.log")"
 
@@ -170,7 +171,7 @@ e2e_stop "$E2E_ID"
 
 # A connected client must get a startup error packet when SDL cannot open X11.
 export AGENTLANG_WINDOW_SOCKET=$E2E_TMP/bad-display.sock
-DISPLAY=invalid-agentlang-display "$root/providers/window/build/agentlang-window" >"$E2E_TMP/bad-display.log" 2>&1 &
+DISPLAY=invalid-agentlang-display "$window_provider" >"$E2E_TMP/bad-display.log" 2>&1 &
 provider_pid=$!
 wait_for "$provider_pid" test -S "$AGENTLANG_WINDOW_SOCKET" || e2e_fail "start provider with bad DISPLAY: $(cat "$E2E_TMP/bad-display.log")"
 e2e_start "$E2E_TMP/window.al" --paused --grant window,poll

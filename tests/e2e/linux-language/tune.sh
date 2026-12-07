@@ -7,7 +7,13 @@ set -eu
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 result=$(mktemp)
 trap 'rm -f "$result"' EXIT HUP INT TERM
-sh "$root/tests/e2e/linux-language/perf.sh" > "$result"
+# This comparison requires the reference's release builds, even when the enclosing
+# E2E run supplies a debug or sanitized toolchain. perf.sh itself honors overrides;
+# its separate E2E invocation exercises that supplied toolchain.
+(
+    unset AGENTLANG AGENTLANG_HOST AGENTLANG_E2E_SANITIZE AGENTLANG_PROCESS_BROKER
+    sh "$root/tests/e2e/linux-language/perf.sh"
+) > "$result"
 python3 - "$root/bench/linux-application-reference.json" "$result" <<'PY'
 import json
 import sys

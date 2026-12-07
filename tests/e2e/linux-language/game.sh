@@ -29,9 +29,11 @@ wait_for() {
 }
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-make -C "$root" build-compiler || e2e_fail 'build compiler and runtime'
-make -C "$root/providers/window" || e2e_fail 'build window provider'
-make -C "$root/providers/sound" || e2e_fail 'build sound provider'
+e2e_build_toolchain
+e2e_build_provider window
+window_provider=$E2E_PROVIDER
+e2e_build_provider sound
+sound_provider=$E2E_PROVIDER
 ${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror \
     $(pkg-config --cflags x11 xtst) "$root/tests/e2e/linux-language/game-x11.c" \
     -o "$E2E_TMP/game-x11" $(pkg-config --libs x11 xtst) || e2e_fail 'build game input and pixel oracle'
@@ -43,9 +45,9 @@ DISPLAY=$xvfb_display SDL_VIDEODRIVER=x11 XAUTHORITY=$E2E_TMP/Xauthority
 AGENTLANG_WINDOW_SOCKET=$E2E_TMP/window.sock
 AGENTLANG_SOUND_SOCKET=$E2E_TMP/sound.sock
 export DISPLAY SDL_VIDEODRIVER XAUTHORITY AGENTLANG_WINDOW_SOCKET AGENTLANG_SOUND_SOCKET
-"$root/providers/window/build/agentlang-window" >"$E2E_TMP/window.log" 2>&1 &
+"$window_provider" >"$E2E_TMP/window.log" 2>&1 &
 window_pid=$!
-"$root/providers/sound/build/agentlang-sound" --capture "$E2E_TMP/score.pcm" >"$E2E_TMP/sound.log" 2>&1 &
+"$sound_provider" --capture "$E2E_TMP/score.pcm" >"$E2E_TMP/sound.log" 2>&1 &
 sound_pid=$!
 wait_for "$window_pid" test -S "$AGENTLANG_WINDOW_SOCKET" || e2e_fail "window provider did not start: $(cat "$E2E_TMP/window.log")"
 wait_for "$sound_pid" test -S "$AGENTLANG_SOUND_SOCKET" || e2e_fail "sound provider did not start: $(cat "$E2E_TMP/sound.log")"

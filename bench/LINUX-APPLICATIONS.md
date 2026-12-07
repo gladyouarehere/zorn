@@ -35,7 +35,11 @@ sink; it does not use or control the user's display. The display is a random fre
 `Xvfb -displayfd` is not used because it skips that lock and can take the desktop's display. It builds the CLI with `cargo build --release
 --locked`, the runtime and providers with C17 `-O2`, and generated cells with their normal C17
 `-O2` contract. The compiler cache is `build/linux-application-perf`; the runtime and providers
-are rebuilt in a private temporary directory. The report records the revision, binary SHA-256
+are rebuilt in a private temporary directory. When
+`AGENTLANG` or `AGENTLANG_HOST` is supplied, the benchmark uses that executable instead of
+rebuilding it. `make asan` also selects the separately built ASan/UBSan providers. The report
+identifies these non-default build conditions; only the default build is comparable with the
+reference protocol. The report records the revision, binary SHA-256
 digests, compiler versions, OS, CPU model, original CPU affinity, worktree status and the
 single CPU selected from it; the benchmark and all its children inherit that affinity. Compare
 runs on the **same recorded machine and CPU**, with the same dependencies and build flags.
@@ -109,5 +113,6 @@ rounds per run. All budgets passed; these samples are not a general performance 
 
 Run `sh tests/e2e/linux-language/tune.sh` on the current reference machine to compare complete
 distributions for the current workload. The script requires the recorded machine, toolchain,
-dataset and budgets to match, checks the application output through `perf.sh`, and fails for a
+dataset and budgets to match, runs `perf.sh` with its reference release builds even when the
+enclosing test suite supplies another toolchain, and fails for a
 missed budget. It does not compare the historical byte-fill runs.

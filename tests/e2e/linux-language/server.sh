@@ -7,7 +7,7 @@ e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
 case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
-make -C "$root" build-compiler || e2e_fail 'build compiler and runtime'
+e2e_build_toolchain
 e2e_start "$root/examples/http-server.alproj" --grant poll,tcp
 timeout 180 python3 - "$AGENTLANG" "$E2E_ID" "$E2E_PID" "$root/examples/http-server" "$E2E_TMP" <<'PY' || e2e_fail 'live HTTP server workload'
 import json

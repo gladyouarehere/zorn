@@ -27,6 +27,30 @@ e2e_skip() {
     exit 77
 }
 
+# Select separate provider binaries so a sanitizer run never reuses a release build.
+# Sets E2E_PROVIDER; callers can keep the path when building more than one provider.
+e2e_build_provider() {
+    provider_kind=$1
+    case $provider_kind in window|sound) ;; *) e2e_fail "unknown provider: $provider_kind" ;; esac
+    provider_root=$(cd "$E2E_LIB/../../.." && pwd)
+    provider_build=${E2E_PROVIDER_BUILD_DIR:-$provider_root/providers/$provider_kind/build}
+    case ${AGENTLANG_E2E_SANITIZE:-0} in
+        0) make -C "$provider_root/providers/$provider_kind" BUILD="$provider_build" || e2e_fail "build $provider_kind provider"
+           E2E_PROVIDER=$provider_build/agentlang-$provider_kind ;;
+        1) make -C "$provider_root/providers/$provider_kind" BUILD="$provider_build" asan || e2e_fail "build sanitized $provider_kind provider"
+           E2E_PROVIDER=$provider_build/asan/agentlang-$provider_kind ;;
+        *) e2e_fail 'AGENTLANG_E2E_SANITIZE must be 0 or 1' ;;
+    esac
+}
+
+# An installed CLI and host are already a complete toolchain for application tests.
+e2e_build_toolchain() {
+    toolchain_root=$(cd "$E2E_LIB/../../.." && pwd)
+    if [ ! -x "$AGENTLANG" ] || [ ! -x "${AGENTLANG_HOST:-$toolchain_root/runtime/build/agentlang-host}" ]; then
+        make -C "$toolchain_root" build-compiler || e2e_fail 'build compiler and runtime'
+    fi
+}
+
 e2e_cleanup() {
     status=$?
     if [ -n "${AGENTLANG_RUNTIME_DIR:-}" ] && [ -d "$AGENTLANG_RUNTIME_DIR" ]; then
@@ -34,6 +58,18 @@ e2e_cleanup() {
             echo 'e2e: failed to clean up detached hosts' >&2
             [ "$status" -gt 0 ] && [ "$status" -ne 77 ] || status=1
         fi
+    fi
+    # Background providers write sanitizer reports to their logs. Their exit is often
+    # caused by our cleanup signal, so a report must independently fail the suite.
+    if [ "${AGENTLANG_E2E_SANITIZE:-0}" = 1 ] && [ -n "${E2E_TMP:-}" ]; then
+        for sanitizer_log in "$E2E_TMP"/*.log; do
+            [ -f "$sanitizer_log" ] || continue
+            if grep -Eq 'ERROR: (AddressSanitizer|LeakSanitizer)|AddressSanitizer:DEADLYSIGNAL|runtime error:' "$sanitizer_log"; then
+                echo "e2e: sanitizer report in $sanitizer_log" >&2
+                cat "$sanitizer_log" >&2
+                status=1
+            fi
+        done
     fi
     [ -n "${E2E_TMP:-}" ] && rm -rf "$E2E_TMP"
     exit "$status"

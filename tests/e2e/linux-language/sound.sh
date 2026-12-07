@@ -14,13 +14,12 @@ sound_cleanup() {
 }
 trap sound_cleanup EXIT
 root=$(cd "$E2E_LIB/../../.." && pwd)
-${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror \
-    $(pkg-config --cflags libpulse-simple) "$root/providers/sound/sound.c" \
-    -o "$E2E_TMP/agentlang-sound" $(pkg-config --libs libpulse-simple) || e2e_fail 'build sound provider'
+e2e_build_provider sound
+sound_provider=$E2E_PROVIDER
 AGENTLANG_SOUND_SOCKET=$E2E_TMP/sound.sock
 export AGENTLANG_SOUND_SOCKET
 start_sound() {
-    "$E2E_TMP/agentlang-sound" --capture "$1" >"$E2E_TMP/sound.log" 2>&1 &
+    "$sound_provider" --capture "$1" >>"$E2E_TMP/sound.log" 2>&1 &
     sound_pid=$!
     for n in 1 2 3 4 5 6 7 8 9 10; do
         [ -S "$AGENTLANG_SOUND_SOCKET" ] && break
