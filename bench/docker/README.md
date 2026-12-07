@@ -83,3 +83,9 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/sort_bench.py --cpu 5
 ```
+
+```sh
+# Hashing, checksums and LZ4-style roundtrips across all ten languages
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/bytes_bench.py --cpu 5
+```
