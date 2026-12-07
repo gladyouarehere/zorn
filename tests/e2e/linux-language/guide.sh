@@ -154,7 +154,39 @@ chunk = b''.join(bytes((0, 8 if i % 109 < 54 else 248, 0, 8 if i % 109 < 54 else
 assert path.read_bytes() == chunk * 4
 PY
 
+# The installed skill's state-edit example on the running game, addressed by the socket from its
+# launch reply: moving the player in state leaves the old frame on screen while steps keep
+# running, and asking for a redraw presents the new position.
+skill_block() {
+    awk -v marker="<!-- guide: $1 -->" '
+        $0 == marker { found = 1; next }
+        found && /^```sh$/ { inside = 1; next }
+        inside && /^```$/ { done = 1; exit }
+        inside { print }
+        END { if (!done) exit 1 }
+    ' "$prefix/share/agentlang/skill/agentlang/SKILL.md" > "$tmp/block.sh"
+    . "$tmp/block.sh"
+}
+al=agentlang
+cell=$(field socket < "$work/game.json")
+game_tick() { agentlang --json inspect "$cell" --brief | field tick; }
+skill_block state-edit > "$tmp/state-edit.out"
+grep -Fq '"value":false' "$tmp/state-edit.out"
+first=$(game_tick)
+n=0
+until [ $(($(game_tick) - first)) -ge 3 ]; do
+    n=$((n + 1))
+    [ "$n" -lt 200 ] || { echo 'the game stopped stepping' >&2; exit 1; }
+    sleep .05
+done
+[ "$(agentlang --json state "$cell" --path player | python3 -c 'import json, sys; print(json.load(sys.stdin)["result"]["value"])')" = "{'x': 3, 'y': 6}" ]
+[ "$(agentlang --json state "$cell" --path dirty | field value)" = False ]
+"$tmp/game-x11" "$DISPLAY" "$xvfb_pid" pixel "$xid" 7 6 green
+skill_block redraw > "$tmp/redraw.out"
+"$tmp/game-x11" "$DISPLAY" "$xvfb_pid" pixel "$xid" 3 6 green
+"$tmp/game-x11" "$DISPLAY" "$xvfb_pid" pixel "$xid" 7 6 black
+
 block linux-cleanup
 [ ! -e "$work" ]
 window_pid= sound_pid= game_id=
-echo 'PASS guide: installed hello, diagnostic, word count, HTTP and live game edit'
+echo 'PASS guide: installed hello, diagnostic, word count, HTTP, live game edit and skill redraw'

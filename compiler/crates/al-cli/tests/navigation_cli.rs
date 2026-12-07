@@ -1,4 +1,4 @@
-//! Integration tests of `agentlang query` (DESIGN.md §8.8.1, A89) against a real host.
+//! Integration tests of `agentlang query` (DESIGN.md §8.8.1, A91) against a real host.
 //!
 //! Fixtures live in `tests/projects/live-navigation-contract/live/`: `v1.al` (revision 1),
 //! `v2.al` (a code-only revision 2 with the same state type), `layout/world.alproj` (revision 1

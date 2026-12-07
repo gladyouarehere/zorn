@@ -11,6 +11,11 @@
 #   AL_CLI       the agentlang executable to install  (default: compiler/target/release/agentlang)
 #   AL_RUNTIME   the runtime build directory holding agentlang-host, its qualification record
 #                agentlang-host.profile and agentlang-host.evidence.json (default: runtime/build)
+#   SKILLS_DIR   opt-in: register the installed agent skill with an agent that loads SKILL.md
+#                directories from this absolute directory, e.g. $HOME/.claude/skills for Claude
+#                Code. Install adds one symbolic link SKILLS_DIR/agentlang to
+#                PREFIX/share/agentlang/skill/agentlang and refuses, before writing anything, if
+#                SKILLS_DIR/agentlang exists and is not that link. Not allowed with DESTDIR.
 #
 # Layout under PREFIX:
 #   bin/agentlang                                   the compiler and CLI
@@ -18,13 +23,16 @@
 #   bin/agentlang-host.profile                      its stack qualification (read as <exe>.profile)
 #   share/agentlang/agentlang-host.evidence.json    the qualification evidence for that build
 #   share/agentlang/platform/base.alplatform.json   the platform manifest the host implements
+#   share/agentlang/skill/agentlang/SKILL.md        the agent skill for this CLI (skill/agentlang)
 #   share/agentlang/install-manifest                what this script installed (read by uninstall)
 #
 # The manifest lists every installed file with its SHA-256 and every directory the install
-# created (`.` is the prefix itself). Uninstall removes a file only while it still has the installed content, then the
-# directories it created if they are empty, then the manifest. Files it did not install are never
-# touched. Each file is written to a temporary name and renamed into place, so a running host or
-# compiler keeps its executable.
+# created (`.` is the prefix itself), plus the skill link (`link skill PATH`) and the directories
+# created for it (`linkdir skill PATH`) when SKILLS_DIR registered one. Uninstall removes a file
+# only while it still has the installed content, then the directories it created if they are
+# empty, then the manifest. It removes the skill link only while it still points at this
+# prefix's skill. Files it did not install are never touched. Each file is written to a
+# temporary name and renamed into place, so a running host or compiler keeps its executable.
 set -eu
 
 die() {
@@ -45,6 +53,13 @@ case ${DESTDIR:-} in '' | /*) ;; *) die "DESTDIR must be an absolute path: $DEST
 root=${DESTDIR:-}$prefix
 manifest_rel=share/agentlang/install-manifest
 manifest=$root/$manifest_rel
+# What a registered skill link points at: the installed skill directory, outside any DESTDIR.
+skill_target=$prefix/share/agentlang/skill/agentlang
+
+# ours LINK: LINK is a symbolic link to this prefix's installed skill.
+ours() {
+    [ -L "$1" ] && [ "$(readlink "$1")" = "$skill_target" ]
+}
 
 hash_of() {
     sha256sum "$1" | cut -d' ' -f1
@@ -57,6 +72,7 @@ do_uninstall() {
     fi
     kept=0
     dirs=
+    linkdirs=
     while read -r kind a b; do
         case $kind in
             file)
@@ -69,6 +85,16 @@ do_uninstall() {
                 fi
                 ;;
             dir) dirs="$a $dirs" ;; # deepest last in the manifest, so removed first
+            link)
+                if ours "$b"; then
+                    rm -f "$b"
+                elif [ -e "$b" ] || [ -L "$b" ]; then
+                    echo "agentlang: kept $b: no longer the link to $skill_target" >&2
+                    kept=$((kept + 1))
+                fi
+                ;;
+            linkdir) linkdirs="$b
+$linkdirs" ;;
             '' | '#'*) ;;
             *) die "unreadable manifest line in $manifest: $kind" ;;
         esac
@@ -77,6 +103,9 @@ do_uninstall() {
     for d in $dirs; do
         if [ "$d" = . ]; then path=$root; else path=$root/$d; fi
         [ -d "$path" ] && rmdir "$path" 2>/dev/null || :
+    done
+    printf '%s' "$linkdirs" | while IFS= read -r d; do
+        [ -n "$d" ] && [ -d "$d" ] && rmdir "$d" 2>/dev/null || :
     done
     if [ "$kept" -gt 0 ]; then
         echo "agentlang: uninstalled from $root; kept $kept changed file(s)"
@@ -90,6 +119,7 @@ do_install() {
     rt=${AL_RUNTIME:-runtime/build}
     host=$rt/agentlang-host
     platform=runtime/platform/base.alplatform.json
+    skill=skill/agentlang/SKILL.md
     [ -f runtime/include/agentlang_rt.h ] || die "run from the repository root"
     [ -x "$cli" ] || die "$cli is not built (make install-build)"
     [ -x "$host" ] || die "$host is not built (make install-build)"
@@ -99,6 +129,18 @@ do_install() {
     # The installed platform data must describe the installed host.
     actual=$("$host" --print-platform) || die "$host --print-platform failed"
     [ "$actual" = "$(cat "$platform")" ] || die "$host does not implement $platform; rebuild the runtime"
+    [ -f "$skill" ] || die "no agent skill $skill"
+    # Opt-in skill registration: checked here, before anything is written.
+    link=
+    if [ -n "${SKILLS_DIR:-}" ]; then
+        case $SKILLS_DIR in /*) ;; *) die "SKILLS_DIR must be an absolute path: $SKILLS_DIR" ;; esac
+        [ -z "${DESTDIR:-}" ] || die "SKILLS_DIR registers a skill on this machine; it cannot be combined with DESTDIR"
+        link=${SKILLS_DIR%/}/agentlang
+        if { [ -e "$link" ] || [ -L "$link" ]; } && ! ours "$link"; then
+            die "$link already exists and is not the agentlang skill link to $skill_target; not overwritten"
+        fi
+        [ ! -e "$SKILLS_DIR" ] || [ -d "$SKILLS_DIR" ] || die "SKILLS_DIR is not a directory: $SKILLS_DIR"
+    fi
 
     # Directories this install creates, parents first, merged with those a previous install made.
     created=
@@ -110,7 +152,7 @@ do_install() {
         created="$created
 ."
     fi
-    for d in bin share share/agentlang share/agentlang/platform; do
+    for d in bin share share/agentlang share/agentlang/platform share/agentlang/skill share/agentlang/skill/agentlang; do
         if [ ! -d "$root/$d" ]; then
             mkdir -p "$root/$d"
             created="$created
@@ -138,10 +180,42 @@ $d"
     put 0755 "$host" bin/agentlang-host
     put 0644 "$rt/agentlang-host.evidence.json" share/agentlang/agentlang-host.evidence.json
     put 0644 "$platform" share/agentlang/platform/base.alplatform.json
+    put 0644 "$skill" share/agentlang/skill/agentlang/SKILL.md
     put 0755 "$cli" bin/agentlang
+
+    # The skill link: a previous registration is kept while it is still ours, and a new one is
+    # added after the skill it points at is in place.
+    if [ -f "$manifest" ]; then
+        while read -r kind a b; do
+            case $kind in
+                link) [ "$b" = "$link" ] || ! ours "$b" || echo "link $a $b" >>"$tmp" ;;
+                linkdir) echo "linkdir $a $b" >>"$tmp" ;;
+            esac
+        done <"$manifest"
+    fi
+    if [ -n "$link" ]; then
+        missing=
+        d=${SKILLS_DIR%/}
+        while [ ! -d "$d" ]; do
+            missing="$d
+$missing"
+            d=$(dirname "$d")
+        done
+        printf '%s' "$missing" | while IFS= read -r d; do
+            [ -n "$d" ] || continue
+            mkdir "$d" || exit 1
+            echo "linkdir skill $d" >>"$tmp"
+        done
+        if ! ours "$link"; then
+            ln -s "$skill_target" "$link.$$"
+            mv -fT "$link.$$" "$link"
+        fi
+        echo "link skill $link" >>"$tmp"
+    fi
     mv -f "$tmp" "$manifest"
     trap - EXIT
     echo "agentlang: installed in $root"
+    [ -z "$link" ] || echo "agentlang: registered the agent skill as $link"
     case ":${PATH:-}:" in
         *":$prefix/bin:"*) ;;
         *) [ -n "${DESTDIR:-}" ] || echo "agentlang: add $prefix/bin to PATH to run agentlang" ;;

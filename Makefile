@@ -66,15 +66,18 @@ bench: all
 endif
 
 # Local installation (packaging/linux/install.sh). PREFIX defaults to the user-owned ~/.local;
-# DESTDIR stages a package. Uninstall removes only the files the install wrote, while unchanged.
+# DESTDIR stages a package. SKILLS_DIR (opt-in, e.g. $(HOME)/.claude/skills) registers the
+# installed agent skill as SKILLS_DIR/agentlang. Uninstall removes only the files the install
+# wrote, while unchanged, and the skill link while it still points at this prefix.
 PREFIX ?= $(HOME)/.local
 DESTDIR ?=
+SKILLS_DIR ?=
 
 install-build: build-runtime
 	cd compiler && $(CARGO) build --release --locked -p al-cli --bin agentlang
 
 install: install-build
-	DESTDIR='$(DESTDIR)' sh packaging/linux/install.sh install '$(PREFIX)'
+	DESTDIR='$(DESTDIR)' SKILLS_DIR='$(SKILLS_DIR)' sh packaging/linux/install.sh install '$(PREFIX)'
 
 uninstall:
 	DESTDIR='$(DESTDIR)' sh packaging/linux/install.sh uninstall '$(PREFIX)'

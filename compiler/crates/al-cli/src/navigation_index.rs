@@ -67,9 +67,9 @@ pub const SOURCE_SUFFIX: &str = ".al";
 
 const MAGIC: &[u8] = b"agentlang.navigation-index/1\n";
 const EXTENT: &str = "len";
-const REQUEST_LIMIT: usize = 1 << 20;
-const RESULT_LIMIT: usize = 64 << 10;
-const U32_MAX: u64 = u32::MAX as u64;
+pub(crate) const REQUEST_LIMIT: usize = 1 << 20;
+pub(crate) const RESULT_LIMIT: usize = 64 << 10;
+pub(crate) const U32_MAX: u64 = u32::MAX as u64;
 
 // ---- Facts --------------------------------------------------------------------------------------
 
@@ -962,24 +962,24 @@ impl From<Refusal> for QueryError {
     fn from(refusal: Refusal) -> Self { QueryError::Refused(refusal) }
 }
 
-fn bad_request() -> Refusal { Refusal { code: "E_BAD_REQUEST", details: json!({}) } }
+pub(crate) fn bad_request() -> Refusal { Refusal { code: "E_BAD_REQUEST", details: json!({}) } }
 
-fn bad_reason(reason: &str) -> Refusal { Refusal { code: "E_BAD_REQUEST", details: json!({"reason": reason}) } }
+pub(crate) fn bad_reason(reason: &str) -> Refusal { Refusal { code: "E_BAD_REQUEST", details: json!({"reason": reason}) } }
 
-fn fields<'a>(value: &'a Value, required: &[&str], optional: &[&str]) -> Result<&'a serde_json::Map<String, Value>, Refusal> {
+pub(crate) fn fields<'a>(value: &'a Value, required: &[&str], optional: &[&str]) -> Result<&'a serde_json::Map<String, Value>, Refusal> {
     let object = value.as_object().ok_or_else(bad_request)?;
     let known = |k: &String| required.contains(&k.as_str()) || optional.contains(&k.as_str());
     if !required.iter().all(|k| object.contains_key(*k)) || !object.keys().all(known) { return Err(bad_request()); }
     Ok(object)
 }
 
-fn opaque_id(value: &Value) -> Option<String> {
+pub(crate) fn opaque_id(value: &Value) -> Option<String> {
     let text = value.as_str()?;
     let valid = (1..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
     valid.then(|| text.to_string())
 }
 
-fn parse_base(value: &Value) -> Result<Base, Refusal> {
+pub(crate) fn parse_base(value: &Value) -> Result<Base, Refusal> {
     let object = fields(value, &["target", "generation", "ir_hash", "commit_id"], &[])?;
     let hash = object["ir_hash"].as_str().filter(|h| h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
     let commit = &object["commit_id"];
@@ -1040,7 +1040,7 @@ fn parse_query(value: &Value) -> Result<Option<Query>, Refusal> {
     }))
 }
 
-fn page_bound(value: Option<&Value>, range: std::ops::RangeInclusive<u64>, default: u64) -> Result<u64, Refusal> {
+pub(crate) fn page_bound(value: Option<&Value>, range: std::ops::RangeInclusive<u64>, default: u64) -> Result<u64, Refusal> {
     match value {
         None => Ok(default),
         Some(value) => value.as_u64().filter(|v| range.contains(v)).ok_or_else(bad_request),
@@ -1148,7 +1148,7 @@ fn values<T: Serialize>(rows: Vec<T>) -> Vec<Value> {
     rows.iter().map(|row| serde_json::to_value(row).expect("row")).collect()
 }
 
-fn page(base: &Base, status: &str, rows: Vec<Value>, offset: u64, limit: u64) -> Result<Value, Refusal> {
+pub(crate) fn page(base: &Base, status: &str, rows: Vec<Value>, offset: u64, limit: u64) -> Result<Value, Refusal> {
     let total = u32::try_from(rows.len()).map_err(|_| bad_reason("result_limit"))? as u64;
     let end = offset + limit;
     let items: Vec<Value> = rows.into_iter().skip(offset as usize).take(limit as usize).collect();

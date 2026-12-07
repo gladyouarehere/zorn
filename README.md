@@ -55,6 +55,8 @@ field() {
 }
 ```
 
+`make install` also installs the [agent skill](skill/agentlang/SKILL.md) for this CLI at `$prefix/share/agentlang/skill/agentlang/SKILL.md`. Registering it with an agent is explicit: `make install PREFIX="$prefix" SKILLS_DIR="$HOME/.claude/skills"` adds the single link `agentlang` there for Claude Code, or for another agent that loads `SKILL.md` directories from a folder. An existing `agentlang` skill in that folder is refused before anything is written, and `make uninstall` removes the link only while it still points at this prefix. The skill tells an operator to address a process by the `socket` from its own launch reply, so a second process with the same cell name, or a shell without `AGENTLANG_RUNTIME_DIR`, cannot redirect an edit.
+
 ### Diagnose and run a first program
 
 `printn` is deliberately misspelled. The error identifies `E_UNKNOWN_NAME` at `hello.al:1:1`; replacing it with `println` prints exactly `Hello, world!`. With `--json`, the CLI reserves stdout for its envelope and sends the program's output to stderr.
@@ -191,7 +193,7 @@ rm -rf "$work"
 unset AGENTLANG_RUNTIME_DIR AGENTLANG_WINDOW_SOCKET AGENTLANG_SOUND_SOCKET
 ```
 
-`sh tests/e2e/linux-language/guide.sh` executes these blocks with a fresh home and prefix, a private Xvfb display and a silent PCM capture. It requires Xvfb and X11/XTest development files in addition to the dependencies above; without them, or under root, it prints a `skipped:` line and exits 77, which `make test` reports as a skip. The toolchain's `make uninstall PREFIX="$prefix"` removes only its unchanged installed files; the separately installed `word-count` package and launcher are not part of that uninstall.
+`sh tests/e2e/linux-language/guide.sh` executes these blocks with a fresh home and prefix, a private Xvfb display and a silent PCM capture, then follows the installed skill's state-edit and redraw example on the running game. It requires Xvfb and X11/XTest development files in addition to the dependencies above; without them, or under root, it prints a `skipped:` line and exits 77, which `make test` reports as a skip. `sh tests/e2e/linux-language/install.sh` covers the skill's installation, registration and an operator following it with the checkout hidden. The toolchain's `make uninstall PREFIX="$prefix"` removes only its unchanged installed files; the separately installed `word-count` package and launcher are not part of that uninstall.
 
 ## Quickstart
 
