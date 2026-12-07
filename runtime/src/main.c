@@ -6,6 +6,7 @@
 #include "agentlang_profile.h"
 #include "agentlang_rpc.h"
 #include "agentlang_store.h"
+#include "agentlang_transfer.h"
 #include "agentlang_unit.h"
 
 #include <errno.h>
@@ -19,6 +20,7 @@
 /* One line per extension (tk-3398c4, tk-9abf8f, ...). Unknown flags are offered to
  * each parse_flag; pre_create runs before al_host_create, post_create after. */
 static const al_host_ext_t *const extensions[] = {
+    &al_ext_transfer, /* first: --await-seed supplies the cell before the store opens */
     &al_ext_store,
     &al_ext_unit,
     NULL,
@@ -35,6 +37,8 @@ static const al_host_ext_t *const extensions[] = {
  *                [--store [DIR]] [--restore] [--checkpoint-every N] [--expect-cell NAME]
  *                [--control-fd FD] [--stdout-fd FD] [--stderr-fd FD] [--arg VALUE]...
  *                [--cli-launch foreground|detached]
+ *                [--await-seed] [--transfer-storage BYTES] [--transfer-handles N]
+ *                [--transfer-idle-ms MS]   (managed wire 3, agentlang_transfer.h)
  * agentlang-host --print-platform
  * An extension's pre_create may supply the cell (the stored head with --store). */
 
@@ -59,6 +63,7 @@ static int fail_error(const al_host_error_t *err, int status)
     if (al_json_object_begin(&j) && al_json_key(&j, "ok") && al_json_bool(&j, false) &&
         al_json_key(&j, "error") && al_host_error_write(&j, err) && al_json_object_end(&j) &&
         al_json_data(&j)) {
+        al_transfer_seed_failed(al_json_data(&j));
         fprintf(stderr, "%s\n", al_json_data(&j));
     } else {
         fprintf(stderr, "{\"ok\":false,\"error\":{\"code\":\"E_OOM\",\"message\":\"cannot report a start-up "
@@ -289,6 +294,7 @@ static void *cell_main(void *arg)
     al_json_t err_json = {0};
     al_host_t *host = al_host_create(&run->cfg, &err_json);
     if (!host) {
+        al_transfer_seed_failed(al_json_data(&err_json));
         fprintf(stderr, "%s\n", al_json_data(&err_json) ? al_json_data(&err_json)
                                                          : "{\"ok\":false,\"error\":{\"code\":\"E_INIT_FAILED\","
                                                            "\"message\":\"cannot create the host\",\"details\":{}}}");
@@ -312,6 +318,7 @@ static void *cell_main(void *arg)
                             .request_timeout_ms = run->opts->request_timeout_ms,
                             .project_dir = run->project_dir, .store_dir = run->cfg.store_dir,
                             .after_tick = extensions_tick};
+    al_transfer_ext_rpc_config(&rcfg);
     al_rpc_t *rpc = al_rpc_start(host, &rcfg, &err);
     if (!rpc) {
         al_host_destroy(host);
@@ -392,6 +399,7 @@ int main(int argc, char **argv)
     run.dir = dir;
     run.gen_dir = gen_dir;
     run.project_dir = cwd;
+    al_transfer_ext_bind(opts.control_fd);
     for (size_t e = 0; extensions[e]; e++) {
         if (extensions[e]->pre_create && !extensions[e]->pre_create(&run.cfg, &err)) {
             if (!err.code) al_host_error_set(&err, "E_INIT_FAILED", "extension %s failed", extensions[e]->name);
