@@ -40,6 +40,7 @@
 #include "bench_ref.h"
 
 #include <dlfcn.h>
+#include <errno.h>
 #include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
@@ -55,18 +56,33 @@
 #define DT 0.016
 
 typedef struct { uint64_t cycles, enabled_ns, running_ns; } cycle_count_t;
+typedef struct { uint64_t value, enabled_ns, running_ns; } event_count_t;
+
+enum { EVENT_CYCLES, EVENT_INSTRUCTIONS, EVENT_BRANCHES, EVENT_BRANCH_MISSES,
+       EVENT_CACHE_MISSES, EVENT_COUNT };
+static const char *const event_names[] = {
+    "cycles", "instructions", "branches", "branch_misses", "cache_misses",
+};
 
 /* Count only the calling cell thread. Counter access is optional (e.g. VM or perf policy). */
-static int open_user_cycles(void)
+static int open_user_event(unsigned event, uint32_t pmu_type)
 {
 #ifdef __linux__
+    static const uint64_t configs[EVENT_COUNT] = {
+        PERF_COUNT_HW_CPU_CYCLES, PERF_COUNT_HW_INSTRUCTIONS, PERF_COUNT_HW_BRANCH_INSTRUCTIONS,
+        PERF_COUNT_HW_BRANCH_MISSES, PERF_COUNT_HW_CACHE_MISSES,
+    };
     struct perf_event_attr attr = {
-        .type = PERF_TYPE_HARDWARE, .size = sizeof attr, .config = PERF_COUNT_HW_CPU_CYCLES,
+        .type = PERF_TYPE_HARDWARE, .size = sizeof attr,
+        .config = configs[event] | (uint64_t)pmu_type << PERF_PMU_TYPE_SHIFT,
         .exclude_kernel = 1, .exclude_hv = 1,
         .read_format = PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING,
     };
     return (int)syscall(SYS_perf_event_open, &attr, 0, -1, -1, PERF_FLAG_FD_CLOEXEC);
 #else
+    (void)event;
+    (void)pmu_type;
+    errno = ENOSYS;
     return -1;
 #endif
 }
@@ -77,6 +93,8 @@ typedef struct {
     uint32_t input_size;
     bool has_size;
     bool has_oracle;
+    bool counters;
+    uint32_t pmu_type;
     double expected, tolerance;
 
     const al_cell_descriptor_t *d;
@@ -99,6 +117,8 @@ typedef struct {
     unsigned long *khz;  /* guard mode: the CPU clock read after each sample, 0 if unknown */
     double *wall_ns;     /* guard mode: per sample, from CLOCK_MONOTONIC */
     cycle_count_t *counts;
+    event_count_t (*events)[EVENT_COUNT];
+    int event_errors[EVENT_COUNT];
     size_t clone_bytes;
 } bench_t;
 
@@ -345,17 +365,35 @@ static void time_steps(bench_t *b, al_guard_t *g)
         else if (!guarded(b, g, call_step, "warm-up step")) return;
         if (!check_batch(b)) return;
     }
+    int fds[EVENT_COUNT];
+    for (unsigned e = 0; b->counters && e < EVENT_COUNT; e++) {
+        fds[e] = open_user_event(e, b->pmu_type);
+        if (fds[e] < 0) b->event_errors[e] = errno;
+    }
     for (unsigned long k = 0; k < b->samples; k++) {
+        event_count_t start[EVENT_COUNT];
+        bool counted[EVENT_COUNT];
+        for (unsigned e = 0; b->counters && e < EVENT_COUNT; e++)
+            counted[e] = fds[e] >= 0 && read(fds[e], &start[e], sizeof start[e]) == sizeof start[e];
         uint64_t t0 = now_ns();
         if (g) {
             for (unsigned long n = 0; n < b->steps; n++)
-                if (!guarded(b, g, call_step, "timed step")) return;
+                if (!guarded(b, g, call_step, "timed step")) break;
         } else {
             for (unsigned long n = 0; n < b->steps; n++) b->ref->step(b->state, DT);
         }
         b->ns[k] = (double)(now_ns() - t0) / (double)b->steps;
-        if (!check_batch(b)) return;
+        if (b->error) break;
+        for (unsigned e = 0; b->counters && e < EVENT_COUNT; e++) {
+            event_count_t end;
+            if (counted[e] && read(fds[e], &end, sizeof end) == sizeof end)
+                b->events[k][e] = (event_count_t){end.value - start[e].value,
+                    end.enabled_ns - start[e].enabled_ns, end.running_ns - start[e].running_ns};
+        }
+        if (!check_batch(b)) break;
     }
+    for (unsigned e = 0; b->counters && e < EVENT_COUNT; e++)
+        if (fds[e] >= 0) close(fds[e]);
 }
 
 static bool cell_start(bench_t *b, al_guard_t *g)
@@ -435,7 +473,7 @@ static void cell_mode(bench_t *b, al_guard_t *g)
     if (!strcmp(b->mode, "guard")) {
         for (unsigned long n = 0; n < b->steps; n++)
             if (!guarded(b, g, call_step, "warm-up guarded call")) return;
-        int fd = open_user_cycles();
+        int fd = open_user_event(EVENT_CYCLES, 0);
         for (unsigned long k = 0; k < b->samples; k++) {
             cycle_count_t start, end;
             bool counted = fd >= 0 && read(fd, &start, sizeof start) == sizeof start;
@@ -584,13 +622,17 @@ int main(int argc, char **argv)
 {
     static const char usage[] = "bench_host step|domain|ref|guard|clone SO [--steps N] [--calls N] [--samples K] "
                                 "[--warmup W] [--validate V] [--post-validate P] [--runs R] [--freq-file PATH] [--size N] "
-                                "[--expect-f64 EXPECTED TOLERANCE]";
+                                "[--expect-f64 EXPECTED TOLERANCE] [--counters [--pmu-type N]]";
     bench_t b = {.steps = 10, .samples = 5, .warmup = 2, .validate = 3, .runs = 5, .invariant = -1};
     if (argc < 3) return fail("usage", usage);
     b.mode = argv[1];
     b.so_path = argv[2];
     for (int i = 3; i < argc; i++) {
         const char *a = argv[i];
+        if (!strcmp(a, "--counters")) {
+            b.counters = true;
+            continue;
+        }
         if (i + 1 >= argc) return fail("usage", a);
         if (!strcmp(a, "--freq-file")) {
             b.freq_file = argv[++i];
@@ -610,6 +652,11 @@ int main(int argc, char **argv)
             continue;
         }
         unsigned long v = strtoul(number, &end, 10);
+        if (!strcmp(a, "--pmu-type")) {
+            if (!v || v > UINT32_MAX || end == number || *end) return fail("usage", "invalid PMU type");
+            b.pmu_type = (uint32_t)v;
+            continue;
+        }
         if (!strcmp(a, "--size")) {
             if (!v || v > UINT32_MAX || end == number || *end) return fail("usage", "size must fit a positive u32");
             b.has_size = true;
@@ -628,6 +675,8 @@ int main(int argc, char **argv)
     if (!is_ref && !is_clone && strcmp(b.mode, "step") && strcmp(b.mode, "domain") &&
         strcmp(b.mode, "guard")) return fail("usage", usage);
     if (b.has_size && strcmp(b.mode, "step") && !is_ref) return fail("usage", "--size requires step or ref");
+    if (b.counters && strcmp(b.mode, "step") && !is_ref) return fail("usage", "--counters requires step or ref");
+    if (b.pmu_type && !b.counters) return fail("usage", "--pmu-type requires --counters");
     if (b.post_validate && strcmp(b.mode, "step")) return fail("usage", "--post-validate requires step");
     if (b.has_oracle && ((strcmp(b.mode, "step") && !is_ref) || !b.validate || b.steps != 1))
         return fail("usage", "--expect-f64 requires step or ref, validation, and --steps 1");
@@ -639,6 +688,8 @@ int main(int argc, char **argv)
         return fail("alloc", "samples");
     if (!strcmp(b.mode, "guard") && !(b.counts = calloc(n_ns, sizeof *b.counts)))
         return fail("alloc", "counter samples");
+    if (b.counters && !(b.events = calloc(n_ns, sizeof *b.events)))
+        return fail("alloc", "hardware event samples");
 
     void *dl = dlopen(b.so_path, RTLD_NOW | RTLD_LOCAL);
     if (!dl) return fail("dlopen", "cannot load the shared object");
@@ -688,6 +739,24 @@ int main(int argc, char **argv)
                "\"ns_per_step\":", b.steps, b.samples, b.validate, b.result, b.result_final);
         print_ns(b.ns, n_ns);
     }
+    if (b.counters) {
+        printf(",\"counter_open_errno\":{");
+        for (unsigned e = 0; e < EVENT_COUNT; e++)
+            printf("%s\"%s\":%d", e ? "," : "", event_names[e], b.event_errors[e]);
+        printf("},\"hardware_counters\":[");
+        for (size_t i = 0; i < n_ns; i++) {
+            printf("%s{", i ? "," : "");
+            for (unsigned e = 0; e < EVENT_COUNT; e++) {
+                event_count_t c = b.events[i][e];
+                printf("%s\"%s\":", e ? "," : "", event_names[e]);
+                if (!c.running_ns) printf("null");
+                else printf("{\"value\":%" PRIu64 ",\"enabled_ns\":%" PRIu64 ",\"running_ns\":%" PRIu64 "}",
+                            c.value, c.enabled_ns, c.running_ns);
+            }
+            putchar('}');
+        }
+        putchar(']');
+    }
 #ifdef AL_BENCH_DOMAIN_PEAK
     printf(",\"peak_domain_bytes\":%zu", al_bench_peak_domain_bytes());
 #endif
@@ -699,6 +768,7 @@ int main(int argc, char **argv)
     free(b.khz);
     free(b.wall_ns);
     free(b.counts);
+    free(b.events);
     if (b.ref) free(b.state);
     dlclose(dl);
     return 0;

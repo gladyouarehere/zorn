@@ -25,13 +25,15 @@ class GoTests(unittest.TestCase):
 
     def test_numeric_input_and_shared_oracle(self):
         for name, size, expected in (("sieve", 50_000, 5133), ("queens", 12, 1),
-                                     ("mandelbrot", 130, 232154)):
+                                     ("mandelbrot", 130, 232154), ("permute", 8, 623530)):
             with self.subTest(workload=name):
                 sample = go_bench.sample([self.go, name, str(size), str(expected), "1", "3", "2"], self.launcher)
                 self.assertEqual((sample["result"], sample["result_final"]), (expected, expected))
                 self.assertEqual(len(sample["ns_per_step"]), 2)
         with self.assertRaisesRegex(RuntimeError, "oracle mismatch"):
             go_bench.sample([self.go, "sieve", "30", "11", "1", "1", "1"], self.launcher)
+        with self.assertRaisesRegex(RuntimeError, "invalid integer argument"):
+            go_bench.sample([self.go, "permute", "12", "1", "1", "1", "1"], self.launcher)
 
     def test_audit_reads_go_samples_and_probes_runtime_sizes(self):
         command = [self.go, "sieve", "5000", "669", "1", "4", "2"]

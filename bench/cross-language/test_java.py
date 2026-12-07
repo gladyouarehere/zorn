@@ -40,7 +40,7 @@ class JavaBenchmarkTests(unittest.TestCase):
             raise AssertionError("AWFY checkout has the wrong revision")
         source = checkout / "benchmarks/Java/src"
         runner.output("javac", "-d", cls.classes, *(source / f"{name}.java"
-                      for name in ("Benchmark", "Sieve", "Queens", "Mandelbrot")),
+                      for name in ("Benchmark", "Sieve", "Queens", "Mandelbrot", "Permute")),
                       HERE / "CrossLanguageJava.java")
 
     def command(self, name, variant, size, expected):
@@ -66,7 +66,8 @@ class JavaBenchmarkTests(unittest.TestCase):
                     self.assertIn("-XX:+TieredCompilation", sample["input_arguments"])
 
     def test_matched_workloads_use_runtime_sizes(self):
-        for name, size, expected in (("sieve", 50_000, 5133), ("queens", 12, 1), ("mandelbrot", 500, 3233055)):
+        for name, size, expected in (("sieve", 50_000, 5133), ("queens", 12, 1), ("mandelbrot", 500, 3233055),
+                                     ("permute", 8, 623530)):
             with self.subTest(workload=name):
                 sample = runner.java_sample(self.command(name, "matched", size, expected))
                 self.assertEqual((sample["result"], sample["result_final"]), (expected, expected))
@@ -74,7 +75,9 @@ class JavaBenchmarkTests(unittest.TestCase):
     def test_wrong_oracle_and_fixed_upstream_size_fail(self):
         for command in (self.command("sieve", "upstream", 5000, 0),
                         self.command("sieve", "upstream", 4999, 669),
-                        self.command("queens", "upstream", 7, 1)):
+                        self.command("queens", "upstream", 7, 1),
+                        self.command("permute", "upstream", 7, 69281),
+                        self.command("permute", "matched", 12, 10_699_776_686)):
             with self.subTest(command=command), self.assertRaises(RuntimeError):
                 runner.java_sample(command)
 

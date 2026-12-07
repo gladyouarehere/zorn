@@ -23,7 +23,7 @@ import storage_bench as storage
 
 
 # Alternate inputs exercise different work and yield different checksums.
-ALTERNATE = {"sieve": 997, "queens": 2, "mandelbrot": 30, "storage": 6}
+ALTERNATE = {"sieve": 997, "queens": 2, "mandelbrot": 30, "storage": 6, "permute": 5}
 MIN_BATCH_NS = 5_000_000
 MAX_COLD_RATIO = 1.25
 TIMEOUT = 120
@@ -41,6 +41,12 @@ def oracle(workload, size):
         return 0
     if workload == "storage":
         return (4 ** size - 1) // 3
+    if workload == "permute":
+        # One call for size 0; otherwise one call plus size + 1 calls one size smaller.
+        calls = 1
+        for n in range(1, size + 1):
+            calls = 1 + (n + 1) * calls
+        return calls
     # Compute individual escape bits using complex iteration, then pack each row.
     total = 0
     for y in range(size):
@@ -211,6 +217,7 @@ REQUIRED_CHECKS = {
     "queens": set(CHECK_HELPERS),
     "mandelbrot": set(CHECK_HELPERS) - {"bounds"},
     "storage": set(CHECK_HELPERS),
+    "permute": set(CHECK_HELPERS),
 }
 
 
@@ -288,6 +295,13 @@ def output_stores(workload, code):
                     and re.fullmatch(r"DWORD PTR \[.*\*4(?:[+-]0x[0-9a-f]+)?\]", target)
                     and re.fullmatch(r"e[a-z]{2}|r\d+d", value.strip())):
                 yield insn
+        elif workload == "permute":
+            # 32-bit register stores in the ports' recursion and swap functions:
+            # element swaps and, for some compilers, the call count.
+            if (re.search(r"permute_?prefix|swap_?elements|matched_(?:permute|swap)", insn.function, re.I)
+                    and re.fullmatch(r"DWORD PTR \[.*\]", target)
+                    and re.fullmatch(r"e[a-z]{2}|r\d+d", value.strip())):
+                yield insn
         elif (re.search(r"step|sieve|kernel", insn.function, re.I)
               and target.startswith("BYTE PTR [") and value.strip() == "0x0"):
             yield insn
@@ -320,11 +334,59 @@ def native_output_check(workload, path, code, command, label, size, expected, di
                    store_count=len(stores), expected_checksum=expected, control_checksums=observed)
 
 
+def permute_output_check(path, code, command, label, size, expected, directory):
+    # Every swap is undone after its recursive call, so suppressing all swap
+    # stores leaves both the count and the final array unchanged. Suppress one
+    # store at a time instead. A one-element run swaps an element only with
+    # itself, so its count survives a lost swap store but not a lost count
+    # store. The final-array check observes a swap store when suppressing it
+    # keeps that run correct and makes the full run report 0, the unrestored
+    # value.
+    stores = list(output_stores("permute", code))
+    if not stores:
+        return verdict(False, reason="no output stores found in the kernel disassembly")
+    length, address, offset = text_section(path)
+    original = path.read_bytes()
+    single_expected = oracle("permute", 1)
+    full = probe_command(command, label, size, expected)
+    single = probe_command(command, label, 1, single_expected)
+    require_checksum(sample(full), expected)
+    require_checksum(sample(single), single_expected)
+    controls = []
+    with tempfile.TemporaryDirectory(prefix="without-one-store-", dir=directory) as tmp:
+        copy = Path(tmp) / path.name
+        full[2] = single[2] = copy
+        for store in stores:
+            relative = store.address - address
+            if not (0 <= relative and relative + store.length <= length):
+                raise ValueError("store is outside the native .text section")
+            contents = bytearray(original)
+            contents[offset + relative:offset + relative + store.length] = b"\x90" * store.length
+            copy.write_bytes(contents)
+            control = {"address": hex(store.address)}
+            try:
+                control["single_checksums"] = [sample(single).get(key) for key in ("result", "result_final")]
+                control["checksums"] = [sample(full).get(key) for key in ("result", "result_final")]
+            except AUDIT_ERRORS as error:
+                control["error"] = str(error)[-200:]
+            controls.append(control)
+            if (control.get("single_checksums") == [single_expected] * 2
+                    and control.get("checksums") == [0, 0]):
+                return verdict(True, store_count=len(stores), expected_checksum=expected,
+                               observed_store=control, controls_run=len(controls))
+    return verdict(False, reason="no single suppressed store made the final-array check report 0",
+                   store_count=len(stores), control_examples=controls[:12])
+
+
 def output_check(workload, command, label, path, code, size, expected, directory):
     if workload == "mandelbrot":
         return not_applicable("the kernel output is a scalar checksum")
     if workload == "storage":
         return verdict(False, reason="the reported node count does not observe stored child/leaf contents")
+    if workload == "permute" and (label.endswith("(upstream)") or label == "Python"):
+        return verdict(False, reason="upstream Permute returns its call count without reading its array")
+    if path and workload == "permute":
+        return permute_output_check(path, code, command, label, size, expected, directory)
     if path:
         return native_output_check(workload, path, code, command, label, size, expected, directory)
     if label == "Go":
@@ -333,8 +395,9 @@ def output_check(workload, command, label, path, code, size, expected, directory
         classes = command[command.index("-cp") + 1]
         if workload == "queens" and label == "Java (upstream)":
             return verdict(False, reason="upstream Queens returns success without reading the stored board")
-        klass, store, load = ("Sieve", "bastore", "baload") if workload == "sieve" else (
-            "CrossLanguageJava$Board", "iastore", "iaload")
+        klass, store, load = {"sieve": ("Sieve", "bastore", "baload"),
+                              "permute": ("CrossLanguageJava$Permuter", "iastore", "iaload")}.get(
+            workload, ("CrossLanguageJava$Board", "iastore", "iaload"))
         bytecode = capture("javap", "-c", "-p", "-classpath", classes, klass)
         counts = {op: len(re.findall(rf"^\s*\d+:\s+{op}\b", bytecode, re.M)) for op in (store, load)}
         return verdict(all(counts.values()), bytecode=counts)

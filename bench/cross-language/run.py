@@ -29,6 +29,7 @@ CASES = {
     "sieve": (5000, 669, 2048, 128, 32, 4),
     "queens": (8, 1, 1024, 64, 32, 4),
     "mandelbrot": (130, 232154, 8, 4, 4, 2),
+    "permute": (6, 8660, 1024, 64, 32, 4),
 }
 CPP_FLAGS = ["-std=c++17", "-O2", "-ffp-contract=off", "-fPIC", "-shared", "-fvisibility=hidden"]
 C_FLAGS = {level: [f"-O{level}" if flag == "-O2" else flag for flag in steady.SHIPPED_FLAGS]
@@ -194,6 +195,15 @@ def python_queens(size):
     return all(solve() for _ in range(10))
 
 
+def python_permute(obj, size):
+    # Run the upstream recursion at a runtime size on distinct elements, then
+    # observe the final array: every swap is undone after its recursive call.
+    obj._count = 0
+    obj._v = list(range(size))
+    obj._permute(size)
+    return obj._count if obj._v == list(range(size)) else 0
+
+
 def python_sample(upstream, name, size=None, steps=None, warmup=None, sweep_mode=False):
     from importlib import import_module
     sys.path.insert(0, str(upstream / "benchmarks/Python"))
@@ -209,6 +219,8 @@ def python_sample(upstream, name, size=None, steps=None, warmup=None, sweep_mode
         kernel = lambda: obj._sieve(bytearray(b"\1") * size, size)
     elif sweep_mode and name == "queens":
         kernel = lambda: python_queens(size)
+    elif sweep_mode and name == "permute":
+        kernel = lambda: python_permute(obj, size)
     else:
         kernel = obj.benchmark
     before = kernel()
@@ -221,13 +233,18 @@ def python_sample(upstream, name, size=None, steps=None, warmup=None, sweep_mode
     return {"result": int(before), "result_final": int(after), "ns_per_step": [elapsed / steps]}
 
 
-def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=None):
+def build_host(out):
     include = ROOT / "runtime/include"
     host = out / "bench_host"
     sources = [ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
     providers = [ROOT / "providers" / src for src in steady.PROVIDER_SOURCES]
     output("gcc", *steady.HOST_FLAGS, "-I", include, "-I", ROOT / "bench/ref",
            ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
+    return host
+
+
+def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=None):
+    host = build_host(out)
     output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", out / "storage_rss")
     go, go_build = go_bench.build(out)
     binaries, artifacts = {}, {}
@@ -237,7 +254,7 @@ def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=N
         classes.mkdir()
         source = upstream / "benchmarks/Java/src"
         output(java["javac"], "-d", classes, *(source / f"{name}.java"
-               for name in ("Benchmark", "Sieve", "Queens", "Mandelbrot")), HERE / "CrossLanguageJava.java")
+               for name in ("Benchmark", "Sieve", "Queens", "Mandelbrot", "Permute")), HERE / "CrossLanguageJava.java")
     for name, (size, expected, *_) in CASES.items():
         if workloads is not None and name not in workloads:
             continue

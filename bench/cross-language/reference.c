@@ -129,6 +129,48 @@ static uint64_t kernel(uint32_t size)
     }
     return sum;
 }
+#elif defined(AWFY_PERMUTE)
+#define DEFAULT_SIZE 6
+#define PERMUTE_CAPACITY 11
+
+typedef struct {
+    int32_t count;
+    int32_t v[PERMUTE_CAPACITY];
+} permuter_t;
+
+static void swap_elements(permuter_t *p, size_t i, size_t j)
+{
+    int32_t tmp = p->v[i];
+    p->v[i] = p->v[j];
+    p->v[j] = tmp;
+}
+
+static void permute_prefix(permuter_t *p, size_t n)
+{
+    p->count++;
+    if (n != 0) {
+        size_t n1 = n - 1;
+        permute_prefix(p, n1);
+        /* AWFY visits i = n1, n1 - 1, ..., 0. */
+        for (size_t i = n; i-- > 0;) {
+            swap_elements(p, n1, i);
+            permute_prefix(p, n1);
+            swap_elements(p, n1, i);
+        }
+    }
+}
+
+static uint64_t kernel(uint32_t size)
+{
+    permuter_t p = {0};
+    /* Distinct elements make every swap move data; AWFY's zero-filled array cannot show one. */
+    for (size_t i = 0; i < size; i++) p.v[i] = (int32_t)i;
+    permute_prefix(&p, size);
+    /* Every swap is undone after its recursive call, so the array must be restored. */
+    for (size_t i = 0; i < size; i++)
+        if (p.v[i] != (int32_t)i) return 0;
+    return (uint64_t)p.count;
+}
 #else
 #error "select one AWFY workload"
 #endif
@@ -155,6 +197,8 @@ int bench_ref_set_size(void *memory, uint32_t size)
     if (size > FLAG_CAPACITY) return 0;
 #elif defined(AWFY_QUEENS)
     if (size > BOARD_CAPACITY) return 0;
+#elif defined(AWFY_PERMUTE)
+    if (size > PERMUTE_CAPACITY) return 0;
 #endif
     ((state_t *)memory)->size = size;
     return 1;
