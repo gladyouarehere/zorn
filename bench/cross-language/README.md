@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript, Lua, Python and Ruby kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
 
 For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
 and 100 MiB, see the [word-count benchmark](word_count/README.md).
@@ -132,7 +132,25 @@ The report records `node -v`, Node's V8 version, available Bun/Deno versions, th
 For a shorter exploratory comparison on one workload, use enough rounds for the complete balanced rotation (the runner reports the required multiple if `--rounds` is invalid):
 
 ```sh
-bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --workload sieve --java-warmup 10 --java-samples 2 --script-warmup 10 --script-samples 2 > run.json
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --workload sieve --java-warmup 10 --java-samples 2 --script-warmup 10 --script-samples 2 --dynamic-warmup 10 --dynamic-samples 2 > run.json
+```
+
+### Lua, Python, and Ruby
+
+The main runner also benchmarks LuaJIT, PUC-Rio Lua (`lua -E`), CPython (`python3 -IB`), PyPy (`pypy3 -IB`, when installed), and Ruby with (`ruby --yjit`) and without (`ruby --disable-yjit`) YJIT. The shared benchmark image supplies all six runtimes. Single-size runs execute the unmodified upstream `benchmarks/Lua/`, `benchmarks/Python/`, and `benchmarks/Ruby/` modules at the pinned AWFY commit (checked for cleanliness via `git status`). In `--sweep` mode, Sieve and Mandelbrot reuse the upstream kernels with runtime sizes (Python uses a `bytearray` for large sweep sizes), while Queens uses a runtime-sized matched board solver because the upstream Queens kernels fix the board size at eight.
+
+Each sample runs an untimed `--verify-only` preflight process first, then a fresh measured process wrapped by `storage_rss` with interpreter environment overrides stripped (`LUA_*`, `PYTHON*`, `RUBY*`). LuaJIT times invocations via FFI `clock_gettime(CLOCK_MONOTONIC)`, PUC-Rio Lua via the compiled C17 `lua_clock.c` monotonic extension, Python/PyPy via `time.perf_counter_ns()`, and Ruby via `Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)`. Every invocation checks the oracle, updates a shared 32-bit FNV-1a checksum sink, and validates every solved Queens board.
+
+Each workload's `dynamic` object reports:
+- `cold_process_ns` (wall time from process launch through the first validated result) and `cold_first_ns` (that first invocation alone)
+- `warmup_ns` and `warmup_run_median_ns` (warmup curve using the same three 50-call window 10% stability heuristic as Java and JS/TS)
+- `warm_ns` and `warm_run_median_ns` (warm steady-state invocations and per-process medians; `median_ns` uses the median of per-process warm medians)
+- `peak_rss_kib` (child high-water mark from `wait4`), `version`, `flags`, `command`, `stable_runs`, and per-run adapter-reported JIT state
+
+By default, JIT runtimes (`LuaJIT`, `PyPy`, `Ruby (YJIT)`) allow up to 1,000 warmup calls and 100 warm samples on Sieve and Queens (200 / 20 on Mandelbrot), while interpreters (`Lua`, `CPython`, `Ruby`) use 32 / 32 on Sieve and Queens and 4 / 8 on Mandelbrot. `--dynamic-warmup` and `--dynamic-samples` override those budgets. Run the focused adapter suite with:
+
+```sh
+bench/docker/run.sh -- python3 -IB -m unittest discover -s bench/cross-language -p test_dynamic.py
 ```
 
 ### Storage allocation and teardown

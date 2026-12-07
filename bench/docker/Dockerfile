@@ -61,3 +61,6 @@ ENV AWFY_CHECKOUT=/opt/awfy \
 # Netty's last single-jar distribution, pinned and verified for HTTP comparisons.
 RUN curl -fsSL https://repo.maven.apache.org/maven2/io/netty/netty-all/4.1.68.Final/netty-all-4.1.68.Final.jar -o /opt/netty-all.jar && \
     echo '21e9d45194ee99b1415cc85463555417e494baf87c5d285877a7584328122f02  /opt/netty-all.jar' | sha256sum -c -
+
+# PyPy JIT runtime for Python cross-language benchmarks.
+RUN pacman -S --noconfirm --needed pypy3 && pacman -Scc --noconfirm
