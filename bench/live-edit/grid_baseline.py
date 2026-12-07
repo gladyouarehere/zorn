@@ -614,6 +614,8 @@ def smoke(work, output):
                 raise RuntimeError(f"reference replay {name} lost input or stalled")
             retain(folder, readings)
             check_counterfactual(readings)
+            if name == "score" and readings[-1].state["score"] < 4:
+                raise RuntimeError("score replay must expose both parities again after the early pickups")
             write(folder / "session.json", game.session)
             reference[name] = readings
     failures = {}
