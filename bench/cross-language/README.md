@@ -563,6 +563,41 @@ all implementations, including agentlang, to the same CPU and builds them in
 the same container. RSS, PSS and timings include the language-specific runtimes
 and harnesses, rather than subtracting a baseline.
 
+### Graph and pathfinding
+
+The [graph suite](graph/README.md) compares Dijkstra, A*, BFS/DFS and Kahn
+topological sort across nine toolchain variants on reproducible graphs. It
+checks complete visitation orders and collects time, hardware counters and
+peak RSS.
+
+A recorded comparison on 7 December 2026 used CPU 0 of an Intel Core Ultra 7
+255H in the shared container at revision `5b256eb`, before the later Netty HTTP
+image addition, graph oracle import isolation and shared host changes. It used
+18 balanced rounds per case. AC was offline;
+the governor was `powersave` and the energy preference `performance`. The core
+was pinned but not isolated from other work. Each A* sample also checked the
+complete reconstructed path. The table shows median wall time in milliseconds
+for 200,000 vertices; Dijkstra RSS is the maximum process peak across its
+rounds. The two Dijkstra miss columns are median scaled **whole-process**
+hardware counts in millions, including startup and output. [Raw measurements](graph-reference-run.json)
+contain all sizes, counts, source hashes and individual observations.
+
+| Implementation | Dijkstra ms | A* ms | BFS ms | DFS ms | Topological ms | Dijkstra RSS MiB | Branch misses M | Cache misses M |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| agentlang (gcc) | 300.30 | 87.27 | 202.26 | 133.08 | 333.18 | 27.85 | 2.52 | 3.62 |
+| agentlang (clang) | 302.14 | 91.57 | 209.43 | 139.89 | 339.72 | 27.83 | 2.67 | 3.73 |
+| C++ | 126.17 | 37.43 | 64.62 | 60.07 | 79.03 | 22.61 | 2.71 | 1.44 |
+| Rust | 117.37 | 32.96 | 69.15 | 62.28 | 78.07 | 26.06 | 1.03 | 1.71 |
+| Go | 249.65 | 65.92 | 103.81 | 101.91 | 125.13 | 45.22 | 2.70 | 2.35 |
+| Zig | 102.03 | 18.91 | 28.77 | 26.72 | 43.88 | 13.32 | 2.35 | 0.90 |
+| Java | 758.17 | 318.21 | 490.76 | 396.76 | 691.90 | 109.34 | 13.05 | 8.82 |
+| Node.js | 796.10 | 310.31 | 762.60 | 552.45 | 888.08 | 232.93 | 6.32 | 17.34 |
+| Python | 1366.83 | 547.06 | 1119.25 | 724.33 | 1279.85 | 116.36 | 5.28 | 22.41 |
+
+These are cold, single-invocation process samples; Java and Node.js are not
+established at JIT steady state. Data layouts, reclamation and runtime overhead
+differ between ports. See the [method](graph/README.md) before comparing ratios.
+
 ### String-key hash maps
 
 `hashmap_bench.py` compares the `stdlib/textmap` u64 specialization with Rust
