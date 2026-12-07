@@ -25,6 +25,7 @@ PHASES = {"insert_fresh": 0, "lookup_hit": 1, "lookup_miss": 2,
           "delete": 6, "iteration": 7, "insert_presized": 8}
 PRESIZED = {"C++", "Rust", "Go", "Java"}
 LANGUAGES = ("agentlang", "C++", "Rust", "Go", "Java", "Node.js", "Python")
+DEFAULT_ROUNDS = 2 * len(LANGUAGES)
 
 
 def expected(n):
@@ -119,7 +120,7 @@ def main():
     parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--sizes", default="1000,10000,100000,500000", help="comma-separated key counts")
-    parser.add_argument("--rounds", type=int, default=1)
+    parser.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS)
     args = parser.parse_args()
     try:
         sizes = [int(size) for size in args.sizes.split(",")]

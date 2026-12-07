@@ -14,6 +14,14 @@ import hashmap_bench as bench
 
 
 class HashMapOracleTests(unittest.TestCase):
+    def test_default_rounds_balance_every_starting_position_in_both_directions(self):
+        languages = list(bench.LANGUAGES)
+        self.assertEqual(bench.DEFAULT_ROUNDS, 2 * len(languages))
+        for start in (0, len(languages)):
+            rounds = [bench.common.rotation(languages, i) for i in range(start, start + len(languages))]
+            for position in range(len(languages)):
+                self.assertEqual({order[position] for order in rounds}, set(languages))
+
     def test_known_answers_and_odd_mixed_workload(self):
         one = bench.expected(1)
         self.assertEqual(one["insert_fresh"], (1, 267615716))

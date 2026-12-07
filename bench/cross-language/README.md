@@ -451,9 +451,9 @@ container and defaults to 1,000, 10,000, 100,000, and 500,000 entries.
 ```sh
 bench/docker/run.sh test
 # Select a CPU available in taskset -pc $$; 0 is an example.
-bench/docker/run.sh --cpu 0 -- python3 -IB bench/cross-language/hashmap_bench.py --cpu 0 --rounds 3 > hashmap-run.json
+bench/docker/run.sh --cpu 0 -- python3 -IB bench/cross-language/hashmap_bench.py --cpu 0 > hashmap-run.json
 # Short integration run at two smaller sizes:
-bench/docker/run.sh --cpu 0 -- python3 -IB bench/cross-language/hashmap_bench.py --cpu 0 --sizes 17,1000 > hashmap-smoke.json
+bench/docker/run.sh --cpu 0 -- python3 -IB bench/cross-language/hashmap_bench.py --cpu 0 --sizes 17,1000 --rounds 1 > hashmap-smoke.json
 ```
 
 Each process prepares the same eight-character, zero-padded lowercase hexadecimal
@@ -490,11 +490,12 @@ not a map-only measurement.
 
 The report contains every sample, medians, nanoseconds per key (per pair for
 churn), peak RSS, execution order, tool versions, source hashes and CPU settings.
-Each phase starts a fresh process. Rounds rotate language order but do not warm
+The default 14 rounds rotate all seven starting positions once in each direction.
+Each phase starts a fresh process. Rounds do not warm
 up the JVM or V8 in that process before its measured batch; short batches and
 single-round results can be dominated by compilation, startup, scheduling or
-allocator effects. Increase rounds for comparisons and treat the machine's
-settings and competing load as part of the result.
+allocator effects. Treat the machine's settings and competing load as part of
+the result.
 
 Implementations use their normal APIs, so their data layout, string ownership,
 hash function, resize policy, and reclamation differ. Agentlang, C++ and Rust
