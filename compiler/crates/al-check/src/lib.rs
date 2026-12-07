@@ -10,11 +10,12 @@ mod modules;
 mod own;
 mod patch;
 mod platform;
+mod reuse;
 mod structure;
 mod types;
 mod unit;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use al_ir::{DropPlan, ProgramIr, TypeTable, qname, visit_block_exprs, visit_exprs};
 use al_syntax::{
@@ -25,7 +26,8 @@ use serde_json::json;
 
 use body::{BUILTINS, Body, Extra, FRAME_LIMIT, OldCtx};
 pub use migrate::{CheckedBody, CheckedMigrate, MigrationPlan};
-pub use patch::{PatchOutcome, verify_patch};
+pub use patch::{Certified, PatchBase, PatchOutcome, ReuseReport, verify_patch, verify_patch_with};
+pub use reuse::{Certificate, Certificates, CheckBase, CheckReport};
 pub use platform::Platform;
 pub use structure::check_structure;
 use types::{Model, Ty};
@@ -45,16 +47,42 @@ impl Default for Options {
 /// filled, inferred composite types are in `ir.types`, and `ir.drops` holds the destruction
 /// schedule of every function. Diagnostics are in source order.
 pub fn check_program(ir: &mut ProgramIr, platform: &Platform, options: &Options) -> Vec<Diagnostic> {
+    check_program_with(ir, platform, options, None, false).0
+}
+
+/// `check_program`, reusing the certificates of a verified `base` (DESIGN.md §5.6, A90) and
+/// certifying every unit that reports nothing. Diagnostics, elaboration and the type table are
+/// exactly those of `check_program`. The certificates describe this program only if it has no
+/// error.
+pub fn check_program_reusing(ir: &mut ProgramIr, platform: &Platform, options: &Options, base: Option<&CheckBase>)
+    -> (Vec<Diagnostic>, Certificates, CheckReport)
+{
+    check_program_with(ir, platform, options, base, true)
+}
+
+fn check_program_with(ir: &mut ProgramIr, platform: &Platform, options: &Options, base: Option<&CheckBase>, collect: bool)
+    -> (Vec<Diagnostic>, Certificates, CheckReport)
+{
     if !matches!(ir.ast.kind, FileKind::Program(_)) {
-        return vec![error("E_FILE_KIND", &ir.ast.span, "Expected a complete program, not a patch", json!({"expected":"program"}))];
+        let d = error("E_FILE_KIND", &ir.ast.span, "Expected a complete program, not a patch", json!({"expected":"program"}));
+        return (vec![d], Certificates::default(), CheckReport::default());
     }
     let mut diagnostics = check_structure(ir);
     diagnostics.extend(modules::check_modules(ir));
     diagnostics.extend(check_capabilities(ir, platform));
-    diagnostics.extend(elaborate(ir, options.warnings));
+    let snapshot = base.is_some().then(|| ir.types.clone());
+    let (elaborated, certificates, report) = match elaborate(ir, options.warnings, base, collect) {
+        Ok(result) => result,
+        Err(Unusable) => {
+            // A certificate's types could not be restored: discard all reuse and start again.
+            ir.types = snapshot.expect("only reuse can fail");
+            elaborate(ir, options.warnings, None, collect).unwrap_or_else(|_| unreachable!("checking without reuse cannot fail"))
+        }
+    };
+    diagnostics.extend(elaborated);
     if !options.warnings { diagnostics.retain(|d| d.severity == Severity::Error); }
     diagnostics.sort_by_key(|d| d.span.start);
-    diagnostics
+    (diagnostics, certificates, report)
 }
 
 /// Check the platform/effect contracts of a complete program, not its value types or borrows.
@@ -275,76 +303,163 @@ impl UnitCheck {
     }
 }
 
-fn elaborate(ir: &mut ProgramIr, warnings: bool) -> Vec<Diagnostic> {
+/// A certificate's interned types could not be restored after the type table changed.
+struct Unusable;
+
+fn elaborate(ir: &mut ProgramIr, warnings: bool, base: Option<&CheckBase>, collect: bool)
+    -> Result<(Vec<Diagnostic>, Certificates, CheckReport), Unusable>
+{
     let model = Model::new(ir, false);
     let ProgramIr { ast, types, expression_types, drops, .. } = ir;
     expression_types.fill(None);
     drops.clear();
-    let FileKind::Program(items) = &ast.kind else { return Vec::new() };
-    let slot_of = slot_map(items);
+    let mut certificates = Certificates { toolchain: al_ir::TOOLCHAIN.into(), warnings, units: Vec::new() };
+    let mut report = CheckReport::default();
+    let FileKind::Program(items) = &ast.kind else { return Ok((Vec::new(), certificates, report)) };
+    let matcher = base.and_then(|base| reuse::Matcher::new(items, base, warnings));
+    report.declarations_unchanged = matcher.is_some();
     let mut out = Vec::new();
     declarations(items, &mut out);
-    for item in items {
+    let mut next = 0;
+    let mut range = |count: usize| { next += count; next - count..next };
+    for (index, item) in items.iter().enumerate() {
         match &item.kind {
             ItemKind::Function(f) => {
                 let name = qname(&f.signature.name);
+                let slots = range(count(|add| visit_block_exprs(&f.body, add)));
+                report.units += 1;
+                let certificate = matcher.as_ref().and_then(|m| m.find(item, 0));
+                if let Some(plan) = reused(certificate, Some(&f.body), slots.clone(), types, expression_types)? {
+                    certificates.units.extend(certificate.filter(|_| collect).map(|c| Certificate { item: index as u32, ..c.clone() }));
+                    report.units_reused += 1;
+                    drops.insert(name, plan);
+                    continue;
+                }
+                report.units_checked += 1;
+                let slot_of = unit_slots(slots.start, |add| visit_block_exprs(&f.body, add));
                 let params: Vec<_> = f.signature.params.iter().enumerate()
                     .map(|(i, p)| (p, item.part(i).cloned().unwrap_or_else(|| p.ty.span.clone()))).collect();
                 let ret = f.signature.ret.as_ref().map_or(Ty::Void, |t| model.resolve(t));
                 let mut b = Body::new(&model, None, types, &slot_of, expression_types, warnings);
+                if collect { b.interned = Some(BTreeSet::new()); }
                 let size = b.function(&[], &params, ret, &f.body);
+                let interned = b.interned.take();
                 let (diagnostics, plan) = b.finish();
+                let clean = diagnostics.is_empty() && size <= FRAME_LIMIT;
                 out.extend(diagnostics);
                 if size > FRAME_LIMIT {
                     out.push(error("E_FRAME_TOO_LARGE", item.diagnostic_span(),
                         format!("{name} needs {size} bytes of parameters, locals and temporaries; the limit is {FRAME_LIMIT}"),
                         json!({"function": name, "size": size, "limit": FRAME_LIMIT})));
                 }
+                if clean && let Some(interned) = interned {
+                    certificates.units.extend(certify(index, 0, &expression_types[slots], interned, &plan, Some(&f.body)));
+                }
                 drops.insert(name, plan);
             }
             ItemKind::Main(block) => {
                 // The main block is the body of a parameterless void function (DESIGN.md §10.6.1).
                 let name = al_ir::MAIN_BLOCK;
+                let slots = range(count(|add| visit_block_exprs(block, add)));
+                report.units += 1;
+                let certificate = matcher.as_ref().and_then(|m| m.find(item, 0));
+                if let Some(plan) = reused(certificate, Some(block), slots.clone(), types, expression_types)? {
+                    certificates.units.extend(certificate.filter(|_| collect).map(|c| Certificate { item: index as u32, ..c.clone() }));
+                    report.units_reused += 1;
+                    drops.insert(name.to_string(), plan);
+                    continue;
+                }
+                report.units_checked += 1;
+                let slot_of = unit_slots(slots.start, |add| visit_block_exprs(block, add));
                 let mut b = Body::new(&model, None, types, &slot_of, expression_types, warnings);
                 b.main = true;
+                if collect { b.interned = Some(BTreeSet::new()); }
                 let size = b.function(&[], &[], Ty::Void, block);
+                let interned = b.interned.take();
                 let (diagnostics, plan) = b.finish();
+                let clean = diagnostics.is_empty() && size <= FRAME_LIMIT;
                 out.extend(diagnostics);
                 if size > FRAME_LIMIT {
                     out.push(error("E_FRAME_TOO_LARGE", &block.span,
                         format!("the main block needs {size} bytes of locals and temporaries; the limit is {FRAME_LIMIT}"),
                         json!({"function": name, "size": size, "limit": FRAME_LIMIT})));
                 }
+                if clean && let Some(interned) = interned {
+                    certificates.units.extend(certify(index, 0, &expression_types[slots], interned, &plan, Some(block)));
+                }
                 drops.insert(name.to_string(), plan);
             }
-            ItemKind::Cell { members, .. } => for member in members {
-                let CellMemberKind::Invariant(e) = &member.kind else { continue };
-                let state = Extra { name: "state".into(), ty: model.state.clone().unwrap_or(Ty::Error), mutable: false };
-                let mut b = Body::new(&model, None, types, &slot_of, expression_types, warnings);
-                b.expression(&[state], e, Some(&Ty::BOOL), false);
-                out.extend(b.finish().0);
-            },
+            ItemKind::Cell { members, .. } => {
+                let mut unit = 0;
+                for member in members {
+                    let CellMemberKind::Invariant(e) = &member.kind else { continue };
+                    let slots = range(count(|add| visit_exprs(e, add)));
+                    report.units += 1;
+                    let certificate = matcher.as_ref().and_then(|m| m.find(item, unit));
+                    if reused(certificate, None, slots.clone(), types, expression_types)?.is_some() {
+                        certificates.units.extend(certificate.filter(|_| collect).map(|c| Certificate { item: index as u32, ..c.clone() }));
+                        report.units_reused += 1;
+                        unit += 1;
+                        continue;
+                    }
+                    report.units_checked += 1;
+                    let slot_of = unit_slots(slots.start, |add| visit_exprs(e, add));
+                    let state = Extra { name: "state".into(), ty: model.state.clone().unwrap_or(Ty::Error), mutable: false };
+                    let mut b = Body::new(&model, None, types, &slot_of, expression_types, warnings);
+                    if collect { b.interned = Some(BTreeSet::new()); }
+                    b.expression(&[state], e, Some(&Ty::BOOL), false);
+                    let interned = b.interned.take();
+                    let diagnostics = b.finish().0;
+                    if diagnostics.is_empty() && let Some(interned) = interned {
+                        certificates.units.extend(certify(index, unit, &expression_types[slots], interned, &DropPlan::default(), None));
+                    }
+                    out.extend(diagnostics);
+                    unit += 1;
+                }
+            }
             _ => {}
         }
     }
-    out
+    Ok((out, certificates, report))
 }
 
-/// Expression slots of a program in `al_ir` preorder, keyed by node address.
-fn slot_map(items: &[Item]) -> HashMap<usize, usize> {
+fn count(visit: impl FnOnce(&mut dyn FnMut(&Expr))) -> usize {
+    let mut n = 0;
+    visit(&mut |_| n += 1);
+    n
+}
+
+/// Expression slots of one unit in `al_ir` preorder, keyed by node address, from `first`.
+fn unit_slots(first: usize, visit: impl FnOnce(&mut dyn FnMut(&Expr))) -> HashMap<usize, usize> {
     let mut map = HashMap::new();
-    let mut add = |e: &Expr| { let n = map.len(); map.insert(e as *const Expr as usize, n); };
-    for item in items {
-        match &item.kind {
-            ItemKind::Function(f) => visit_block_exprs(&f.body, &mut add),
-            ItemKind::Main(block) => visit_block_exprs(block, &mut add),
-            ItemKind::Cell { members, .. } => for member in members {
-                if let CellMemberKind::Invariant(e) = &member.kind { visit_exprs(e, &mut add); }
-            },
-            _ => {}
-        }
-    }
+    visit(&mut |e| { let n = first + map.len(); map.insert(e as *const Expr as usize, n); });
     map
+}
+
+fn has_drops(plan: &DropPlan) -> bool {
+    !(plan.block_exits.is_empty() && plan.jumps.is_empty() && plan.assignments.is_empty() && plan.consumed.is_empty())
+}
+
+fn certify(item: usize, unit: u32, slots: &[Option<String>], interned: BTreeSet<String>, plan: &DropPlan, body: Option<&Block>)
+    -> Option<Certificate>
+{
+    let anchors = body.filter(|_| has_drops(plan)).map(reuse::Anchors::of);
+    Certificate::record(item, unit, slots, interned, plan, anchors.as_ref())
+}
+
+/// Apply a certificate to a unit: its slots, interned types and destruction schedule at the
+/// current locations. `Ok(None)` leaves the unit to be checked; nothing has changed then.
+fn reused(certificate: Option<&Certificate>, body: Option<&Block>, slots: std::ops::Range<usize>, types: &mut TypeTable,
+    expression_types: &mut [Option<String>]) -> Result<Option<DropPlan>, Unusable>
+{
+    let Some(c) = certificate else { return Ok(None) };
+    if c.slots.len() != slots.len() { return Ok(None); }
+    let located = !(c.block_exits.is_empty() && c.jumps.is_empty() && c.assignments.is_empty() && c.consumed.is_empty());
+    let anchors = body.filter(|_| located).map(reuse::Anchors::of);
+    let (Some(plan), Some(interned)) = (c.plan(anchors.as_ref()), c.interned_types()) else { return Ok(None) };
+    if !reuse::intern_all(types, &interned) { return Err(Unusable); }
+    for (slot, ty) in expression_types[slots].iter_mut().zip(&c.slots) { *slot = Some(ty.clone()); }
+    Ok(Some(plan))
 }
 
 fn declarations(items: &[Item], out: &mut Vec<Diagnostic>) {

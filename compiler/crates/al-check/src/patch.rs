@@ -1,12 +1,15 @@
 //! Verify against the exact generation the client read. Nothing mutates the base IR.
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::time::Instant;
 
-use al_ir::{FinalIr, Lineage, ProgramIr, finalize, lower, qname};
+use al_ir::{BaseIr, FinalIr, FinalizeReport, Lineage, Manifest, ProgramIr, finalize, finalize_reusing, lower, qname};
 use al_syntax::{CellMemberKind, Diagnostic, FileKind, ItemKind, Node, Patch, PatchItem, PatchItemKind,
     Removal, diag::{Fix, Severity}};
+use serde::Serialize;
 use serde_json::json;
 
-use crate::{CheckedMigrate, MigrationPlan, Options, Platform, check_program, error, migrate};
+use crate::{CheckBase, CheckReport, CheckedMigrate, Certificates, MigrationPlan, Options, Platform, check_program,
+    check_program_reusing, error, migrate};
 
 #[derive(Default)]
 pub struct PatchOutcome {
@@ -14,18 +17,74 @@ pub struct PatchOutcome {
     pub plan: Option<MigrationPlan>,
     pub migrations: Vec<CheckedMigrate>,
     pub diagnostics: Vec<Diagnostic>,
+    /// Work counts and phase times of a verification that reused base work.
+    pub reuse: ReuseReport,
+    /// With reuse, for a verified candidate: what a trusted cache needs to reuse it as a base.
+    pub certified: Option<Certified>,
+}
+
+/// The expression slots and unit certificates of a verified candidate program.
+pub struct Certified {
+    pub slots: Vec<Option<String>>,
+    pub certificates: Certificates,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ReuseReport {
+    pub check: CheckReport,
+    pub finalize: FinalizeReport,
+    /// Wall time of each phase in milliseconds.
+    pub phases_ms: BTreeMap<&'static str, f64>,
+}
+
+/// The exact verified base of a patch: the live program, its canonical `ir.json` (whose SHA-256
+/// is `ir_hash`), source and manifest, and the certificates recorded when this toolchain
+/// verified it. The caller binds all of them to the same `ir_hash`.
+pub struct PatchBase<'a> {
+    pub ir: &'a ProgramIr,
+    pub ir_hash: &'a str,
+    pub ir_json: &'a [u8],
+    pub source: &'a str,
+    pub manifest: &'a Manifest,
+    pub certificates: Option<&'a Certificates>,
 }
 
 /// The `Patch` wrapper retains the source positions of the declaration and its base anchor.
 pub fn verify_patch(live: &ProgramIr, granted_caps: &[String], extra_grants: &[String],
     patch: &Patch, platform: &Platform, options: &Options) -> PatchOutcome
 {
-    let mut out = PatchOutcome::default();
-    let internal = |message| error("E_INTERNAL", &patch.span, message, json!({}));
     let base = match finalize(live, None) {
         Ok(base) => base,
-        Err(e) => { out.diagnostics.push(internal(e)); return out; }
+        Err(e) => {
+            let mut out = PatchOutcome::default();
+            out.diagnostics.push(error("E_INTERNAL", &patch.span, e, json!({})));
+            return out;
+        }
     };
+    let base = PatchBase { ir: live, ir_hash: &base.ir_hash, ir_json: &base.ir_json, source: &base.source,
+        manifest: &base.manifest, certificates: None };
+    verify_patch_with(&base, false, granted_caps, extra_grants, patch, platform, options)
+}
+
+/// `verify_patch` against an already finalized base. With `reuse`, unit checks and finalization
+/// reuse verified base work (DESIGN.md §5.6, A90); the outcome is identical either way, and
+/// every gate (cell, exact base, merge, full verification, capabilities, migration, hooks) runs.
+pub fn verify_patch_with(base: &PatchBase, reuse: bool, granted_caps: &[String], extra_grants: &[String],
+    patch: &Patch, platform: &Platform, options: &Options) -> PatchOutcome
+{
+    let mut out = PatchOutcome::default();
+    let mut clock = Instant::now();
+    let mut lap = |name: &'static str, phases: &mut BTreeMap<&'static str, f64>| {
+        phases.insert(name, clock.elapsed().as_secs_f64() * 1e3);
+        clock = Instant::now();
+    };
+    let internal = |message| error("E_INTERNAL", &patch.span, message, json!({}));
+    let live = base.ir;
+    // Splicing copies bytes of the base `ir.json`: it must be the exact base.
+    if reuse && al_ir::digest_bytes(base.ir_json) != base.ir_hash {
+        out.diagnostics.push(internal("The verified base does not match its ir_hash".into()));
+        return out;
+    }
     let decl = &patch.kind;
     if al_ir::is_run_once(&live.ast) {
         out.diagnostics.push(crate::diff::run_once_patch(patch.diagnostic_span(), Some(&decl.name)));
@@ -58,8 +117,22 @@ pub fn verify_patch(live: &ProgramIr, granted_caps: &[String], extra_grants: &[S
     let FileKind::Program(items) = &mut ast.kind else { unreachable!("finalize requires a program") };
     merge(items, &decl.items, &mut out.diagnostics);
     if has_errors(&out.diagnostics) { return out; }
+    lap("merge", &mut out.reuse.phases_ms);
     let (mut ir, mut ds) = lower(ast);
-    if !has_errors(&ds) { ds.extend(check_program(&mut ir, platform, options)); }
+    lap("lower", &mut out.reuse.phases_ms);
+    let mut certificates = None;
+    if !has_errors(&ds) {
+        if reuse {
+            let check_base = base.certificates.map(|certificates| CheckBase { ir: live, certificates });
+            let (checked, certified, report) = check_program_reusing(&mut ir, platform, options, check_base.as_ref());
+            ds.extend(checked);
+            out.reuse.check = report;
+            certificates = Some(certified);
+        } else {
+            ds.extend(check_program(&mut ir, platform, options));
+        }
+    }
+    lap("check", &mut out.reuse.phases_ms);
     for d in &mut ds {
         if d.code == "E_HOOK_SIG" { d.code = "E_PATCH_BAD_HOOK_SIG"; }
         if d.span.file.as_ref() == label.as_str() {
@@ -69,11 +142,18 @@ pub fn verify_patch(live: &ProgramIr, granted_caps: &[String], extra_grants: &[S
     }
     out.diagnostics = ds;
     if has_errors(&out.diagnostics) { return out; }
-    let lineage = Lineage { base_ir_hash: base.ir_hash, migration: None };
-    let mut merged = match finalize(&ir, Some(&lineage)) {
-        Ok(result) => result,
+    let lineage = Lineage { base_ir_hash: base.ir_hash.to_string(), migration: None };
+    let finalized = if reuse {
+        let base_ir = BaseIr { ir: live, ir_json: base.ir_json, manifest: base.manifest };
+        finalize_reusing(&ir, Some(&lineage), Some(&base_ir))
+    } else {
+        finalize(&ir, Some(&lineage)).map(|f| (f, FinalizeReport::default()))
+    };
+    let mut merged = match finalized {
+        Ok((result, report)) => { out.reuse.finalize = report; result }
         Err(e) => { out.diagnostics.push(internal(e)); return out; }
     };
+    lap("finalize", &mut out.reuse.phases_ms);
     let blocks: Vec<_> = decl.items.iter().filter(|p| matches!(p.kind, PatchItemKind::Migrate { .. })).collect();
     if blocks.is_empty() && merged.ir_hash == lineage.base_ir_hash {
         out.diagnostics.push(error("E_PATCH_NOOP", &patch.span, "Patch leaves the program unchanged",
@@ -96,8 +176,10 @@ pub fn verify_patch(live: &ProgramIr, granted_caps: &[String], extra_grants: &[S
             out.merged = Some(merged);
             out.plan = plan;
             out.migrations = bodies;
+            out.certified = certificates.map(|certificates| Certified { slots: ir.expression_types.clone(), certificates });
         }
     }
+    lap("capabilities_migration", &mut out.reuse.phases_ms);
     out.diagnostics.sort_by(|a, b| (&a.span.file, a.span.start).cmp(&(&b.span.file, b.span.start)));
     out
 }
