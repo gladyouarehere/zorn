@@ -34,11 +34,13 @@ static const al_host_ext_t *const extensions[] = {
  *                [--snapshots N] [--mem-limit BYTES] [--request-timeout-ms N] [--paused]
  *                [--store [DIR]] [--restore] [--checkpoint-every N] [--expect-cell NAME]
  *                [--control-fd FD] [--stdout-fd FD] [--stderr-fd FD] [--arg VALUE]...
+ *                [--cli-launch foreground|detached]
  * agentlang-host --print-platform
  * An extension's pre_create may supply the cell (the stored head with --store). */
 
 typedef struct options {
     const char *cell, *socket_dir;
+    const char *cli_launch;
     bool print_platform;
     int control_fd;
     uint32_t request_timeout_ms;
@@ -73,6 +75,22 @@ static int usage_error(const char *flag, const char *message)
     al_host_error_set(&err, "E_USAGE", "%s", message);
     if (flag) al_host_error_str(&err, "flag", flag);
     return fail_error(&err, EXIT_USAGE);
+}
+
+/* The CLI must know the mode before a run-once init can block or have effects. */
+static bool cli_initial_loaded(void *user, bool run_once, al_host_error_t *err)
+{
+    const options_t *opts = user;
+    if (!run_once) return true;
+    if (strcmp(opts->cli_launch, "detached") == 0) {
+        al_host_error_set(err, "E_USAGE", "--detach does not apply to a run-once program");
+        al_host_error_str(err, "flag", "--detach");
+        al_host_error_bool(err, "run_once", true);
+        return false;
+    }
+    fputs("{\"initializing\":true,\"run_once\":true}\n", stdout);
+    fflush(stdout);
+    return true;
 }
 
 static int print_platform(void)
@@ -148,7 +166,13 @@ static int parse_args(int argc, char **argv, options_t *o, al_host_config_t *cfg
         const char *value = i + 1 < argc ? argv[i + 1] : NULL;
         int used = 1; /* arguments consumed: the flag, plus its value when 2 */
         uint64_t u;
-        if (strcmp(arg, "--print-platform") == 0) {
+        if (strcmp(arg, "--cli-launch") == 0) {
+            if (o->cli_launch || !value ||
+                (strcmp(value, "foreground") != 0 && strcmp(value, "detached") != 0))
+                return usage_error(arg, "--cli-launch needs foreground or detached");
+            o->cli_launch = value;
+            used = 2;
+        } else if (strcmp(arg, "--print-platform") == 0) {
             o->print_platform = true;
         } else if (strcmp(arg, "--paused") == 0) {
             cfg->start_paused = true;
@@ -325,6 +349,10 @@ int main(int argc, char **argv)
         goto out;
     }
     if (status) goto out;
+    if (opts.cli_launch) {
+        run.cfg.initial_loaded = cli_initial_loaded;
+        run.cfg.initial_loaded_user = &opts;
+    }
     run.cfg.controlled = opts.control_fd >= 0;
     if (!al_platform_set_args(opts.arg_count, opts.args)) {
         status = usage_error("--arg", "out of memory");

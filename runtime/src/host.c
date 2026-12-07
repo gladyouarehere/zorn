@@ -2655,6 +2655,10 @@ static bool create_steps(al_host_t *h, const al_host_config_t *cfg, al_host_erro
     }
     code_t *code = code_load(h, cfg->so_path, true, err);
     if (!code) return false;
+    if (cfg->initial_loaded && !cfg->initial_loaded(cfg->initial_loaded_user, !code->d->step, err)) {
+        code_unref(h, code);
+        return false;
+    }
     if (!code->d->step && (cfg->start_paused || cfg->store_dir || cfg->store.load_state || cfg->store.first_gen)) {
         /* A run-once program exits after init: nothing to pause, store or restore (§10.6.1). */
         al_host_error_set(err, "E_USAGE", "a run-once program cannot start paused or use a store");

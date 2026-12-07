@@ -24,6 +24,62 @@ fn live_run_bundle_without_recompiling() {
 }
 
 #[test]
+fn run_once_artifacts_refuse_flags_before_running() {
+    let t = Tmp::new("once-artifacts");
+    let source = t.write("once.al", "println(\"ran\");\n");
+    let bundle = t.path("once.albundle");
+    let built = t.json(&["build", source.to_str().unwrap(), "-o", bundle.to_str().unwrap()], 0);
+    let binary = built["result"]["binary"].as_str().unwrap();
+    for path in [bundle.to_str().unwrap(), binary] {
+        for flag in ["--detach", "--paused", "--store", "--restore"] {
+            let store = t.path("forbidden-store");
+            let args = match flag {
+                "--store" => vec!["--json", "run", path, "--store", store.to_str().unwrap()],
+                "--restore" => vec!["--json", "run", path, "--store", store.to_str().unwrap(), "--restore"],
+                _ => vec!["--json", "run", path, flag],
+            };
+            let run = t.run(&args);
+            let v = run.envelope("run");
+            assert_eq!(run.code, Some(2), "{path} {flag}: {v}\nstderr: {}", run.stderr);
+            assert_eq!(error_code(&v), "E_USAGE", "{path} {flag}: {v}");
+            assert!(!run.stderr.lines().any(|line| line == "ran"), "{path} {flag}: {}", run.stderr);
+            assert!(!store.exists(), "run-once launch created a store");
+            t.assert_clean();
+        }
+    }
+}
+
+#[test]
+fn run_once_bundle_and_binary_wait_for_program_completion() {
+    let t = Tmp::new("once-wait");
+    let source = t.write("wait.al", r#"extern "C" fn al_stdin_read(inout buffer: Bytes, start: usize, count: usize) caps [stdin] -> i64;
+let mut buffer = bytes_new();
+bytes_push(inout buffer, 0);
+assert al_stdin_read(inout buffer, 0, 1) == 1;
+println("released");
+"#);
+    let bundle = t.path("wait.albundle");
+    let built = t.json(&["build", source.to_str().unwrap(), "-o", bundle.to_str().unwrap()], 0);
+    let binary = built["result"]["binary"].as_str().unwrap();
+    for path in [bundle.to_str().unwrap(), binary] {
+        let mut child = Command::new(BIN).args(["--json", "run", path])
+            .env("AGENTLANG_RUNTIME_DIR", t.rt()).current_dir(&t.dir)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(child.try_wait().unwrap().is_none(), "{path} exited before input arrived");
+        child.stdin.take().unwrap().write_all(b"x").unwrap();
+        let output = child.wait_with_output().unwrap();
+        let run = Run { code: output.status.code(), stdout: String::from_utf8_lossy(&output.stdout).into(),
+            stderr: String::from_utf8_lossy(&output.stderr).into() };
+        let v = run.envelope("run");
+        assert_eq!(run.code, Some(0), "{path}: {v}\nstderr: {}", run.stderr);
+        assert_eq!(v["result"]["run_once"], true);
+        assert_eq!(run.stderr, "released\n");
+        t.assert_clean();
+    }
+}
+
+#[test]
 fn live_run_uses_runtime_env_and_explicit_socket_dir() {
     let env = Tmp::new("env-rt");
     let explicit = Tmp::new("flag-rt");

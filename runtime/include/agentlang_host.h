@@ -192,6 +192,9 @@ typedef struct al_host_config {
     const char *so_path;   /* initial cell; copied into gen_dir before loading */
     const char *gen_dir;   /* private generation directory (0700, created by the embedder) */
     bool start_paused;
+    /* Called after loading the initial descriptor and before running cell code. */
+    bool (*initial_loaded)(void *user, bool run_once, al_host_error_t *err);
+    void *initial_loaded_user;
     bool controlled;      /* source-only private control channel; no native child execution */
     const char *const *grants; /* used when grants_set; otherwise the cell's declared caps */
     uint32_t grant_count;

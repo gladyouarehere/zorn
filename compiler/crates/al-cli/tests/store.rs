@@ -135,7 +135,9 @@ fn recording_host(t: &Tmp) -> (PathBuf, PathBuf) {
 }
 
 fn recorded(record: &Path) -> Vec<String> {
-    std::fs::read_to_string(record).unwrap().lines().map(String::from).collect()
+    let mut args: Vec<String> = std::fs::read_to_string(record).unwrap().lines().map(String::from).collect();
+    if let Some(i) = args.iter().position(|arg| arg == "--cli-launch") { args.drain(i..=i + 1); }
+    args
 }
 
 // ---- Usage errors -----------------------------------------------------------------------------

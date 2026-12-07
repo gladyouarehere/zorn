@@ -87,6 +87,10 @@ fn parse_ready(line: &str) -> Option<Ready> {
         run_once: v["run_once"] == json!(true) })
 }
 
+fn starts_run_once(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).is_ok_and(|v| v["initializing"] == true && v["run_once"] == true)
+}
+
 /// The last structured `{"ok": false, "error": …}` line the host printed on stderr.
 fn host_error(lines: &[String]) -> Option<Value> {
     lines.iter().rev().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok())
@@ -132,6 +136,10 @@ fn spawn_stdout_reader(stdout: impl Read + Send + 'static, forward_to_stdout: Op
                 Ok(0) | Err(_) => { if !ready_sent { let _ = tx.send(None); } return; }
                 Ok(_) => {}
             }
+            if !ready_sent && starts_run_once(&line) {
+                let _ = tx.send(Some(line));
+                continue;
+            }
             if !ready_sent && parse_ready(&line).is_some() {
                 ready_sent = true;
                 let _ = tx.send(Some(line));
@@ -152,6 +160,7 @@ fn spawn_stdout_reader(stdout: impl Read + Send + 'static, forward_to_stdout: Op
 fn command(l: &Launch, stdout_fd: i32, stderr_fd: i32) -> Command {
     let mut cmd = Command::new(&l.host);
     if let Some(so) = l.so { cmd.arg(so); }
+    cmd.args(["--cli-launch", if l.detach { "detached" } else { "foreground" }]);
     cmd.args(&l.host_args);
     for value in &l.program_args { cmd.arg("--arg").arg(value); }
     cmd.arg("--stdout-fd").arg(stdout_fd.to_string());
@@ -161,8 +170,9 @@ fn command(l: &Launch, stdout_fd: i32, stderr_fd: i32) -> Command {
 }
 
 fn ready_line(rx: &mpsc::Receiver<Option<String>>, timeout: Option<Duration>) -> Option<Ready> {
-    let line = match timeout { Some(t) => rx.recv_timeout(t).ok().flatten(), None => rx.recv().ok().flatten() };
-    line.and_then(|l| parse_ready(&l))
+    let line = match timeout { Some(t) => rx.recv_timeout(t).ok().flatten(), None => rx.recv().ok().flatten() }?;
+    let line = if starts_run_once(&line) { rx.recv().ok().flatten()? } else { line };
+    parse_ready(&line)
 }
 
 /// Pass a CLI descriptor directly to the host without sending bytes through the CLI's
@@ -282,4 +292,29 @@ pub fn foreground(l: &Launch, on_ready: impl FnOnce(&Ready)) -> Result<(Ready, E
         return Err(f);
     }
     Ok((ready, status))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_once_start_disables_only_the_remaining_ready_timeout() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(Some(r#"{"initializing":true,"run_once":true}"#.into())).unwrap();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            tx.send(Some(r#"{"ready":true,"pid":1,"cell_name":"main","socket":"test","run_once":true}"#.into())).unwrap();
+        });
+        assert!(ready_line(&rx, Some(Duration::from_millis(10))).unwrap().run_once);
+        writer.join().unwrap();
+
+        let (tx, rx) = mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(tx);
+        });
+        assert!(ready_line(&rx, Some(Duration::from_millis(10))).is_none());
+        writer.join().unwrap();
+    }
 }
