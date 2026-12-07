@@ -17,6 +17,7 @@ class AuditTests(unittest.TestCase):
             "queens": {8: 1, 2: 0},
             "mandelbrot": {130: 232154, 30: 13243},
             "storage": {7: 5461, 6: 1365},
+            "permute": {6: 8660, 5: 1237, 1: 3},
         }.items():
             for size, checksum in sizes.items():
                 with self.subTest(workload=workload, size=size):

@@ -41,7 +41,7 @@ measure the game, HTTP server, CLI startup, word count and a live handler edit. 
 `sh tests/e2e/linux-language/perf.sh` to print the checked measurements.
 
 **Cross-language kernels.** The [Are We Fast Yet? comparison](cross-language/README.md) runs
-Sieve, Queens and Mandelbrot in agentlang, C++, Rust, Zig, optional Java and Python on one pinned CPU.
+Sieve, Queens, Mandelbrot and Permute in agentlang, C++, Rust, Zig, optional Java and Python on one pinned CPU.
 
 **Compiler scaling.** The [multi-module benchmark](COMPILER-SCALING.md) generates projects
 from 500 to 50,000 lines and measures compiler stages, a one-function patch, full builds,

@@ -1,0 +1,347 @@
+{
+    "queries": [
+        {
+            "name": "ambiguous first symbol page",
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "limit": 1},
+            "expect": {"status": "ambiguous", "total": 2, "items": [{"span": [20, 28], "def": {"kind": "field", "name": "Player.fill"}}], "next_offset": 1}
+        },
+        {
+            "name": "ambiguous last symbol page",
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "offset": 1, "limit": 1},
+            "expect": {"status": "ambiguous", "total": 2, "items": [{"span": [52, 60], "def": {"kind": "field", "name": "Decal.fill"}}], "next_offset": null}
+        },
+        {
+            "name": "empty page retains total and ambiguity",
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "offset": 99},
+            "expect": {"status": "ambiguous", "total": 2, "items": [], "next_offset": null}
+        },
+        {
+            "name": "exact qualified field",
+            "request": {"query": {"kind": "symbols", "name": "Player.fill", "def_kind": "field"}},
+            "expect": {"status": "ok", "total": 1, "items": [{"span": [20, 28], "def": {"kind": "field", "name": "Player.fill"}}], "next_offset": null}
+        },
+        {
+            "name": "missing qualified definition",
+            "request": {"query": {"kind": "symbols", "name": "NoSuch.fill", "def_kind": "field"}},
+            "expect": {"status": "no_match", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "case sensitive search",
+            "request": {"query": {"kind": "symbols", "name": "Fill"}},
+            "expect": {"status": "no_match", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "symbols delegated read",
+            "request": {"query": {"kind": "symbols", "name": "Player.fill", "def_kind": "field"}},
+            "expect": {"status": "ok", "total": 1, "items": [{"span": [20, 28], "def": {"kind": "field", "name": "Player.fill"}}], "next_offset": null},
+            "context": "static_delegate"
+        },
+        {
+            "name": "incoming callers",
+            "request": {"query": {"kind": "calls", "direction": "incoming", "def": {"kind": "function", "name": "draw"}}},
+            "expect": {"status": "ok", "total": 1, "items": [{"caller": {"kind": "function", "name": "game.step"}, "callee": {"kind": "function", "name": "draw"}, "role": "direct", "span": [404, 419]}], "next_offset": null}
+        },
+        {
+            "name": "outgoing callees in source order",
+            "request": {"query": {"kind": "calls", "def": {"kind": "function", "name": "game.step"}, "direction": "outgoing"}},
+            "expect": {"status": "ok", "total": 2, "items": [{"caller": {"kind": "function", "name": "game.step"}, "callee": {"kind": "function", "name": "draw"}, "role": "direct", "span": [404, 419]}, {"caller": {"kind": "function", "name": "game.step"}, "callee": {"kind": "function", "name": "touch"}, "role": "direct", "span": [425, 449]}], "next_offset": null}
+        },
+        {
+            "name": "no outgoing sites",
+            "request": {"query": {"kind": "calls", "def": {"kind": "function", "name": "shade"}, "direction": "outgoing"}},
+            "expect": {"status": "no_match", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "call requires function",
+            "request": {"query": {"kind": "calls", "def": {"kind": "field", "name": "Player.fill"}, "direction": "outgoing"}},
+            "expect": {"error": {"code": "E_BAD_REQUEST", "details": {}}}
+        },
+        {
+            "name": "field reads and possible inout read",
+            "request": {"query": {"kind": "accesses", "def": {"kind": "field", "name": "Player.fill"}, "mode": "read"}},
+            "expect": {"status": "ok", "total": 2, "items": [{"function": {"kind": "function", "name": "draw"}, "field": {"kind": "field", "name": "Player.fill"}, "role": "read", "access": "direct", "span": [212, 223]}, {"function": {"kind": "function", "name": "game.step"}, "field": {"kind": "field", "name": "Player.fill"}, "role": "read", "access": "possible", "span": [437, 448]}], "next_offset": null}
+        },
+        {
+            "name": "field writes and possible inout write",
+            "request": {"query": {"kind": "accesses", "def": {"kind": "field", "name": "Player.fill"}, "mode": "write"}},
+            "expect": {"status": "ok", "total": 2, "items": [{"function": {"kind": "function", "name": "game.step"}, "field": {"kind": "field", "name": "Player.fill"}, "role": "write", "access": "direct", "span": [390, 401]}, {"function": {"kind": "function", "name": "game.step"}, "field": {"kind": "field", "name": "Player.fill"}, "role": "write", "access": "possible", "span": [437, 448]}], "next_offset": null}
+        },
+        {
+            "name": "different field with same leaf",
+            "request": {"query": {"kind": "accesses", "def": {"kind": "field", "name": "Decal.fill"}, "mode": "read"}},
+            "expect": {"status": "no_match", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "complete canonical snippet",
+            "request": {"query": {"kind": "snippet", "def": {"kind": "function", "name": "shade"}}},
+            "expect": {"status": "ok", "span": [99, 158], "text": "fn shade(value: u8) -> u8 {\n    // 🎨\n    return value;\n}", "next_offset": null}
+        },
+        {
+            "name": "byte page stops before four-byte scalar",
+            "request": {"query": {"kind": "snippet", "def": {"kind": "function", "name": "shade"}}, "offset": 33, "limit": 4},
+            "expect": {"status": "ok", "span": [132, 134], "text": "/ ", "next_offset": 35}
+        },
+        {
+            "name": "continue at four-byte scalar",
+            "request": {"query": {"kind": "snippet", "def": {"kind": "function", "name": "shade"}}, "offset": 35, "limit": 4},
+            "expect": {"status": "ok", "span": [134, 138], "text": "🎨", "next_offset": 39}
+        },
+        {
+            "name": "mid-scalar snippet offset",
+            "request": {"query": {"kind": "snippet", "def": {"kind": "function", "name": "shade"}}, "offset": 36},
+            "expect": {"error": {"code": "E_BAD_REQUEST", "details": {"reason": "snippet_offset"}}}
+        },
+        {
+            "name": "past snippet end",
+            "request": {"query": {"kind": "snippet", "def": {"kind": "function", "name": "shade"}}, "offset": 999},
+            "expect": {"status": "ok", "span": [158, 158], "text": "", "next_offset": null}
+        },
+        {
+            "name": "missing snippet",
+            "request": {"query": {"kind": "snippet", "def": {"kind": "function", "name": "missing"}}},
+            "expect": {"status": "no_match", "span": null, "text": "", "next_offset": null}
+        },
+        {
+            "name": "overlarge row page",
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "limit": 65},
+            "expect": {"error": {"code": "E_BAD_REQUEST", "details": {}}}
+        },
+        {
+            "name": "boolean page offset",
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "offset": false},
+            "expect": {"error": {"code": "E_BAD_REQUEST", "details": {}}}
+        },
+        {
+            "name": "unknown schema",
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "schema": "agentlang.navigation/v9"},
+            "expect": {"error": {"code": "E_BAD_REQUEST", "details": {}}}
+        },
+        {
+            "name": "unresolved whole-frame coverage with proven objects",
+            "request": {"query": {"kind": "visible_objects", "frame": {"window": "play-1", "present": 41}}},
+            "expect": {"status": "ambiguous", "total": 3, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "roles": ["fill_color"]}, {"object": {"space": "sprites", "index": 1, "gen": 1}, "roles": ["fill_color", "stroke_color"]}, {"object": {"space": "sprites", "index": 2, "gen": 1}, "roles": ["fill_color"]}], "next_offset": null}
+        },
+        {
+            "name": "resolved whole-frame list with several objects",
+            "request": {"query": {"kind": "visible_objects", "frame": {"window": "play-1", "present": 40}}},
+            "expect": {"status": "ok", "total": 3, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "roles": ["fill_color"]}, {"object": {"space": "sprites", "index": 1, "gen": 1}, "roles": ["fill_color", "stroke_color"]}, {"object": {"space": "sprites", "index": 2, "gen": 1}, "roles": ["fill_color"]}], "next_offset": null}
+        },
+        {
+            "name": "point hit overlap",
+            "request": {"query": {"kind": "visible_objects", "frame": {"window": "play-1", "present": 41}, "at": {"x": 4, "y": 1}}},
+            "expect": {"status": "ambiguous", "total": 2, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "roles": ["fill_color"]}, {"object": {"space": "sprites", "index": 1, "gen": 1}, "roles": ["stroke_color"]}], "next_offset": null}
+        },
+        {
+            "name": "opaque foreground only",
+            "request": {"query": {"kind": "visible_objects", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}}},
+            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "roles": ["fill_color"]}], "next_offset": null}
+        },
+        {
+            "name": "obscured object excluded",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color", "object": {"space": "sprites", "index": 1, "gen": 1}}},
+            "expect": {"status": "no_match", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "instance owner",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": null, "guard": true}
+        },
+        {
+            "name": "shared material owner",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 2, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 1, "gen": 1}, "owner": {"kind": "shared_asset", "asset": "decal-mat", "revision": "5ffba2cce0d1353ec6cd2e93087e336343acc7b94e47bf14d1d6d621c9c582cc", "member": "fill"}}], "next_offset": null, "guard": true}
+        },
+        {
+            "name": "producer owner",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 3, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 2, "gen": 1}, "owner": {"kind": "producer", "function": {"kind": "function", "name": "shade"}}}], "next_offset": null, "guard": true},
+            "context": "visual_delegate"
+        },
+        {
+            "name": "overlap even with one matching role",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 4, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "ambiguous", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": null}
+        },
+        {
+            "name": "explicit visible object resolves overlap",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 4, "y": 1}, "role": "fill_color", "object": {"space": "sprites", "index": 0, "gen": 1}}},
+            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": null, "guard": true}
+        },
+        {
+            "name": "multiple owners stay ambiguous on first page",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 5, "y": 1}, "role": "fill_color"}, "limit": 1},
+            "expect": {"status": "ambiguous", "total": 2, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": 1}
+        },
+        {
+            "name": "multiple owners stay ambiguous on continuation",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 5, "y": 1}, "role": "fill_color"}, "offset": 1, "limit": 1},
+            "expect": {"status": "ambiguous", "total": 2, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "producer", "function": {"kind": "function", "name": "shade"}}}], "next_offset": null}
+        },
+        {
+            "name": "unresolved visibility",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 6, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "ambiguous", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "incomplete owner evidence",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 7, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "ambiguous", "total": 1, "items": [{"object": {"space": "sprites", "index": 2, "gen": 1}, "owner": {"kind": "producer", "function": {"kind": "function", "name": "shade"}}}], "next_offset": null}
+        },
+        {
+            "name": "no guard on empty page of unique owner",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "offset": 1},
+            "expect": {"status": "ok", "total": 1, "items": [], "next_offset": null}
+        },
+        {
+            "name": "empty point",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 0, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "no_match", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "outside framebuffer",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 8, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "no_match", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "unknown role is absent",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "glow"}},
+            "expect": {"status": "no_match", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "raw framebuffer unsupported",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "raw-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "unsupported_renderer", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "queued or missed presentation",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 42}, "at": {"x": 1, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "frame_missed", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "unknown window",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "other-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}},
+            "expect": {"status": "frame_missed", "total": 0, "items": [], "next_offset": null}
+        },
+        {
+            "name": "evicted presentation on continuation",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 5, "y": 1}, "role": "fill_color"}, "offset": 1},
+            "expect": {"status": "frame_missed", "total": 0, "items": [], "next_offset": null},
+            "context": "evicted"
+        },
+        {
+            "name": "old frame does not pair with current base",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "base": {"target": "game-1", "generation": 4, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}},
+            "expect": {"status": "frame_missed", "total": 0, "items": [], "next_offset": null},
+            "context": "same_ir"
+        },
+        {
+            "name": "static-only delegate cannot see renderer",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "base": {"target": "game-2", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}},
+            "expect": {"error": {"code": "E_NAVIGATION_DENIED", "details": {}}},
+            "context": "static_delegate"
+        },
+        {
+            "name": "new generation invalidates next symbol page",
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "offset": 1},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "4827be8619886f4a2a46a8937e3282491204fda0c91023a5e306e3696524a97a", "commit_id": null}}}},
+            "context": "changed_base"
+        },
+        {
+            "name": "same IR is a different generation",
+            "request": {"query": {"kind": "symbols", "name": "fill"}},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}}}},
+            "context": "same_ir"
+        },
+        {
+            "name": "restart can reuse counters but not target",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-2", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}}}},
+            "context": "new_host"
+        },
+        {
+            "name": "delegated commit changed",
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10}},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10}, "actual": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 11}}}},
+            "context": "managed_advanced"
+        },
+        {
+            "name": "delegated scope checked before renderer support",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "raw-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}},
+            "expect": {"error": {"code": "E_NAVIGATION_DENIED", "details": {}}},
+            "context": "visual_delegate"
+        },
+        {
+            "name": "managed selection pins the commit",
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10}},
+            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": null, "guard": true},
+            "context": "managed_live"
+        }
+    ],
+    "guards": [
+        {
+            "name": "verified path can receive the pinned instance edit",
+            "expect": {"dispatch": true},
+            "from": "instance owner"
+        },
+        {
+            "name": "newer presentation preserves the retained selection",
+            "expect": {"dispatch": true},
+            "from": "instance owner",
+            "context": "new_presentation"
+        },
+        {
+            "name": "read delegation does not authorize dispatch",
+            "expect": {"error": {"code": "E_NAVIGATION_DENIED", "details": {}}},
+            "from": "producer owner",
+            "context": "visual_delegate"
+        },
+        {
+            "name": "base replaced between selection and dispatch",
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "4827be8619886f4a2a46a8937e3282491204fda0c91023a5e306e3696524a97a", "commit_id": null}}}},
+            "from": "instance owner",
+            "context": "changed_base"
+        },
+        {
+            "name": "same-IR repair invalidates guard",
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}}}},
+            "from": "instance owner",
+            "context": "same_ir"
+        },
+        {
+            "name": "frame evicted after query",
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_SELECTION", "details": {"reason": "frame"}}},
+            "from": "instance owner",
+            "context": "evicted"
+        },
+        {
+            "name": "clearing explicit object recreates ambiguity",
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_SELECTION", "details": {"reason": "frame"}}},
+            "from": "explicit visible object resolves overlap",
+            "replace": {"selection": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 4, "y": 1}, "role": "fill_color"}}
+        },
+        {
+            "name": "recycled index does not name the same object",
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_SELECTION", "details": {"reason": "object"}}},
+            "from": "instance owner",
+            "context": "recycled"
+        },
+        {
+            "name": "asset changed without a source change",
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_SELECTION", "details": {"reason": "owner"}}},
+            "from": "shared material owner",
+            "context": "changed_asset"
+        },
+        {
+            "name": "current property binding became ambiguous",
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_SELECTION", "details": {"reason": "owner"}}},
+            "from": "instance owner",
+            "context": "changed_binding"
+        },
+        {
+            "name": "commit changed while awaiting guarded dispatch",
+            "from": "managed selection pins the commit",
+            "context": "managed_advanced",
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10}, "actual": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 11}}}}
+        }
+    ]
+}

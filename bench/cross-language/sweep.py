@@ -7,11 +7,13 @@ SIZES = {
     "sieve": (5_000, 50_000, 500_000, 5_000_000, 32 * 1024**2),
     "queens": (4, 8, 10, 12),
     "mandelbrot": (130, 220, 500, 1000),
+    "permute": (6, 7, 8),
 }
 WORK_UNITS = {
     "sieve": "flag_operations",
     "queens": "candidate_row_checks",
     "mandelbrot": "escape_iterations",
+    "permute": "permute_calls",
 }
 
 
@@ -75,7 +77,15 @@ def mandelbrot_oracle(size):
     return checksum, iterations
 
 
-ORACLES = {"sieve": sieve_oracle, "queens": queens_oracle, "mandelbrot": mandelbrot_oracle}
+def permute_oracle(size):
+    # permute(k) calls permute(k - 1) k + 1 times, so depth d of the recursion
+    # holds (size + 1)! / (size + 1 - d)! calls, a falling factorial.
+    calls = sum(math.perm(size + 1, depth) for depth in range(size + 1))
+    return calls, calls
+
+
+ORACLES = {"sieve": sieve_oracle, "queens": queens_oracle, "mandelbrot": mandelbrot_oracle,
+           "permute": permute_oracle}
 
 
 def data_caches(cpu):

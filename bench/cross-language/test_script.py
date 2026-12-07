@@ -100,10 +100,11 @@ class ScriptBenchmarkTests(unittest.TestCase):
                     ("sieve", 5000, 669, 997, 168),
                     ("queens", 8, 1, 2, 0),
                     ("mandelbrot", 130, 232154, 30, 13243),
+                    ("permute", 6, 8660, 5, 1237),
                 ):
                     for variant in ("upstream", "matched"):
-                        if name == "queens" and variant == "upstream":
-                            continue  # The upstream Queens kernel fixes its board size at eight.
+                        if name in ("queens", "permute") and variant == "upstream":
+                            continue  # The upstream Queens and Permute kernels fix their sizes.
                         with self.subTest(runtime=tool, source=source.suffix, name=name, variant=variant):
                             command = self.command(tool, source, name, variant, size, expected, 3, 1)
                             output = subprocess.run([*command, "--probe", str(alt_size), str(alt_expected)],
@@ -120,7 +121,7 @@ class ScriptBenchmarkTests(unittest.TestCase):
         for tool in self.runtimes:
             for source in self.sources:
                 for name, size, expected in (("sieve", 50_000, 5133), ("queens", 12, 1),
-                                             ("mandelbrot", 220, 639352)):
+                                             ("mandelbrot", 220, 639352), ("permute", 8, 623530)):
                     with self.subTest(runtime=tool, source=source.suffix, name=name):
                         sample = runner.script_sample(self.command(tool, source, name, "matched", size, expected, 1, 1))
                         self.assertEqual((sample["result"], sample["result_final"]), (expected, expected))
@@ -171,6 +172,24 @@ class ScriptBenchmarkTests(unittest.TestCase):
                                upstream=self.out / "bad-board")
         with self.assertRaisesRegex(RuntimeError, "invalid queen board"):
             runner.script_sample(command)
+
+    def test_permute_observes_the_final_array_and_fixed_upstream_size(self):
+        fake = self.out / "bad-permute" / "benchmarks/JavaScript"
+        fake.mkdir(parents=True, exist_ok=True)
+        (fake / "permute.js").write_text(
+            "exports.newInstance = () => ({count: 0, v: null, benchmark() { this.v = [0, 0, 0, 0, 0, 1]; "
+            "return 8660; }});\n")
+        command = self.command("node", self.sources[0], "permute", "upstream", 6, 8660,
+                               upstream=self.out / "bad-permute")
+        with self.assertRaisesRegex(RuntimeError, "permutation array was not restored"):
+            runner.script_sample(command)
+        for size in (5, 12):
+            command = self.command("node", self.sources[0], "permute", "upstream" if size == 5 else "matched",
+                                   size, 1237)
+            result = subprocess.run([*command, "--verify-only"], capture_output=True, text=True)
+            with self.subTest(size=size):
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("invalid workload, size", result.stderr)
 
 
 if __name__ == "__main__":

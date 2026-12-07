@@ -1,0 +1,700 @@
+{
+  "fixture": {
+    "size_bytes": 1048576,
+    "unique_words": 10000,
+    "tokens": 81897,
+    "input_sha256": "a4cb99b5709e05aa62d779b00dedb191ed5c275f8f31c6934b344582e3eefa4f",
+    "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+  },
+  "builds": {
+    "gcc/baseline": {
+      "ir_hash": "3d2375d9ea7b072b84727aab6bec328319348bc358a7f28da4f4c2807e538f55",
+      "bundle_hash": "9f184bd47e1d84359b8999efe8da5a2b75d0a27c8bf8b6cade31d6bc1cde7535",
+      "build": {
+        "cc": "gcc 16.2.1",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      }
+    },
+    "gcc/direct_unsigned_sub": {
+      "ir_hash": "3d2375d9ea7b072b84727aab6bec328319348bc358a7f28da4f4c2807e538f55",
+      "bundle_hash": "9f184bd47e1d84359b8999efe8da5a2b75d0a27c8bf8b6cade31d6bc1cde7535",
+      "build": {
+        "cc": "gcc 16.2.1",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "patched_header_sha256": "da60d471e366489c91d58716864ad3dfb06ba27e7ab28474e4165b06c1551012"
+    },
+    "clang/baseline": {
+      "ir_hash": "3d2375d9ea7b072b84727aab6bec328319348bc358a7f28da4f4c2807e538f55",
+      "bundle_hash": "9f184bd47e1d84359b8999efe8da5a2b75d0a27c8bf8b6cade31d6bc1cde7535",
+      "build": {
+        "cc": "clang 23.1.5",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      }
+    },
+    "clang/direct_unsigned_sub": {
+      "ir_hash": "3d2375d9ea7b072b84727aab6bec328319348bc358a7f28da4f4c2807e538f55",
+      "bundle_hash": "9f184bd47e1d84359b8999efe8da5a2b75d0a27c8bf8b6cade31d6bc1cde7535",
+      "build": {
+        "cc": "clang 23.1.5",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "patched_header_sha256": "da60d471e366489c91d58716864ad3dfb06ba27e7ab28474e4165b06c1551012"
+    }
+  },
+  "order": [
+    [
+      "gcc/baseline",
+      "gcc/direct_unsigned_sub",
+      "clang/baseline",
+      "clang/direct_unsigned_sub"
+    ],
+    [
+      "gcc/direct_unsigned_sub",
+      "clang/baseline",
+      "clang/direct_unsigned_sub",
+      "gcc/baseline"
+    ],
+    [
+      "clang/baseline",
+      "clang/direct_unsigned_sub",
+      "gcc/baseline",
+      "gcc/direct_unsigned_sub"
+    ],
+    [
+      "clang/direct_unsigned_sub",
+      "gcc/baseline",
+      "gcc/direct_unsigned_sub",
+      "clang/baseline"
+    ],
+    [
+      "clang/direct_unsigned_sub",
+      "clang/baseline",
+      "gcc/direct_unsigned_sub",
+      "gcc/baseline"
+    ],
+    [
+      "clang/baseline",
+      "gcc/direct_unsigned_sub",
+      "gcc/baseline",
+      "clang/direct_unsigned_sub"
+    ],
+    [
+      "gcc/direct_unsigned_sub",
+      "gcc/baseline",
+      "clang/direct_unsigned_sub",
+      "clang/baseline"
+    ],
+    [
+      "gcc/baseline",
+      "clang/direct_unsigned_sub",
+      "clang/baseline",
+      "gcc/direct_unsigned_sub"
+    ],
+    [
+      "gcc/baseline",
+      "gcc/direct_unsigned_sub",
+      "clang/baseline",
+      "clang/direct_unsigned_sub"
+    ],
+    [
+      "gcc/direct_unsigned_sub",
+      "clang/baseline",
+      "clang/direct_unsigned_sub",
+      "gcc/baseline"
+    ],
+    [
+      "clang/baseline",
+      "clang/direct_unsigned_sub",
+      "gcc/baseline",
+      "gcc/direct_unsigned_sub"
+    ],
+    [
+      "clang/direct_unsigned_sub",
+      "gcc/baseline",
+      "gcc/direct_unsigned_sub",
+      "clang/baseline"
+    ],
+    [
+      "clang/direct_unsigned_sub",
+      "clang/baseline",
+      "gcc/direct_unsigned_sub",
+      "gcc/baseline"
+    ],
+    [
+      "clang/baseline",
+      "gcc/direct_unsigned_sub",
+      "gcc/baseline",
+      "clang/direct_unsigned_sub"
+    ],
+    [
+      "gcc/direct_unsigned_sub",
+      "gcc/baseline",
+      "clang/direct_unsigned_sub",
+      "clang/baseline"
+    ],
+    [
+      "gcc/baseline",
+      "clang/direct_unsigned_sub",
+      "clang/baseline",
+      "gcc/direct_unsigned_sub"
+    ]
+  ],
+  "samples": {
+    "gcc/baseline": [
+      {
+        "wall_ns": 109622027,
+        "wait4_peak_rss_kib": 43520,
+        "sampled_tree_rss_kib": 47808,
+        "sampled_tree_pss_kib": 44057,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 90090355,
+        "wait4_peak_rss_kib": 43512,
+        "sampled_tree_rss_kib": 47920,
+        "sampled_tree_pss_kib": 44103,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 90301967,
+        "wait4_peak_rss_kib": 43812,
+        "sampled_tree_rss_kib": 47904,
+        "sampled_tree_pss_kib": 43889,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 123174943,
+        "wait4_peak_rss_kib": 43752,
+        "sampled_tree_rss_kib": 48100,
+        "sampled_tree_pss_kib": 44166,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 110649040,
+        "wait4_peak_rss_kib": 43768,
+        "sampled_tree_rss_kib": 48052,
+        "sampled_tree_pss_kib": 44027,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 151938092,
+        "wait4_peak_rss_kib": 43876,
+        "sampled_tree_rss_kib": 48080,
+        "sampled_tree_pss_kib": 44143,
+        "smaps_samples": 14,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 128017123,
+        "wait4_peak_rss_kib": 43768,
+        "sampled_tree_rss_kib": 48080,
+        "sampled_tree_pss_kib": 44141,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 144910784,
+        "wait4_peak_rss_kib": 43672,
+        "sampled_tree_rss_kib": 48048,
+        "sampled_tree_pss_kib": 44027,
+        "smaps_samples": 14,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 129042890,
+        "wait4_peak_rss_kib": 43824,
+        "sampled_tree_rss_kib": 47968,
+        "sampled_tree_pss_kib": 44036,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 158312866,
+        "wait4_peak_rss_kib": 43828,
+        "sampled_tree_rss_kib": 47984,
+        "sampled_tree_pss_kib": 44056,
+        "smaps_samples": 15,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 118706164,
+        "wait4_peak_rss_kib": 43840,
+        "sampled_tree_rss_kib": 48172,
+        "sampled_tree_pss_kib": 44048,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 123299739,
+        "wait4_peak_rss_kib": 43536,
+        "sampled_tree_rss_kib": 47856,
+        "sampled_tree_pss_kib": 43167,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 117301148,
+        "wait4_peak_rss_kib": 43548,
+        "sampled_tree_rss_kib": 47820,
+        "sampled_tree_pss_kib": 44066,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 95152416,
+        "wait4_peak_rss_kib": 43880,
+        "sampled_tree_rss_kib": 48100,
+        "sampled_tree_pss_kib": 44224,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 94735864,
+        "wait4_peak_rss_kib": 43532,
+        "sampled_tree_rss_kib": 47824,
+        "sampled_tree_pss_kib": 44041,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 105907372,
+        "wait4_peak_rss_kib": 43832,
+        "sampled_tree_rss_kib": 48044,
+        "sampled_tree_pss_kib": 44049,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      }
+    ],
+    "gcc/direct_unsigned_sub": [
+      {
+        "wall_ns": 117689406,
+        "wait4_peak_rss_kib": 43420,
+        "sampled_tree_rss_kib": 47748,
+        "sampled_tree_pss_kib": 44042,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 120833481,
+        "wait4_peak_rss_kib": 43468,
+        "sampled_tree_rss_kib": 47852,
+        "sampled_tree_pss_kib": 43874,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 99224213,
+        "wait4_peak_rss_kib": 43836,
+        "sampled_tree_rss_kib": 48136,
+        "sampled_tree_pss_kib": 44125,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 130232013,
+        "wait4_peak_rss_kib": 43748,
+        "sampled_tree_rss_kib": 47956,
+        "sampled_tree_pss_kib": 43901,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 110489152,
+        "wait4_peak_rss_kib": 43540,
+        "sampled_tree_rss_kib": 47952,
+        "sampled_tree_pss_kib": 44025,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 124921270,
+        "wait4_peak_rss_kib": 43768,
+        "sampled_tree_rss_kib": 48248,
+        "sampled_tree_pss_kib": 44098,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 157547347,
+        "wait4_peak_rss_kib": 43340,
+        "sampled_tree_rss_kib": 47676,
+        "sampled_tree_pss_kib": 44085,
+        "smaps_samples": 15,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 116356791,
+        "wait4_peak_rss_kib": 43812,
+        "sampled_tree_rss_kib": 48108,
+        "sampled_tree_pss_kib": 44056,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 113039986,
+        "wait4_peak_rss_kib": 43840,
+        "sampled_tree_rss_kib": 48080,
+        "sampled_tree_pss_kib": 44041,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 123118237,
+        "wait4_peak_rss_kib": 43516,
+        "sampled_tree_rss_kib": 47732,
+        "sampled_tree_pss_kib": 43925,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 129794214,
+        "wait4_peak_rss_kib": 43672,
+        "sampled_tree_rss_kib": 48104,
+        "sampled_tree_pss_kib": 44100,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 133594330,
+        "wait4_peak_rss_kib": 43832,
+        "sampled_tree_rss_kib": 48180,
+        "sampled_tree_pss_kib": 43221,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 135268934,
+        "wait4_peak_rss_kib": 43876,
+        "sampled_tree_rss_kib": 48268,
+        "sampled_tree_pss_kib": 44079,
+        "smaps_samples": 13,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 92377370,
+        "wait4_peak_rss_kib": 43828,
+        "sampled_tree_rss_kib": 48116,
+        "sampled_tree_pss_kib": 44218,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 91178835,
+        "wait4_peak_rss_kib": 43756,
+        "sampled_tree_rss_kib": 47908,
+        "sampled_tree_pss_kib": 43991,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 137949717,
+        "wait4_peak_rss_kib": 43556,
+        "sampled_tree_rss_kib": 48108,
+        "sampled_tree_pss_kib": 44241,
+        "smaps_samples": 13,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      }
+    ],
+    "clang/baseline": [
+      {
+        "wall_ns": 120935784,
+        "wait4_peak_rss_kib": 43536,
+        "sampled_tree_rss_kib": 48120,
+        "sampled_tree_pss_kib": 44130,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 114047620,
+        "wait4_peak_rss_kib": 43520,
+        "sampled_tree_rss_kib": 47780,
+        "sampled_tree_pss_kib": 43957,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 84548285,
+        "wait4_peak_rss_kib": 43676,
+        "sampled_tree_rss_kib": 47844,
+        "sampled_tree_pss_kib": 43898,
+        "smaps_samples": 8,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 121217617,
+        "wait4_peak_rss_kib": 43532,
+        "sampled_tree_rss_kib": 47952,
+        "sampled_tree_pss_kib": 43907,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 109359658,
+        "wait4_peak_rss_kib": 43572,
+        "sampled_tree_rss_kib": 48052,
+        "sampled_tree_pss_kib": 44010,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 121175818,
+        "wait4_peak_rss_kib": 43532,
+        "sampled_tree_rss_kib": 47840,
+        "sampled_tree_pss_kib": 44003,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 145320297,
+        "wait4_peak_rss_kib": 43468,
+        "sampled_tree_rss_kib": 47928,
+        "sampled_tree_pss_kib": 44097,
+        "smaps_samples": 13,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 126800839,
+        "wait4_peak_rss_kib": 43672,
+        "sampled_tree_rss_kib": 47912,
+        "sampled_tree_pss_kib": 43995,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 115235514,
+        "wait4_peak_rss_kib": 43452,
+        "sampled_tree_rss_kib": 47836,
+        "sampled_tree_pss_kib": 44016,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 126268747,
+        "wait4_peak_rss_kib": 43556,
+        "sampled_tree_rss_kib": 47880,
+        "sampled_tree_pss_kib": 43994,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 113278064,
+        "wait4_peak_rss_kib": 43684,
+        "sampled_tree_rss_kib": 48052,
+        "sampled_tree_pss_kib": 44124,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 120306263,
+        "wait4_peak_rss_kib": 43680,
+        "sampled_tree_rss_kib": 48056,
+        "sampled_tree_pss_kib": 43105,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 126920228,
+        "wait4_peak_rss_kib": 43552,
+        "sampled_tree_rss_kib": 47968,
+        "sampled_tree_pss_kib": 43985,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 127253123,
+        "wait4_peak_rss_kib": 43556,
+        "sampled_tree_rss_kib": 47688,
+        "sampled_tree_pss_kib": 44003,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 100081077,
+        "wait4_peak_rss_kib": 43528,
+        "sampled_tree_rss_kib": 47948,
+        "sampled_tree_pss_kib": 44065,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 144563123,
+        "wait4_peak_rss_kib": 43552,
+        "sampled_tree_rss_kib": 47784,
+        "sampled_tree_pss_kib": 44048,
+        "smaps_samples": 13,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      }
+    ],
+    "clang/direct_unsigned_sub": [
+      {
+        "wall_ns": 123894048,
+        "wait4_peak_rss_kib": 43524,
+        "sampled_tree_rss_kib": 47796,
+        "sampled_tree_pss_kib": 43969,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 117250002,
+        "wait4_peak_rss_kib": 43636,
+        "sampled_tree_rss_kib": 48136,
+        "sampled_tree_pss_kib": 44050,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 103566787,
+        "wait4_peak_rss_kib": 43436,
+        "sampled_tree_rss_kib": 47708,
+        "sampled_tree_pss_kib": 43826,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 118061952,
+        "wait4_peak_rss_kib": 43560,
+        "sampled_tree_rss_kib": 47912,
+        "sampled_tree_pss_kib": 43943,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 107342991,
+        "wait4_peak_rss_kib": 43684,
+        "sampled_tree_rss_kib": 48188,
+        "sampled_tree_pss_kib": 44041,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 133461847,
+        "wait4_peak_rss_kib": 43340,
+        "sampled_tree_rss_kib": 47760,
+        "sampled_tree_pss_kib": 43920,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 135899581,
+        "wait4_peak_rss_kib": 43420,
+        "sampled_tree_rss_kib": 47852,
+        "sampled_tree_pss_kib": 43987,
+        "smaps_samples": 13,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 122685237,
+        "wait4_peak_rss_kib": 43520,
+        "sampled_tree_rss_kib": 47920,
+        "sampled_tree_pss_kib": 43978,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 103203483,
+        "wait4_peak_rss_kib": 43392,
+        "sampled_tree_rss_kib": 47572,
+        "sampled_tree_pss_kib": 43879,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 129756756,
+        "wait4_peak_rss_kib": 43664,
+        "sampled_tree_rss_kib": 48024,
+        "sampled_tree_pss_kib": 43948,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 109080919,
+        "wait4_peak_rss_kib": 43340,
+        "sampled_tree_rss_kib": 47788,
+        "sampled_tree_pss_kib": 44099,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 128625915,
+        "wait4_peak_rss_kib": 43476,
+        "sampled_tree_rss_kib": 47940,
+        "sampled_tree_pss_kib": 43127,
+        "smaps_samples": 12,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 113264796,
+        "wait4_peak_rss_kib": 43384,
+        "sampled_tree_rss_kib": 47780,
+        "sampled_tree_pss_kib": 43930,
+        "smaps_samples": 11,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 94704336,
+        "wait4_peak_rss_kib": 43664,
+        "sampled_tree_rss_kib": 48180,
+        "sampled_tree_pss_kib": 44166,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 96484743,
+        "wait4_peak_rss_kib": 43524,
+        "sampled_tree_rss_kib": 47848,
+        "sampled_tree_pss_kib": 44164,
+        "smaps_samples": 9,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      },
+      {
+        "wall_ns": 103685395,
+        "wait4_peak_rss_kib": 43604,
+        "sampled_tree_rss_kib": 48092,
+        "sampled_tree_pss_kib": 44192,
+        "smaps_samples": 10,
+        "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269"
+      }
+    ]
+  },
+  "median_wall_ns": {
+    "gcc/baseline": 118003656.0,
+    "gcc/direct_unsigned_sub": 121975859.0,
+    "clang/baseline": 121055801.0,
+    "clang/direct_unsigned_sub": 115257399.0
+  },
+  "invalid_utf8": {
+    "gcc/baseline": {
+      "exit": 1,
+      "stderr": "word-count: input is not valid UTF-8"
+    },
+    "gcc/direct_unsigned_sub": {
+      "exit": 1,
+      "stderr": "word-count: input is not valid UTF-8"
+    },
+    "clang/baseline": {
+      "exit": 1,
+      "stderr": "word-count: input is not valid UTF-8"
+    },
+    "clang/direct_unsigned_sub": {
+      "exit": 1,
+      "stderr": "word-count: input is not valid UTF-8"
+    }
+  },
+  "conditions": {
+    "cpu": 4,
+    "arch": "x86_64",
+    "os": "Linux",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "ac_online": "1",
+    "driver": "intel_pstate",
+    "governor": "powersave",
+    "epp": "performance",
+    "platform_profile": null
+  }
+}

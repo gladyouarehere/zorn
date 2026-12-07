@@ -1073,11 +1073,20 @@ static bool probe_cell(const char *so_path, const char *gen_dir, char **name, ch
         memcpy(&fn, &sym, sizeof(fn));
         d = sym ? fn() : NULL;
     }
-    bool ok = d && d->abi_version == AL_RT_ABI_VERSION && valid_ident(d->cell_name) && is_hex64(d->ir_hash);
-    if (ok && (*name = strdup(d->cell_name))) memcpy(ir, d->ir_hash, HEX + 1);
-    else ok = false;
-    if (!ok) failf(err, "E_LOAD_FAILED", "%s does not describe an agentlang cell (%s)", so_path,
-                   dl ? "no valid descriptor" : "dlopen failed");
+    bool ok = d && d->abi_version == AL_RT_ABI_VERSION && d->descriptor_size == sizeof(*d) &&
+              valid_ident(d->cell_name) && is_hex64(d->ir_hash);
+    if (ok && !d->step) {
+        al_host_error_set(err, "E_USAGE", "--store does not apply to a run-once program");
+        al_host_error_str(err, "flag", "--store");
+        al_host_error_bool(err, "run_once", true);
+        ok = false;
+    } else if (ok && (*name = strdup(d->cell_name))) {
+        memcpy(ir, d->ir_hash, HEX + 1);
+    } else {
+        ok = false;
+    }
+    if (!ok && !err->code) failf(err, "E_LOAD_FAILED", "%s does not describe an agentlang cell (%s)", so_path,
+                                 dl ? "no valid descriptor" : "dlopen failed");
     if (dl) dlclose(dl);
     unlink(path);
     free(path);
@@ -1238,12 +1247,12 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
     s->fault_fn = opts->fault_fn;
     s->fault_user = opts->fault_user;
     char *cell = NULL, *stored = NULL, given_ir[HEX + 1] = "";
-    bool probed = false;
     if (opts->cell && (cfg->so_path || !valid_ident(opts->cell))) {
         failf(err, "E_USAGE", cfg->so_path ? "--expect-cell names a stored cell: give it without a cell .so"
                                            : "--expect-cell needs a cell name ([A-Za-z_][A-Za-z0-9_]*)");
         goto fail;
     }
+    if (cfg->so_path && !probe_cell(cfg->so_path, cfg->gen_dir, &cell, given_ir, err)) goto fail;
     if (opts->dir && opts->dir[0]) {
         s->dir = absolute(opts->dir);
     } else if (opts->cell) {
@@ -1253,8 +1262,6 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
             failf(err, "E_USAGE", "--store without a directory needs the cell to name its default store");
             goto fail;
         }
-        if (!probe_cell(cfg->so_path, cfg->gen_dir, &cell, given_ir, err)) goto fail;
-        probed = true;
         if (!(s->dir = default_dir(cell, err))) goto fail;
     }
     if (!s->dir || !(s->journal_path = fmt_alloc("%s/journal.ndjson", s->dir)) ||
@@ -1320,7 +1327,6 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
     } else {
         record_t *h = &s->recs[s->head];
         if (cfg->so_path) {
-            if (!probed && !probe_cell(cfg->so_path, cfg->gen_dir, &cell, given_ir, err)) goto fail;
             if (strcmp(given_ir, h->ir_hash) != 0) {
                 failf(err, "E_STORE_MISMATCH", "the given cell is not the program of the store's active commit %llu",
                       (unsigned long long)h->seq);

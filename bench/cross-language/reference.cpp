@@ -14,6 +14,8 @@ extern "C" {
 constexpr uint32_t flag_capacity = 33554432;
 #elif defined(AWFY_INPUT_QUEENS) && !defined(AWFY_QUEENS)
 constexpr uint32_t board_capacity = 12;
+#elif defined(AWFY_INPUT_PERMUTE) && !defined(AWFY_PERMUTE)
+constexpr uint32_t permute_capacity = 11;
 #endif
 
 #if defined(AWFY_KERNEL)
@@ -31,6 +33,9 @@ using Workload = Queens;
 #elif defined(AWFY_MANDELBROT)
 #include "mandelbrot.h"
 using Workload = Mandelbrot;
+#elif defined(AWFY_PERMUTE)
+#include "permute.h"
+using Workload = Permute;
 #elif defined(AWFY_STORAGE)
 #include "storage.h"
 using Workload = Storage;
@@ -172,12 +177,56 @@ static uint64_t matched_kernel(uint32_t size) {
     }
     return sum;
 }
+#elif defined(AWFY_MATCHED_PERMUTE)
+struct MatchedPermuter {
+    int32_t count;
+    int32_t v[permute_capacity];
+};
+
+static void matched_swap(MatchedPermuter &p, size_t i, size_t j) {
+    const int32_t tmp = p.v[i];
+    p.v[i] = p.v[j];
+    p.v[j] = tmp;
+}
+
+static void matched_permute(MatchedPermuter &p, size_t n) {
+    p.count += 1;
+    if (n != 0) {
+        const size_t n1 = n - 1;
+        matched_permute(p, n1);
+        // AWFY visits i = n1, n1 - 1, ..., 0.
+        for (size_t i = n; i-- > 0;) {
+            matched_swap(p, n1, i);
+            matched_permute(p, n1);
+            matched_swap(p, n1, i);
+        }
+    }
+}
+
+static uint64_t matched_kernel(uint32_t size) {
+    MatchedPermuter p{};
+    // Distinct elements make every swap move data; AWFY's zero-filled array cannot show one.
+    for (uint32_t i = 0; i < size; ++i) {
+        p.v[i] = static_cast<int32_t>(i);
+    }
+    __asm__ __volatile__("" : "+m"(p) : : "memory");
+    matched_permute(p, size);
+    __asm__ __volatile__("" : "+m"(p) : : "memory");
+    // Every swap is undone after its recursive call, so the array must be restored.
+    for (uint32_t i = 0; i < size; ++i) {
+        if (p.v[i] != static_cast<int32_t>(i)) {
+            return 0;
+        }
+    }
+    return static_cast<uint64_t>(p.count);
+}
 #endif
 
 struct State {
     uint64_t checksum;
     uint32_t size;
-#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS) || defined(AWFY_MANDELBROT) || defined(AWFY_STORAGE)
+#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS) || defined(AWFY_MANDELBROT) || defined(AWFY_STORAGE) || \
+    defined(AWFY_PERMUTE)
     Workload workload;
 #elif defined(AWFY_INPUT_SIEVE)
     bool flags[flag_capacity];
@@ -191,12 +240,14 @@ static void init(void *memory) {
 
 extern "C" int bench_ref_set_size(void *memory, uint32_t size) {
     if (!size) return 0;
-#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS)
+#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS) || defined(AWFY_PERMUTE)
     if (size != AWFY_SIZE) return 0;
 #elif defined(AWFY_INPUT_SIEVE)
     if (size > flag_capacity) return 0;
 #elif defined(AWFY_INPUT_QUEENS)
     if (size > board_capacity) return 0;
+#elif defined(AWFY_INPUT_PERMUTE)
+    if (size > permute_capacity) return 0;
 #endif
     static_cast<State *>(memory)->size = size;
     return 1;
@@ -212,13 +263,13 @@ static void step(void *memory, double) {
 #endif
 #elif defined(AWFY_MATCHED_SIEVE)
     s->checksum = matched_kernel(s->size, s->flags);
-#elif defined(AWFY_MATCHED_QUEENS) || defined(AWFY_MATCHED_MANDELBROT)
+#elif defined(AWFY_MATCHED_QUEENS) || defined(AWFY_MATCHED_MANDELBROT) || defined(AWFY_MATCHED_PERMUTE)
     s->checksum = matched_kernel(s->size);
 #elif defined(AWFY_SIEVE)
     s->checksum = std::any_cast<int32_t>(s->workload.benchmark());
 #elif defined(AWFY_QUEENS)
     s->checksum = std::any_cast<bool>(s->workload.benchmark());
-#elif defined(AWFY_STORAGE)
+#elif defined(AWFY_STORAGE) || defined(AWFY_PERMUTE)
     s->checksum = std::any_cast<int32_t>(s->workload.benchmark());
 #elif defined(AWFY_LIST) || defined(AWFY_LIST_ARENA)
 #if defined(AWFY_LIST)
