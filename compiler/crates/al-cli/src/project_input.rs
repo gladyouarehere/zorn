@@ -1,32 +1,26 @@
 //! Local `.alproj` input (DESIGN.md §10.1). Only the descriptor is UTF-8 here;
 //! member bytes belong to the lexer.
 
-use std::collections::HashSet;
-
-use std::os::unix::fs::MetadataExt;
+use std::collections::{HashMap, HashSet, TryReserveError};
 use std::ffi::CString;
 use std::fmt::Display;
 use std::fs::{File, Metadata};
 use std::io::{self, Read};
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::rc::Rc;
 
 use al_syntax::{ProjectUnit, TypeKind, parse_type};
 use serde::Deserialize;
 use serde_json::{json, value::RawValue};
 
-use crate::output::{EXIT_USAGE, Failure};
+use crate::output::{EXIT_TARGET, EXIT_USAGE, Failure};
 
 const FORMAT: &str = "agentlang.project/v1";
 /// A project that may name itself as a library and list the libraries it imports (DESIGN.md §10.6.6).
 const FORMAT_V2: &str = "agentlang.project/v2";
 /// A project that may declare a version and the library versions it requires (DESIGN.md §10.6.9).
 const FORMAT_V3: &str = "agentlang.project/v3";
-pub(crate) const MAX_MANIFEST_BYTES: usize = 65_536;
-const MAX_SOURCES: usize = 256;
-pub(crate) const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
-/// Entries of one `libraries` list, and distinct library projects in one program input.
-pub(crate) const MAX_LIBRARIES: usize = 64;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -123,14 +117,20 @@ fn satisfies(found: [u64; 3], required: [u64; 3]) -> bool {
 }
 
 fn strings(path: &str, key: &str, raws: Vec<&RawValue>) -> Result<Vec<String>, Failure> {
-    raws.into_iter().enumerate().map(|(index, raw)| serde_json::from_str(raw.get()).map_err(|_| {
-        invalid(path, "schema", format_args!("{key}[{index}] must be a string")).with_detail("index", index.into())
-    })).collect()
+    let mut names = Vec::new();
+    names.try_reserve_exact(raws.len()).map_err(|e| allocation(path, e))?;
+    for (index, raw) in raws.into_iter().enumerate() {
+        names.push(serde_json::from_str(raw.get()).map_err(|_| {
+            invalid(path, "schema", format_args!("{key}[{index}] must be a string")).with_detail("index", index.into())
+        })?);
+    }
+    Ok(names)
 }
 
-fn duplicates(path: &str, key: &str, names: &[String]) -> Result<(), Failure> {
-    let mut seen = HashSet::with_capacity(names.len());
-    for (index, name) in names.iter().enumerate() {
+fn duplicates<'a>(path: &str, key: &str, names: impl ExactSizeIterator<Item = &'a str>) -> Result<(), Failure> {
+    let mut seen = HashSet::new();
+    seen.try_reserve(names.len()).map_err(|e| allocation(path, e))?;
+    for (index, name) in names.enumerate() {
         if !seen.insert(name) {
             return Err(invalid(path, "duplicate", format_args!("{key}[{index}] repeats {name}"))
                 .with_detail("index", index.into()));
@@ -179,10 +179,8 @@ pub(crate) fn descriptor(path: &str, bytes: &[u8]) -> Result<Descriptor, Failure
         }
         Some(ty)
     } else { None };
-    let count = manifest.sources.len();
-    if !(1..=MAX_SOURCES).contains(&count) {
-        let error = limit(path, "source_count", format_args!("expected 1–{MAX_SOURCES} sources"));
-        return Err(if count == 0 { error } else { error.with_detail("index", MAX_SOURCES.into()) });
+    if manifest.sources.is_empty() {
+        return Err(invalid(path, "schema", "expected at least one source"));
     }
     let sources = strings(path, "sources", manifest.sources)?;
     for (index, name) in sources.iter().enumerate() {
@@ -191,7 +189,7 @@ pub(crate) fn descriptor(path: &str, bytes: &[u8]) -> Result<Descriptor, Failure
                 .with_detail("index", index.into()));
         }
     }
-    duplicates(path, "sources", &sources)?;
+    duplicates(path, "sources", sources.iter().map(String::as_str))?;
     let name = match manifest.name {
         None => None,
         Some(raw) => {
@@ -203,23 +201,19 @@ pub(crate) fn descriptor(path: &str, bytes: &[u8]) -> Result<Descriptor, Failure
         }
     };
     let libraries = strings(path, "libraries", manifest.libraries.unwrap_or_default())?;
-    if libraries.len() > MAX_LIBRARIES {
-        return Err(limit(path, "library_count", format_args!("expected at most {MAX_LIBRARIES} libraries"))
-            .with_detail("index", MAX_LIBRARIES.into()));
-    }
     // A listed library is a relative manifest path that may leave the project through `..`.
     for (index, library) in libraries.iter().enumerate() {
         let valid = library.strip_suffix(".alproj").is_some_and(|stem| {
-            let mut parts: Vec<&str> = stem.split('/').collect();
-            let leaf = parts.pop().unwrap_or_default();
-            spelled(leaf) && parts.iter().all(|part| *part == ".." || spelled(part))
+            let mut parts = stem.rsplit('/');
+            let leaf = parts.next().unwrap_or_default();
+            spelled(leaf) && parts.all(|part| part == ".." || spelled(part))
         });
         if !valid {
             return Err(invalid(path, "path", format_args!("invalid .alproj path at libraries[{index}]"))
                 .with_detail("index", index.into()));
         }
     }
-    duplicates(path, "libraries", &libraries)?;
+    duplicates(path, "libraries", libraries.iter().map(String::as_str))?;
     let version = match manifest.version {
         None => None,
         Some(raw) => {
@@ -231,7 +225,9 @@ pub(crate) fn descriptor(path: &str, bytes: &[u8]) -> Result<Descriptor, Failure
         }
     };
     let mut requires = Vec::new();
-    for (index, raw) in manifest.requires.unwrap_or_default().into_iter().enumerate() {
+    let raw_requires = manifest.requires.unwrap_or_default();
+    requires.try_reserve_exact(raw_requires.len()).map_err(|e| allocation(path, e))?;
+    for (index, raw) in raw_requires.into_iter().enumerate() {
         if !raw.get().starts_with('{') {
             return Err(invalid(path, "schema", "expected a requirement object").with_detail("index", index.into()));
         }
@@ -245,12 +241,7 @@ pub(crate) fn descriptor(path: &str, bytes: &[u8]) -> Result<Descriptor, Failure
         }
         requires.push(requirement);
     }
-    if requires.len() > MAX_LIBRARIES {
-        return Err(limit(path, "library_count", format_args!("expected at most {MAX_LIBRARIES} requirements"))
-            .with_detail("index", MAX_LIBRARIES.into()));
-    }
-    let names: Vec<String> = requires.iter().map(|r| r.name.clone()).collect();
-    duplicates(path, "requires", &names)?;
+    duplicates(path, "requires", requires.iter().map(|r| r.name.as_str()))?;
     Ok(Descriptor { sources, name, libraries, version, requires, commands: manifest.commands.unwrap_or(false), element_type })
 }
 
@@ -265,7 +256,7 @@ fn open_at(dir: &File, name: &str, flags: libc::c_int) -> io::Result<File> {
 }
 
 // Pin each directory before looking up its child, and the leaf before opening it for I/O.
-pub(crate) fn read_at(root: &File, mut name: &str, budget: usize) -> io::Result<(Vec<u8>, Metadata)> {
+fn pin_regular(root: &File, mut name: &str) -> io::Result<(File, Metadata)> {
     let mut dir = root;
     let mut child;
     while let Some((part, rest)) = name.split_once('/') {
@@ -278,11 +269,99 @@ pub(crate) fn read_at(root: &File, mut name: &str, budget: usize) -> io::Result<
     if !metadata.is_file() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected a regular file"));
     }
-    // O_PATH does not open a device or FIFO for I/O. Reopen only the pinned regular file.
-    let file = File::open(format!("/proc/self/fd/{}", entry.as_raw_fd()))?;
+    Ok((entry, metadata))
+}
+
+// O_PATH does not open a device or FIFO for I/O. Reopen only the pinned regular file.
+fn open_pinned(entry: &File) -> io::Result<File> {
+    File::open(format!("/proc/self/fd/{}", entry.as_raw_fd()))
+}
+
+// The package reader still uses its own legacy budgets.
+pub(crate) fn read_at(root: &File, name: &str, budget: usize) -> io::Result<(Vec<u8>, Metadata)> {
+    let (entry, metadata) = pin_regular(root, name)?;
+    let file = open_pinned(&entry)?;
     let mut bytes = Vec::new();
     file.take(budget as u64 + 1).read_to_end(&mut bytes)?;
     Ok((bytes, metadata))
+}
+
+const BYTE_QUOTA: &str = "AGENTLANG_PROJECT_INPUT_BYTES";
+
+fn input_resource(path: &str, reason: &str, kind: &str, message: impl Display) -> Failure {
+    Failure::new(EXIT_TARGET, "E_INPUT_RESOURCE", format!("cannot read project input {path}: {message}"),
+        json!({"path": path, "reason": reason, "kind": kind}))
+}
+
+pub(crate) fn allocation(path: &str, error: TryReserveError) -> Failure {
+    input_resource(path, "resource", "memory", error)
+}
+
+fn input_io(path: &str, error: io::Error) -> Failure {
+    match error.raw_os_error() {
+        Some(libc::EMFILE | libc::ENFILE) => input_resource(path, "resource", "file_descriptors", error),
+        Some(libc::ENOMEM) => input_resource(path, "resource", "memory", error),
+        _ => Failure::io(path, "read", &error),
+    }
+}
+
+fn at_index(mut failure: Failure, index: usize) -> Failure {
+    if failure.code == "E_INPUT_RESOURCE" {
+        failure = failure.with_detail("index", index.into());
+    }
+    failure
+}
+
+/// The byte quota is shared by every checkout project read by one command.
+pub(crate) struct InputBudget {
+    limit: Option<u64>,
+    observed: u64,
+}
+
+impl InputBudget {
+    pub(crate) fn from_env() -> Result<Self, Failure> {
+        let limit = std::env::var_os(BYTE_QUOTA).map(|value| {
+            value.to_str().filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|s| s.parse().ok()).ok_or_else(|| {
+                    Failure::new(EXIT_USAGE, "E_USAGE", format!("{BYTE_QUOTA} needs a nonnegative byte count"),
+                        json!({"variable": BYTE_QUOTA}))
+                })
+        }).transpose()?;
+        Ok(Self { limit, observed: 0 })
+    }
+
+    fn read(&mut self, entry: &File, path: &str) -> Result<Vec<u8>, Failure> {
+        let mut file = open_pinned(entry).map_err(|e| input_io(path, e))?;
+        let mut scratch = [0; 64 * 1024];
+        let mut bytes = Vec::new();
+        loop {
+            // Read only one byte beyond the limit, even if the file is larger or grew.
+            let size = self.limit.map_or(scratch.len(), |limit| {
+                limit.saturating_sub(self.observed).saturating_add(1).min(scratch.len() as u64) as usize
+            });
+            let n = match file.read(&mut scratch[..size]) {
+                Ok(0) => return Ok(bytes),
+                Ok(n) => n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(input_io(path, e)),
+            };
+            self.observed = self.observed.checked_add(n as u64).ok_or_else(|| {
+                input_resource(path, "representation", "input_bytes", "total byte count exceeds u64")
+                    .with_detail("limit", u64::MAX.into())
+            })?;
+            if let Some(limit) = self.limit.filter(|&limit| self.observed > limit) {
+                return Err(input_resource(path, "quota", "input_bytes", format_args!("byte quota of {limit} exceeded"))
+                    .with_detail("limit", limit.into()).with_detail("observed", self.observed.into()));
+            }
+            let len = bytes.len() + n; // A Vec length fits in isize and n is at most scratch.len().
+            if len > isize::MAX as usize {
+                return Err(input_resource(path, "representation", "file_bytes", "file does not fit in a native buffer")
+                    .with_detail("limit", (isize::MAX as usize).into()).with_detail("observed", len.into()));
+            }
+            bytes.try_reserve(n).map_err(|e| allocation(path, e))?;
+            bytes.extend_from_slice(&scratch[..n]);
+        }
+    }
 }
 
 /// Returns the root project's `(diagnostic label, original bytes)` in manifest order.
@@ -303,123 +382,155 @@ fn split(path: &str) -> (&str, &str) { path.split_at(path.rfind('/').map_or(0, |
 pub fn read_project_recorded(
     path: &str, mut record: impl FnMut(&str, Metadata),
 ) -> Result<Project, Failure> {
+    read_with_budget(path, &mut InputBudget::from_env()?, |path, metadata| {
+        record(path, metadata);
+        Ok(())
+    })
+}
+
+pub(crate) fn read_with_budget(
+    path: &str,
+    budget: &mut InputBudget,
+    mut record: impl FnMut(&str, Metadata) -> Result<(), Failure>,
+) -> Result<Project, Failure> {
     let (parent, leaf) = split(path);
     let root = File::options().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY)
-        .open(if parent.is_empty() { "." } else { parent }).map_err(|e| Failure::io(path, "read", &e))?;
-    let mut reader = Reader { units: Vec::new(), manifests: Vec::new(), versions: Vec::new(),
-        requires: Vec::new(), files: Vec::new(), remaining: MAX_SOURCE_BYTES, record: &mut record };
-    let (descriptor, _) = reader.unit(&root, parent, leaf, path)?;
-    if descriptor.name.is_some() {
+        .open(if parent.is_empty() { "." } else { parent }).map_err(|e| input_io(path, e))?;
+    let mut reader = Reader {
+        project: Project { units: Vec::new(), manifests: Vec::new(), versions: Vec::new(), requires: Vec::new() },
+        files: HashMap::new(),
+        budget,
+        record: &mut record,
+    };
+    let entry = pin_regular(&root, leaf).map_err(|e| input_io(path, e))?;
+    let (_, libraries) = reader.unit(&root, parent, path, entry)?;
+    if reader.project.units[0].name.is_some() {
         return Err(invalid(path, "library", "a library is not a complete program; import it from a program project"));
     }
-    // Breadth-first over listed libraries: (unit, directory, directory spelling, listed paths).
-    let mut pending = vec![(0usize, root, parent.to_owned(), path.to_owned(), descriptor.libraries)];
-    while let Some((unit, dir, dir_label, manifest, libraries)) = pending.pop() {
-        let mut names: Vec<(String, usize)> = Vec::new();
-        for (index, library) in libraries.iter().enumerate() {
-            let (lib_parent, lib_leaf) = split(library);
+    let mut names: HashMap<String, usize> = HashMap::new();
+    // Read each unit's listed neighbors in order, then visit pending lists in the existing
+    // last-discovered-first order. The first spelling of a shared library owns its diagnostics.
+    let mut pending = vec![(0usize, Rc::new(root), parent.to_owned(), libraries)];
+    while let Some((unit, dir, dir_label, libraries)) = pending.pop() {
+        let mut edges = HashSet::new();
+        let manifest = &reader.project.manifests[unit].0;
+        edges.try_reserve(libraries.len()).map_err(|e| allocation(manifest, e))?;
+        let mut linked = Vec::new();
+        linked.try_reserve_exact(libraries.len()).map_err(|e| allocation(manifest, e))?;
+        for (index, library) in libraries.into_iter().enumerate() {
+            let (lib_parent, lib_leaf) = split(&library);
             let label = format!("{dir_label}{library}");
-            let io = |e| Failure::io(label.as_str(), "read", &e);
-            let lib_dir = if lib_parent.is_empty() { dir.try_clone().map_err(io)? }
-                else { open_dir(&dir, lib_parent.trim_end_matches('/')).map_err(io)? };
-            let lib_label = format!("{dir_label}{lib_parent}");
-            let known = reader.identify(&lib_dir, lib_leaf).map_err(io)?;
-            let lib = match known {
-                Some(existing) => existing,
-                None => {
-                    if reader.units.len() > MAX_LIBRARIES {
-                        return Err(limit(&manifest, "library_count",
-                            format_args!("expected at most {MAX_LIBRARIES} library projects")).with_detail("index", index.into()));
-                    }
-                    let (descriptor, lib) = reader.unit(&lib_dir, &lib_label, lib_leaf, &label)?;
-                    let Some(name) = descriptor.name.clone() else {
-                        return Err(invalid(&manifest, "library", format_args!("libraries[{index}] {label} names no library"))
-                            .with_detail("index", index.into()));
-                    };
-                    if let Some(other) = reader.units.iter().position(|u| u.name.as_deref() == Some(&name)) {
-                        return Err(invalid(&label, "conflict",
-                            format_args!("another library manifest is also named {name}"))
-                            .with_detail("name", name.into()).with_detail("other", reader.manifests[other].0.clone().into()));
-                    }
-                    reader.units[lib].name = Some(name);
-                    pending.push((lib, lib_dir, lib_label, label.clone(), descriptor.libraries));
-                    lib
+            let io = |e| at_index(input_io(&label, e), index);
+            let subdir = if lib_parent.is_empty() { None }
+                else { Some(open_dir(&dir, lib_parent.trim_end_matches('/')).map_err(io)?) };
+            let lib_dir = subdir.as_ref().unwrap_or(&dir);
+            let entry = pin_regular(lib_dir, lib_leaf).map_err(io)?;
+            let id = (entry.1.dev(), entry.1.ino());
+            let lib = if let Some(&known) = reader.files.get(&id) { known } else {
+                let lib_label = format!("{dir_label}{lib_parent}");
+                let (lib, libraries) = reader.unit(lib_dir, &lib_label, &label, entry)
+                    .map_err(|e| {
+                        // A member's own list index takes precedence over the incoming library edge.
+                        if e.details.get("index").is_some() { e } else { at_index(e, index) }
+                    })?;
+                let Some(name) = reader.project.units[lib].name.as_deref() else {
+                    return Err(invalid(&reader.project.manifests[unit].0, "library",
+                        format_args!("libraries[{index}] {label} names no library")).with_detail("index", index.into()));
+                };
+                if let Some(&other) = names.get(name) {
+                    return Err(invalid(&label, "conflict",
+                        format_args!("another library manifest is also named {name}"))
+                        .with_detail("name", name.into())
+                        .with_detail("other", reader.project.manifests[other].0.clone().into()));
                 }
+                names.try_reserve(1).map_err(|e| at_index(allocation(&label, e), index))?;
+                names.insert(name.to_owned(), lib);
+                if !libraries.is_empty() {
+                    let lib_dir = match subdir {
+                        Some(dir) => Rc::new(dir),
+                        None => Rc::clone(&dir),
+                    };
+                    pending.try_reserve(1).map_err(|e| at_index(allocation(&label, e), index))?;
+                    pending.push((lib, lib_dir, lib_label, libraries));
+                }
+                lib
             };
-            let Some(name) = reader.units[lib].name.clone() else {
-                return Err(invalid(&manifest, "library", "a listed manifest is the root program").with_detail("index", index.into()));
+            let manifest = &reader.project.manifests[unit].0;
+            let Some(name) = reader.project.units[lib].name.as_deref() else {
+                return Err(invalid(manifest, "library", "a listed manifest is the root program").with_detail("index", index.into()));
             };
-            if names.iter().any(|(n, _)| *n == name) {
-                return Err(invalid(&manifest, "duplicate", format_args!("libraries[{index}] repeats library {name}"))
+            if !edges.insert(lib) {
+                return Err(invalid(manifest, "duplicate", format_args!("libraries[{index}] repeats library {name}"))
                     .with_detail("index", index.into()));
             }
-            names.push((name, lib));
-            reader.units[unit].libraries.push(lib);
+            linked.push(lib);
         }
+        reader.project.units[unit].libraries = linked;
     }
-    let project = Project { units: reader.units, manifests: reader.manifests, versions: reader.versions, requires: reader.requires };
-    check_versions(&project)?;
-    Ok(project)
+    check_versions_by_name(&reader.project, &names)?;
+    Ok(reader.project)
 }
 
 struct Reader<'r, R> {
-    units: Vec<ProjectUnit>,
-    manifests: Vec<(String, Vec<u8>)>,
-    versions: Vec<Option<String>>,
-    requires: Vec<Vec<Requirement>>,
-    files: Vec<(u64, u64)>,
-    remaining: usize,
+    project: Project,
+    files: HashMap<(u64, u64), usize>,
+    budget: &'r mut InputBudget,
     record: &'r mut R,
 }
 
-impl<R: FnMut(&str, Metadata)> Reader<'_, R> {
-    /// The unit already read from the manifest `leaf` in `dir`, if any.
-    fn identify(&self, dir: &File, leaf: &str) -> io::Result<Option<usize>> {
-        let entry = open_at(dir, leaf, 0)?;
-        let metadata = entry.metadata()?;
-        Ok(self.files.iter().position(|&id| id == (metadata.dev(), metadata.ino())))
-    }
-
-    /// Read one manifest and its members into a new unit.
-    fn unit(&mut self, dir: &File, parent: &str, leaf: &str, path: &str) -> Result<(Descriptor, usize), Failure> {
-        let manifest_io = |e| Failure::io(path, "read", &e);
-        let (bytes, metadata) = read_at(dir, leaf, MAX_MANIFEST_BYTES).map_err(manifest_io)?;
-        if bytes.len() > MAX_MANIFEST_BYTES {
-            return Err(limit(path, "manifest_bytes", format_args!("manifest exceeds {MAX_MANIFEST_BYTES} bytes")));
-        }
-        let mut descriptor = descriptor(path, &bytes)?;
+impl<R: FnMut(&str, Metadata) -> Result<(), Failure>> Reader<'_, R> {
+    /// Read one pinned manifest and its ordered members into a new unit.
+    fn unit(&mut self, dir: &File, parent: &str, path: &str, (entry, metadata): (File, Metadata))
+        -> Result<(usize, Vec<String>), Failure>
+    {
+        let bytes = self.budget.read(&entry, path)?;
+        drop(entry);
+        let descriptor = descriptor(path, &bytes)?;
         let id = (metadata.dev(), metadata.ino());
-        (self.record)(path, metadata);
-        let mut members = Vec::with_capacity(descriptor.sources.len());
-        for (index, name) in descriptor.sources.iter().enumerate() {
-            let result = read_at(dir, name, self.remaining);
+        (self.record)(path, metadata)?;
+        let mut members = Vec::new();
+        members.try_reserve_exact(descriptor.sources.len()).map_err(|e| allocation(path, e))?;
+        for (index, name) in descriptor.sources.into_iter().enumerate() {
             let label = format!("{parent}{name}");
-            let (bytes, metadata) = result.map_err(|e| Failure::io(label.as_str(), "read", &e))?;
-            if bytes.len() > self.remaining {
-                return Err(limit(path, "source_bytes", format_args!("sources exceed {MAX_SOURCE_BYTES} bytes at index {index}"))
-                    .with_detail("index", index.into()));
-            }
-            self.remaining -= bytes.len();
-            (self.record)(&label, metadata);
+            let (entry, metadata) = pin_regular(dir, &name)
+                .map_err(|e| at_index(input_io(&label, e), index))?;
+            let bytes = self.budget.read(&entry, &label).map_err(|e| at_index(e, index))?;
+            (self.record)(&label, metadata).map_err(|e| at_index(e, index))?;
             members.push((label, bytes));
         }
-        self.units.push(ProjectUnit { name: None, members, libraries: Vec::new(), commands: descriptor.commands,
-            element_type: descriptor.element_type.take() });
-        self.manifests.push((path.to_owned(), bytes));
-        self.versions.push(descriptor.version.take());
-        self.requires.push(std::mem::take(&mut descriptor.requires));
-        self.files.push(id);
-        Ok((descriptor, self.units.len() - 1))
+        let project = &mut self.project;
+        project.units.try_reserve(1).and_then(|()| project.manifests.try_reserve(1))
+            .and_then(|()| project.versions.try_reserve(1))
+            .and_then(|()| project.requires.try_reserve(1))
+            .and_then(|()| self.files.try_reserve(1)).map_err(|e| allocation(path, e))?;
+        let index = project.units.len();
+        project.units.push(ProjectUnit { name: descriptor.name, members, libraries: Vec::new(),
+            commands: descriptor.commands, element_type: descriptor.element_type });
+        project.manifests.push((path.to_owned(), bytes));
+        project.versions.push(descriptor.version);
+        project.requires.push(descriptor.requires);
+        self.files.insert(id, index);
+        Ok((index, descriptor.libraries))
     }
 }
 
 /// Every requirement names a library of this program input whose declared version satisfies it.
 pub(crate) fn check_versions(project: &Project) -> Result<(), Failure> {
+    let mut names = HashMap::new();
+    names.try_reserve(project.units.len()).map_err(|e| allocation(&project.manifests[0].0, e))?;
+    for (index, unit) in project.units.iter().enumerate().skip(1) {
+        if let Some(name) = &unit.name { names.insert(name.as_str(), index); }
+    }
+    check_versions_by_name(project, &names)
+}
+
+fn check_versions_by_name<K: std::borrow::Borrow<str> + Eq + std::hash::Hash>(
+    project: &Project, names: &HashMap<K, usize>,
+) -> Result<(), Failure> {
     for (index, requirements) in project.requires.iter().enumerate() {
         for requirement in requirements {
-            let library = project.units.iter().enumerate().skip(1)
-                .find(|(_, unit)| unit.name.as_deref() == Some(requirement.name.as_str()));
-            let declared = library.map(|(i, _)| project.versions[i].as_deref());
+            let library = names.get(requirement.name.as_str()).copied();
+            let declared = library.map(|i| project.versions[i].as_deref());
             let (reason, found) = match declared {
                 None => ("missing", None),
                 Some(None) => ("unversioned", None),
@@ -430,7 +541,7 @@ pub(crate) fn check_versions(project: &Project) -> Result<(), Failure> {
             return Err(Failure::new(EXIT_USAGE, "E_LIBRARY_VERSION",
                 format!("library {} is {reason}: {} required", requirement.name, requirement.version),
                 json!({"path": project.manifests[index].0, "name": requirement.name, "required": requirement.version,
-                    "found": found, "reason": reason, "library": library.map(|(i, _)| project.manifests[i].0.clone())})));
+                    "found": found, "reason": reason, "library": library.map(|i| &project.manifests[i].0)})));
         }
     }
     Ok(())
@@ -438,8 +549,9 @@ pub(crate) fn check_versions(project: &Project) -> Result<(), Failure> {
 
 /// Open a relative directory path one component at a time, refusing links like a member path.
 fn open_dir(root: &File, path: &str) -> io::Result<File> {
-    let mut dir = root.try_clone()?;
-    for part in path.split('/') { dir = open_at(&dir, part, libc::O_DIRECTORY)?; }
+    let mut parts = path.split('/');
+    let mut dir = open_at(root, parts.next().unwrap_or_default(), libc::O_DIRECTORY)?;
+    for part in parts { dir = open_at(&dir, part, libc::O_DIRECTORY)?; }
     Ok(dir)
 }
 
@@ -559,7 +671,7 @@ mod tests {
     }
 
     #[test]
-    fn manifest_byte_limit_is_inclusive() {
+    fn manifest_whitespace_can_exceed_the_old_limit() {
         let tmp = Scratch::new("project-manifest-limit").unwrap();
         let path = tmp.0.join("work.alproj");
         fs::write(tmp.0.join("a.al"), b"a").unwrap();
@@ -569,15 +681,15 @@ mod tests {
         assert_eq!(read(&path).unwrap()[0].1, b"a");
         bytes.push(b' ');
         fs::write(&path, bytes).unwrap();
-        assert_eq!(usage(&path, "limit", None).details["limit"], "manifest_bytes");
+        assert_eq!(read(&path).unwrap()[0].1, b"a");
     }
 
     #[test]
-    fn source_count_is_one_through_256_distinct_spellings() {
+    fn source_lists_are_nonempty_and_can_exceed_256_distinct_spellings() {
         let tmp = Scratch::new("project-count").unwrap();
         let path = tmp.0.join("work.alproj");
         manifest(&path, json!([]));
-        assert_eq!(usage(&path, "limit", None).details["limit"], "source_count");
+        usage(&path, "schema", None);
         let mut names = Vec::new();
         for i in 0..=255u8 {
             let name = format!("{i}.al");
@@ -589,12 +701,15 @@ mod tests {
         assert_eq!(members.len(), 256);
         for (i, (_, bytes)) in members.iter().enumerate() { assert_eq!(bytes, &[i as u8]); }
         names.push("extra.al".into());
+        fs::write(tmp.0.join("extra.al"), b"last").unwrap();
         manifest(&path, names);
-        assert_eq!(usage(&path, "limit", Some(256)).details["limit"], "source_count");
+        let members = read(&path).unwrap();
+        assert_eq!(members.len(), 257);
+        assert_eq!(members[256].1, b"last");
     }
 
     #[test]
-    fn actual_source_bytes_share_one_inclusive_budget() {
+    fn actual_bytes_share_one_inclusive_budget() {
         let tmp = Scratch::new("project-bytes").unwrap();
         let path = tmp.0.join("work.alproj");
         let tail = tmp.0.join("tail.al");
@@ -602,12 +717,17 @@ mod tests {
         fs::write(tmp.0.join("last.al"), [7]).unwrap();
         fs::write(&tail, []).unwrap();
         manifest(&path, ["large.al", "last.al", "tail.al"]);
-        let members = read(&path).unwrap();
+        let limit = fs::metadata(&path).unwrap().len() + 8 * 1024 * 1024;
+        let read = || read_with_budget(path.to_str().unwrap(), &mut InputBudget { limit: Some(limit), observed: 0 }, |_, _| Ok(()));
+        let members = read().unwrap().units.pop().unwrap().members;
         assert_eq!(members[0].1.len(), 8 * 1024 * 1024 - 1);
         assert_eq!(members[1].1, [7]);
         assert!(members[2].1.is_empty());
         fs::write(tail, [8]).unwrap();
-        assert_eq!(usage(&path, "limit", Some(2)).details["limit"], "source_bytes");
+        let error = read().err().unwrap();
+        assert_eq!((error.exit, error.code.as_str()), (EXIT_TARGET, "E_INPUT_RESOURCE"));
+        assert_eq!(error.details, json!({"path": tmp.0.join("tail.al"), "reason":"quota", "kind":"input_bytes",
+            "limit": limit, "observed": limit + 1, "index": 2}));
     }
 
     #[test]

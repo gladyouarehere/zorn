@@ -1,5 +1,30 @@
 # Large local input contract (A85)
 
+Run the generated checkout and live-edit scenario with Python 3, a built CLI
+and host, and a working native toolchain.
+
+```sh
+make all
+python3 -B tests/projects/large-input-contract/checkout.py compiler/target/debug/agentlang
+```
+
+The scenario also runs as part of the `project_cli` Cargo test. Use
+`-- --nocapture` to see its JSON measurements. It runs `check`, `pack`, `ir`,
+`build`, and `run` on a generated checkout with 325 source members and 66
+libraries, verifies IR against independently flattened source, and exercises
+`diff`, `prepare`, and a live `apply` against the exact base. The report
+includes byte counts for source, manifests, and an unlisted asset, along with
+the checked declaration count and peak child RSS in KiB across the scenario.
+The host runs paused, so the test can check state before and after the edit.
+
+Set `AGENTLANG_PROJECT_INPUT_BYTES` to a nonnegative decimal byte count to
+bound checkout manifests and source members read by one CLI invocation.
+Unset it for unrestricted checkout reads. The cap includes JSON whitespace
+and transitive library inputs, including listed libraries that the source
+doesn't import. The two project operands of `diff` and `prepare` share the
+same cap. The quota scenario checks that a refusal leaves an existing
+bundle intact.
+
 Run the reference checks with Python 3 and the standard library.
 
 ```sh
