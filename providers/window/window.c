@@ -27,13 +27,15 @@
 
 enum { WINDOW_OPEN, WINDOW_PRESS, WINDOW_RELEASE, WINDOW_RESIZE, WINDOW_CLOSE, WINDOW_ERROR, WINDOW_FRAME };
 typedef uint32_t packet_t[3];
-typedef struct { int fd; SDL_atomic_t redraw; } window_peer_t;
+typedef struct { int fd; bool scene; SDL_atomic_t redraw; } window_peer_t;
 
 static bool send_event(int fd, uint32_t type, uint32_t a, uint32_t b)
 {
     const packet_t packet = {type, a, b};
     return send(fd, packet, sizeof packet, MSG_NOSIGNAL) == (ssize_t)sizeof packet;
 }
+
+#include "scene.inc"
 
 /* Forward before SDL can queue or coalesce events; backpressure closes the stream. */
 static int SDLCALL forward_event(void *data, SDL_Event *event)
@@ -50,14 +52,22 @@ static int SDLCALL forward_event(void *data, SDL_Event *event)
             uint32_t w = (uint32_t)event->window.data1, h = (uint32_t)event->window.data2;
             sent = w && h && w <= EVENT_ARG_MAX && h <= EVENT_ARG_MAX && send_event(fd, WINDOW_RESIZE, w, h);
             if (sent) SDL_AtomicSet(&peer->redraw, 1);
-        } else if (event->window.event == SDL_WINDOWEVENT_CLOSE)
+        } else if (event->window.event == SDL_WINDOWEVENT_CLOSE) {
             sent = send_event(fd, WINDOW_CLOSE, 0, 0);
+        } else if (peer->scene && (event->window.event == SDL_WINDOWEVENT_EXPOSED ||
+                                  event->window.event == SDL_WINDOWEVENT_RESTORED
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+                                  || event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED
+#endif
+                                  )) {
+            SDL_AtomicSet(&peer->redraw, 1);
+        }
     }
     if (!sent) (void)shutdown(fd, SHUT_RDWR);
     return 0;
 }
 
-static SDL_Window *open_window(int fd, uint32_t width, uint32_t height)
+static SDL_Window *open_window(int fd, uint32_t width, uint32_t height, bool scene)
 {
     /* Keep SIGTERM available to the supervisor even if the display stops responding. */
     SDL_SetHintWithPriority(SDL_HINT_NO_SIGNAL_HANDLERS, "1", SDL_HINT_OVERRIDE);
@@ -71,8 +81,10 @@ static SDL_Window *open_window(int fd, uint32_t width, uint32_t height)
         (void)send_event(fd, WINDOW_ERROR, ENODEV, 0);
         return NULL;
     }
+    uint32_t flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE;
+    if (scene) flags |= SDL_WINDOW_ALLOW_HIGHDPI;
     SDL_Window *window = SDL_CreateWindow("agentlang", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-                                          (int)width, (int)height, SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE);
+                                          (int)width, (int)height, flags);
     if (!window) {
         fprintf(stderr, "window SDL create: %s\n", SDL_GetError());
         (void)send_event(fd, WINDOW_ERROR, EIO, 0);
@@ -106,18 +118,29 @@ static void serve(int fd)
     struct pollfd fds[] = {{fd, POLLIN, 0}, {-1, POLLIN, 0}};
     if (poll(fds, 1, -1) <= 0 || fds[0].revents != POLLIN) return;
     packet_t request;
-    ssize_t n = recv(fd, request, sizeof request, MSG_TRUNC);
-    if (n != (ssize_t)sizeof request || request[0] != WINDOW_OPEN) {
+    int view_fd = -1;
+    if (!receive_open(fd, request, &view_fd)) {
+        if (view_fd >= 0) close(view_fd);
         (void)send_event(fd, WINDOW_ERROR, EPROTO, 0);
         return;
     }
     if (!request[1] || !request[2] || request[1] > OPEN_DIM_MAX || request[2] > OPEN_DIM_MAX) {
+        if (view_fd >= 0) close(view_fd);
         (void)send_event(fd, WINDOW_ERROR, EINVAL, 0);
         return;
     }
 
-    SDL_Window *window = open_window(fd, request[1], request[2]);
-    if (window) {
+    bool scene = request[0] == SCENE_OPEN;
+    SDL_Window *window = open_window(fd, request[1], request[2], scene);
+    if (window && scene) {
+        window_peer_t peer = {.fd = fd, .scene = true};
+        SDL_SetEventFilter(forward_event, &peer);
+        SDL_ShowWindow(window);
+        SDL_AtomicSet(&peer.redraw, 1);
+        serve_scene(fd, x11_display_fd(window), view_fd, window, &peer);
+        SDL_SetEventFilter(NULL, NULL);
+        SDL_DestroyWindow(window);
+    } else if (window) {
         SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
         if (!renderer || !draw_frame(renderer, NULL)) {
             fprintf(stderr, "window SDL renderer: %s\n", SDL_GetError());
@@ -174,6 +197,7 @@ static void serve(int fd)
         if (renderer) SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
     }
+    if (view_fd >= 0) close(view_fd);
     SDL_Quit();
 }
 

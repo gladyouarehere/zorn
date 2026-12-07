@@ -1,0 +1,442 @@
+{
+  "schema": "agentlang.live-edit/v1",
+  "plan_sha256": "3d613d257681b9b01521895682c3153684587fcddb15c7838fe6ca9ef67a1249",
+  "clock": {
+    "source": "CLOCK_MONOTONIC",
+    "domain": "synthetic-boot"
+  },
+  "samples": [
+    {
+      "id": "wall",
+      "request_ns": 10000000,
+      "request_sha256": "9a60dedd622a39072222530c2e8fec76ca7b4f65b9be4b9ce5f023439ba984fe",
+      "finished_ns": 510000000,
+      "outcome": "ok",
+      "binding": {
+        "at_ns": 45000000,
+        "scope": "scene/wall#7/fill"
+      },
+      "stages": {
+        "patch_ready": 310000000,
+        "verified": 410000000,
+        "built": null,
+        "committed": 510000000
+      },
+      "watch": {
+        "started_ns": 9999998,
+        "ended_ns": 2010000000,
+        "session_start": "run-wall",
+        "session_end": "run-wall",
+        "restarts": 0,
+        "edits": [
+          {
+            "at_ns": 510000000,
+            "scope": "scene/wall#7/fill",
+            "class": "state"
+          }
+        ],
+        "protected_changes": 0,
+        "readings": [
+          {
+            "observed_ns": 9999999,
+            "presented_ns": null,
+            "session": "run-wall",
+            "channel": "pixel",
+            "sha256": "3d4c41dfdd914b700f2b6dea77948e324fc826ac180a3299ac826a1d3a30154c",
+            "protected_sha256": "7ed2b487c15846e850e06cfb8db32d4b21084e5d14b12d588eba3cc785dc9e21"
+          },
+          {
+            "observed_ns": 1010000000,
+            "presented_ns": 1007000000,
+            "session": "run-wall",
+            "channel": "pixel",
+            "sha256": "d75458ec526f75784cf28b74ec336fc5329d3e404819518d3447ebd50f0ba54d",
+            "protected_sha256": "7ed2b487c15846e850e06cfb8db32d4b21084e5d14b12d588eba3cc785dc9e21"
+          },
+          {
+            "observed_ns": 2010000000,
+            "presented_ns": null,
+            "session": "run-wall",
+            "channel": "pixel",
+            "sha256": "d75458ec526f75784cf28b74ec336fc5329d3e404819518d3447ebd50f0ba54d",
+            "protected_sha256": "7ed2b487c15846e850e06cfb8db32d4b21084e5d14b12d588eba3cc785dc9e21"
+          }
+        ],
+        "triggered_ns": null
+      },
+      "visible_ack_ns": null,
+      "metrics": {
+        "stalls": 0,
+        "dropped_inputs": 0,
+        "bytes_read": 384,
+        "bytes_returned": 1024,
+        "tool_calls": 3,
+        "peak_rss_bytes": 1048576,
+        "index_build_ns": 0,
+        "index_update_ns": 12000000,
+        "agent_elapsed_ns": 0,
+        "agent_wait_ns": 0,
+        "agent_reasoning_ns": 0
+      }
+    },
+    {
+      "id": "miss",
+      "request_ns": 3000000000,
+      "request_sha256": "0a88045450560f3b3d80d7ed2a4a889d324fe176b75da0f4edbcf7081b9bd903",
+      "finished_ns": 5000000000,
+      "outcome": "timeout",
+      "binding": {
+        "at_ns": 3035000000,
+        "scope": "scene/player#1/fill"
+      },
+      "stages": {
+        "patch_ready": null,
+        "verified": null,
+        "built": null,
+        "committed": null
+      },
+      "watch": {
+        "started_ns": 2999999998,
+        "ended_ns": 5000000000,
+        "session_start": "run-miss",
+        "session_end": "run-miss",
+        "restarts": 0,
+        "edits": [],
+        "protected_changes": 0,
+        "readings": [
+          {
+            "observed_ns": 2999999999,
+            "presented_ns": null,
+            "session": "run-miss",
+            "channel": "pixel",
+            "sha256": "70846e6c4512de7d5add123a7f29eb3c8e7dad72de4d87f1c0eb9e7e12bb57c5",
+            "protected_sha256": "67198e215f8dd7ed85d2c4188e8c1f8a5de68cae2f6996b0fad23638d5cc6e07"
+          },
+          {
+            "observed_ns": 5000000000,
+            "presented_ns": null,
+            "session": "run-miss",
+            "channel": "pixel",
+            "sha256": "70846e6c4512de7d5add123a7f29eb3c8e7dad72de4d87f1c0eb9e7e12bb57c5",
+            "protected_sha256": "67198e215f8dd7ed85d2c4188e8c1f8a5de68cae2f6996b0fad23638d5cc6e07"
+          }
+        ],
+        "triggered_ns": null
+      },
+      "visible_ack_ns": null,
+      "metrics": {
+        "stalls": 2,
+        "dropped_inputs": 1,
+        "bytes_read": 384,
+        "bytes_returned": 1024,
+        "tool_calls": 3,
+        "peak_rss_bytes": 1048576,
+        "index_build_ns": 0,
+        "index_update_ns": 0,
+        "agent_elapsed_ns": 0,
+        "agent_wait_ns": 0,
+        "agent_reasoning_ns": 0
+      }
+    },
+    {
+      "id": "slow-rule",
+      "request_ns": 6000000000,
+      "request_sha256": "bb8c95c1657c3c7e9995ef2f86a8dadb7c28c013ad5366e7a371692de454c38d",
+      "finished_ns": 6900000000,
+      "outcome": "ok",
+      "binding": {
+        "at_ns": 6035000000,
+        "scope": "rules::collect"
+      },
+      "stages": {
+        "patch_ready": 6300000000,
+        "verified": 6400000000,
+        "built": 6450000000,
+        "committed": 6900000000
+      },
+      "watch": {
+        "started_ns": 5999999998,
+        "ended_ns": 8000000000,
+        "session_start": "run-slow-rule",
+        "session_end": "run-slow-rule",
+        "restarts": 0,
+        "edits": [
+          {
+            "at_ns": 6900000000,
+            "scope": "rules::collect",
+            "class": "code"
+          }
+        ],
+        "protected_changes": 0,
+        "readings": [
+          {
+            "observed_ns": 5999999999,
+            "presented_ns": null,
+            "session": "run-slow-rule",
+            "channel": "gameplay",
+            "sha256": "a8470e92736b78411fe7ffef7afcbbe872ba0cc50eb70cb24fd632e0abe70436",
+            "protected_sha256": "c14089f13e1805bdb1229acb4663ccdb0c20d2f3a1c805ed6e4bea07e978068e"
+          },
+          {
+            "observed_ns": 7060000000,
+            "presented_ns": 7057000000,
+            "session": "run-slow-rule",
+            "channel": "gameplay",
+            "sha256": "532ddfcc4bf155b417e0a84f7852f7e8ee785e5972368e5ff477911b7656c12f",
+            "protected_sha256": "c14089f13e1805bdb1229acb4663ccdb0c20d2f3a1c805ed6e4bea07e978068e"
+          },
+          {
+            "observed_ns": 8000000000,
+            "presented_ns": null,
+            "session": "run-slow-rule",
+            "channel": "gameplay",
+            "sha256": "532ddfcc4bf155b417e0a84f7852f7e8ee785e5972368e5ff477911b7656c12f",
+            "protected_sha256": "c14089f13e1805bdb1229acb4663ccdb0c20d2f3a1c805ed6e4bea07e978068e"
+          }
+        ],
+        "triggered_ns": null
+      },
+      "visible_ack_ns": null,
+      "metrics": {
+        "stalls": 0,
+        "dropped_inputs": 0,
+        "bytes_read": 384,
+        "bytes_returned": 1024,
+        "tool_calls": 3,
+        "peak_rss_bytes": 1048576,
+        "index_build_ns": 0,
+        "index_update_ns": 0,
+        "agent_elapsed_ns": 0,
+        "agent_wait_ns": 0,
+        "agent_reasoning_ns": 0
+      }
+    },
+    {
+      "id": "lookalikes",
+      "request_ns": 9000000000,
+      "request_sha256": "3c423726351c858423bc256897476b18dbd052e04b7714cb2319572063e48d3b",
+      "finished_ns": 9100000000,
+      "outcome": "ambiguous",
+      "binding": null,
+      "stages": {
+        "patch_ready": null,
+        "verified": null,
+        "built": null,
+        "committed": null
+      },
+      "watch": {
+        "started_ns": 8999999998,
+        "ended_ns": 11000000000,
+        "session_start": "run-lookalikes",
+        "session_end": "run-lookalikes",
+        "restarts": 0,
+        "edits": [],
+        "protected_changes": 0,
+        "readings": [
+          {
+            "observed_ns": 8999999999,
+            "presented_ns": null,
+            "session": "run-lookalikes",
+            "channel": "gameplay",
+            "sha256": "d215e590295113d9640d1f76a705a9e4ff8dd15b937a8fa3ea39b9b3584c0d70",
+            "protected_sha256": "539f75488c62381d03d300ba46bdd48c6ad874fb39787ac9f6075e2c6bc44c8b"
+          },
+          {
+            "observed_ns": 11000000000,
+            "presented_ns": null,
+            "session": "run-lookalikes",
+            "channel": "gameplay",
+            "sha256": "d215e590295113d9640d1f76a705a9e4ff8dd15b937a8fa3ea39b9b3584c0d70",
+            "protected_sha256": "539f75488c62381d03d300ba46bdd48c6ad874fb39787ac9f6075e2c6bc44c8b"
+          }
+        ],
+        "triggered_ns": null
+      },
+      "visible_ack_ns": null,
+      "metrics": {
+        "stalls": 0,
+        "dropped_inputs": 0,
+        "bytes_read": 384,
+        "bytes_returned": 1024,
+        "tool_calls": 3,
+        "peak_rss_bytes": 1048576,
+        "index_build_ns": 0,
+        "index_update_ns": 0,
+        "agent_elapsed_ns": 0,
+        "agent_wait_ns": 0,
+        "agent_reasoning_ns": 0
+      }
+    },
+    {
+      "id": "stale",
+      "request_ns": 12000000000,
+      "request_sha256": "d6c87a1098637b26592a8224a99652f8d7316c0f7ed33bbe74f22ca3af2f59a4",
+      "finished_ns": 12100000000,
+      "outcome": "refused",
+      "binding": null,
+      "stages": {
+        "patch_ready": null,
+        "verified": null,
+        "built": null,
+        "committed": null
+      },
+      "watch": {
+        "started_ns": 11999999998,
+        "ended_ns": 14000000000,
+        "session_start": "run-stale",
+        "session_end": "run-stale",
+        "restarts": 0,
+        "edits": [],
+        "protected_changes": 0,
+        "readings": [
+          {
+            "observed_ns": 11999999999,
+            "presented_ns": null,
+            "session": "run-stale",
+            "channel": "pixel",
+            "sha256": "8fa5648479138655d7b02c6e85d12e597298d930136572e4cdb380a605a61de1",
+            "protected_sha256": "77040461c4c96e99ac3e5a41e804eb28922f26712e74006f99b54bd127c67a17"
+          },
+          {
+            "observed_ns": 14000000000,
+            "presented_ns": null,
+            "session": "run-stale",
+            "channel": "pixel",
+            "sha256": "8fa5648479138655d7b02c6e85d12e597298d930136572e4cdb380a605a61de1",
+            "protected_sha256": "77040461c4c96e99ac3e5a41e804eb28922f26712e74006f99b54bd127c67a17"
+          }
+        ],
+        "triggered_ns": null
+      },
+      "visible_ack_ns": null,
+      "metrics": {
+        "stalls": 0,
+        "dropped_inputs": 0,
+        "bytes_read": 384,
+        "bytes_returned": 1024,
+        "tool_calls": 3,
+        "peak_rss_bytes": 1048576,
+        "index_build_ns": 0,
+        "index_update_ns": 0,
+        "agent_elapsed_ns": 0,
+        "agent_wait_ns": 0,
+        "agent_reasoning_ns": 0
+      }
+    },
+    {
+      "id": "new-note",
+      "request_ns": 15000000000,
+      "request_sha256": "f3af532308604186e4e75356d359753e42fb2a146c3d79791371dc1ae436b205",
+      "finished_ns": 15500000000,
+      "outcome": "ok",
+      "binding": {
+        "at_ns": 15035000000,
+        "scope": "score::State/rhythm"
+      },
+      "stages": {
+        "patch_ready": 15300000000,
+        "verified": 15400000000,
+        "built": 15450000000,
+        "committed": 15500000000
+      },
+      "watch": {
+        "started_ns": 14999999998,
+        "ended_ns": 17000000000,
+        "session_start": "run-new-note",
+        "session_end": "run-new-note",
+        "restarts": 0,
+        "edits": [
+          {
+            "at_ns": 15500000000,
+            "scope": "score::State/rhythm",
+            "class": "schema"
+          }
+        ],
+        "protected_changes": 0,
+        "readings": [
+          {
+            "observed_ns": 14999999999,
+            "presented_ns": null,
+            "session": "run-new-note",
+            "channel": "audio",
+            "sha256": "9071eeab6d5170d8d91ab2dd4993ecdcdd9629e2be9453fe22d32db842a4daed",
+            "protected_sha256": "c9d08bc7cfddefa8488a3dee6fad7775a40955b193800adf2a810d91322b62ae"
+          },
+          {
+            "observed_ns": 15805000000,
+            "presented_ns": 15802000000,
+            "session": "run-new-note",
+            "channel": "audio",
+            "sha256": "cdaac9de6da728a0de35bd7b515b77da0d1326df9fb2f4bf41514432adb8539a",
+            "protected_sha256": "c9d08bc7cfddefa8488a3dee6fad7775a40955b193800adf2a810d91322b62ae"
+          },
+          {
+            "observed_ns": 17000000000,
+            "presented_ns": null,
+            "session": "run-new-note",
+            "channel": "audio",
+            "sha256": "cdaac9de6da728a0de35bd7b515b77da0d1326df9fb2f4bf41514432adb8539a",
+            "protected_sha256": "c9d08bc7cfddefa8488a3dee6fad7775a40955b193800adf2a810d91322b62ae"
+          }
+        ],
+        "triggered_ns": 15800000000
+      },
+      "visible_ack_ns": null,
+      "metrics": {
+        "stalls": 0,
+        "dropped_inputs": 0,
+        "bytes_read": 384,
+        "bytes_returned": 1024,
+        "tool_calls": 3,
+        "peak_rss_bytes": 1048576,
+        "index_build_ns": 12000000,
+        "index_update_ns": 0,
+        "agent_elapsed_ns": 300000000,
+        "agent_wait_ns": null,
+        "agent_reasoning_ns": 100000000
+      }
+    },
+    {
+      "id": "ticks-al",
+      "started_ns": 18000000000,
+      "finished_ns": 18240000000,
+      "outcome": "ok",
+      "units": 240,
+      "output_sha256": "0ec81d1895c36323f0a218409e2629f97f204501b7c2250a10f86b014e4484af",
+      "metrics": {
+        "stalls": 0,
+        "dropped_inputs": 0,
+        "bytes_read": 0,
+        "bytes_returned": 0,
+        "tool_calls": 0,
+        "peak_rss_bytes": 1048576,
+        "index_build_ns": 0,
+        "index_update_ns": 0,
+        "agent_elapsed_ns": 0,
+        "agent_wait_ns": 0,
+        "agent_reasoning_ns": 0
+      }
+    },
+    {
+      "id": "ticks-c",
+      "started_ns": 19000000000,
+      "finished_ns": 19120000000,
+      "outcome": "ok",
+      "units": 240,
+      "output_sha256": "0ec81d1895c36323f0a218409e2629f97f204501b7c2250a10f86b014e4484af",
+      "metrics": {
+        "stalls": 0,
+        "dropped_inputs": 0,
+        "bytes_read": 0,
+        "bytes_returned": 0,
+        "tool_calls": 0,
+        "peak_rss_bytes": 1048576,
+        "index_build_ns": 0,
+        "index_update_ns": 0,
+        "agent_elapsed_ns": 0,
+        "agent_wait_ns": 0,
+        "agent_reasoning_ns": 0
+      }
+    }
+  ]
+}

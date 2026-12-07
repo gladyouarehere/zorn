@@ -1,0 +1,193 @@
+{
+  "open": [
+    {
+      "name": "existing small window", "size": [640, 480],
+      "backend_limit": [16384, 16384], "charge": 1228800, "budget": 134217728,
+      "expect": {"open": "queued"}
+    },
+    {
+      "name": "native 4K window", "size": [3840, 2160],
+      "backend_limit": [16384, 16384], "charge": 33177600, "budget": 134217728,
+      "expect": {"open": "queued"}
+    },
+    {
+      "name": "native 8K window", "size": [7680, 4320],
+      "backend_limit": [16384, 16384], "charge": 132710400, "budget": 268435456,
+      "expect": {"open": "queued"}
+    },
+    {
+      "name": "wide window on supporting backend", "size": [8193, 200],
+      "backend_limit": [16384, 8192], "charge": 6554400, "budget": 134217728,
+      "expect": {"open": "queued"}
+    },
+    {
+      "name": "same wide window refused by backend", "size": [8193, 200],
+      "backend_limit": [8192, 8192], "charge": 6554400, "budget": 134217728,
+      "expect": {"open": "queued", "event": {"kind": 5, "a": "ENOTSUP", "b": 0}}
+    },
+    {
+      "name": "window refused by budget", "size": [7680, 4320],
+      "backend_limit": [16384, 16384], "charge": 132710400, "budget": 67108864,
+      "expect": {"open": "queued", "event": {"kind": 5, "a": "ENOSPC", "b": 0}}
+    },
+    {
+      "name": "zero window axis", "size": [640, 0],
+      "expect": {"open": "invalid_handle"}
+    },
+    {
+      "name": "window axis exceeds packed representation", "size": [16777216, 200],
+      "expect": {"open": "invalid_handle"}
+    }
+  ],
+  "resize": [
+    {"name": "wide resize", "size": [8193, 200], "expect": 844562385862856},
+    {"name": "last representable resize", "size": [16777215, 16777215], "expect": 1125899906842623},
+    {"name": "wide resize would truncate", "size": [16777217, 200], "expect": 1407376141844480},
+    {"name": "zero resize axis", "size": [640, 0], "expect": 1407375252652032}
+  ],
+  "present": [
+    {
+      "name": "legacy maximum", "size": [128, 128], "length": 65536, "budget": 1048576,
+      "expect": {"result": 0, "stride": 512, "length": 65536}
+    },
+    {
+      "name": "one pixel past legacy maximum", "size": [129, 128], "length": 66048, "budget": 1048576,
+      "expect": {"result": 0, "stride": 516, "length": 66048}
+    },
+    {
+      "name": "320 by 200", "size": [320, 200], "length": 256000, "budget": 1048576,
+      "expect": {"result": 0, "stride": 1280, "length": 256000}
+    },
+    {
+      "name": "native 4K", "size": [3840, 2160], "length": 33177600, "budget": 67108864,
+      "expect": {"result": 0, "stride": 15360, "length": 33177600}
+    },
+    {
+      "name": "native 8K", "size": [7680, 4320], "length": 132710400, "budget": 134217728,
+      "expect": {"result": 0, "stride": 30720, "length": 132710400}
+    },
+    {
+      "name": "axis above 8192", "size": [8193, 200], "length": 6554400, "budget": 8388608,
+      "expect": {"result": 0, "stride": 32772, "length": 6554400}
+    },
+    {
+      "name": "frame representation independent of packed resize", "size": [16777216, 1],
+      "length": 67108864, "budget": 67108864,
+      "expect": {"result": 0, "stride": 67108864, "length": 67108864}
+    },
+    {
+      "name": "largest byte count divisible by four", "size": [1073741823, 1],
+      "length": 4294967292, "budget": 4294967292,
+      "expect": {"result": 0, "stride": 4294967292, "length": 4294967292}
+    },
+    {
+      "name": "one pixel beyond Bytes capacity", "size": [1073741824, 1], "length": 0,
+      "expect": {"result": "-EMSGSIZE"}
+    },
+    {
+      "name": "64-bit total overflow", "size": [4294967295, 4294967295], "length": 0,
+      "expect": {"result": "-EOVERFLOW"}
+    },
+    {
+      "name": "transport overhead would overflow native size", "size": [1073741823, 1],
+      "length": 4294967292, "overhead": 16, "transport_limit": 4294967295,
+      "expect": {"result": "-EOVERFLOW"}
+    },
+    {
+      "name": "zero width", "size": [0, 1], "length": 0,
+      "expect": {"result": "-EINVAL"}
+    },
+    {
+      "name": "zero height", "size": [1, 0], "length": 0,
+      "expect": {"result": "-EINVAL"}
+    },
+    {
+      "name": "empty Bytes for nonempty frame", "size": [1, 1], "length": 0,
+      "expect": {"result": "-EINVAL"}
+    },
+    {
+      "name": "one byte short", "size": [129, 128], "length": 66047,
+      "expect": {"result": "-EINVAL"}
+    },
+    {
+      "name": "one byte extra", "size": [129, 128], "length": 66049,
+      "expect": {"result": "-EINVAL"}
+    },
+    {
+      "name": "stale or wrong-kind handle takes precedence", "size": [0, 0], "length": 0,
+      "live_handle": false, "expect": {"result": "-EBADF"}
+    },
+    {
+      "name": "disconnected provider", "size": [1, 1], "length": 4, "connected": false,
+      "expect": {"result": "-EPIPE"}
+    },
+    {
+      "name": "8K cannot fit budget even with empty queue", "size": [7680, 4320], "length": 132710400,
+      "budget": 67108864, "expect": {"result": "-ENOSPC"}
+    },
+    {
+      "name": "4K temporarily refused with earlier 4K queued", "size": [3840, 2160], "length": 33177600,
+      "budget": 50331648, "occupied": 33177600, "expect": {"result": "-EAGAIN"}
+    },
+    {
+      "name": "4K retry after capacity is released", "size": [3840, 2160], "length": 33177600,
+      "budget": 50331648, "occupied": 0, "expect": {"result": 0, "stride": 15360, "length": 33177600}
+    },
+    {
+      "name": "queue slots exhausted with byte budget left", "size": [128, 128], "length": 65536,
+      "budget": 1048576, "slot_available": false, "expect": {"result": "-EAGAIN"}
+    }
+  ],
+  "display": [
+    {
+      "name": "legacy fit from small source", "source": [128, 128], "drawable": [640, 480],
+      "drawable_limit": [16384, 16384], "texture_limit": [4096, 4096], "charge": 1294336, "budget": 16777216,
+      "expect": {"displayed_source": [128, 128], "drawable": [640, 480], "tiled": false}
+    },
+    {
+      "name": "one to one 4K", "source": [3840, 2160], "drawable": [3840, 2160],
+      "drawable_limit": [16384, 16384], "texture_limit": [4096, 4096], "charge": 66355200, "budget": 134217728,
+      "expect": {"displayed_source": [3840, 2160], "drawable": [3840, 2160], "tiled": false}
+    },
+    {
+      "name": "one to one 8K with tiles", "source": [7680, 4320], "drawable": [7680, 4320],
+      "drawable_limit": [16384, 16384], "texture_limit": [4096, 4096], "exact_tiling": true,
+      "charge": 265420800, "budget": 536870912,
+      "expect": {"displayed_source": [7680, 4320], "drawable": [7680, 4320], "tiled": true}
+    },
+    {
+      "name": "one to one wide frame with tiles", "source": [8193, 200], "drawable": [8193, 200],
+      "drawable_limit": [16384, 16384], "texture_limit": [4096, 4096], "exact_tiling": true,
+      "charge": 13108800, "budget": 67108864,
+      "expect": {"displayed_source": [8193, 200], "drawable": [8193, 200], "tiled": true}
+    },
+    {
+      "name": "same retained wide frame after resize", "source": [8193, 200], "drawable": [8200, 201],
+      "drawable_limit": [16384, 16384], "texture_limit": [4096, 4096], "exact_tiling": true,
+      "charge": 13147200, "budget": 67108864,
+      "expect": {"displayed_source": [8193, 200], "drawable": [8200, 201], "tiled": true}
+    },
+    {
+      "name": "queued frame backend cannot realize drawable", "source": [8193, 200], "drawable": [8193, 200],
+      "drawable_limit": [8192, 8192], "texture_limit": [16384, 16384],
+      "expect": {"kind": 5, "a": "ENOTSUP", "b": 0}
+    },
+    {
+      "name": "queued 8K cannot render on backend without tiling", "source": [7680, 4320], "drawable": [7680, 4320],
+      "drawable_limit": [16384, 16384], "texture_limit": [4096, 4096],
+      "expect": {"kind": 5, "a": "ENOTSUP", "b": 0}
+    },
+    {
+      "name": "queued 8K refuses backend memory charge", "source": [7680, 4320], "drawable": [7680, 4320],
+      "drawable_limit": [16384, 16384], "texture_limit": [4096, 4096], "exact_tiling": true,
+      "charge": 398131200, "budget": 268435456,
+      "expect": {"kind": 5, "a": "ENOSPC", "b": 0}
+    },
+    {
+      "name": "queued 4K allocation failure within budget", "source": [3840, 2160], "drawable": [3840, 2160],
+      "drawable_limit": [16384, 16384], "texture_limit": [4096, 4096], "charge": 66355200,
+      "budget": 134217728, "allocated": false,
+      "expect": {"kind": 5, "a": "ENOMEM", "b": 0}
+    }
+  ]
+}
