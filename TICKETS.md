@@ -45,7 +45,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-8484f2](.tickets/tk-8484f2.md) | open | high | task | Build and live-apply projects larger than 8 MiB across many members and libraries |  |
 | [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-f54f67](.tickets/tk-f54f67.md) | open | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
-| [tk-390235](.tickets/tk-390235.md) | open | high | task | Build a deterministic artifact index of symbols, property owners and reverse references |  |
+| [tk-390235](.tickets/tk-390235.md) | done | high | task | Build a deterministic artifact index of symbols, property owners and reverse references |  |
 | [tk-5575b0](.tickets/tk-5575b0.md) | open | high | task | Reuse unaffected type and verifier results without weakening whole-program checks |  |
 | [tk-8cef43](.tickets/tk-8cef43.md) | open | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
 | [tk-a7f6cc](.tickets/tk-a7f6cc.md) | open | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
