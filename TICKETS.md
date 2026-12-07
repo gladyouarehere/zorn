@@ -35,7 +35,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-5da729](.tickets/tk-5da729.md) | open | medium | bug | Make test&#95;timed&#95;process&#95;reaps&#95;timed&#95;out&#95;child independent of the child's startup time |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
-| [tk-dabdbc](.tickets/tk-dabdbc.md) | open | medium | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
 | [tk-329396](.tickets/tk-329396.md) | open | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
 | [tk-98f75a](.tickets/tk-98f75a.md) | open | medium | bug | process broker refuses starts and loses child exit statuses (-EBUSY/-ECONNRESET/-EPIPE) under rapid start/reap |  |
 | [tk-bb8995](.tickets/tk-bb8995.md) | open | medium | bug | al&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
@@ -243,6 +242,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
 | [tk-b80757](.tickets/tk-b80757.md) | done | high | task | Implement managed wire 3 private host and worker transfer prerequisites |  |
 | [tk-f1dead](.tickets/tk-f1dead.md) | done | high | task | Reconcile and publish completed work from the divergent release branches |  |
+| [tk-dabdbc](.tickets/tk-dabdbc.md) | done | high | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
+| [tk-b640f3](.tickets/tk-b640f3.md) | done | high | bug | Window provider refuses a protocol 2 open when the host publishes its first frame before the child validates the arena |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
