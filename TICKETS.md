@@ -44,7 +44,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
 | [tk-b80757](.tickets/tk-b80757.md) | open | high | task | Implement managed wire 3 private host and worker transfer prerequisites |  |
-| [tk-89eb7d](.tickets/tk-89eb7d.md) | open | medium | task | Compare binary I/O and text processing across languages on a shared corpus |  |
 | [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
 | [tk-37f6ce](.tickets/tk-37f6ce.md) | open | medium | task | Port AWFY CD macro-benchmark (aircraft collision detector with red-black tree) |  |
 | [tk-46066e](.tickets/tk-46066e.md) | open | medium | task | Add LuaJIT, Lua, PyPy, and Ruby (YJIT) runners to cross-language benchmarks |  |
@@ -375,6 +374,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-9c7165](.tickets/tk-9c7165.md) | done | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
 | [tk-4d8092](.tickets/tk-4d8092.md) | done | medium | bug | Correct inherited RSS high-water mark in the existing Java benchmark |  |
 | [tk-63436d](.tickets/tk-63436d.md) | done | medium | task | Run cross-language benchmark verification in a shared Docker image without skips |  |
+| [tk-89eb7d](.tickets/tk-89eb7d.md) | done | medium | task | Compare binary I/O and text processing across languages on a shared corpus |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
