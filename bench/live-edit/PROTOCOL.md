@@ -183,8 +183,9 @@ empty filesystem namespace with the Python installation and editor script mounte
 read-only. Its input is one typed scene request from `grid_cases/requests.json`.
 It can request the complete published source and submit one patch or state
 transaction through the broker. The editor searches the source at request time.
-The sandbox has no workspace, index, private oracle, display, network or trace
-files. This is the protocol's model-free `structured` row.
+The sandbox exposes the read-only editor and Python installation, and the broker
+carries the editor's only connection to the trial. This is the protocol's
+model-free `structured` row.
 
 The harness freezes the exact requests, order, replay and predicates from
 `grid_cases/oracle.json` before the trials. It loads the original Grid Runner
@@ -217,7 +218,7 @@ snapshot and zero probation ticks to keep the replay tick sequence intact.
 The state submission changes the live PCM buffer through `exec`. The wire
 observer timestamps native submission and the host receipt, and cross-checks
 publication against history and canonical source or the applied transaction.
-A runner success cannot substitute for an observed effect.
+An edit earns credit when the independent observer records the requested effect.
 
 The output directory keeps the plan and freeze receipt, the score trace,
 matched tick readings, raw PCM and runner telemetry. Source-byte counts include
@@ -229,3 +230,30 @@ on this polling path. A rejected or incomplete run retains its plan and
 collected evidence. The smoke command checks correctness, including the
 intentional unsupported case. Use the scorer's elapsed times and eligible
 denominators to evaluate the 1,000 ms budget.
+
+
+### Recorded smoke result
+
+The [native evidence archive](grid_cases/native-baseline.tar.gz) contains the
+frozen plan, exact trace, score, matched framebuffer readings, PCM captures and
+runner telemetry from one Linux x86-64 run of toolchain revision `738e8da`.
+The four supported edits succeeded. Both controls passed. The handclap
+request was unsupported, giving 4/5 eligible successes and 0/5 within 1,000 ms.
+
+| Request | Request to observed effect |
+|---|---:|
+| Brown walls | 1,535 ms |
+| Alternate wall colors with score parity | 2,126 ms |
+| Half-amplitude pickup sound | 2,173 ms |
+| Two-tile movement with collision | 3,582 ms |
+
+Each supported request received 5,819 bytes of canonical source. The time from
+the source reply to the next editor tool request was 1.5–7.2 ms. The full
+request-to-observation times include compiler and native build work, publication
+and the replay's next relevant event.
+
+```sh
+evidence=$(mktemp -d)
+tar -xzf bench/live-edit/grid_cases/native-baseline.tar.gz -C "$evidence"
+python3 bench/live-edit/score.py "$evidence/plan.json" "$evidence/trace.json"
+```
