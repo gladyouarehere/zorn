@@ -462,11 +462,23 @@ impl<'p, 'a> FnLower<'p, 'a> {
             StmtKind::If { cond, then, otherwise } => self.if_stmt(cond, then, otherwise.as_ref()),
             StmtKind::While { cond, body } => {
                 let site = self.site_what(&s.span, self.header(s, body.span.start));
-                let label = self.loop_open(site);
-                let c = self.value(cond, false);
-                self.line(&format!("if (!{c}) break;"));
-                self.block(body);
-                self.loop_close(label);
+                if let Some(shape) = monotone_while(cond, body)
+                    && names::int_tag(&self.ty(shape.induction)).is_some()
+                    && [shape.induction, shape.bound, shape.stride].into_iter().all(|e| {
+                        if let ExprKind::Name(name) = &e.kind { self.lookup(name).lv.starts_with("v_") } else { true }
+                    }) {
+                    if matches!(shape.relation, BinaryOp::Lt | BinaryOp::Le) {
+                        self.ascending_while(cond, body, &shape, site);
+                    } else {
+                        self.counted_while(cond, body, shape.stride, site);
+                    }
+                } else {
+                    let label = self.loop_open(site);
+                    let c = self.value(cond, false);
+                    self.line(&format!("if (!{c}) break;"));
+                    self.block(body);
+                    self.loop_close(label);
+                }
             }
             StmtKind::For { name, iter, body } => self.for_stmt(s, name, iter, body),
             StmtKind::Match { value, arms } => self.match_stmt(s, value, &arms.kind, arms.span.start),
@@ -542,6 +554,66 @@ impl<'p, 'a> FnLower<'p, 'a> {
         self.open("for (;;) {");
         self.line(&format!("if (!({i} < {e})) break;"));
         (label, true)
+    }
+
+    /// A descending counted while uses an independent iteration counter: the source's checked
+    /// induction update and condition remain in their original order. A non-positive runtime
+    /// stride falls back to one iteration per poll, including a zero-stride infinite loop.
+    fn counted_while(&mut self, cond: &Expr, body: &Block, stride: &Expr, site: u32) {
+        let step = self.value(stride, false);
+        let label = self.loop_open(site);
+        let i = self.let_temp("u32", "0u");
+        let h = self.let_temp("u32", &format!("({step} > 0) ? {STRIP_ITERS}u : 1u"));
+        let end = self.let_temp("u32", &format!("al_strip_end_u32({i}, {h}, {STRIP_ITERS}u)"));
+        self.open("for (;;) {");
+        self.line(&format!("if (!({i} < {end})) break;"));
+        self.line(&format!("{i} = al_wrapping_add_u32({i}, 1u);"));
+        let c = self.value(cond, false);
+        let target = {
+            let (target, used) = self.loops.last_mut().expect("while loop");
+            *used = true;
+            target.clone()
+        };
+        self.line(&format!("if (!{c}) goto {target};"));
+        self.block(body);
+        self.close("}");
+        self.loop_close(label);
+    }
+
+    /// For an increasing induction variable, bound each chunk by its numeric distance instead of
+    /// maintaining a second counter in the hot loop. A positive integer stride advances at least
+    /// one value per iteration; an inclusive bound therefore uses K-1 and an exclusive one K.
+    /// The slow arm retains every-back-edge polling if the runtime stride is not positive.
+    fn ascending_while(&mut self, cond: &Expr, body: &Block, shape: &MonotoneWhile<'_>, site: u32) {
+        let step = self.value(shape.stride, false);
+        let ExprKind::Name(name) = &shape.induction.kind else { unreachable!() };
+        let induction = self.lookup(name).lv;
+        let ty = self.ty(shape.induction);
+        let tag = self.tag(&ty);
+        self.open(&format!("if ({step} > 0) {{"));
+        let label = self.loop_open(site);
+        let c = self.value(cond, false);
+        self.line(&format!("if (!{c}) break;"));
+        let bound = self.value(shape.bound, false);
+        let inclusive = shape.relation == BinaryOp::Le;
+        let distance = if inclusive { STRIP_ITERS - 1 } else { STRIP_ITERS };
+        let end = self.let_temp(&ty, &format!("al_strip_end_{tag}({induction}, {bound}, {distance}u)"));
+        self.open("for (;;) {");
+        let op = if inclusive { "<=" } else { "<" };
+        self.line(&format!("if (!({induction} {op} {end})) break;"));
+        self.block(body);
+        self.close("}");
+        self.loop_close(label);
+        self.slot_scopes.last_mut().unwrap().clear();
+        self.indent -= 1;
+        self.line("} else {");
+        self.indent += 1;
+        let label = self.loop_open(site);
+        let c = self.value(cond, false);
+        self.line(&format!("if (!{c}) break;"));
+        self.block(body);
+        self.loop_close(label);
+        self.close("}");
     }
 
     /// Opens a counted loop whose constant trip count is at most `STRIP_ITERS`: one poll before
@@ -1610,6 +1682,70 @@ fn first_literal_repeat(e: &Expr) -> Option<usize> {
         }
         ExprKind::Struct { fields, .. } => fields.first().and_then(|(_, value)| first_literal_repeat(value)),
         ExprKind::Array(items) => items.first().and_then(first_literal_repeat),
+        _ => None,
+    }
+}
+
+struct MonotoneWhile<'a> {
+    relation: BinaryOp,
+    induction: &'a Expr,
+    bound: &'a Expr,
+    stride: &'a Expr,
+}
+
+/// Recognize a deliberately narrow counted-while shape. All control operands are scalar local
+/// names or literals. The final statement is the only write to the induction variable; no earlier
+/// statement can write the induction variable, bound or stride, transfer ownership, or pass an
+/// `inout` argument.
+/// Structured control flow falls back to ordinary while lowering.
+fn monotone_while<'a>(cond: &'a Expr, body: &'a Block) -> Option<MonotoneWhile<'a>> {
+    let ExprKind::Binary(relation, induction, bound) = &cond.kind else { return None };
+    let update = match relation {
+        BinaryOp::Lt | BinaryOp::Le => BinaryOp::Add,
+        BinaryOp::Gt | BinaryOp::Ge => BinaryOp::Sub,
+        _ => return None,
+    };
+    let ExprKind::Name(variable) = &induction.kind else { return None };
+    let bound_name = match &bound.kind {
+        ExprKind::Name(name) if name != variable => Some(name.as_str()),
+        ExprKind::Integer(_) => None,
+        _ => return None,
+    };
+    let (last, prefix) = body.kind.split_last()?;
+    let StmtKind::Assign { place, op, value } = &last.kind else { return None };
+    if !matches!(&place.kind, ExprKind::Name(name) if name == variable) { return None; }
+    let stride = match op {
+        AssignOp::Compound(op) if *op == update => value.as_ref(),
+        AssignOp::Set => match &value.kind {
+            ExprKind::Binary(op, left, right) if *op == update &&
+                matches!(&left.kind, ExprKind::Name(name) if name == variable) => right.as_ref(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let stride_name = match &stride.kind {
+        ExprKind::Name(name) if name != variable => Some(name.as_str()),
+        ExprKind::Integer(lit) if integer_value(lit).is_some_and(|n| n > 0) => None,
+        _ => return None,
+    };
+    let protected = [Some(variable.as_str()), bound_name, stride_name];
+    for stmt in prefix {
+        match &stmt.kind {
+            StmtKind::Let { name, value, .. } if !protected.contains(&Some(name.as_str())) && !mutates(value) => {},
+            StmtKind::Assign { place, value, .. } if !mutates(place) && !mutates(value) => {
+                if protected.contains(&Some(place_root(place)?)) { return None; }
+            }
+            StmtKind::Assert(value) if !mutates(value) => {},
+            _ => return None,
+        }
+    }
+    Some(MonotoneWhile { relation: *relation, induction, bound, stride })
+}
+
+fn place_root(e: &Expr) -> Option<&str> {
+    match &e.kind {
+        ExprKind::Name(name) => Some(name),
+        ExprKind::Field(base, _) | ExprKind::Index(base, _) => place_root(base),
         _ => None,
     }
 }

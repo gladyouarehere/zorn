@@ -715,9 +715,9 @@ fn counter.step(inout s: State, dt: f64) -> void {
     assert_eq!(run.json["domain_blocks"], 7, "{}", run.json);
 }
 
-/// Safepoints in counted loops (DESIGN.md §7.4, ticket tk-6d7506): a `while` loop polls on every
-/// back-edge; a range with a constant trip count of at most `STRIP_ITERS` polls once before it
-/// starts; any other range and every handles loop poll once per chunk of `STRIP_ITERS`.
+/// Safepoints in counted loops (DESIGN.md §7.4): an unrecognized `while` polls on every back-edge;
+/// a range with a constant trip count of at most `STRIP_ITERS` polls once before it starts; any
+/// other range and every handles loop poll once per chunk of `STRIP_ITERS`.
 #[test]
 fn counted_loops_poll_once_per_chunk() {
     let src = "\

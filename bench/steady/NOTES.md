@@ -92,8 +92,9 @@ fails loudly. It never silently measures the wrong thing.
 Rather than the `#define al_stack_check(...) if (0)` trick, the generated-code edits delete
 lines. Before any edit, each `al_safepoint` line in `generated.c` is classified as an entry
 poll (it directly follows an `al_stack_check` line) or a loop poll, attributed as `backedge`:
-it directly follows `for (;;) {` (a `while` back-edge or the chunk loop of a strip-mined counted
-loop) or directly precedes it (a counted loop with a short constant trip count, DESIGN.md §7.4).
+it directly follows `for (;;) {` (an ordinary `while` back-edge or the chunk loop of a
+strip-mined counted loop, including a recognized monotone `while`) or directly precedes it
+(a counted loop with a short constant trip count, DESIGN.md §7.4).
 The only `for (;;) {` without a poll is the inner loop of a chunk, right after its
 `al_strip_end_` line, or a short loop marked as sharing its function-entry poll. Shared polls are
 attributed to entry: deleting the entry check removes both roles, while the back-edge-only variant

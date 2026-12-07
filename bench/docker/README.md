@@ -59,6 +59,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/storage_bench.py /opt/awfy --cpu 5
 
+# Measure multi-module compiler and patch scaling with all five reference compilers
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/check_scaling.py --cpu 5 > compiler-scaling.json
+
 # Run the AWFY Json parser comparison on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/json_bench.py /opt/awfy --cpu 5
@@ -75,6 +79,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
 
+# Run graph and pathfinding comparisons with hardware cache and branch counters
+./bench/docker/run.sh --cpu 5 --pmu -- \
+  python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters
+
 # Run sustained HTTP/1.1 load and tail latency across all implementations
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/http_load_bench.py --cpu 5 > http-load.json
@@ -87,4 +95,10 @@ taskset -pc $$
 # Run the sorting and binary-search matrix on a pinned CPU
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/sort_bench.py --cpu 5
+```
+
+```sh
+# Hashing, checksums and LZ4-style roundtrips across all ten languages
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/bytes_bench.py --cpu 5
 ```
