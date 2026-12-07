@@ -29,7 +29,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-e745c6](.tickets/tk-e745c6.md) | open | high | task | Add multi-megabyte CLI file I/O and word-count benchmark (1 MiB to 100 MiB multilingual UTF-8) |  |
 | [tk-2d7f98](.tickets/tk-2d7f98.md) | open | high | task | Add realistic multi-module compiler throughput, peak RSS, and incremental patch-verification scaling benchmark |  |
 | [tk-3dee1c](.tickets/tk-3dee1c.md) | open | high | improvement | Strip-mine bounded non-unit-stride while loops and diagnose Clang codegen regressions on Mandelbrot and Sieve |  |
-| [tk-8d7f96](.tickets/tk-8d7f96.md) | open | high | task | Add continuous fuzzing and property-based testing harness for compiler frontend, verifier, reflection, and checkpoints |  |
 | [tk-d35040](.tickets/tk-d35040.md) | open | high | improvement | Optimize stdlib/textmap remove() from O(cap + n) full-table rehash to amortized O(1) |  |
 | [tk-d9c714](.tickets/tk-d9c714.md) | open | high | task | Add live hot-reload and state-migration latency benchmark for Linux 1.0 owned types |  |
 | [tk-061460](.tickets/tk-061460.md) | open | high | bug | Verify rebuilt ir&#95;hash and bundle&#95;hash against package.json on package rebuild and agentlang run |  |
@@ -88,6 +87,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ed5024](.tickets/tk-ed5024.md) | open | medium | task | Measure low-effort agents on blind natural-language edits against the deterministic control |  |
 | [tk-f35f70](.tickets/tk-f35f70.md) | open | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
+| [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | al-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
+| [tk-54fc62](.tickets/tk-54fc62.md) | open | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-7f848c](.tickets/tk-7f848c.md) | open | low | bug | Replace hardcoded clang 23.1.3 patch version check in bench/steady/steady.py |  |
 | [tk-15a252](.tickets/tk-15a252.md) | open | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
@@ -234,6 +235,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-23674d](.tickets/tk-23674d.md) | done | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
 | [tk-3ea687](.tickets/tk-3ea687.md) | done | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
 | [tk-436a5b](.tickets/tk-436a5b.md) | done | high | improvement | Eliminate redundant safepoint polls on array-repeat initializers and coalesce safe leaf-helper checks |  |
+| [tk-8d7f96](.tickets/tk-8d7f96.md) | done | high | task | Add continuous fuzzing and property-based testing harness for compiler frontend, verifier, reflection, and checkpoints |  |
 | [tk-79dbee](.tickets/tk-79dbee.md) | done | high | task | Add real-time audio DSP synthesis and biquad/FIR filtering jitter benchmark across languages |  |
 | [tk-ec9f9c](.tickets/tk-ec9f9c.md) | done | high | task | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
 | [tk-2c8ebf](.tickets/tk-2c8ebf.md) | done | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
