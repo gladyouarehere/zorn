@@ -20,3 +20,24 @@ Run `sh tests/e2e/linux-language/window.sh` from the repository root to exercise
 Run `sh tests/e2e/linux-language/render.sh` to check rendered pixels, resizing and a live color-rule patch on Xvfb.
 
 Real-window smoke (2026-12-06): the example opened a visible native Wayland window under Hyprland, received the compositor's resize event, and closed on host shutdown. Both the qualified release host and an ASan/UBSan host were exercised. This does not replace the virtual-display input test.
+
+The Linux `al_cli::window_scene` adapter lets a trusted application frontend opt
+its own scene into frame picking. `SceneWindow` rasterizes clipped rectangles and
+queues the resulting pixels and their optional role and owner bindings together.
+The scene renderer fits its source into the drawable with nearest-neighbor
+sampling and letterbox bars. The provider records a presentation only after the
+window backend accepts the completed surface. The observation channel is local
+to the owning frontend and independent of the application's event queue.
+
+The frontend supplies a coherent published base and the renderer's object
+lifetimes and typed bindings. Draws from a trial can be displayed without
+evidence. The optional view retains at most eight presentations, with at most
+128 drawables and 32 KiB of evidence per presentation. Scene sources are at most
+128×128 pixels. Closing the window or dropping its view releases the history.
+The view applies the caller's window scope before answering a §8.8 query. Use
+the exact presentation's transform for a window-coordinate pick and establish
+that the selected window was visible. A presentation confirms the provider's
+submission to the backend. Establish compositor visibility from the selection context.
+
+Run `sh tests/e2e/linux-language/frame-pick.sh` to exercise the moving rectangle
+fixture and compare the selected objects against native X11 pixels.
