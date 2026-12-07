@@ -78,9 +78,8 @@ class ArenaList {
         return z;
     }
     uint64_t length(Link x) const {
-        uint64_t n = 0;
-        while (x) { x = nodes.get(*x).next; ++n; }
-        return n;
+        auto next = nodes.get(x.value()).next;
+        return next ? 1 + length(next) : 1;
     }
     void release_list(Link x) {
         while (x) { auto h = *x; x = nodes.get(h).next; nodes.release(h); }

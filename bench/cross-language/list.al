@@ -43,13 +43,10 @@ fn tail(in nodes: Arena<Node>, x: Option<Handle<Node>>, y: Option<Handle<Node>>,
 }
 
 fn length(in nodes: Arena<Node>, list: Option<Handle<Node>>) -> u64 {
-    let mut current = list;
-    let mut count = 0u64;
-    while is_some(current) {
-        current = nodes[unwrap(current)].next;
-        count += 1;
-    }
-    return count;
+    let next = nodes[unwrap(list)].next;
+    if is_none(next) { return 1; }
+    let rest = length(in nodes, next);
+    return 1 + rest;
 }
 
 fn free_list(inout nodes: Arena<Node>, list: Option<Handle<Node>>) -> void {

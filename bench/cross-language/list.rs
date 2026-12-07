@@ -31,11 +31,17 @@ fn tail<'a>(x: Link<'a>, y: Link<'a>, z: Link<'a>) -> Link<'a> {
     } else { z }
 }
 
+fn length(node: &Node) -> u64 {
+    match node.next.as_deref() {
+        Some(next) => 1 + length(next),
+        None => 1,
+    }
+}
+
 fn run() -> u64 {
     let (x, y, z) = (make_list(15), make_list(10), make_list(6));
-    let mut result = tail(x.as_deref(), y.as_deref(), z.as_deref());
-    let mut length = 0;
-    while let Some(node) = result { length += 1; result = node.next.as_deref(); }
+    let result = tail(x.as_deref(), y.as_deref(), z.as_deref()).expect("List: empty result");
+    let length = length(result);
     assert_eq!(length, 10, "List oracle mismatch");
     length
 }

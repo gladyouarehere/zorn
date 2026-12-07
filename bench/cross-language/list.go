@@ -35,17 +35,20 @@ func listTail(x, y, z *listNode) *listNode {
 	return z
 }
 
+func listLength(node *listNode) int {
+	if node.next == nil {
+		return 1
+	}
+	return 1 + listLength(node.next)
+}
+
 func listKernelWithProbe(probe func()) int {
 	x, y, z := listMake(15), listMake(10), listMake(6)
 	if probe != nil {
 		probe()
 	}
 	result := listTail(x, y, z)
-	length := 0
-	for result != nil {
-		length++
-		result = result.next
-	}
+	length := listLength(result)
 	if length != 10 {
 		panic("List oracle mismatch")
 	}
