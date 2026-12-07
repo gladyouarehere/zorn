@@ -2,10 +2,10 @@
 use std::hint::black_box;
 
 struct Board {
-    free_rows: [bool; 8],
-    free_maxs: [bool; 16],
-    free_mins: [bool; 16],
-    queen_rows: [i32; 8],
+    free_rows: [bool; 12],
+    free_maxs: [bool; 24],
+    free_mins: [bool; 24],
+    queen_rows: [i32; 12],
 }
 
 fn get_row_column(board: &Board, row: usize, column: usize, size: usize) -> bool {
@@ -37,10 +37,10 @@ fn place_queen(board: &mut Board, column: usize, size: usize) -> bool {
 
 fn solve(size: usize) -> bool {
     let mut board = Board {
-        free_rows: [true; 8],
-        free_maxs: [true; 16],
-        free_mins: [true; 16],
-        queen_rows: [-1; 8],
+        free_rows: [true; 12],
+        free_maxs: [true; 24],
+        free_mins: [true; 24],
+        queen_rows: [-1; 12],
     };
     // Keep each reset, solve, and written queen_rows array observable at the boundary.
     let result = place_queen(black_box(&mut board), 0, size);

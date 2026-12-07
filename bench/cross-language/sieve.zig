@@ -1,7 +1,7 @@
 // Port of Sieve from Are We Fast Yet (see AWFY-LICENSE.md).
-export fn awfy_kernel(size: u32) u64 {
-    var flags: [5000]bool = undefined;
-    @memset(&flags, true);
+export fn awfy_kernel(size: u32, scratch: [*]bool) u64 {
+    const flags = scratch[0..size];
+    @memset(flags, true);
     var prime_count: i32 = 0;
     const limit: i32 = @intCast(size);
     var i: i32 = 2;
@@ -18,7 +18,8 @@ export fn awfy_kernel(size: u32) u64 {
 }
 
 test "sieve checksum" {
-    try @import("std").testing.expectEqual(@as(u64, 0), awfy_kernel(1));
-    try @import("std").testing.expectEqual(@as(u64, 10), awfy_kernel(30));
-    try @import("std").testing.expectEqual(@as(u64, 669), awfy_kernel(5000));
+    var scratch: [5000]bool = undefined;
+    try @import("std").testing.expectEqual(@as(u64, 0), awfy_kernel(1, &scratch));
+    try @import("std").testing.expectEqual(@as(u64, 10), awfy_kernel(30, &scratch));
+    try @import("std").testing.expectEqual(@as(u64, 669), awfy_kernel(5000, &scratch));
 }

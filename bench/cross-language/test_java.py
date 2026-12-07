@@ -66,7 +66,7 @@ class JavaBenchmarkTests(unittest.TestCase):
                     self.assertIn("-XX:+TieredCompilation", sample["input_arguments"])
 
     def test_matched_workloads_use_runtime_sizes(self):
-        for name, size, expected in (("sieve", 30, 10), ("queens", 4, 1), ("mandelbrot", 1, 128)):
+        for name, size, expected in (("sieve", 50_000, 5133), ("queens", 12, 1), ("mandelbrot", 500, 3233055)):
             with self.subTest(workload=name):
                 sample = runner.java_sample(self.command(name, "matched", size, expected))
                 self.assertEqual((sample["result"], sample["result_final"]), (expected, expected))

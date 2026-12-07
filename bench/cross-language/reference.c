@@ -6,11 +6,11 @@
 
 #if defined(AWFY_SIEVE)
 #define DEFAULT_SIZE 5000
+#define FLAG_CAPACITY 33554432
 
-static uint64_t kernel(uint32_t size)
+static uint64_t kernel(uint32_t size, bool *flags)
 {
-    bool flags[5000];
-    for (size_t i = 0; i < 5000; i++) flags[i] = true;
+    for (size_t i = 0; i < size; i++) flags[i] = true;
     int32_t count = 0;
     int32_t limit = (int32_t)size;
     for (int32_t i = 2; i <= limit; i++) {
@@ -27,12 +27,13 @@ static uint64_t kernel(uint32_t size)
 }
 #elif defined(AWFY_QUEENS)
 #define DEFAULT_SIZE 8
+#define BOARD_CAPACITY 12
 
 typedef struct {
-    bool free_rows[8];
-    bool free_maxs[16];
-    bool free_mins[16];
-    int32_t queen_rows[8];
+    bool free_rows[BOARD_CAPACITY];
+    bool free_maxs[2 * BOARD_CAPACITY];
+    bool free_mins[2 * BOARD_CAPACITY];
+    int32_t queen_rows[BOARD_CAPACITY];
 } board_t;
 
 static bool get_row_column(const board_t *b, size_t row, size_t column, size_t size)
@@ -63,11 +64,11 @@ static bool place_queen(board_t *b, size_t column, size_t size)
 static bool solve(size_t size)
 {
     board_t b;
-    for (size_t i = 0; i < 8; i++) {
+    for (size_t i = 0; i < BOARD_CAPACITY; i++) {
         b.free_rows[i] = true;
         b.queen_rows[i] = -1;
     }
-    for (size_t i = 0; i < 16; i++) {
+    for (size_t i = 0; i < 2 * BOARD_CAPACITY; i++) {
         b.free_maxs[i] = true;
         b.free_mins[i] = true;
     }
@@ -135,21 +136,25 @@ static uint64_t kernel(uint32_t size)
 typedef struct {
     uint64_t checksum;
     uint32_t size;
+#if defined(AWFY_SIEVE)
+    bool flags[FLAG_CAPACITY];
+#endif
 } state_t;
 
 static void init(void *memory)
 {
     state_t *s = memory;
-    *s = (state_t){.checksum = 0, .size = DEFAULT_SIZE};
+    s->checksum = 0;
+    s->size = DEFAULT_SIZE;
 }
 
 int bench_ref_set_size(void *memory, uint32_t size)
 {
     if (!size) return 0;
 #if defined(AWFY_SIEVE)
-    if (size > 5000) return 0;
+    if (size > FLAG_CAPACITY) return 0;
 #elif defined(AWFY_QUEENS)
-    if (size > 8) return 0;
+    if (size > BOARD_CAPACITY) return 0;
 #endif
     ((state_t *)memory)->size = size;
     return 1;
@@ -159,7 +164,11 @@ static void step(void *memory, double dt)
 {
     state_t *s = memory;
     (void)dt;
+#if defined(AWFY_SIEVE)
+    s->checksum = kernel(s->size, s->flags);
+#else
     s->checksum = kernel(s->size);
+#endif
 }
 
 static uint64_t result(const void *memory) { return ((const state_t *)memory)->checksum; }
