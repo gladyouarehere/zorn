@@ -94,6 +94,10 @@ with this byte-fill change uncommitted; its CLI digest identifies the measured b
 run used Xvfb 21.1.26. Median server throughput was 14,993 versus 16,936 requests/s over three
 rounds per run. All budgets passed; these samples are not a general performance guarantee.
 
-Run `sh tests/e2e/linux-language/tune.sh` on the reference machine to compare the complete
-before/after distributions. The script requires the recorded machine, toolchain, dataset and
-budgets to match, checks the application output through `perf.sh`, and fails for a missed budget.
+`sh tests/e2e/linux-language/tune.sh` runs on any Linux machine (it is part of `make test`): it
+checks the application output through `perf.sh`, requires the dataset and budgets to match the
+reference, and fails for a missed budget. It prints the complete before/after distributions and
+lists the machine conditions (kernel, CPU, affinity, toolchain, build) that differ from the
+reference; away from the reference machine that comparison is informational only. For a strict
+before/after regression comparison, run `sh tests/e2e/linux-language/tune.sh --reference-machine`
+on the reference machine: it also fails when any recorded machine condition differs.
