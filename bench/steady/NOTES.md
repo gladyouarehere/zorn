@@ -127,8 +127,9 @@ only the median **measured thread CPU time** is compared to 50 ns, separately pe
 
 The reference is ABI 1, x86-64 Linux, Core Ultra 7 255H P-core CPU 5, on AC with
 `intel_pstate`, `powersave` governor, `performance` EPP, no own competing workloads;
-gcc 16.2.1 or clang 23.1.3, shipped checked `-O2` cell and uninstrumented `-O2` host,
-normal dispatch and poll, no deadline. For a full run under these conditions only, set
+gcc 16.2.x or clang 23.1.x (the exact patch version is recorded in the JSON), shipped checked
+`-O2` cell and uninstrumented `-O2` host, normal dispatch and poll, no deadline.
+For a full run under these conditions only, set
 `BENCH_CPU=5 BENCH_GUARD_REFERENCE=1`. This confirms the setup (including load and any
 unreadable policy attributes); detected contradictions disqualify the run. Quick,
 unconfirmed and other non-reference runs have `within_budget: null`, not pass or fail.

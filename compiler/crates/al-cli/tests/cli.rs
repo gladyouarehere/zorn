@@ -594,6 +594,25 @@ fn explain_covers_every_table() {
     assert_eq!(v["result"]["code"], json!("TRAP_INT_OVERFLOW"));
     let v = t.json(&["explain", "E_NO_SUCH_THING"], 2);
     assert_eq!(error_code(&v), "E_USAGE");
+    for (code, fields) in [
+        ("E_PROTOCOL_VERSION", &["supported"][..]),
+        ("E_TRANSFER_STATE", &["reason", "next_offset"][..]),
+        ("E_TRANSFER_INVALID", &["reason"][..]),
+        ("E_TRANSFER_LIMIT", &["resource", "limit"][..]),
+        ("E_NAVIGATION_DENIED", &[][..]),
+        ("E_NAVIGATION_STALE_BASE", &["expected", "actual"][..]),
+        ("E_NAVIGATION_STALE_SELECTION", &["reason"][..]),
+    ] {
+        let v = t.json(&["explain", code], 0);
+        assert_eq!(v["result"]["code"], code);
+        let entry = &v["result"]["entries"][0];
+        for key in ["title", "explanation", "example", "fix"] {
+            assert!(entry[key].as_str().is_some_and(|s| !s.trim().is_empty()), "{code}: {v}");
+        }
+        for field in fields {
+            assert!(entry["explanation"].as_str().unwrap().contains(field), "{code}: missing {field}: {v}");
+        }
+    }
 }
 
 #[test]
