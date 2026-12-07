@@ -314,7 +314,6 @@ static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 extern "C" fn on_signal(_: libc::c_int) { SHUTDOWN.store(true, Ordering::SeqCst); }
 
 impl Daemon {
-    #[allow(clippy::too_many_arguments)]
     fn new(cell: String, profile: Profile, excluded: Vec<PathBuf>, builds: PathBuf, private: Vec<String>,
         transfers: TransferStore) -> Daemon
     {
