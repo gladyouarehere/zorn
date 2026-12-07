@@ -1,5 +1,16 @@
 # Cross-language kernel benchmarks
 
+The [dense numeric and graphics suite](numeric/README.md) compares matrix
+multiplication, FFT, sphere raytracing and triangle rasterization across ten
+implementations, with independent numerical and framebuffer checks. A
+[single-round verification run](numeric-verification-run.json) records all
+production sizes on one CPU; repeat it for more stable comparisons.
+In that container, GCC's `-fopt-info-vec-optimized` reports 16-byte vectors
+for the C GEMM inner loop at `-O2 -ffp-contract=off`. A diagnostic compile
+of the generated agentlang workload with the same optimization and floating
+point settings reports no vectorized loop. This does not isolate the effect of
+any single bounds check or safepoint.
+
 The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, Bounce, NBody, Richards, memory, word count and loopback HTTP.
 
 For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
