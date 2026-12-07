@@ -163,7 +163,7 @@ two replies.
 ## Reference run
 
 The [raw run](../sysio-reference-run.json) was recorded on 7 December 2026 from
-revision `84a0404` with the default tiers, on CPU 15 of an Intel Core Ultra 7
+revision `705a48d` with the default tiers, on CPU 15 of an Intel Core Ultra 7
 255H (`powersave` governor). The load average was 2.5 at the start and 3.6 at the
 end; other agents' work was active on the other CPUs. Each implementation ran
 once, in the order shown in the JSON, so the table is one sample per tier: median of five timed

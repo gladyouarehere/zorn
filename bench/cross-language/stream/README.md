@@ -78,7 +78,7 @@ digests. Host background load and frequency scaling can affect the timings.
 ## Reference run
 
 The [raw run](../stream-reference-run.json) records all six workload-and-size
-cases at revision `0918219`. It includes 11 fresh-process samples and five
+cases at revision `7f90241`. It includes 11 fresh-process samples and five
 warmup plus seven measured in-process iterations per adapter and case. The
 container was pinned to logical CPU 12 on an Intel Core Ultra 7 255H with
 AC connected, the `powersave` governor, and `power` energy preference.

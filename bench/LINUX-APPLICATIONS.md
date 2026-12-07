@@ -10,7 +10,7 @@ An unavailable Xvfb or development package is reported as a skip (exit 77), not 
 The [reference run](linux-application-reference.json) records the current workload and measurement
 protocol. Its `machine.revision` is the checkout's HEAD; `worktree_dirty` records whether the
 checkout was modified, and `benchmark_sha256` identifies the benchmark implementation measured.
-The recorded run used revision `5cbc3b5` with the benchmark script its `benchmark_sha256` names and
+The recorded run used revision `b177e56` with the benchmark script its `benchmark_sha256` names and
 accompanying documentation changes uncommitted; the application and compiler sources were
 unchanged. It predates the [game pipeline stages](#game-pipeline-stages), so it has no
 `game_pipeline` section.

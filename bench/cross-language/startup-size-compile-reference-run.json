@@ -1,6 +1,6 @@
 {
   "schema": "agentlang.startup-size-compile/v1",
-  "git_revision": "b1e6851985757903083064cf004c70e7e6886f0c",
+  "git_revision": "c82304435323ce8e5da11818b700a1f4cd10ca10",
   "worktree_dirty": false,
   "started_utc": "2026-12-07T13:05:03.807282+00:00",
   "cpu": 4,

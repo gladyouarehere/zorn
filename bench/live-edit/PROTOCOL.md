@@ -189,7 +189,7 @@ model-free `structured` row.
 
 The harness freezes the exact requests, order, replay and predicates from
 `grid_cases/oracle.json` before the trials. It loads the original Grid Runner
-source from Git revision `9d85688`, before the semantic scene example changed
+source from Git revision `db3556c`, before the semantic scene example changed
 the workload. The plan pins the source bytes and the toolchain built from the
 current checkout. It records an unedited run of each replay first. Every
 measured run uses a fresh Grid Runner at the example's
@@ -236,7 +236,7 @@ denominators to evaluate the 1,000 ms budget.
 
 The [native evidence archive](grid_cases/native-baseline.tar.gz) contains the
 frozen plan, exact trace, score, matched framebuffer readings, PCM captures and
-runner telemetry from one Linux x86-64 run of toolchain revision `738e8da`.
+runner telemetry from one Linux x86-64 run of toolchain revision `d735ac0`.
 The four supported edits succeeded. Both controls passed. The handclap
 request was unsupported, giving 4/5 eligible successes and 0/5 within 1,000 ms.
 

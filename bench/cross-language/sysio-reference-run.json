@@ -72,7 +72,7 @@
     ]
   },
   "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.44",
-  "revision": "84a040436cc0f497f813fbc5d8e087500847049c",
+  "revision": "705a48da6aadcf99d6e9819645b9f365b0002728",
   "rpc_result_shapes": {
     "C": {
       "ping": [
