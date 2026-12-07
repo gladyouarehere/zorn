@@ -12,6 +12,7 @@ from pathlib import Path
 import random
 from statistics import median
 import sys
+import tempfile
 
 CAPTURE = "agentlang.benchmark-capture/v1"
 HISTORY = "agentlang.benchmark-history/v1"
@@ -351,8 +352,19 @@ def markdown(report):
     return "\n".join(lines)
 
 
+def write_text(path, content):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            stream.write(content)
+            stream.close()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
 def write_json(path, value):
-    path.write_text(json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    write_text(path, json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n")
 
 
 def main():
@@ -392,7 +404,7 @@ def main():
                       "minimum_runs_per_revision": MIN_RUNS, "alpha": ALPHA,
                       "captures": captures, "comparisons": comparisons}
             write_json(args.json, result)
-            args.markdown.write_text(markdown(result), encoding="utf-8")
+            write_text(args.markdown, markdown(result))
     except (OSError, KeyError, TypeError, ValueError) as error:
         print(f"benchmark history: {error}", file=sys.stderr)
         return 2
