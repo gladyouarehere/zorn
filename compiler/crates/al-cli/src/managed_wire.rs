@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::fmt;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::str::FromStr;
 
 use serde::de::{IgnoredAny, MapAccess, Visitor};
@@ -126,31 +126,63 @@ pub struct SubmitParams {
 
 impl SubmitParams {
     pub fn proposal_id(&self, cell: &str) -> Hash {
-        // Field order is byte-sorted (§3). Stream compact UTF-8 into SHA-256 without copying source.
-        #[derive(Serialize)]
-        struct Preimage<'a> {
-            agentlang: &'static str,
-            base_commit: u64,
-            base_ir_hash: &'a Hash,
-            cell: &'a str,
-            nonce: &'a Nonce,
-            source: &'a str,
-        }
-        let mut digest = Sha256::new();
-        serde_json::to_writer(
-            &mut digest,
-            &Preimage {
-                agentlang: "proposal/v1",
-                base_commit: self.base_commit,
-                base_ir_hash: &self.base_ir_hash,
-                cell,
-                nonce: &self.nonce,
-                source: &self.source,
-            },
-        )
-        .expect("serializing a proposal preimage into SHA-256 cannot fail");
-        Hex(format!("{:x}", digest.finalize()))
+        proposal_id(cell, self.base_commit, &self.base_ir_hash, &self.nonce, self.source.as_bytes())
+            .expect("reading a proposal from memory cannot fail")
     }
+}
+
+/// Hash the canonical preimage without collecting the source. Callers must validate text
+/// sources as UTF-8 before using the ID. Escapes are ASCII and cannot split a UTF-8 scalar.
+pub fn proposal_id(cell: &str, base_commit: u64, base_ir_hash: &Hash, nonce: &Nonce,
+    mut source: impl Read) -> io::Result<Hash>
+{
+    #[derive(Serialize)]
+    struct Prefix<'a> {
+        agentlang: &'static str,
+        base_commit: u64,
+        base_ir_hash: &'a Hash,
+        cell: &'a str,
+        nonce: &'a Nonce,
+    }
+    let mut prefix = serde_json::to_vec(&Prefix { agentlang: "proposal/v1", base_commit, base_ir_hash, cell, nonce })?;
+    prefix.pop(); // append the last field in canonical key order
+    let mut digest = Sha256::new();
+    digest.update(prefix);
+    digest.update(b",\"source\":\"");
+
+    const HEX: &[u8] = b"0123456789abcdef";
+    let mut buf = [0; 8192];
+    loop {
+        let n = match source.read(&mut buf) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+        if n == 0 { break; }
+        let mut start = 0;
+        for (i, &byte) in buf[..n].iter().enumerate() {
+            let control;
+            let escape = match byte {
+                b'"' => br#"\""#.as_slice(),
+                b'\\' => br"\\".as_slice(),
+                8 => br"\b".as_slice(),
+                9 => br"\t".as_slice(),
+                10 => br"\n".as_slice(),
+                12 => br"\f".as_slice(),
+                13 => br"\r".as_slice(),
+                0..=31 => {
+                    control = [b'\\', b'u', b'0', b'0', HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]];
+                    &control
+                }
+                _ => continue,
+            };
+            digest.update(&buf[start..i]);
+            digest.update(escape);
+            start = i + 1;
+        }
+        digest.update(&buf[start..n]);
+    }
+    digest.update(b"\"}");
+    Ok(Hex(format!("{:x}", digest.finalize())))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

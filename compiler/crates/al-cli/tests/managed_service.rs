@@ -466,7 +466,10 @@ mod wire3 {
     fn service(f: &Fixture, name: &str, seed: &str, budgets: Budgets, worker_negotiated: bool) -> Arc<Daemon> {
         let (facts, binary) = worker(f, &format!("{name}-seed"), json!({"kind":"seed", "granted":[], "source":seed, "build":true}));
         let text = Artifact::of(seed.as_bytes());
+        let source = f.path(&format!("{name}.input.al"));
+        fs::write(&source, seed).unwrap();
         let seed = NativeSeed {
+            source: Arc::new(fs::File::open(source).unwrap()),
             identity: Identity {
                 cell: facts["cell"].as_str().unwrap().into(),
                 seed_hash: facts["ir_hash"].as_str().unwrap().parse().unwrap(),
@@ -505,6 +508,137 @@ mod wire3 {
             Ok(v) => panic!("{method} succeeded: {v}"),
             Err(e) => e,
         }
+    }
+
+    #[test]
+    fn production_daemon_verifies_reviews_approves_and_restores_large_objects() {
+        if !sandbox() { return; }
+        let f = Fixture::new();
+        let seed = COUNTER.replacen("/// ", &format!("/// {} ", "x".repeat(1 << 20)), 1);
+        let seed_path = f.write("initial.al", &seed);
+        let launch = |args: &[&str], env: &[(&str, &str)]| {
+            launch_with_env(&f, CELL, "store", "run", args, env)
+                .unwrap_or_else(|(e, status)| panic!("agentlangd failed ({status}): {e}"))
+        };
+        let mut d = launch(&["--initial", seed_path.to_str().unwrap()], &[
+            ("AGENTLANG_MANAGED_WIRE", "3"),
+            ("AGENTLANG_MANAGED_INDEX_MEMORY", "1048576"),
+        ]);
+        let mut agent = Client::negotiate(d.agent.get_ref().try_clone().unwrap(), RESPONSE_FRAME_LIMIT).unwrap();
+        let mut operator = Client::negotiate(d.operator_stream().into_inner(), RESPONSE_FRAME_LIMIT).unwrap();
+        let base = ok(&mut agent, "source_open", json!({}));
+        let len = base["artifact"]["length"].as_u64().unwrap();
+        assert!(len > 1 << 20);
+        let mut canonical = Vec::new();
+        read_range(&mut agent, &base["transfer_id"], 0, len, &mut canonical);
+        assert_eq!(json!(Artifact::of(&canonical)), base["artifact"]);
+        assert_eq!(canonical, seed.as_bytes());
+        ok(&mut agent, "transfer_close", json!({"transfer_id": base["transfer_id"]}));
+
+        let log_patch = LOG_PATCH.replacen("al_log_i64(s.count);", "if s.count == -1 { al_log_i64(s.count); }", 1);
+        let patch = format!("{}// {}\r\n", log_patch.replace("{{ir_hash}}", base["ir_hash"].as_str().unwrap()),
+            "é \\ \" ".repeat(174_764));
+        assert!(patch.len() > 1 << 20);
+        let artifact = Artifact::of(patch.as_bytes());
+        let upload = |agent: &mut Client<UnixStream>| {
+            let opened = ok(agent, "patch_open", json!({"base_commit": base["commit_id"], "base_ir_hash": base["ir_hash"], "patch": artifact}));
+            let id = opened["transfer_id"].clone();
+            let mut offset = 0;
+            for chunk in patch.as_bytes().chunks(CHUNK_MAX as usize) {
+                offset = put(agent, &id, offset, chunk).unwrap();
+            }
+            assert_eq!(offset, artifact.length);
+            assert_eq!(ok(agent, "put_seal", json!({"transfer_id": id}))["artifact"], json!(artifact));
+            id
+        };
+        let original = ok(&mut agent, "inspect", json!({}));
+        let transfer = upload(&mut agent);
+        let before = f.ledger("store");
+        let verified = ok(&mut agent, "verify", json!({"transfer_id": transfer}));
+        assert_eq!(verified["added_caps"], json!(["log"]));
+        assert_eq!(f.ledger("store"), before);
+        let nonce = "1".repeat(32);
+        let denied = ok(&mut agent, "submit", json!({"transfer_id": transfer, "nonce": "0".repeat(32)}));
+        assert_eq!(ok(&mut operator, "deny", json!({"proposal_id": denied["proposal_id"]}))["status"], "denied");
+        assert_eq!(ok(&mut agent, "inspect", json!({})), original);
+
+        let pending = ok(&mut agent, "submit", json!({"transfer_id": transfer, "nonce": nonce}));
+        assert_eq!(pending["status"], "pending");
+        let proposal_id = pending["proposal_id"].clone();
+        assert_eq!(ok(&mut agent, "submit", json!({"transfer_id": transfer, "nonce": nonce})), pending);
+        ok(&mut agent, "transfer_close", json!({"transfer_id": transfer}));
+        let review = ok(&mut operator, "review_open", json!({"proposal_id": proposal_id}));
+        assert_eq!(review["approval"]["patch"], json!(artifact));
+        assert_eq!(review["approval"]["candidate_ir_hash"], verified["ir_hash"]);
+        let mut bytes = Vec::new();
+        read_range(&mut operator, &review["transfer_id"], 0, artifact.length, &mut bytes);
+        assert_eq!(bytes, patch.as_bytes());
+        assert_eq!(refused(&mut agent, "approve", json!({"approval": review["approval"]})).code, "E_UNKNOWN_METHOD");
+        let mut wrong = review["approval"].clone();
+        wrong["patch"]["length"] = json!(artifact.length + 1);
+        assert_eq!(reason(&refused(&mut operator, "approve", json!({"approval": wrong}))),
+            ("E_BAD_REQUEST", "approval_mismatch"));
+        let full = refused(&mut operator, "approve", json!({"approval": review["approval"]}));
+        assert_eq!(reason(&full), ("E_TRANSFER_LIMIT", "memory"));
+        assert_eq!(ok(&mut agent, "proposal", json!({"proposal_id": proposal_id})), pending);
+        assert_eq!(ok(&mut agent, "inspect", json!({})), original);
+        assert_eq!(error_code(&d.operator("review", json!({"proposal_id": proposal_id}))), "E_PROTOCOL_VERSION");
+
+        drop((agent, operator));
+        d.stop();
+        // Reopening a marked store negotiates wire 3 without needing the original launcher flag.
+        let d = launch(&[], &[]);
+        let mut agent = Client::negotiate(d.agent.get_ref().try_clone().unwrap(), RESPONSE_FRAME_LIMIT).unwrap();
+        let mut operator = Client::negotiate(d.operator_stream().into_inner(), RESPONSE_FRAME_LIMIT).unwrap();
+        assert_eq!(ok(&mut agent, "proposal", json!({"proposal_id": proposal_id})), pending);
+        let committed = ok(&mut operator, "approve", json!({"approval": review["approval"]}));
+        assert_eq!(committed["status"], "committed");
+        assert_eq!(ok(&mut agent, "inspect", json!({}))["granted"], json!(["log"]));
+        let current = ok(&mut agent, "source_open", json!({}));
+        assert_eq!(current["commit_id"], committed["commit_id"]);
+        assert_eq!(current["ir_hash"], verified["ir_hash"]);
+        let mut after = Vec::new();
+        read_range(&mut agent, &current["transfer_id"], 0, current["artifact"]["length"].as_u64().unwrap(), &mut after);
+        assert_eq!(json!(Artifact::of(&after)), current["artifact"]);
+
+        let retried = upload(&mut agent);
+        let stale = refused(&mut agent, "verify", json!({"transfer_id": retried}));
+        assert_eq!(stale.code, "E_PATCH_STALE_BASE");
+        assert_eq!(stale.details["commit_id"], committed["commit_id"]);
+        assert_eq!(ok(&mut agent, "submit", json!({"transfer_id": retried, "nonce": nonce})), committed);
+        let note = format!("managed:{}", proposal_id.as_str().unwrap());
+        let history = records(&f.journal("store"));
+        let commits: Vec<_> = history.iter().filter(|row| row["note"] == note && row["type"] == "commit").collect();
+        assert_eq!(commits.len(), 1);
+        assert_eq!(commits[0]["parent"], base["commit_id"]);
+        assert_eq!(commits[0]["seq"], committed["commit_id"]);
+        drop((agent, operator));
+        d.stop();
+
+        let d = launch(&[], &[]);
+        let mut agent = Client::negotiate(d.agent.get_ref().try_clone().unwrap(), RESPONSE_FRAME_LIMIT).unwrap();
+        assert_eq!(ok(&mut agent, "proposal", json!({"proposal_id": proposal_id})), committed);
+        let restored = ok(&mut agent, "source_open", json!({}));
+        for field in ["commit_id", "ir_hash", "artifact"] {
+            assert_eq!(restored[field], current[field]);
+        }
+        let mut bytes = Vec::new();
+        read_range(&mut agent, &restored["transfer_id"], 0, restored["artifact"]["length"].as_u64().unwrap(), &mut bytes);
+        assert_eq!(bytes, after);
+        assert_eq!(ok(&mut agent, "inspect", json!({}))["granted"], json!(["log"]));
+        // A wire 2 patch can still verify against a large base.
+        drop(agent);
+        d.stop();
+        let mut d = launch(&[], &[]);
+        let params = json!({"base_commit": restored["commit_id"], "base_ir_hash": restored["ir_hash"],
+            "source": STEP3.replace("{{ir_hash}}", restored["ir_hash"].as_str().unwrap())});
+        assert_eq!(error_code(&d.agent("source", json!({}))), "E_PROTOCOL_VERSION");
+        let checked = d.ok("verify", params.clone());
+        assert_ne!(checked["ir_hash"], restored["ir_hash"]);
+        let mut submit = params;
+        submit["nonce"] = json!("2".repeat(32));
+        assert_eq!(d.ok("submit", submit)["status"], "committed");
+        d.stop();
     }
 
     fn reason(e: &RpcError) -> (&str, &str) {
