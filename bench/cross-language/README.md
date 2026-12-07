@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage and NBody have dedicated runners described below.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage, Json and NBody have dedicated runners described below.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -80,6 +80,50 @@ Each sample is forked by a small native launcher before `wait4`, so the child's 
 The agentlang tree is rooted in state and uses one arena for nodes and a sequence of owned sequences for leaf storage. A **fresh domain** is created and initialized for each invocation, and destroyed inside the timer after reading the checksum. This also times domain/state creation, initialization, invariant checks and guarded dispatch. The upstream C++ tree is released with `delete[]`, Rust drops owned vectors, and Python's reference counting releases the tree before the call returns. Java, Go and Node leave reclamation to their runtimes; a timed invocation need not include a collection. Layouts and allocation counts differ: in particular, agentlang sequences grow to at least 16 slots, and its arena batches nodes. The results compare these implementations, not identical allocation layouts or isolated GC pause times.
 
 Node and Python invoke the upstream tree builder directly to retain the root until construction completes and check the RNG. Java uses the unmodified upstream benchmark and may be optimized by the JVM. The Go and Rust ports retain their trees until the end of each invocation. Cross-runtime timer and validation overhead are included; do not infer a universal language ratio from this microkernel.
+
+### Json recursive-descent parsing
+
+`json_bench.py` compares parsers that construct a complete JSON value tree from
+AWFY's 25,820-byte RAP fixture. The pinned checkout supplies the unmodified C++,
+Java, JavaScript and Python parsers. AWFY has no Rust or Go version of this
+workload, so those two are local recursive-descent ports. The runner checks the
+fixture digest and equality across the upstream sources; the C++ and Java
+drivers also compare their embedded fixture with the bytes supplied to the
+ports. Every invocation verifies the root object, `head`, the 156-element
+`operations` array, the request counter and the first operation's structure.
+The agentlang, Rust, Go, Node.js and Python drivers also check its text. The agentlang
+port stores values in an `Arena<Node>` with typed payload variants, owned
+`String` values, and sequences of array elements and object members. Member
+order and duplicate names are retained; lookup selects the last matching name.
+Like the pinned AWFY parser, it accepts simple string escapes and does not
+implement `\u` escapes. The test suite also inspects a nested tree containing
+booleans, null, empty containers, UTF-8, escapes and an exponent, and checks
+malformed inputs.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/json_bench.py /opt/awfy --cpu 5 > json-run.json
+```
+
+Each process performs an untimed validation, warmup and individually timed
+invocations. The default 14 rounds rotate all seven languages forward and
+backward. The report retains individual samples, median and tail latency,
+MiB/s calculated from the median, and child-process peak RSS in KiB. RSS is a
+process high-water mark including the runtime and harness, not just the tree.
+The default warmup is short; JVM and V8 compilation or later collection may
+still affect the samples. Increase `--warmup`, `--samples`, and `--rounds` for
+longer studies.
+
+Timed work includes validation. For agentlang it also includes copying the
+fixture into an owned string, creating and destroying a fresh allocation domain,
+initialization and guarded dispatch. C++ copies the fixture in its parser and
+deletes the tree in the timed call; Rust drops its tree before returning and
+Python's reference counting normally releases it there. Java, Go and Node.js
+may collect later. These differences, the ports' distinct layouts and validation
+accessors, and runtime startup retained in RSS limit direct attribution of a
+ratio to parsing alone. The checked-in agentlang fixture is split into bounded
+string literals and checked against the pinned upstream input before building;
+it is not read from disk inside a measured invocation.
 
 ### NBody
 

@@ -58,6 +58,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/storage_bench.py /opt/awfy --cpu 5
 
+# Run the AWFY Json parser comparison on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/json_bench.py /opt/awfy --cpu 5
+
 # Open an interactive shell inside the container
 ./bench/docker/run.sh shell
 ```
