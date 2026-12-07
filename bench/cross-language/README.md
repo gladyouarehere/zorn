@@ -617,3 +617,29 @@ Node.js and both Java string and UTF-8 byte views. It generates 1, 16 and
 64 MiB ASCII and multilingual corpora and rejects malformed UTF-8. Its report
 includes throughput, peak RSS and allocation counts with their measurement
 scopes.
+
+### Sustained HTTP/1.1 load
+
+The [HTTP load suite](http_load/README.md) compares the shipped agentlang
+server with C++, Rust, Go, JDK HTTP server, Netty, Node.js and Python under
+concurrent close and persistent connections. It checks every response and
+request counter, exercises malformed and oversized inputs, and reports
+throughput, tail latency, CPU and peak RSS.
+
+A [full reference run](http-load-reference.json) on 7 December 2026 used CPU 13
+of an Intel Core Ultra 7 255H, with 10,000 timed requests after 256 warmup
+requests in each of 232 supported tiers. The implementations ran once in a
+fixed order. The pinned CPU was not isolated, other host work was active, and
+the clients shared the CPU with the server; interpret the results accordingly.
+The recorded revision and source hashes identify the measured code.
+
+## Binary trees and DNA
+
+The [binary-trees, FASTA, and reverse-complement suite](benchgame_dna/README.md)
+compares fresh tree allocation and exact DNA output across agentlang, native
+languages, Java's G1GC/ZGC/SerialGC, Go, Node.js, and Python in the shared
+container.
+A one-round [verification run](benchgame-dna-verification-run.json) records
+all requested sizes, raw wall times, node throughput, process peak RSS, source
+hashes, and output digests; it is a smoke run, not a steady-state comparison.
+The CPU was not isolated, other work was active, and AC power was reported offline.
