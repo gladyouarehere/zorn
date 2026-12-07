@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust, Zig and Go ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Towers, NBody, word count and loopback HTTP.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust, Zig and Go ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, word count and loopback HTTP.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -42,6 +42,54 @@ The JSON records the Zig version, target and compiler flags, source digests, and
 
 The JSON reports `agentlang_c_ratio` for each workload: agentlang built with GCC or Clang at `-O2` divided by its same-compiler C baseline at `-O2` and separately at `-O3`. Ratios greater than one mean agentlang took longer. `-O3` is an optimization reference, not the backend's shipping optimization level.
 
+### Multi-size scaling
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --sweep > sweep.json
+```
+
+The sweep uses runtime sizes with one build per workload and implementation. Every
+size runs the same balanced rotation, including agentlang, C, C++, Rust, Zig, Go,
+Java, and Python. It uses matched C++ and Java because their upstream Sieve and Queens
+entry points have fixed sizes. Python calls the upstream Sieve kernel with a
+bytearray, uses a size-aware Queens port, and calls the upstream Mandelbrot kernel.
+The single-size command still runs the original upstream entries.
+
+| Workload | Sizes | Unit of work | Independent oracle |
+|---|---|---|---|
+| Sieve | 5,000, 50,000, 500,000, 5,000,000, 33,554,432 flags | Flag fills, reads, and marking stores | Odd-only prime sieve that starts marking at each prime's square |
+| Queens | 4, 8, 10, 12 rows and columns | Candidate row checks over ten first-solution searches | Bit-mask search with projected diagonals, counting the row checks of the timed traversal |
+| Mandelbrot | 130, 220, 500, 1,000 pixels per side | Escape-loop iterations | AWFY recurrence with a direct sum of escaped bit weights and an iteration count |
+
+The runner computes each oracle checksum and work count outside the timers. It
+compares the checksums collected before warmup and after timing against the
+oracle for that size and aborts on a mismatch. Native Sieve resets exactly the active
+prefix on each call. Java and Python allocate a new flag buffer per call. Native,
+Python, and Java iteration budgets shrink in proportion to work above the
+historical input, with a minimum of one. The Java stability fields remain
+important at larger sizes, where the warmup cap can be too short to establish
+stability. With both compilers present, `--rounds 13` gives one complete
+rotation per size for a shorter verification run.
+
+The sweep's JSON schema is identified by `sweep.schema_version: 1`. The top-level
+`sweep.cpu_caches` records the selected Linux CPU's data and unified caches,
+including `level`, `type`, and `capacity_bytes` when sysfs exposes those values.
+Each `workloads.<name>` contains:
+
+| Field | Contents |
+|---|---|
+| `work_unit` | `flag_operations`, `candidate_row_checks`, or `escape_iterations` |
+| `points` | Ordered by size. Each point has the single-size report fields (including `expected`, `order`, raw `ns_per_invocation`, `median_ns`, ratios, and Go and Java telemetry), plus `work_units` and `working_set_bytes`. The latter is the active Sieve flag footprint and is `null` for Queens and Mandelbrot. Per-point batch budgets include Java in sweep mode. |
+| `fits` | Per-implementation ordinary least squares fit of median nanoseconds against work units. Reports `intercept_ns`, `ns_per_work_unit`, and `r_squared` (`null` for constant timing). |
+| `intervals` | Each adjacent pair's `from_size`, `to_size`, and per-implementation `ns_per_work_unit` (change in median time divided by change in work). `crossed_cache_levels` lists capacities at least as large as the starting footprint and smaller than the ending footprint. It is `null` when there is no footprint estimate or cache data. |
+
+Compare the fitted intercepts for fixed per-call cost, including cell entry and
+guard dispatch, and the slopes for incremental loop cost. The intercept is an
+extrapolation that includes all fixed work in the invocation. Examine the
+interval slopes around the selected CPU's L1, L2, and L3 capacities for changes
+that a single global fit can hide. The cache annotations describe nominal
+capacity crossings. Timing and JVM effects can also change the slopes.
+
 ### Java
 
 Each Java sample is a fresh JVM. The report keeps three views separate in each workload's `java` object:
@@ -81,6 +129,68 @@ The agentlang tree is rooted in state and uses one arena for nodes and a sequenc
 
 Node and Python invoke the upstream tree builder directly to retain the root until construction completes and check the RNG. Java uses the unmodified upstream benchmark and may be optimized by the JVM. The Go and Rust ports retain their trees until the end of each invocation. Cross-runtime timer and validation overhead are included; do not infer a universal language ratio from this microkernel.
 
+### Json recursive-descent parsing
+
+`json_bench.py` compares parsers that construct a complete JSON value tree from
+AWFY's 25,820-byte RAP fixture. The pinned checkout supplies the unmodified C++,
+Java, JavaScript and Python parsers. AWFY has no Rust or Go version of this
+workload, so those two are local recursive-descent ports. The runner checks the
+fixture digest and equality across the upstream sources; the C++ and Java
+drivers also compare their embedded fixture with the bytes supplied to the
+ports. Every invocation verifies the root object, `head`, the 156-element
+`operations` array, the request counter and the first operation's structure.
+The agentlang, Rust, Go, Node.js and Python drivers also check its text. The agentlang
+port stores values in an `Arena<Node>` with typed payload variants, owned
+`String` values, and sequences of array elements and object members. Member
+order and duplicate names are retained; lookup selects the last matching name.
+Like the pinned AWFY parser, it accepts simple string escapes and does not
+implement `\u` escapes. The test suite also inspects a nested tree containing
+booleans, null, empty containers, UTF-8, escapes and an exponent, and checks
+malformed inputs.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/json_bench.py /opt/awfy --cpu 5 > json-run.json
+```
+
+Each process performs an untimed validation, warmup and individually timed
+invocations. The default 14 rounds rotate all seven languages forward and
+backward. The report retains individual samples, median and tail latency,
+MiB/s calculated from the median, and child-process peak RSS in KiB. RSS is a
+process high-water mark including the runtime and harness, not just the tree.
+The default warmup is short; JVM and V8 compilation or later collection may
+still affect the samples. Increase `--warmup`, `--samples`, and `--rounds` for
+longer studies.
+
+Timed work includes validation. For agentlang it also includes copying the
+fixture into an owned string, creating and destroying a fresh allocation domain,
+initialization and guarded dispatch. C++ copies the fixture in its parser and
+deletes the tree in the timed call; Rust drops its tree before returning and
+Python's reference counting normally releases it there. Java, Go and Node.js
+may collect later. These differences, the ports' distinct layouts and validation
+accessors, and runtime startup retained in RSS limit direct attribution of a
+ratio to parsing alone. The checked-in agentlang fixture is split into bounded
+string literals and checked against the pinned upstream input before building;
+it is not read from disk inside a measured invocation.
+
+A recorded run on 7 December 2026 pinned CPU 1 of an Intel Core Ultra 7 255H
+in the shared container. AC was online, the governor was `powersave` and the
+energy preference was `performance`. Fourteen balanced rounds used ten warmups
+and ten timed invocations per process. Latency is the median of 140 samples;
+RSS is the largest process high-water mark across the 14 runs. See the
+[raw measurements](json-reference-run.json) for conditions, source hashes and
+individual samples. The core was pinned, not isolated from other workloads.
+
+| Implementation | Median latency (ms) | MiB/s | Maximum process RSS (MiB) |
+|---|---:|---:|---:|
+| agentlang (fresh domain) | 9.634 | 2.56 | 16.08 |
+| C++ (upstream) | 0.277 | 88.82 | 4.45 |
+| Rust | 0.128 | 193.00 | 2.63 |
+| Go | 0.266 | 92.49 | 7.96 |
+| Java (upstream) | 2.971 | 8.29 | 65.29 |
+| Node.js (upstream) | 0.501 | 49.16 | 59.11 |
+| Python (upstream) | 5.292 | 4.65 | 24.35 |
+
 ### Word count and loopback HTTP
 
 `application_bench.py` compares the Go ports with the shipped agentlang examples. It uses the same UTF-8 input and sorted count output as [the Linux application benchmarks](../LINUX-APPLICATIONS.md). The word-count port uses 4 KiB input buffering, UTF-8 decoding, FNV-1a hashing with linear probing, and heapsort. It compares all output bytes on every invocation. Agentlang timings include each run-once process launch. Go reports a fresh process through its first verified result, then in-process timings using the same input bytes.
@@ -93,9 +203,10 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/application_benc
 
 ### Go measurements
 
-Each runner builds the same pure-Go executable with `go build` and standard bounds checks. Its report records the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation.
+The kernel, Storage, Towers, NBody and application runners build the same pure-Go executable with `go build` and standard bounds checks. Json uses its own standalone Go parser and timing adapter. Its report records the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation.
 
 Each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
+
 ### Towers linked piles and arena reclamation
 
 `towers_bench.py` moves 13 disks between three linked piles and checks **8,191 moves on every invocation**. It follows AWFY's setup with sizes 0 through 13, where the size-13 disk remains on the source pile. The comparison uses the upstream C++ heap, Java, Node.js and Python kernels, a Go heap port, a Rust heap port, and three arena implementations in agentlang, C++ and Rust.
@@ -178,11 +289,11 @@ batches across implementations.
   invocation timers for Java and Storage. It compares round 0 with the median
   of subsequent rounds and flags spikes above 25%.
 
-- **C baseline:** ISO C17 references use the same inline array/board layouts and checksum outputs as the native ports, built by GCC and, when available, Clang. `-O2` uses the full generated-C flags (`-std=c17 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off` and warning flags); `-O3` changes only the optimization level. The host supplies the input size after initialization, before validation and timing, to both cell and reference state. Sieve supports sizes 1–5,000 and Queens 1–8. Upstream C++ Sieve and Queens remain fixed at 5,000 and eight.
+- **C baseline:** ISO C17 references use the same inline array/board layouts and checksum outputs as the native ports, built by GCC and, when available, Clang. `-O2` uses the full generated-C flags (`-std=c17 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off` and warning flags); `-O3` changes only the optimization level. The host supplies the input size after initialization, before validation and timing, to both cell and reference state. Matched native Sieve supports sizes 1–33,554,432 and Queens 1–12. Upstream C++ Sieve and Queens remain fixed at 5,000 and eight.
 - **Repeated work:** The C Queens kernel reads a C17 volatile local size for each solve, so all ten board resets and solutions remain observable to the optimizer without nonstandard assembly. All ports consume the result, and all matched Queens ports check the written board.
 - **Visibility and linkage parity:** C++ shared objects (`C++ (upstream)` and `C++ (matched)`) compile with `-O2 -ffp-contract=off -fPIC -shared -fvisibility=hidden` (matching agentlang's hidden visibility so recursive C++ calls do not pay `@plt` overhead). Rust compiles with `-C opt-level=2 -C relocation-model=pic --crate-type=staticlib` and links statically into its reference DSO. Zig compiles with `-target native -mcpu baseline -fPIC -fcompiler-rt` in both ReleaseSafe and ReleaseFast, then links statically into the same hidden-visibility adapter; its archive symbols are hidden with `--exclude-libs,ALL`.
-- **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, and per-solve `new[]`/`delete[]` in Queens). `C++ (matched)`, Rust and Zig use the same inline stack structures and direct `uint64_t` checksum return as agentlang.
-- **Dead-store prevention:** The Queens ports and `C++ (matched)` verify every written `queen_rows[0..8]` entry (`>= 0` and column sum `== 28`) on every solve; Rust, Zig and `C++ (matched)` additionally use optimization barriers around the board reset and solve.
+- **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, and per-solve `new[]`/`delete[]` in Queens). Matched native implementations keep Sieve flags in benchmark state and Queens boards on the stack, and report a direct `uint64_t` checksum.
+- **Dead-store prevention:** The matched Queens ports observe every active `queen_rows` entry (`>= 0` and column sum `== size * (size - 1) / 2`) on every solve. Rust, Zig, and `C++ (matched)` also use optimization barriers around the board reset and solve.
 - **Safety:** Both agentlang variants run through guarded cell entry with bounds checks, integer overflow checks, stack checks, and safepoints enabled. Zig ReleaseSafe enables runtime safety checks; ReleaseFast disables them. Differences between these modes also include compiler optimization effects, so they do not isolate an exact cost of agentlang's checks or guard. The separate [steady-state ablation](../steady/NOTES.md#variants-attributing-the-overhead) measures individual agentlang check variants.
 
 ### Retained memory and allocation churn

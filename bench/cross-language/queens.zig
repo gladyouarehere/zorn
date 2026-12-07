@@ -2,10 +2,10 @@
 const std = @import("std");
 
 const Board = struct {
-    free_rows: [8]bool,
-    free_maxs: [16]bool,
-    free_mins: [16]bool,
-    queen_rows: [8]i32,
+    free_rows: [12]bool,
+    free_maxs: [24]bool,
+    free_mins: [24]bool,
+    queen_rows: [12]i32,
 };
 
 fn getRowColumn(board: *const Board, row: usize, column: usize, size: usize) bool {

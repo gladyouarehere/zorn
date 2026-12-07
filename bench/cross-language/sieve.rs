@@ -1,9 +1,10 @@
 // Port of Sieve from Are We Fast Yet.
-const FLAG_COUNT: usize = 5000;
-
+/// # Safety
+/// `scratch` must point to `size` writable, initialized booleans, exclusively borrowed for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn awfy_kernel(size: u32) -> u64 {
-    let mut flags = [true; FLAG_COUNT];
+pub unsafe extern "C" fn awfy_kernel(size: u32, scratch: *mut bool) -> u64 {
+    let flags = unsafe { std::slice::from_raw_parts_mut(scratch, size as usize) };
+    flags.fill(true);
     let mut prime_count = 0i32;
     let limit = size as i32;
     for i in 2..=limit {
