@@ -1,0 +1,1516 @@
+{
+ "base": {
+  "file": "base.al",
+  "source_sha256": "ffb28d1c1c68dab37dc7cca3f487a722854a39de85de7e7478f633ca86ecdc3e",
+  "definitions": [
+   {
+    "def": {
+     "kind": "type",
+     "name": "Vec2"
+    },
+    "span": [
+     28,
+     67
+    ],
+    "source": "struct Vec2 {\n    x: i32,\n    y: i32,\n}"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Vec2.x"
+    },
+    "span": [
+     46,
+     52
+    ],
+    "source": "x: i32"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Vec2.y"
+    },
+    "span": [
+     58,
+     64
+    ],
+    "source": "y: i32"
+   },
+   {
+    "def": {
+     "kind": "type",
+     "name": "Player"
+    },
+    "span": [
+     69,
+     113
+    ],
+    "source": "struct Player {\n    pos: Vec2,\n    hp: u8,\n}"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Player.pos"
+    },
+    "span": [
+     89,
+     98
+    ],
+    "source": "pos: Vec2"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Player.hp"
+    },
+    "span": [
+     104,
+     110
+    ],
+    "source": "hp: u8"
+   },
+   {
+    "def": {
+     "kind": "type",
+     "name": "Enemy"
+    },
+    "span": [
+     115,
+     158
+    ],
+    "source": "struct Enemy {\n    pos: Vec2,\n    hp: u8,\n}"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "span": [
+     134,
+     143
+    ],
+    "source": "pos: Vec2"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Enemy.hp"
+    },
+    "span": [
+     149,
+     155
+    ],
+    "source": "hp: u8"
+   },
+   {
+    "def": {
+     "kind": "type",
+     "name": "World"
+    },
+    "span": [
+     160,
+     230
+    ],
+    "source": "struct World {\n    player: Player,\n    enemy: Enemy,\n    ticks: u64,\n}"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "span": [
+     179,
+     193
+    ],
+    "source": "player: Player"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "span": [
+     199,
+     211
+    ],
+    "source": "enemy: Enemy"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "World.ticks"
+    },
+    "span": [
+     217,
+     227
+    ],
+    "source": "ticks: u64"
+   },
+   {
+    "def": {
+     "kind": "cell",
+     "name": "world"
+    },
+    "span": [
+     232,
+     264
+    ],
+    "source": "cell world {\n    state: World;\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "clamp"
+    },
+    "span": [
+     266,
+     358
+    ],
+    "source": "fn clamp(value: i32) -> i32 {\n    if value < 0 {\n        return 0;\n    }\n    return value;\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "span": [
+     360,
+     437
+    ],
+    "source": "fn nudge(inout pos: Vec2, dx: i32) -> void {\n    pos.x = clamp(pos.x + dx);\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "heal"
+    },
+    "span": [
+     439,
+     487
+    ],
+    "source": "fn heal(inout hp: u8) -> void {\n    hp += 1u8;\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "world.init"
+    },
+    "span": [
+     489,
+     686
+    ],
+    "source": "fn world.init() -> World {\n    return World {\n        player: Player { pos: Vec2 { x: 0, y: 0 }, hp: 3u8 },\n        enemy: Enemy { pos: Vec2 { x: 5, y: 5 }, hp: 2u8 },\n        ticks: 0u64,\n    };\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "span": [
+     688,
+     927
+    ],
+    "source": "fn world.step(inout w: World, _dt: f64) -> void {\n    w.ticks += 1u64;\n    nudge(inout w.player.pos, 1);\n    nudge(inout w.enemy.pos, -1);\n    heal(inout w.player.hp);\n    heal(inout w.enemy.hp);\n    w.enemy.pos.y = clamp(w.enemy.pos.y);\n}"
+   }
+  ],
+  "calls": [
+   {
+    "caller": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "clamp"
+    },
+    "role": "direct",
+    "span": [
+     417,
+     434
+    ],
+    "source": "clamp(pos.x + dx)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "role": "direct",
+    "span": [
+     763,
+     791
+    ],
+    "source": "nudge(inout w.player.pos, 1)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "role": "direct",
+    "span": [
+     797,
+     825
+    ],
+    "source": "nudge(inout w.enemy.pos, -1)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "heal"
+    },
+    "role": "direct",
+    "span": [
+     831,
+     854
+    ],
+    "source": "heal(inout w.player.hp)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "heal"
+    },
+    "role": "direct",
+    "span": [
+     860,
+     882
+    ],
+    "source": "heal(inout w.enemy.hp)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "clamp"
+    },
+    "role": "direct",
+    "span": [
+     904,
+     924
+    ],
+    "source": "clamp(w.enemy.pos.y)"
+   }
+  ],
+  "accesses": [
+   {
+    "function": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Vec2.x"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     409,
+     414
+    ],
+    "source": "pos.x"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Vec2.x"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     423,
+     428
+    ],
+    "source": "pos.x"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.ticks"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     742,
+     749
+    ],
+    "source": "w.ticks"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.ticks"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     742,
+     749
+    ],
+    "source": "w.ticks"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Player.pos"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     775,
+     787
+    ],
+    "source": "w.player.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Player.pos"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     775,
+     787
+    ],
+    "source": "w.player.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     775,
+     783
+    ],
+    "source": "w.player"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     775,
+     783
+    ],
+    "source": "w.player"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     809,
+     820
+    ],
+    "source": "w.enemy.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     809,
+     820
+    ],
+    "source": "w.enemy.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     809,
+     816
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     809,
+     816
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Player.hp"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     842,
+     853
+    ],
+    "source": "w.player.hp"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Player.hp"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     842,
+     853
+    ],
+    "source": "w.player.hp"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     842,
+     850
+    ],
+    "source": "w.player"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     842,
+     850
+    ],
+    "source": "w.player"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.hp"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     871,
+     881
+    ],
+    "source": "w.enemy.hp"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.hp"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     871,
+     881
+    ],
+    "source": "w.enemy.hp"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     871,
+     878
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     871,
+     878
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Vec2.y"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     888,
+     901
+    ],
+    "source": "w.enemy.pos.y"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     888,
+     899
+    ],
+    "source": "w.enemy.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     888,
+     895
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Vec2.y"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     910,
+     923
+    ],
+    "source": "w.enemy.pos.y"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     910,
+     921
+    ],
+    "source": "w.enemy.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     910,
+     917
+    ],
+    "source": "w.enemy"
+   }
+  ]
+ },
+ "edited": {
+  "file": "edited.al",
+  "source_sha256": "eff030a22ef615276c9d2f023bf5d42f5ab16523370ffec42b6892064cc9fd9c",
+  "definitions": [
+   {
+    "def": {
+     "kind": "type",
+     "name": "Vec2"
+    },
+    "span": [
+     28,
+     67
+    ],
+    "source": "struct Vec2 {\n    x: i32,\n    y: i32,\n}"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Vec2.x"
+    },
+    "span": [
+     46,
+     52
+    ],
+    "source": "x: i32"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Vec2.y"
+    },
+    "span": [
+     58,
+     64
+    ],
+    "source": "y: i32"
+   },
+   {
+    "def": {
+     "kind": "type",
+     "name": "Player"
+    },
+    "span": [
+     69,
+     113
+    ],
+    "source": "struct Player {\n    pos: Vec2,\n    hp: u8,\n}"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Player.pos"
+    },
+    "span": [
+     89,
+     98
+    ],
+    "source": "pos: Vec2"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Player.hp"
+    },
+    "span": [
+     104,
+     110
+    ],
+    "source": "hp: u8"
+   },
+   {
+    "def": {
+     "kind": "type",
+     "name": "Enemy"
+    },
+    "span": [
+     115,
+     162
+    ],
+    "source": "struct Enemy {\n    pos: Vec2,\n    health: u8,\n}"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "span": [
+     134,
+     143
+    ],
+    "source": "pos: Vec2"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "Enemy.health"
+    },
+    "span": [
+     149,
+     159
+    ],
+    "source": "health: u8"
+   },
+   {
+    "def": {
+     "kind": "type",
+     "name": "World"
+    },
+    "span": [
+     164,
+     234
+    ],
+    "source": "struct World {\n    player: Player,\n    enemy: Enemy,\n    ticks: u64,\n}"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "span": [
+     183,
+     197
+    ],
+    "source": "player: Player"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "span": [
+     203,
+     215
+    ],
+    "source": "enemy: Enemy"
+   },
+   {
+    "def": {
+     "kind": "field",
+     "name": "World.ticks"
+    },
+    "span": [
+     221,
+     231
+    ],
+    "source": "ticks: u64"
+   },
+   {
+    "def": {
+     "kind": "cell",
+     "name": "world"
+    },
+    "span": [
+     236,
+     268
+    ],
+    "source": "cell world {\n    state: World;\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "clamp"
+    },
+    "span": [
+     847,
+     939
+    ],
+    "source": "fn clamp(value: i32) -> i32 {\n    if value < 0 {\n        return 0;\n    }\n    return value;\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "span": [
+     270,
+     347
+    ],
+    "source": "fn nudge(inout pos: Vec2, dx: i32) -> void {\n    pos.x = clamp(pos.x + dx);\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "heal"
+    },
+    "span": [
+     349,
+     397
+    ],
+    "source": "fn heal(inout hp: u8) -> void {\n    hp += 1u8;\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "world.init"
+    },
+    "span": [
+     399,
+     600
+    ],
+    "source": "fn world.init() -> World {\n    return World {\n        player: Player { pos: Vec2 { x: 0, y: 0 }, hp: 3u8 },\n        enemy: Enemy { pos: Vec2 { x: 5, y: 5 }, health: 2u8 },\n        ticks: 0u64,\n    };\n}"
+   },
+   {
+    "def": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "span": [
+     602,
+     845
+    ],
+    "source": "fn world.step(inout w: World, _dt: f64) -> void {\n    w.ticks += 1u64;\n    nudge(inout w.player.pos, 1);\n    nudge(inout w.enemy.pos, -1);\n    heal(inout w.player.hp);\n    heal(inout w.enemy.health);\n    w.enemy.pos.y = clamp(w.enemy.pos.y);\n}"
+   }
+  ],
+  "calls": [
+   {
+    "caller": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "clamp"
+    },
+    "role": "direct",
+    "span": [
+     327,
+     344
+    ],
+    "source": "clamp(pos.x + dx)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "role": "direct",
+    "span": [
+     677,
+     705
+    ],
+    "source": "nudge(inout w.player.pos, 1)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "role": "direct",
+    "span": [
+     711,
+     739
+    ],
+    "source": "nudge(inout w.enemy.pos, -1)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "heal"
+    },
+    "role": "direct",
+    "span": [
+     745,
+     768
+    ],
+    "source": "heal(inout w.player.hp)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "heal"
+    },
+    "role": "direct",
+    "span": [
+     774,
+     800
+    ],
+    "source": "heal(inout w.enemy.health)"
+   },
+   {
+    "caller": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "callee": {
+     "kind": "function",
+     "name": "clamp"
+    },
+    "role": "direct",
+    "span": [
+     822,
+     842
+    ],
+    "source": "clamp(w.enemy.pos.y)"
+   }
+  ],
+  "accesses": [
+   {
+    "function": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Vec2.x"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     319,
+     324
+    ],
+    "source": "pos.x"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "nudge"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Vec2.x"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     333,
+     338
+    ],
+    "source": "pos.x"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.ticks"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     656,
+     663
+    ],
+    "source": "w.ticks"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.ticks"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     656,
+     663
+    ],
+    "source": "w.ticks"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Player.pos"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     689,
+     701
+    ],
+    "source": "w.player.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Player.pos"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     689,
+     701
+    ],
+    "source": "w.player.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     689,
+     697
+    ],
+    "source": "w.player"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     689,
+     697
+    ],
+    "source": "w.player"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     723,
+     734
+    ],
+    "source": "w.enemy.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     723,
+     734
+    ],
+    "source": "w.enemy.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     723,
+     730
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     723,
+     730
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Player.hp"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     756,
+     767
+    ],
+    "source": "w.player.hp"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Player.hp"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     756,
+     767
+    ],
+    "source": "w.player.hp"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     756,
+     764
+    ],
+    "source": "w.player"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.player"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     756,
+     764
+    ],
+    "source": "w.player"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.health"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     785,
+     799
+    ],
+    "source": "w.enemy.health"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.health"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     785,
+     799
+    ],
+    "source": "w.enemy.health"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "read",
+    "access": "possible",
+    "span": [
+     785,
+     792
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "write",
+    "access": "possible",
+    "span": [
+     785,
+     792
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Vec2.y"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     806,
+     819
+    ],
+    "source": "w.enemy.pos.y"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     806,
+     817
+    ],
+    "source": "w.enemy.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "write",
+    "access": "direct",
+    "span": [
+     806,
+     813
+    ],
+    "source": "w.enemy"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Vec2.y"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     828,
+     841
+    ],
+    "source": "w.enemy.pos.y"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "Enemy.pos"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     828,
+     839
+    ],
+    "source": "w.enemy.pos"
+   },
+   {
+    "function": {
+     "kind": "function",
+     "name": "world.step"
+    },
+    "field": {
+     "kind": "field",
+     "name": "World.enemy"
+    },
+    "role": "read",
+    "access": "direct",
+    "span": [
+     828,
+     835
+    ],
+    "source": "w.enemy"
+   }
+  ]
+ }
+}

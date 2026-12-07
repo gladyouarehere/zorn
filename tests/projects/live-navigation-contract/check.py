@@ -186,6 +186,36 @@ def require_equal(actual, expected, label):
                              f"     got {json.dumps(actual, ensure_ascii=False)}")
 
 
+def check_index_fixtures():
+    """Check the independent facts that the navigation index test compares with its output."""
+    expected = read("index/expected.json")
+    rows = 0
+    for program in expected.values():
+        source = (HERE / "index" / program["file"]).read_bytes()
+        require_equal(sha256(source).hexdigest(), program["source_sha256"], f"{program['file']} digest")
+        spans = {row["def"]["name"]: row["span"] for row in program["definitions"]}
+        for table, owner in (("definitions", None), ("calls", "caller"), ("accesses", "function")):
+            seen = set()
+            for row in program[table]:
+                start, end = row["span"]
+                if not 0 <= start < end <= len(source):
+                    raise AssertionError(f"invalid canonical source range in {row}")
+                require_equal(source[start:end].decode(), row["source"], f"{program['file']} {table} site")
+                if owner is not None:
+                    outer = spans[row[owner]["name"]]
+                    if not (outer[0] <= start and end <= outer[1]):
+                        raise AssertionError(f"site outside {row[owner]['name']}: {row}")
+                key = canonical({k: v for k, v in row.items() if k != "source"})
+                if key in seen:
+                    raise AssertionError(f"duplicate row {row}")
+                seen.add(key)
+                rows += 1
+    renamed = {row["def"]["name"] for row in expected["edited"]["definitions"]}
+    if "Enemy.hp" in renamed or "Enemy.health" not in renamed:
+        raise AssertionError("the edited program must rename Enemy.hp to Enemy.health")
+    return rows
+
+
 def main():
     facts = read("facts.json")
     vectors = read("vectors.json")
@@ -225,7 +255,9 @@ def main():
             actual = error.payload
         require_equal(actual, case["expect"], case["name"])
 
-    print(f"Checked {len(vectors['queries'])} navigation queries and {len(vectors['guards'])} edit guards")
+    index_rows = check_index_fixtures()
+    print(f"Checked {len(vectors['queries'])} navigation queries, {len(vectors['guards'])} edit guards "
+          f"and {index_rows} navigation index facts")
 
 
 if __name__ == "__main__":

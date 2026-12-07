@@ -5,6 +5,7 @@ pub mod managed_ledger;
 #[cfg(target_os = "linux")]
 pub mod managed_service;
 pub mod managed_wire;
+pub mod navigation_index;
 pub mod output;
 pub mod package;
 pub mod pipeline;
