@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "al-check"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "al-ir",
  "al-syntax",
@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "al-cli"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "al-check",
  "al-codegen-c",
@@ -29,7 +29,7 @@ dependencies = [
 
 [[package]]
 name = "al-codegen-c"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "al-check",
  "al-ir",
@@ -40,7 +40,7 @@ dependencies = [
 
 [[package]]
 name = "al-fuzz"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "al-check",
  "al-ir",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "al-ir"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "al-syntax",
  "serde",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "al-syntax"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
