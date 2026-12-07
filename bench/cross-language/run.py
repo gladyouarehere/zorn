@@ -221,13 +221,17 @@ def python_sample(upstream, name, size=None, steps=None, warmup=None, sweep_mode
     return {"result": int(before), "result_final": int(after), "ns_per_step": [elapsed / steps]}
 
 
-def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=None):
-    include = ROOT / "runtime/include"
+def build_bench_host(out):
     host = out / "bench_host"
     sources = [ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
     providers = [ROOT / "providers" / src for src in steady.PROVIDER_SOURCES]
-    output("gcc", *steady.HOST_FLAGS, "-I", include, "-I", ROOT / "bench/ref",
+    output("gcc", *steady.HOST_FLAGS, "-I", ROOT / "runtime/include", "-I", ROOT / "bench/ref",
            ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
+    return host
+
+
+def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=None):
+    host = build_bench_host(out)
     output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", out / "storage_rss")
     go, go_build = go_bench.build(out)
     binaries, artifacts = {}, {}

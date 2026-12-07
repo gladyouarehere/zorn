@@ -1,4 +1,5 @@
 import java.io.BufferedOutputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
@@ -24,9 +25,15 @@ public final class Count {
     }
     public static void main(String[] args) throws Exception {
         if (args.length != 1) throw new IllegalArgumentException("expected input path");
+        var out = new BufferedOutputStream(System.out);
+        count(Path.of(args[0]), out);
+        out.flush();
+    }
+
+    static void count(Path path, OutputStream out) throws Exception {
         var decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT);
-        String text = decoder.decode(ByteBuffer.wrap(Files.readAllBytes(Path.of(args[0])))).toString();
+        String text = decoder.decode(ByteBuffer.wrap(Files.readAllBytes(path))).toString();
         var counts = new HashMap<String, Long>();
         int start = 0;
         for (int i = 0; i < text.length();) {
@@ -40,8 +47,6 @@ public final class Count {
         if (text.length() > start) counts.merge(text.substring(start), 1L, Long::sum);
         var keys = new ArrayList<>(counts.keySet());
         keys.sort(Count::scalarOrder);
-        var out = new BufferedOutputStream(System.out);
         for (String word : keys) out.write((word + "\t" + counts.get(word) + "\n").getBytes(StandardCharsets.UTF_8));
-        out.flush();
     }
 }
