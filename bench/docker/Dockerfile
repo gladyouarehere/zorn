@@ -67,3 +67,6 @@ RUN pacman -S --noconfirm --needed dotnet-sdk aspnet-targeting-pack time && pacm
 # Erlang's compiler and BEAM runtime for the live-code loading comparison.
 RUN pacman -S --noconfirm --needed erlang-core && pacman -Scc --noconfirm
 
+
+# PyPy JIT runtime for Python cross-language benchmarks.
+RUN pacman -S --noconfirm --needed pypy3 && pacman -Scc --noconfirm

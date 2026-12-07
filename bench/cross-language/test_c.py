@@ -247,25 +247,31 @@ class NativeBenchmarkTests(unittest.TestCase):
 class RunnerReportTests(unittest.TestCase):
     def test_report_contains_same_compiler_ratios(self):
         compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
-        rounds = 3 * len(compilers) + 5 + len(runner.ZIG_MODES)
+        rounds = 3 * len(compilers) + 4 + len(runner.ZIG_MODES)
         java = all(runner.java_tools().values())
         if java:
             rounds += 2  # upstream and matched
-        # The adapter suite exercises all three engines. Keep this full report
-        # test to Node so it does not start thousands of redundant processes.
+        # The adapter suites exercise all script and dynamic engines. Keep this full
+        # report test to Node and LuaJIT/CPython so it does not start redundant processes.
         scripts = runner.script_tools()
         scripts.update(bun=None, deno=None)
         script_languages = runner.script_labels(scripts)
         rounds += len(script_languages)
+        dynamic = runner.dynamic_tools()
+        dynamic.update(lua=None, pypy=None, ruby=None, ruby_yjit=None)
+        dynamic_languages = runner.dynamic_bench.labels(dynamic)
+        rounds += len(dynamic_languages)
         sizes = {name: (size, expected, 1, 1, 1, 1)
                  for name, (size, expected, *_) in runner.CASES.items()}
         affinity = os.sched_getaffinity(0)
         args = ["run.py", os.environ["AWFY_CHECKOUT"], "--agentlang", os.environ["AGENTLANG"],
                 "--rounds", str(rounds), "--java-warmup", "2", "--java-samples", "2",
-                "--script-warmup", "2", "--script-samples", "2"]
+                "--script-warmup", "2", "--script-samples", "2",
+                "--dynamic-warmup", "1", "--dynamic-samples", "1"]
         try:
             with mock.patch.object(sys, "argv", args), mock.patch.object(runner, "CASES", sizes), \
                  mock.patch.object(runner, "script_tools", return_value=scripts), \
+                 mock.patch.object(runner, "dynamic_tools", return_value=dynamic), \
                  contextlib.redirect_stdout(io.StringIO()) as stdout:
                 runner.run()
             report = json.loads(stdout.getvalue())
@@ -274,12 +280,22 @@ class RunnerReportTests(unittest.TestCase):
         self.assertEqual(report["go"]["goarch"], runner.output("go", "env", "GOARCH"))
         self.assertGreater(report["go"]["build_ns"], 0)
         self.assertGreater(report["go"]["binary_bytes"], 0)
+        self.assertEqual(report["dynamic"]["available"], dynamic_languages)
+        for key in ("luajit", "cpython"):
+            self.assertIn(key, report["tools"])
+            self.assertIn(key, report["flags"])
+        for adapter in ("CrossLanguageLua.lua", "CrossLanguagePython.py", "CrossLanguageRuby.rb", "lua_clock.c"):
+            self.assertIn(adapter, report["sha256"])
         for name in sizes:
             workload = report["workloads"][name]
             self.assertEqual(set(workload["scripts"]), set(script_languages))
             for label in script_languages:
                 self.assertEqual(len(workload["scripts"][label]["runs"]), rounds)
                 self.assertGreater(workload["scripts"][label]["peak_rss_kib"]["min"], 0)
+            self.assertEqual(set(workload["dynamic"]), set(dynamic_languages))
+            for label in dynamic_languages:
+                self.assertEqual(len(workload["dynamic"][label]["runs"]), rounds)
+                self.assertGreater(workload["dynamic"][label]["peak_rss_kib"]["min"], 0)
             for position in range(rounds):
                 self.assertEqual(len({order[position] for order in workload["order"]}), rounds)
             self.assertEqual(len(workload["go"]["runs"]), rounds)
