@@ -110,6 +110,33 @@ class NativeBenchmarkTests(unittest.TestCase):
         self.assertEqual(runner.C_FLAGS[3], ["-O3" if flag == "-O2" else flag for flag in runner.C_FLAGS[2]])
         self.assertEqual(runner.C_FLAGS[2], runner.steady.SHIPPED_FLAGS)
 
+    def test_pmu_reports_each_batch_without_requiring_counter_access(self):
+        labels = ["C (gcc -O2)"]
+        if os.environ.get("AGENTLANG"):
+            labels.append("agentlang (gcc)")
+        for label in labels:
+            with self.subTest(variant=label):
+                mode, so = self.variants["sieve"][label]
+                args = (self.host, mode, so, "--size", "5000", "--steps", "100", "--samples", "2")
+                self.assertNotIn("pmu", json.loads(runner.output(*args)))
+                sample = json.loads(runner.output(*args, "--pmu"))
+                self.assertEqual((sample["result"], sample["result_final"]), (669, 669))
+                self.assertEqual(len(sample["pmu"]), 2)
+                for batch in sample["pmu"]:
+                    self.assertEqual(set(batch), set(runner.PMU_METRICS))
+                    for metric, count in batch.items():
+                        if metric == "ipc" or count is None:
+                            continue
+                        self.assertGreater(count["running_ns"], 0)
+                        self.assertLessEqual(count["running_ns"], count["enabled_ns"])
+                        self.assertAlmostEqual(count["scaled"],
+                                               count["raw"] * count["enabled_ns"] / count["running_ns"])
+                    instructions, cycles = batch["instructions"], batch["cycles"]
+                    if instructions is not None and cycles is not None and cycles["raw"]:
+                        self.assertAlmostEqual(batch["ipc"], instructions["scaled"] / cycles["scaled"])
+                    else:
+                        self.assertIsNone(batch["ipc"])
+
     def test_audit_observes_optimized_queens_board_stores(self):
         for label, (mode, so) in self.variants["queens"].items():
             with self.subTest(variant=label):
@@ -163,7 +190,7 @@ class RunnerReportTests(unittest.TestCase):
         sizes = {name: (size, expected, 1, 1, 1, 1)
                  for name, (size, expected, *_) in runner.CASES.items()}
         affinity = os.sched_getaffinity(0)
-        args = ["run.py", os.environ["AWFY_CHECKOUT"], "--agentlang", os.environ["AGENTLANG"],
+        args = ["run.py", os.environ["AWFY_CHECKOUT"], "--agentlang", os.environ["AGENTLANG"], "--pmu",
                 "--rounds", str(rounds), "--java-warmup", "2", "--java-samples", "2",
                 "--script-warmup", "2", "--script-samples", "2"]
         try:
@@ -180,6 +207,15 @@ class RunnerReportTests(unittest.TestCase):
         for name in sizes:
             workload = report["workloads"][name]
             self.assertEqual(set(workload["scripts"]), set(script_languages))
+            self.assertEqual(set(workload["pmu"]), set(report["languages"]))
+            for label, pmu in workload["pmu"].items():
+                if label in {"Python", "Go", *workload["java"], *script_languages}:
+                    self.assertIsNone(pmu)
+                    continue
+                self.assertEqual(len(pmu["batches"]), rounds)
+                self.assertEqual(pmu["available_batches"],
+                                 {metric: sum(batch[metric] is not None for batch in pmu["batches"])
+                                  for metric in runner.PMU_METRICS})
             for label in script_languages:
                 self.assertEqual(len(workload["scripts"][label]["runs"]), rounds)
                 self.assertGreater(workload["scripts"][label]["peak_rss_kib"]["min"], 0)
