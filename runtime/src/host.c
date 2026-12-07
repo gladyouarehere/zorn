@@ -1371,7 +1371,8 @@ rollback:
 
 typedef struct patch_req {
     const char *so_path, *ir_hash, *base_ir_hash, *note;
-    bool snapshot_full;
+    bool snapshot_full, has_base_generation;
+    uint64_t base_generation;
     uint32_t probation, deadline;
     const char **grant;
     uint32_t grant_n;
@@ -1495,6 +1496,12 @@ static bool do_patch(al_host_t *host, const patch_req_t *p, al_host_error_t *err
                 if (i > host->grant_count) strcat(t.grant_added, ",");
                 strcat(t.grant_added, t.grants[i]);
             }
+    }
+    if (p->has_base_generation && p->base_generation != host->active.gen) {
+        al_host_error_set(err, "E_PATCH_STALE_BASE", "the running generation differs from the request's base");
+        al_host_error_u64(err, "active_generation", host->active.gen);
+        al_host_error_u64(err, "request_generation", p->base_generation);
+        return reject(host, &t, err, p->ir_hash);
     }
     t.code = code_load(host, p->so_path, false, err);
     if (!t.code) return reject(host, &t, err, p->ir_hash);
@@ -1800,6 +1807,19 @@ bool al_host_param_u64(const al_host_req_t *req, al_host_reply_t *reply, const c
     return al_json_get_u64(v, out) || bad_param(reply, key, "a non-negative integer");
 }
 
+bool al_host_check_base_generation(const al_host_t *host, const al_host_req_t *req,
+                                   al_host_reply_t *reply, const char *code)
+{
+    const al_json_value_t *v = param(req, "base_generation");
+    if (!v) return true;
+    uint64_t want;
+    if (!al_json_get_u64(v, &want)) return bad_param(reply, "base_generation", "a non-negative integer");
+    if (want == host->active.gen) return true;
+    al_json_t *j = al_host_reply_error(reply, code, "the running generation differs from the request's base");
+    (void)(kv_u64(j, "active_generation", host->active.gen) && kv_u64(j, "request_generation", want));
+    return false;
+}
+
 bool al_host_param_bool(const al_host_req_t *req, al_host_reply_t *reply, const char *key,
                         bool fallback, bool *out)
 {
@@ -2070,6 +2090,12 @@ static void m_patch(al_host_t *host, const al_host_req_t *req, al_host_reply_t *
         return;
     }
     p.snapshot_full = strcmp(snapshot, "full") == 0;
+    const al_json_value_t *base_gen = param(req, "base_generation");
+    if (base_gen && !al_json_get_u64(base_gen, &p.base_generation)) {
+        bad_param(reply, "base_generation", "a non-negative integer");
+        return;
+    }
+    p.has_base_generation = base_gen != NULL;
     if (!read_grants(req, reply, &p.grant, &p.grant_n)) return;
     al_host_error_t err;
     al_host_error_init(&err);

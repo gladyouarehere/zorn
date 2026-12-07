@@ -167,6 +167,7 @@ static void m_unit(al_host_t *host, const al_host_req_t *req, al_host_reply_t *r
         bad_param(reply, "deadline_ms", "an integer below 2^32");
         return;
     }
+    if (!al_host_check_base_generation(host, req, reply, "E_UNIT_STALE_BASE")) return;
 
     al_host_error_t err;
     al_host_error_init(&err);

@@ -121,6 +121,18 @@ A state edit does not rerun anything. If the program only draws, plays or sends 
 
 A source change, by contrast, keeps the state and changes behaviour from the next step on: the grid runner's speed patch keeps the player and score and makes each later key press move two squares.
 
+### Edit what you see: observation-guided edits
+
+Use this when the request names something on screen ("make the left red sprite blue") and the application's frontend links `al_cli::observation_edit` with an opted-in frame view (DESIGN.md §8.8.2). The CLI has no frame evidence, so `agentlang query` cannot answer visual questions. A frontend that exposes the resolver accepts JSON requests; you never need a file, line or object ID.
+
+1. **Find the code you might change.** Use `agentlang query TARGET context NAME --json`, or `symbols`/`calls`/`snippet`, with the live `ir_hash`. Do not fetch the whole program to read one function.
+2. **Locate.** Send `{schema: "agentlang.observation-edit/v1", base, frame, select: {role, region?, color?, at?, object?}}`. `role` is a property channel such as `fill_color`, `region` is `left`/`right`/`top`/`bottom` or a framebuffer rectangle, and `color` is the color the renderer drew (`#rrggbb`). Take `base` and `frame` from the frontend's current observation.
+3. **Read the result before editing.** `status: "ok"` names one `target` and its `scope`. For `instance` and `shared_asset` it also gives the place, type and value in `current`. For `producer` it gives the function's canonical declaration in `source`. `affected` lists every visible object the change would reach. `ambiguous` lists `candidates`: narrow the request (add `color`, a smaller `region` or an explicit `object`). Never pick one yourself. `no_match` with `reason` `object_not_live` or `owner_changed` means the frame is out of date: get a new frame. `unsupported` means this owner cannot be edited this way. A locate never changes anything.
+4. **Pick the scope the user asked for.** "This sprite" is `instance`. "Every sprite with this material" is `shared_asset`. "The rule that colors them" is `producer`. Send the same request with `scope`, the returned `guard` and a `change`. Use `{value}` for a state scope, or `{patch}` with a complete patch for a producer. A scope that differs from the located owner is `E_EDIT_SCOPE_MISMATCH`, so a request about one instance cannot recolor a shared material. A producer patch must change exactly that function. It may add helper functions.
+5. **Know what changed.** A state edit (`persistence: "state"`, `source_changed: false`) is a verified `exec`: it changes the live state, which is durable only with a store, and it leaves the project source unchanged. The application shows it on its next frame. A producer edit (`persistence: "code"`) commits a new generation, which your workspace files do not contain yet: update them from `agentlang source`. Managed hosts accept only source proposals: `E_EDIT_UNSUPPORTED` with `details.proposal` gives the patch for the managed path.
+
+Refusals make no change. `E_NAVIGATION_STALE_BASE` means the program changed, and `E_NAVIGATION_STALE_SELECTION` (`frame`, `object` or `owner`) means the frame, the object's lifetime or the owner's value no longer matches. A deleted object whose slot was reused counts as a different object. Locate again from a fresh frame. Do not resend the old guard.
+
 ### Diagnose and repair a fault
 
 Use `pause`, `tick`, and `eval` to single-step. Here we deliberately put the paused counter into a state that will overflow on the next step. Do not induce a fault on a real service.
