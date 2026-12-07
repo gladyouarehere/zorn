@@ -29,7 +29,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-e745c6](.tickets/tk-e745c6.md) | open | high | task | Add multi-megabyte CLI file I/O and word-count benchmark (1 MiB to 100 MiB multilingual UTF-8) |  |
 | [tk-2d7f98](.tickets/tk-2d7f98.md) | open | high | task | Add realistic multi-module compiler throughput, peak RSS, and incremental patch-verification scaling benchmark |  |
 | [tk-3dee1c](.tickets/tk-3dee1c.md) | open | high | improvement | Strip-mine bounded non-unit-stride while loops and diagnose Clang codegen regressions on Mandelbrot and Sieve |  |
-| [tk-436a5b](.tickets/tk-436a5b.md) | open | high | improvement | Eliminate redundant safepoint polls on array-repeat initializers and coalesce safe leaf-helper checks |  |
 | [tk-8d7f96](.tickets/tk-8d7f96.md) | open | high | task | Add continuous fuzzing and property-based testing harness for compiler frontend, verifier, reflection, and checkpoints |  |
 | [tk-d35040](.tickets/tk-d35040.md) | open | high | improvement | Optimize stdlib/textmap remove() from O(cap + n) full-table rehash to amortized O(1) |  |
 | [tk-d9c714](.tickets/tk-d9c714.md) | open | high | task | Add live hot-reload and state-migration latency benchmark for Linux 1.0 owned types |  |
@@ -115,6 +114,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-db5d5d](.tickets/tk-db5d5d.md) | done | critical | task | Bound native stack consumption before freezing the entry-check ABI |  |
 | [tk-53b022](.tickets/tk-53b022.md) | done | critical | task | Admit the first runnable, pinned native-service host profile |  |
 | [tk-d2b234](.tickets/tk-d2b234.md) | done | critical | task | Run a one-line Hello World from source |  |
+| [tk-436a5b](.tickets/tk-436a5b.md) | done | high | improvement | Eliminate redundant safepoint polls on array-repeat initializers and coalesce safe leaf-helper checks |  |
+| [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
 | [tk-2c263f](.tickets/tk-2c263f.md) | done | high | task | &#91;P1&#93; runtime: allocation domains &#38; generational Arena (domain.c, arena.c) |  |
 | [tk-8db467](.tickets/tk-8db467.md) | done | high | task | &#91;P1&#93; al-syntax: lexer, parser, AST with trivia &#38; lossless canonical formatter |  |
 | [tk-032412](.tickets/tk-032412.md) | done | high | task | &#91;P2&#93; al-ir: typed IR, canonical JSON hashing, layout engine, manifest &#38; source rendering |  |
