@@ -521,3 +521,11 @@ Node.js and both Java string and UTF-8 byte views. It generates 1, 16 and
 64 MiB ASCII and multilingual corpora and rejects malformed UTF-8. Its report
 includes throughput, peak RSS and allocation counts with their measurement
 scopes.
+
+### Sustained HTTP/1.1 load
+
+The [HTTP load suite](http_load/README.md) compares the shipped agentlang
+server with C++, Rust, Go, JDK HTTP server, Netty, Node.js and Python under
+concurrent close and persistent connections. It checks every response and
+request counter, exercises malformed and oversized inputs, and reports
+throughput, tail latency, CPU and peak RSS.
