@@ -129,3 +129,9 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/startup_size_compile_bench.py --cpu 5 > startup-size-compile.json
 ```
+
+```sh
+# Process spawn/wait, pipe streaming, poll fan-in and Unix RPC across six implementations
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/sysio_bench.py --cpu 5 > sysio.json
+```

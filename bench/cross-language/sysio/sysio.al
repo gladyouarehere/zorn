@@ -9,42 +9,85 @@
 //
 // Children have no readiness watch (DESIGN.md §10.6.22), so process modes request
 // an immediate next step with `al_poll_wait(0)` while a child is in flight.
-struct Child { unused: u8 }
-struct TcpListener { unused: u8 }
-struct TcpStream { unused: u8 }
+struct Child {
+    unused: u8,
+}
+
+struct TcpListener {
+    unused: u8,
+}
+
+struct TcpStream {
+    unused: u8,
+}
 
 extern "C" fn al_clock_now_ns() caps [clock] -> u64;
+
 extern "C" fn al_process_start(in path: Bytes, in argv: Bytes) caps [process] -> Handle<Child>;
+
 extern "C" fn al_process_status(h: Handle<Child>) caps [process] -> i64;
+
 extern "C" fn al_process_write(h: Handle<Child>, in data: Bytes, start: usize, count: usize) caps [process] -> i64;
+
 extern "C" fn al_process_stdout(h: Handle<Child>, inout data: Bytes, start: usize, count: usize) caps [process] -> i64;
+
 extern "C" fn al_process_close_stdin(h: Handle<Child>) caps [process] -> i64;
+
 extern "C" fn al_process_close(h: Handle<Child>) caps [process] -> bool;
+
 extern "C" fn al_tcp_listen(port: u16) caps [tcp] -> Handle<TcpListener>;
+
 extern "C" fn al_tcp_port(listener: Handle<TcpListener>) caps [tcp] -> i64;
+
 extern "C" fn al_tcp_accept(listener: Handle<TcpListener>) caps [tcp] -> Handle<TcpStream>;
+
 extern "C" fn al_tcp_accept_error(listener: Handle<TcpListener>) caps [tcp] -> i64;
+
 extern "C" fn al_tcp_read(stream: Handle<TcpStream>, inout data: Bytes, offset: usize, count: usize) caps [tcp] -> i64;
+
 extern "C" fn al_tcp_write(stream: Handle<TcpStream>, in data: Bytes, offset: usize, count: usize) caps [tcp] -> i64;
+
 extern "C" fn al_tcp_close_listener(listener: Handle<TcpListener>) caps [tcp] -> bool;
+
 extern "C" fn al_tcp_close(stream: Handle<TcpStream>) caps [tcp] -> bool;
+
 extern "C" fn al_poll_watch_tcp_listener(listener: Handle<TcpListener>, id: u64) caps [tcp] -> i64;
+
 extern "C" fn al_poll_watch_tcp_read(stream: Handle<TcpStream>, id: u64) caps [tcp] -> i64;
+
 extern "C" fn al_poll_watch_tcp_write(stream: Handle<TcpStream>, id: u64) caps [tcp] -> i64;
+
 extern "C" fn al_poll_timer(id: u64, ms: u32) caps [poll] -> i64;
+
 extern "C" fn al_poll_next() caps [poll] -> i64;
+
 extern "C" fn al_poll_wait(ms: u32) caps [poll] -> void;
 
-struct Round { count: u64, exit_sum: u64, bytes: u64, s1: u64, s2: u64, elapsed_ns: u64 }
+struct Round {
+    count: u64,
+    exit_sum: u64,
+    bytes: u64,
+    s1: u64,
+    s2: u64,
+    elapsed_ns: u64,
+}
 
-struct Slot { child: Option<Handle<Child>>, expected: u64, waiting: bool }
+struct Slot {
+    child: Option<Handle<Child>>,
+    expected: u64,
+    waiting: bool,
+}
 
-struct Peer { stream: Option<Handle<TcpStream>>, offset: usize, pending: usize }
+struct Peer {
+    stream: Option<Handle<TcpStream>>,
+    offset: usize,
+    pending: usize,
+}
 
 struct Sysio {
-    mode: u8,          // 1 spawn, 2 pipe-read, 3 pipe-write, 4 rpc, 5 fanin
-    running: bool,     // the clock of the current round is running
-    done: bool,        // every round finished
+    mode: u8, // 1 spawn, 2 pipe-read, 3 pipe-write, 4 rpc, 5 fanin
+    running: bool, // the clock of the current round is running
+    done: bool, // every round finished
     path: Bytes,
     argv: Bytes,
     count: u64,
@@ -90,10 +133,11 @@ cell sysio {
     caps: [args, clock, poll, process, tcp];
 }
 
-
 fn word_is(in b: Bytes, in expected: String) -> bool {
     let mut t = string_new();
-    if !string_push_utf8(inout t, in b) { return false; }
+    if !string_push_utf8(inout t, in b) {
+        return false;
+    }
     return string_eq(in t, in expected);
 }
 
@@ -115,7 +159,9 @@ fn arg_u64(i: usize) caps [args] -> u64 {
 }
 
 fn push_word(inout b: Bytes, in w: Bytes) -> void {
-    for k in 0..bytes_len(in w) { bytes_push(inout b, bytes_get(in w, k)); }
+    for k in 0..bytes_len(in w) {
+        bytes_push(inout b, bytes_get(in w, k));
+    }
     bytes_push(inout b, 0);
 }
 
@@ -141,13 +187,17 @@ fn push_decimal(inout b: Bytes, value: u64) -> void {
 
 fn zeros(n: usize) -> Bytes {
     let mut b = bytes_new();
-    for _i in 0..n { bytes_push(inout b, 0); }
+    for _i in 0..n {
+        bytes_push(inout b, 0);
+    }
     return move b;
 }
 
 fn pattern_buffer() -> Bytes {
     let mut b = bytes_new();
-    for i in 0..65536usize + 251 { bytes_push(inout b, cast<u8>((i * 167 + 13) % 251)); }
+    for i in 0..65536usize + 251 {
+        bytes_push(inout b, cast<u8>((i * 167 + 13) % 251));
+    }
     return move b;
 }
 
@@ -167,10 +217,15 @@ fn sysio.init() caps [args, tcp] -> Sysio {
         inflight = arg_u64(3);
         rounds = arg_u64(4);
         assert inflight >= 1 && inflight <= 16;
-    } else if word_is(in word, in string_from("pipe-read")) || word_is(in word, in string_from("pipe-write")) {
+    } else if word_is(in word, in string_from("pipe-read")) || word_is(
+        in word,
+        in string_from("pipe-write"),
+    ) {
         assert arg_count() == 4usize;
         mode = 3;
-        if word_is(in word, in string_from("pipe-read")) { mode = 2; }
+        if word_is(in word, in string_from("pipe-read")) {
+            mode = 2;
+        }
         path = arg(1);
         size = arg_u64(2);
         rounds = arg_u64(3);
@@ -202,23 +257,48 @@ fn sysio.init() caps [args, tcp] -> Sysio {
     }
     let none_round = Round { count: 0, exit_sum: 0, bytes: 0, s1: 0, s2: 0, elapsed_ns: 0 };
     return Sysio {
-        mode: mode, running: false, done: false,
-        path: move path, argv: bytes_new(),
-        count: count, inflight: inflight, rounds: rounds, size: size,
-        round: 0, started_ns: 0,
-        launched: 0, reaped: 0, live: 0, exit_sum: 0, busy_retries: 0, start_retries: 0, last_status: 0, pipe_restarts: 0,
+        mode: mode,
+        running: false,
+        done: false,
+        path: move path,
+        argv: bytes_new(),
+        count: count,
+        inflight: inflight,
+        rounds: rounds,
+        size: size,
+        round: 0,
+        started_ns: 0,
+        launched: 0,
+        reaped: 0,
+        live: 0,
+        exit_sum: 0,
+        busy_retries: 0,
+        start_retries: 0,
+        last_status: 0,
+        pipe_restarts: 0,
         slots: [Slot { child: None, expected: 0, waiting: false }; 16],
-        child: None, stdin_closed: false, eof: false, moved: 0, s1: 0, s2: 0,
-        buf: move buf, pattern: move pattern, line_len: 0,
+        child: None,
+        stdin_closed: false,
+        eof: false,
+        moved: 0,
+        s1: 0,
+        s2: 0,
+        buf: move buf,
+        pattern: move pattern,
+        line_len: 0,
         results: [none_round; 64],
-        port: port, listener: listener, accept_armed: mode == 5,
-        active: 0, accepted: 0, echoed: 0, errors: 0,
+        port: port,
+        listener: listener,
+        accept_armed: mode == 5,
+        active: 0,
+        accepted: 0,
+        echoed: 0,
+        errors: 0,
         peers: [Peer { stream: None, offset: 0, pending: 0 }; 255],
     };
 }
 
 // ---- process modes ----------------------------------------------------------
-
 // A start can fail before the broker sees it (its listen backlog is full) or be
 // refused with -EBUSY until the broker reaps an earlier monitor process. Both are
 // retried on a later step and counted.
@@ -247,10 +327,19 @@ fn exit_argv(inout s: Sysio, code: u64) -> void {
 fn finish_round(inout s: Sysio, count: u64, exit_sum: u64, bytes: u64) caps [clock] -> void {
     let elapsed = al_clock_now_ns() - s.started_ns;
     let r = cast<usize>(s.round);
-    s.results[r] = Round { count: count, exit_sum: exit_sum, bytes: bytes, s1: s.s1, s2: s.s2, elapsed_ns: elapsed };
+    s.results[r] = Round {
+        count: count,
+        exit_sum: exit_sum,
+        bytes: bytes,
+        s1: s.s1,
+        s2: s.s2,
+        elapsed_ns: elapsed,
+    };
     s.round += 1;
     s.running = false;
-    if s.round == s.rounds { s.done = true; }
+    if s.round == s.rounds {
+        s.done = true;
+    }
 }
 
 fn spawn_step(inout s: Sysio) caps [clock, process] -> void {
@@ -342,7 +431,9 @@ fn pipe_read_step(inout s: Sysio, h: Handle<Child>) caps [process] -> void {
     let mut b = s.s2;
     while !s.eof {
         let n = al_process_stdout(h, inout s.buf, 0, 65536usize);
-        if n == -115 || n == -11 || n == -4 { break; }
+        if n == -115 || n == -11 || n == -4 {
+            break;
+        }
         assert n >= 0;
         if n == 0 {
             s.eof = true;
@@ -377,21 +468,33 @@ fn pipe_write_step(inout s: Sysio, h: Handle<Child>) caps [process] -> void {
     while s.moved < s.size {
         let left = s.size - s.moved;
         let mut n = 65536usize;
-        if left < cast<u64>(n) { n = cast<usize>(left); }
+        if left < cast<u64>(n) {
+            n = cast<usize>(left);
+        }
         let w = al_process_write(h, in s.pattern, cast<usize>(s.moved % 251), n);
-        if w == -115 || w == -11 || w == -4 { return; }
+        if w == -115 || w == -11 || w == -4 {
+            return;
+        }
         assert w > 0;
         s.moved += cast<u64>(w);
     }
     close_stdin(inout s, h);
-    if !s.stdin_closed { return; }
+    if !s.stdin_closed {
+        return;
+    }
     while !s.eof {
         let room = bytes_len(in s.buf) - s.line_len;
         assert room > 0usize;
         let n = al_process_stdout(h, inout s.buf, s.line_len, room);
-        if n == -11 || n == -4 { return; }
+        if n == -11 || n == -4 {
+            return;
+        }
         assert n >= 0;
-        if n == 0 { s.eof = true; } else { s.line_len += cast<usize>(n); }
+        if n == 0 {
+            s.eof = true;
+        } else {
+            s.line_len += cast<usize>(n);
+        }
     }
     let mut at = 0usize;
     let count = parse_field(in s.buf, inout at, s.line_len, 32);
@@ -415,7 +518,9 @@ fn restart_pipe(inout s: Sysio, h: Handle<Child>, status: i64) caps [process] ->
 
 fn pipe_step(inout s: Sysio) caps [clock, process] -> void {
     match s.child {
-        None => { start_pipe_child(inout s); },
+        None => {
+            start_pipe_child(inout s);
+        },
         Some(_h) => {},
     }
     match s.child {
@@ -425,7 +530,11 @@ fn pipe_step(inout s: Sysio) caps [clock, process] -> void {
                 restart_pipe(inout s, h, early);
                 return;
             }
-            if s.mode == 2 { pipe_read_step(inout s, h); } else { pipe_write_step(inout s, h); }
+            if s.mode == 2 {
+                pipe_read_step(inout s, h);
+            } else {
+                pipe_write_step(inout s, h);
+            }
             if s.eof {
                 let st = al_process_status(h);
                 if refused(st) {
@@ -436,7 +545,9 @@ fn pipe_step(inout s: Sysio) caps [clock, process] -> void {
                     assert al_process_close(h);
                     s.child = None;
                     let mut bytes = s.size;
-                    if s.mode == 2 { bytes = s.moved; }
+                    if s.mode == 2 {
+                        bytes = s.moved;
+                    }
                     finish_round(inout s, 1, 0, bytes);
                 }
             }
@@ -446,7 +557,6 @@ fn pipe_step(inout s: Sysio) caps [clock, process] -> void {
 }
 
 // ---- fan-in -------------------------------------------------------------------
-
 fn retry_io(status: i64) -> bool {
     return status == -11 || status == -4;
 }
@@ -458,7 +568,9 @@ fn accept_peers(inout s: Sysio, l: Handle<TcpListener>) caps [tcp, poll] -> void
         let stream = al_tcp_accept(l);
         let error = al_tcp_accept_error(l);
         if error != 0 {
-            if retry_io(error) { break; }
+            if retry_io(error) {
+                break;
+            }
             // A readable listener can keep failing to accept, e.g. at the fd limit.
             s.errors += 1;
             assert al_poll_timer(256, 100) == 0;
@@ -469,7 +581,9 @@ fn accept_peers(inout s: Sysio, l: Handle<TcpListener>) caps [tcp, poll] -> void
         while !placed {
             assert slot < 255usize;
             match s.peers[slot].stream {
-                Some(_open) => { slot += 1; },
+                Some(_open) => {
+                    slot += 1;
+                },
                 None => {
                     s.peers[slot] = Peer { stream: Some(stream), offset: 0, pending: 0 };
                     assert al_poll_watch_tcp_read(stream, cast<u64>(slot) + 1) == 0;
@@ -497,7 +611,9 @@ fn echo_ready(inout s: Sysio, i: usize, stream: Handle<TcpStream>) caps [tcp] ->
             assert al_poll_watch_tcp_read(stream, id) == 0;
             return 1;
         }
-        if count <= 0 { return count; }
+        if count <= 0 {
+            return count;
+        }
         s.peers[i].offset = base;
         s.peers[i].pending = cast<usize>(count);
         s.echoed += cast<u64>(count);
@@ -535,16 +651,22 @@ fn fanin_step(inout s: Sysio) caps [tcp, poll] -> void {
                         assert al_tcp_close(stream);
                         s.peers[i] = Peer { stream: None, offset: 0, pending: 0 };
                         s.active -= 1;
-                        if status < 0 { s.errors += 1; }
+                        if status < 0 {
+                            s.errors += 1;
+                        }
                     }
                 },
-                None => { assert false; },
+                None => {
+                    assert false;
+                },
             }
         }
     }
     match s.listener {
         Some(l) => {
-            if ready[255usize] || (!s.accept_armed && s.active < cast<u64>(255usize)) { accept_peers(inout s, l); }
+            if ready[255usize] || !s.accept_armed && s.active < cast<u64>(255usize) {
+                accept_peers(inout s, l);
+            }
         },
         None => {},
     }
@@ -564,29 +686,45 @@ fn sysio.step(inout s: Sysio, _dt: f64) caps [clock, poll, process, tcp] -> void
         s.running = true;
         s.started_ns = al_clock_now_ns();
     }
-    if s.mode == 1 { spawn_step(inout s); } else { pipe_step(inout s); }
-    if s.done { al_poll_wait(60000); } else { al_poll_wait(0); }
+    if s.mode == 1 {
+        spawn_step(inout s);
+    } else {
+        pipe_step(inout s);
+    }
+    if s.done {
+        al_poll_wait(60000);
+    } else {
+        al_poll_wait(0);
+    }
 }
 
 fn sysio.destroy(inout s: Sysio) caps [process, tcp] -> void {
     for i in 0..16usize {
         match s.slots[i].child {
-            Some(h) => { al_process_close(h); },
+            Some(h) => {
+                al_process_close(h);
+            },
             None => {},
         }
     }
     match s.child {
-        Some(h) => { al_process_close(h); },
+        Some(h) => {
+            al_process_close(h);
+        },
         None => {},
     }
     for i in 0..255usize {
         match s.peers[i].stream {
-            Some(stream) => { al_tcp_close(stream); },
+            Some(stream) => {
+                al_tcp_close(stream);
+            },
             None => {},
         }
     }
     match s.listener {
-        Some(l) => { al_tcp_close_listener(l); },
+        Some(l) => {
+            al_tcp_close_listener(l);
+        },
         None => {},
     }
 }
