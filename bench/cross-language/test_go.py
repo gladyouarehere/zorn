@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 import application_bench as apps
+import audit
 import go_bench
 import run as common
 
@@ -18,7 +19,7 @@ class GoTests(unittest.TestCase):
         cls.addClassCleanup(temporary.cleanup)
         cls.out = Path(temporary.name)
         cls.go, _ = go_bench.build(cls.out)
-        cls.launcher = cls.out / "rss"
+        cls.launcher = cls.out / "storage_rss"
         common.output("gcc", *common.steady.HOST_FLAGS,
                       common.HERE / "storage_rss.c", "-o", cls.launcher)
 
@@ -31,6 +32,13 @@ class GoTests(unittest.TestCase):
                 self.assertEqual(len(sample["ns_per_step"]), 2)
         with self.assertRaisesRegex(RuntimeError, "oracle mismatch"):
             go_bench.sample([self.go, "sieve", "30", "11", "1", "1", "1"], self.launcher)
+
+    def test_audit_reads_go_samples_and_probes_runtime_sizes(self):
+        command = [self.go, "sieve", "5000", "669", "1", "4", "2"]
+        sample = go_bench.sample(command, self.launcher)
+        self.assertEqual(audit.batch_ns(command, "Go", "sieve", sample), 4 * sum(sample["ns_per_step"]))
+        result = audit.runtime_check(command, "Go", 5000, 669, 997, 168, self.out)
+        self.assertEqual(result["status"], "pass", result)
 
     def test_word_count_checks_utf8_across_chunks_and_grows_the_map(self):
         data, oracle = self.out / "input.txt", self.out / "oracle.txt"

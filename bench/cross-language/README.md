@@ -99,6 +99,37 @@ Each Go sample starts a new process. `cold_startup_ns` measures wall time from t
 
 ## Fairness and anti-cheating controls
 
+Run the automated auditor in the shared benchmark image on a single CPU.
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/audit.py /opt/awfy --cpu 5 > audit.json
+```
+
+The auditor builds both runners' implementations and emits one JSON report.
+It exits 0 when all applicable checks pass and 1 when a check or setup fails.
+Use `--workload sieve`, `--workload queens`, `--workload mandelbrot`, or
+`--workload storage` to select workloads. Repeat the flag to select several.
+`--rounds` overrides the default full forward and reverse rotation of process
+batches across implementations.
+
+- Runtime probes compare results before and after each batch with independently
+  computed checksums at two sizes. Fixed-size upstream adapters and the C++
+  Mandelbrot adapter that reports a fixed success value fail this check.
+- `nm` and `objdump` check x86-64 ELF exports and calls through the PLT to
+  functions defined in the same library. Agentlang cell checks also reconcile
+  generated and native trap-site counts and compare the artifact with a rebuild
+  using the checked runtime header and shipping compiler flags.
+- Native Sieve and Queens checks require a successful run and a different
+  checksum after suppressing the detected stores in a temporary copy of the
+  library. The Java checks look for array reads and writes in bytecode. The
+  fixed upstream Queens adapters that never read their finished boards and the
+  Storage adapters that report a node count without checking stored child and
+  leaf contents fail the output check.
+- Each process batch must include at least 5 ms of timed work. The auditor
+  multiplies batched per-invocation values by the step count and sums individual
+  invocation timers for Java and Storage. It compares round 0 with the median
+  of subsequent rounds and flags spikes above 25%.
+
 - **C baseline:** ISO C17 references use the same inline array/board layouts and checksum outputs as the native ports, built by GCC and, when available, Clang. `-O2` uses the full generated-C flags (`-std=c17 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off` and warning flags); `-O3` changes only the optimization level. The host supplies the input size after initialization, before validation and timing, to both cell and reference state. Sieve supports sizes 1–5,000 and Queens 1–8. Upstream C++ Sieve and Queens remain fixed at 5,000 and eight.
 - **Repeated work:** The C Queens kernel reads a C17 volatile local size for each solve, so all ten board resets and solutions remain observable to the optimizer without nonstandard assembly. All ports consume the result, and all matched Queens ports check the written board.
 - **Visibility and linkage parity:** C++ shared objects (`C++ (upstream)` and `C++ (matched)`) compile with `-O2 -ffp-contract=off -fPIC -shared -fvisibility=hidden` (matching agentlang's hidden visibility so recursive C++ calls do not pay `@plt` overhead). Rust compiles with `-C opt-level=2 -C relocation-model=pic --crate-type=staticlib` and links statically into its reference DSO. Zig compiles with `-target native -mcpu baseline -fPIC -fcompiler-rt` in both ReleaseSafe and ReleaseFast, then links statically into the same hidden-visibility adapter; its archive symbols are hidden with `--exclude-libs,ALL`.
