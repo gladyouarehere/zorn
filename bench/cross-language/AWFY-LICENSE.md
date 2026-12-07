@@ -10,6 +10,13 @@ identifies an earlier source as licensed CC BY-NC-SA 1.0 and notes uncertainty
 about its continuing relevance to that version. Its original license reference
 is <http://web.archive.org/web/20050825101121/http://www.sunlabs.com/people/mario/java_benchmarking/index.html>.
 
+## DeltaBlue
+
+AWFY's DeltaBlue sources describe their derivation from Mario Wolczko's Java and
+Smalltalk version of DeltaBlue, modified to use the SOM class library. Its
+original license reference is
+<http://web.archive.org/web/20050825101121/http://www.sunlabs.com/people/mario/java_benchmarking/index.html>.
+
 ## Sieve, Queens, Storage and Towers
 
 This code is based on the SOM class library.

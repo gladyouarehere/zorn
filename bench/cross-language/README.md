@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, DeltaBlue, memory, word count and loopback HTTP.
 
 For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
 and 100 MiB, see the [word-count benchmark](word_count/README.md).
@@ -339,6 +339,69 @@ source digests and tool versions are in [the recorded run](richards-reference-ru
 The branch estimates include process startup and runtime activity and should not
 be interpreted as counts from the scheduler alone. Peak RSS includes each
 runtime and its harness. The table describes this machine and run only.
+
+### DeltaBlue incremental constraint solver
+
+`deltablue_bench.py` compares the full AWFY DeltaBlue constraint solver
+(`chainTest` and `projectionTest`, covering `Stay`, `Edit`, `Equality`, and
+`Scale` constraints, strength propagation, incremental add/remove, and plan
+extraction/execution) across agentlang, upstream C++, Rust, Go, upstream Java,
+upstream Node.js, and upstream Python at problem sizes **100**, **500**, and
+**1,000**.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/deltablue_bench.py /opt/awfy --cpu 5 > deltablue-run.json
+```
+
+All seven implementations preserve the full constraint graph, all eight strength
+levels, incremental satisfaction/retraction, stay optimization, and polymorphic
+constraint execution:
+- **agentlang (`deltablue.al`)** stores variables and constraints in typed
+  `Arena<Variable>` and `Arena<Constraint>` pools linked by generational
+  `Handle<T>`, represents variable adjacency lists, plans, and solver worklists
+  with `Seq<T>`, and dispatches `Stay`, `Edit`, `Equality`, and `Scale`
+  constraints via an exhaustive `ConstraintKind` payload enum.
+- **C++**, **Java**, **Node.js**, and **Python** copy the pinned upstream AWFY
+  sources to a temporary directory with verified edits that return the exact
+  packed checksum instead of a boolean without altering solver logic.
+- **Rust (`deltablue.rs`)** uses indexed vectors and a payload enum; **Go
+  (`deltablue.go`)** uses heap structs and interface dispatch.
+
+Every invocation returns `(chain_checksum << 32) | projection_checksum`, where
+`chain_checksum = 4950 + (n + 1)` (the sum of `vars[n].value` across all 100
+plan executions plus `plan.size()`) and
+`projection_checksum = 1175 + (5 * n + 3000) * (n - 1)` (the sum of verified
+values across all four projection checks), while retaining every upstream
+assertion:
+
+| Size (`n`) | `chainTest` oracle | `projectionTest` oracle | Packed `u64` oracle |
+|---:|---:|---:|---:|
+| 100 | 5,051 | 347,675 | 21,693,880,159,771 |
+| 500 | 5,451 | 2,745,675 | 23,411,869,476,171 |
+| 1,000 | 5,951 | 7,993,175 | 25,559,358,371,671 |
+
+A verification run on 7 December 2026 used CPU 5 of an Intel Core Ultra 7 255H
+(AC power, `powersave` governor, `performance` energy preference, 3 balanced
+rounds of 10 timed calls after 10 warmup calls, and a Java warmup cap of 300;
+JVM stability passed in 3/3 rounds at `n = 100`, 1/3 at `n = 500`, and 0/3 at
+`n = 1000`, so the larger Java numbers include JIT variation):
+
+| Implementation | `n = 100` median (ms) | `n = 500` median (ms) | `n = 1000` median (ms) | `n = 1000` peak RSS (MiB) |
+|---|---:|---:|---:|---:|
+| agentlang (arena) | 1.902 | 9.376 | 18.978 | 10.62 |
+| C++ (upstream) | 0.071 | 0.409 | 0.831 | 4.86 |
+| Rust | 0.048 | 0.257 | 0.568 | 5.08 |
+| Go | 0.081 | 0.332 | 0.819 | 8.11 |
+| Java (upstream) | 0.142 | 0.459 | 0.541 | 162.77 |
+| Node.js (upstream) | 0.162 | 1.082 | 2.895 | 75.76 |
+| Python (upstream) | 2.553 | 12.992 | 28.232 | 34.94 |
+
+Each variable's `Seq<Handle<Constraint>>` and each transient worklist `Seq` in
+agentlang currently allocates a page-aligned block in the runtime's allocation
+domain (`al_domain`), which accounts for both the linear latency overhead and
+the ~10.6 MiB peak RSS at `n = 1,000`. Peak RSS includes each runtime and its
+measurement harness.
 
 ## Benchmarks Game: fannkuch-redux and spectral-norm
 
