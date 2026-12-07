@@ -1,0 +1,39 @@
+{
+  "ticks_before": 2,
+  "request": {},
+  "verify": "ok",
+  "apply": {
+    "ok": true,
+    "state_after": {
+      "first": {
+        "index": 0,
+        "gen": 1
+      },
+      "other": {
+        "some": {
+          "index": 3,
+          "gen": 3
+        }
+      },
+      "stale": {
+        "index": 3,
+        "gen": 1
+      },
+      "total": 79,
+      "reused": [
+        {
+          "some": {
+            "index": 2,
+            "gen": 3
+          }
+        },
+        {
+          "some": {
+            "index": 1,
+            "gen": 3
+          }
+        }
+      ]
+    }
+  }
+}
