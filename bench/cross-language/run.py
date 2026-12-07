@@ -74,10 +74,11 @@ def output(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
 
 
-def python_sample(upstream, name):
+def python_sample(upstream, name, size=None):
     from importlib import import_module
     sys.path.insert(0, str(upstream / "benchmarks/Python"))
-    size, _, _, _, steps, warmup = CASES[name]
+    default_size, _, _, _, steps, warmup = CASES[name]
+    size = default_size if size is None else size
     obj = getattr(import_module(name), name.title())()
     # Mandelbrot's generic benchmark() is a stub. This is the kernel its own verifier calls.
     kernel = (lambda: obj._mandelbrot(size)) if name == "mandelbrot" else obj.benchmark
@@ -91,7 +92,7 @@ def python_sample(upstream, name):
     return {"result": int(before), "result_final": int(after), "ns_per_step": [elapsed / steps]}
 
 
-def build(out, upstream, cli, has_clang, java, java_warmup, java_samples):
+def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, workloads=None):
     include = ROOT / "runtime/include"
     host = out / "bench_host"
     sources = [ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
@@ -106,6 +107,8 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples):
         output(java["javac"], "-d", classes, *(source / f"{name}.java"
                for name in ("Benchmark", "Sieve", "Queens", "Mandelbrot")), HERE / "CrossLanguageJava.java")
     for name, (size, expected, native_steps, native_warmup, _, _) in CASES.items():
+        if workloads is not None and name not in workloads:
+            continue
         native = {}
         artifacts[name] = {}
         for cc in (("gcc", "clang") if has_clang else ("gcc",)):
@@ -292,7 +295,8 @@ def run():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--python-sample":
-        print(json.dumps(python_sample(Path(sys.argv[2]), sys.argv[3])))
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "--python-sample":
+        size = int(sys.argv[4]) if len(sys.argv) == 5 else None
+        print(json.dumps(python_sample(Path(sys.argv[2]), sys.argv[3], size)))
     else:
         run()
