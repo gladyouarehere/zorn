@@ -32,6 +32,8 @@ The wrapper tags the image by Dockerfile hash and builds it on first use. Instal
 - Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
 - Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `luajit`, `lua`, `ruby`
 - Java HTTP comparison: checksum-pinned Netty 4.1.68.Final at `/opt/netty-all.jar`
+- Java JIT and AOT comparison: checksum-pinned GraalVM CE 25.0.2
+  (`GRAALVM_HOME`) and Oracle GraalVM 25.0.2 (`GRAALVM_G1_HOME`)
 - Pinned *Are We Fast Yet?* checkout pre-cloned at `/opt/awfy` (`AWFY_CHECKOUT=/opt/awfy`)
 
 When implementing a ticket that requires an additional runtime or SDK (such as
@@ -54,6 +56,10 @@ taskset -pc $$
 # Run the full cross-language kernel benchmark on pinned CPU 5 (all languages incl. Java & Zig)
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5
+
+# Compare HotSpot, GraalVM CE JIT, Serial/G1 Native Image and native agentlang
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/graal_bench.py /opt/awfy --cpu 5 > graal-run.json
 
 # Run the AWFY Storage allocation benchmark across all 7 languages on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \

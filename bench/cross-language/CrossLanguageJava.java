@@ -12,7 +12,7 @@ import com.sun.management.ThreadMXBean;
 
 public final class CrossLanguageJava {
     private static volatile int inputSize;
-    private static volatile long blackhole;
+    static volatile long blackhole;
     private static Benchmark upstream;
     private static MethodHandle mandelbrot;
     private static String name;
@@ -45,7 +45,7 @@ public final class CrossLanguageJava {
         }
     }
 
-    private static long measure() throws Throwable {
+    static long measure() throws Throwable {
         long start = System.nanoTime();
         long result = invoke();
         long elapsed = System.nanoTime() - start;
@@ -142,14 +142,12 @@ public final class CrossLanguageJava {
         return text.append('"').toString();
     }
 
-    public static void main(String[] args) throws Throwable {
-        name = args[0];
-        matched = args[1].equals("matched");
-        inputSize = Integer.parseInt(args[2]);
-        expected = Long.parseLong(args[3]);
-        int maxWarmup = Integer.parseInt(args[4]);
-        int samples = Integer.parseInt(args[5]);
-        if (inputSize <= 0 || maxWarmup <= 0 || samples <= 0 ||
+    static void prepare(String workload, boolean useMatched, int size, long oracle) throws Throwable {
+        name = workload;
+        matched = useMatched;
+        inputSize = size;
+        expected = oracle;
+        if (inputSize <= 0 ||
             (!matched && ((name.equals("sieve") && inputSize != 5000) ||
                           (name.equals("queens") && inputSize != 8) ||
                           (name.equals("towers") && inputSize != 13) ||
@@ -173,6 +171,15 @@ public final class CrossLanguageJava {
             case "richards": upstream = (Benchmark) Class.forName("Richards").getConstructor().newInstance(); break;
             default: throw new IllegalArgumentException(name);
         }
+    }
+
+    public static void main(String[] args) throws Throwable {
+        int maxWarmup = Integer.parseInt(args[4]);
+        int samples = Integer.parseInt(args[5]);
+        if (maxWarmup <= 0 || samples <= 0) {
+            throw new IllegalArgumentException("invalid iteration count");
+        }
+        prepare(args[0], args[1].equals("matched"), Integer.parseInt(args[2]), Long.parseLong(args[3]));
 
         long first = measure();
         System.out.println("{\"result\":" + blackhole + ",\"first_ns\":" + first + "}");
