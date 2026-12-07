@@ -83,6 +83,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
 
+# Run the AWFY CD collision detector at 100 and 250 aircraft on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/cd_bench.py /opt/awfy --cpu 5
+
 # Run AWFY Havlak loop recognition with allocation profiles on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/havlak_bench.py /opt/awfy --cpu 5 > havlak-run.json

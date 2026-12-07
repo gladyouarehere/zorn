@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares four workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, Havlak, DeltaBlue, memory, word count and loopback HTTP.
+The main runner compares four workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, CD, Havlak, DeltaBlue, memory, word count and loopback HTTP.
 
 For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
 and 100 MiB, see the [word-count benchmark](word_count/README.md).
@@ -622,6 +622,72 @@ agentlang currently allocates a page-aligned block in the runtime's allocation
 domain (`al_domain`), which accounts for both the linear latency overhead and
 the ~10.6 MiB peak RSS at `n = 1,000`. Peak RSS includes each runtime and its
 measurement harness.
+
+### CD collision detection
+
+`cd_bench.py` runs the AWFY CD aircraft collision detector. A simulator moves
+pairs of aircraft for 200 frames. The detector keeps each aircraft's last
+position in a red-black tree keyed by call sign and draws every motion onto a
+2D voxel grid, which is kept in a second red-black tree. A fresh red-black tree
+per motion records the voxels already visited. Each pair of motions that share
+a voxel is tested for a close approach during the frame. One measured
+invocation is AWFY's inner benchmark loop: create the simulator and the
+detector, run the 200 frames and verify the total number of collisions.
+
+| Aircraft | Verified collisions |
+|---:|---:|
+| 100 | 4,305 |
+| 250 | 10,830 |
+| 500 | 14,484 |
+| 1,000 | 14,484 |
+
+The runner measures 100 and 250 aircraft by default. `--aircraft` selects
+any count with an AWFY oracle: 2, 10, 100, 200, 250, 500 or 1,000. The test
+suite runs all seven implementations at the four sizes in the table.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/cd_bench.py /opt/awfy --cpu 5 > cd-run.json
+```
+
+The C++, Java, JavaScript and Python adapters call the pinned upstream
+detectors and expose their numeric counts. C++ makes `CD::benchmark` public in
+a temporary copy of `cd.h`. Java calls the private `benchmark(int)` through a
+method handle. Node.js and Python call `cd(n)` and `CD._benchmark(n)`. Every
+adapter verifies the count on each invocation, and the runner checks the
+first and last counts from each process.
+
+The Rust and Go ports in this repository follow AWFY's C++ and Java code.
+Rust keeps the tree nodes in vectors linked by index, and Go uses one generic
+pointer tree. Agentlang has no generic functions, so `cd.al` writes the tree
+once for call-sign keys and once for voxel keys. Its nodes are arena slots
+linked by generational handles. Frames, motions and per-voxel motion lists are
+sequences. Each implementation creates the trees and lists where upstream does,
+but allocation granularity differs. The benchmark never removes an aircraft,
+so `test_cd.py` also drives both agentlang trees through random insertions and
+removals against a reference table and checks the red-black invariants after
+every operation.
+
+The agentlang implementation uses its platform's square root and ports the
+sine and cosine needed for the simulation from fdlibm 5.3. The test compares
+these functions with `java.lang.StrictMath` at the 200 frame times and around
+the argument-reduction thresholds. The comparison implementations use their
+language or platform math libraries. Each implementation must match the same
+integer collision totals.
+
+Each process runs one untimed, verified invocation, then `--warmup` untimed
+invocations (default 10) and `--samples` individually timed invocations
+(default 10). The default 14 rounds rotate the order forward and in reverse
+for each aircraft count. The JVM and V8 use the same counts without a stability
+check. Peak RSS covers the whole process, including each runtime and the
+harness, and comes from the launcher that Richards also uses. The agentlang
+timer includes guarded cell entry. The report also records the host's load
+averages before and after timing.
+
+Agentlang uses its standard allocation domain for temporary arenas and
+sequences. Each allocated buffer occupies at least one page in an anonymous
+mapping. The per-motion trees and per-voxel lists exercise this allocation
+path repeatedly.
 
 ## Benchmarks Game: fannkuch-redux and spectral-norm
 
