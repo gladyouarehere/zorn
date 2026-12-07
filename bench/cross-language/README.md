@@ -689,6 +689,28 @@ sequences. Each allocated buffer occupies at least one page in an anonymous
 mapping. The per-motion trees and per-voxel lists exercise this allocation
 path repeatedly.
 
+
+The reference run pinned CPU 5 of an Intel Core Ultra 7 255H on 7 December
+2026. Each implementation ran in seven fresh processes per size. Each process
+verified one invocation, warmed up twice and timed three invocations. The
+table reports median wall time in milliseconds over the 21 invocations and
+median process peak RSS in MiB over the seven processes. The host was shared
+during the run. Its one-minute load average rose from 20.5 to 47.7.
+[Raw measurements](cd-reference-run.json)
+
+| Implementation | 100 aircraft (ms) | 100 aircraft (MiB) | 250 aircraft (ms) | 250 aircraft (MiB) |
+|---|---:|---:|---:|---:|
+| agentlang (arena) | 598.91 | 4.07 | 1,784.14 | 5.69 |
+| C++ (upstream) | 25.04 | 4.74 | 79.43 | 4.83 |
+| Rust | 23.90 | 5.07 | 83.82 | 5.11 |
+| Go | 33.68 | 7.95 | 133.64 | 8.27 |
+| Java (upstream) | 60.47 | 110.91 | 83.81 | 157.23 |
+| Node.js (upstream) | 47.67 | 71.91 | 160.56 | 88.20 |
+| Python (upstream) | 1,536.28 | 28.66 | 4,967.86 | 30.88 |
+
+The agentlang runs took 23.9× and 22.5× as long as upstream C++ at 100 and
+250 aircraft, respectively. Their median peak RSS was 4.07 and 5.69 MiB.
+
 ## Benchmarks Game: fannkuch-redux and spectral-norm
 
 `benchgame_bench.py` compares single-threaded scalar implementations of
