@@ -16,6 +16,8 @@ Use `al_window_watch` with `al_poll_next` and `al_poll_wait` to wake an idle cel
 
 Run `compiler/target/debug/agentlang run examples/render.al --tick-ms 16 --grant window` to draw a four-color sprite. Frames are opaque RGBA byte buffers up to 128×128 pixels, scaled to the current window size; a full provider queue returns `-EAGAIN` so the next step can retry.
 
+Start the provider with `--trace FILE` to append one JSON line per forwarded event and displayed frame with `CLOCK_MONOTONIC` timestamps; the application benchmark uses them to attribute input-to-visible latency ([stages](../../bench/LINUX-APPLICATIONS.md#game-pipeline-stages)).
+
 Run `sh tests/e2e/linux-language/window.sh` from the repository root to exercise the provider on a virtual X11 display; the test needs Xvfb and XTest development files.
 Run `sh tests/e2e/linux-language/render.sh` to check rendered pixels, resizing and a live color-rule patch on Xvfb.
 

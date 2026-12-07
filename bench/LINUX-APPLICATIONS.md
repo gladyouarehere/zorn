@@ -40,7 +40,10 @@ runs on the **same recorded machine and CPU**, with the same dependencies and bu
   `(3,6)`. Each measurement runs from key injection through the real game tick until the expected
   green pixel is visible. Check position, score, input, provider errors, and the previous black
   pixel for every movement. This is serialized input-to-visible latency, **not** a GPU frame
-  interval or a desktop display measurement; it includes the X11 oracle and control RPCs.
+  interval or a desktop display measurement; it includes the X11 oracle and control RPCs. Every
+  measured movement is also split into causal stages from monotonic timestamps (see
+  [game pipeline stages](#game-pipeline-stages)); the instrumentation does not change the
+  measured interval.
 * **Server:** run `examples/http-server.alproj` on loopback. One warm-up and three measured rounds
   each use two simultaneous clients, eight complete `GET /` connections per client. Verify every
   complete HTTP response and the server's accepted/completed/request counters. Report throughput
@@ -77,9 +80,71 @@ add up to 50 ms of retry wait when the first probe preceded the new frame. The o
 (`providers/window/window.c`) and CPU contention can still affect the measured latency.
 
 For comparison with the qualifying run, measure without competing CPU-intensive work on the
-selected CPU, record the load and inspect the distribution rather than treating the p95 as a
-worst-case bound. With 24 samples, two observations over 50 ms are enough to miss the p95 target.
-The benchmark does not establish a bound under concurrent load or for a physical display.
+selected CPU, check the recorded load (`game_pipeline.scenarios.idle.conditions`, below) and
+inspect the distribution rather than treating the p95 as a worst-case bound. With 24 samples, two
+observations over 50 ms are enough to miss the p95 target. The benchmark does not establish a
+bound under concurrent load (the `cpu_load` scenario below has no budget) or for a physical
+display.
+
+## Game pipeline stages
+
+The report's `game_pipeline` attributes each movement's latency to the process that spent it.
+Every timestamp is `CLOCK_MONOTONIC` in nanoseconds (`time.monotonic_ns()` in the benchmark,
+`clock_gettime` in the C helper, the providers and the host), so readings taken by different
+processes on one machine compare directly.
+
+| Milestone | Recorded by |
+|---|---|
+| Measurement start and end | The benchmark, before it starts the key oracle and after the pixel oracle exits: the interval above. |
+| X11 key injection | `game-x11 … key WINDOW KEYSYM --timestamps`: `inject_ns` just before the XTest press request, `synced_ns` after `XSync` returned. |
+| SDL event arrival | `agentlang-window --trace FILE`: `arrival_ns` when SDL's event filter saw the press, `sent_ns` after it was sent to the host, and the provider's last poll wakeup (`wake_ns`; `wake_fds` 0 means the 16 ms poll timed out). |
+| Host step start and end | `inspect` after the movement: `timing.last_step_start_ns` and `last_step_end_ns` of the step that consumed the input. No step runs between that step and the query. |
+| Frame submit and present | The window trace: `recv_ns` when the frame packet arrived, `submit_ns` just before `SDL_RenderPresent`, `present_ns` after it returned. |
+| Pixel observation | `game-x11 … pixel WINDOW X Y COLOR --timestamps`: `observed_ns` at the end of the probe that read the expected pixel, `last_miss_ns` at the end of the last probe that did not, and the probe count. |
+
+The stages of one movement form a causal chain and sum to its input-to-visible time:
+
+| Stage | From → to | Covers |
+|---|---|---|
+| `oracle_launch` | start → injection | Starting the key oracle, connecting to Xvfb and finding the window. |
+| `x11_to_provider` | injection → event arrival | The X server delivering the key, the provider waking and SDL translating the event. |
+| `host_pickup` | arrival → consuming step running | Waiting for the benchmark's next `tick`; zero when the event arrived during the step. |
+| `host_to_provider` | step running → frame received | The game step up to its frame submission and the provider waking for the packet. |
+| `provider_render` | frame received → submit | Texture upload, clear and scaled copy. |
+| `display_to_oracle` | submit → observation | `SDL_RenderPresent` uploading the image to Xvfb and the oracle's polling. |
+| `oracle_exit` | observation → end | The pixel oracle exiting and the benchmark collecting it. |
+
+`concurrent_ms` reports intervals that overlap the chain instead of extending it: the XTest round
+trip (`x11_sync`), the provider's event forwarding (`provider_forward`), the whole host step
+(`host_step`, which can end after the provider received its frame) and the `SDL_RenderPresent`
+call (`present_call`, which can return after the oracle saw the pixel). `ticks_per_input` counts
+the steps the benchmark ran until the game consumed the input. Each scenario reports per-stage
+distributions, every sample's split, and the slowest sample with its dominant stage. A missing
+trace record or milestones out of causal order fail the benchmark rather than misattribute a stage.
+
+**Scenarios.** `idle` runs without competing work and alone supplies
+`game_input_to_present_ms` and its budget, as before. `cpu_load` repeats the game and sound
+measurements after the server and CLI workloads, with `LOAD_WORKERS` (one) always-runnable
+process pinned to the measured CPU at the benchmark's priority. One such process keeps the
+measured CPU fully busy, as a parallel build with one job per CPU would; raise `LOAD_WORKERS` to
+study heavier contention. Each scenario's `conditions` record the workers' CPU time and share of
+the scenario's wall time, the measured CPU's busy share from `/proc/stat` (including unrelated
+processes) and the load averages before and after. The load scenario has no budget: it shows the
+effect of a fixed, recorded contention, not a bound.
+
+**Sound underruns.** After the game, each scenario plays five streams of the documented tone
+(`providers/sound/tone.al --tick-ms 16 --max-ticks 30`): ten 4096-byte packets of 21.33 ms, one
+per 16 ms host tick. `agentlang-sound --trace FILE` counts underruns against an ideal 48 kHz sink
+that starts playing with a stream's first packet: a packet that arrives after all earlier audio of
+its stream would have played is one underrun, and the sink restarts from that packet. The second
+packet has the least slack, 5.33 ms. The report gives total and per-stream underruns, the summed
+gap and the largest gap, and every stream's captured PCM is checked byte for byte. The model
+measures the producer's delivery against real time; it is not an audio server's underflow count,
+which also depends on device buffering.
+
+The traces cost the window provider one `write` per forwarded event, after sending it, and one per
+client frame, after `SDL_RenderPresent` returned. The host `inspect` between movements lies outside
+the measured interval.
 
 ## Byte-buffer initialization
 
