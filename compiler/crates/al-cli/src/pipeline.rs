@@ -8,14 +8,15 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use al_check::{Options, PatchOutcome, Platform, verify_patch};
+use al_check::{Certificates, Options, PatchBase, PatchOutcome, Platform, verify_patch, verify_patch_with};
 use al_codegen_c::{BuildOptions, BundleReport, CodegenError, PatchBuild, build_bundle, build_bundle_preserving, build_patch_bundle, copy_atomic, write_atomic};
-use al_ir::{FinalIr, ProgramIr};
+use al_ir::{FinalIr, Manifest, ProgramIr};
 use al_syntax::{Diagnostic, FileKind, Patch, Program, diag::Severity};
 use serde_json::{Value, json};
 
 use crate::output::{Ctx, EXIT_DIAGNOSTICS, EXIT_TARGET, Failure};
 use crate::project_input::Project;
+use crate::reuse_store::Store;
 
 /// A source file and the label its diagnostics carry.
 pub struct Source {
@@ -263,11 +264,35 @@ pub struct Live {
     pub ir_hash: String,
     pub granted: Vec<String>,
     pub generation: Value,
+    /// The finalized live program, when the standalone CLI may reuse verified work for it.
+    pub base: Option<Box<LiveBase>>,
+}
+
+/// Verified work for exactly the live `ir_hash` (DESIGN.md §5.6, A90).
+pub struct LiveBase {
+    /// The exact live `ir.json`, canonical source and manifest.
+    pub ir_json: Vec<u8>,
+    pub source: String,
+    pub manifest: Manifest,
+    /// Certificates of the units of the live program, from a complete verification.
+    pub certificates: Option<Certificates>,
+    /// The user's cache, where a verified candidate is recorded for the next operation.
+    pub store: Option<Store>,
 }
 
 impl Live {
     pub fn verify(&self, patch: &Patch, extra_grants: &[String]) -> PatchOutcome {
-        verify_patch(&self.ir, &self.granted, extra_grants, patch, Platform::base(), &Options::default())
+        let Some(base) = &self.base else {
+            return verify_patch(&self.ir, &self.granted, extra_grants, patch, Platform::base(), &Options::default());
+        };
+        let patch_base = PatchBase { ir: &self.ir, ir_hash: &self.ir_hash, ir_json: &base.ir_json, source: &base.source,
+            manifest: &base.manifest, certificates: base.certificates.as_ref() };
+        let outcome = verify_patch_with(&patch_base, true, &self.granted, extra_grants, patch, Platform::base(), &Options::default());
+        if let (Some(store), Some(merged), Some(certified)) = (&base.store, &outcome.merged, &outcome.certified) {
+            store.publish(&merged.ir_hash, &merged.ir_json, &merged.source, &merged.manifest, &certified.slots,
+                Some(&certified.certificates));
+        }
+        outcome
     }
 }
 
