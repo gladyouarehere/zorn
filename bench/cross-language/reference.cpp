@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <new>
 extern "C" {
 #include "bench_ref.h"
@@ -33,6 +34,10 @@ using Workload = Mandelbrot;
 #elif defined(AWFY_STORAGE)
 #include "storage.h"
 using Workload = Storage;
+#elif defined(AWFY_LIST)
+#include "list.h"
+#elif defined(AWFY_LIST_ARENA)
+#include "list_arena.hpp"
 #elif defined(AWFY_TOWERS)
 #include <cstdlib>
 #include <iostream>
@@ -215,6 +220,13 @@ static void step(void *memory, double) {
     s->checksum = std::any_cast<bool>(s->workload.benchmark());
 #elif defined(AWFY_STORAGE)
     s->checksum = std::any_cast<int32_t>(s->workload.benchmark());
+#elif defined(AWFY_LIST) || defined(AWFY_LIST_ARENA)
+#if defined(AWFY_LIST)
+    s->checksum = std::any_cast<int32_t>(List{}.benchmark());
+#else
+    s->checksum = ArenaList{}.run();
+#endif
+    if (s->checksum != AWFY_EXPECTED) std::abort();
 #elif defined(AWFY_TOWERS) || defined(AWFY_TOWERS_ARENA)
 #if defined(AWFY_TOWERS)
     s->checksum = std::any_cast<int32_t>(Towers{}.benchmark());
