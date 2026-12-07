@@ -19,13 +19,36 @@ pub struct Identity {
     pub cell: String,
     pub seed_hash: Hash,
     pub seed_grants: Vec<String>,
+    /// Wire 3 only: the exact seed bytes. Both present or both absent; absent fields are
+    /// omitted so a legacy bootstrap row re-encodes byte for byte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed_source_length: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed_source_hash: Option<Hash>,
 }
+
+impl Identity {
+    fn valid(&self) -> bool {
+        !self.cell.is_empty()
+            && sorted(&self.seed_grants)
+            && self.seed_source_length.is_some() == self.seed_source_hash.is_some()
+    }
+    fn wire3(&self) -> bool {
+        self.seed_source_hash.is_some()
+    }
+}
+
+/// The only transfer contract version this ledger records (§8.5.1, wire 3 durability).
+const TRANSFER_CONTRACT: u32 = 3;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Intent {
     proposal_id: Hash,
     source_hash: Hash,
+    /// Present exactly for intents recorded after the transfer contract marker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_length: Option<u64>,
     nonce: Nonce,
     base_commit: u64,
     base_ir_hash: Hash,
@@ -35,6 +58,7 @@ struct Intent {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Event {
+    TransferContract { version: u32 },
     OperatorBootstrap { identity: Identity },
     SupervisorRoot { commit_id: u64 },
     SupervisorFirstBackoff,
@@ -88,6 +112,7 @@ pub struct Ledger {
     journal: File,
     identity: Identity,
     root_commit: Option<u64>,
+    contract_seq: Option<u64>, // sequence of the transfer contract marker row
     latest_committed: Option<(u64, u64, Hash)>, // commit, generation, proposal ID
     first_backoff: bool,
     seq: u64,
@@ -252,10 +277,27 @@ fn encode(seq: u64, event: &Event) -> io::Result<Vec<u8>> {
 
 impl Ledger {
     /// `root` must already be a private directory. No native artifacts are imported on bootstrap.
+    /// Legacy (wire 2) store: the identity must not carry seed source fields.
     pub fn bootstrap(root: &Path, identity: Identity) -> io::Result<Self> {
-        if identity.cell.is_empty() || !sorted(&identity.seed_grants) {
+        if !identity.valid() || identity.wire3() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid seed identity"));
         }
+        let rows = encode(1, &Event::OperatorBootstrap { identity: identity.clone() })?;
+        Self::bootstrap_rows(root, identity, rows)
+    }
+
+    /// Fresh wire 3 store: row 1 is the transfer contract marker, row 2 the bootstrap identity,
+    /// which must carry the exact seed source length and hash.
+    pub fn bootstrap_wire3(root: &Path, identity: Identity) -> io::Result<Self> {
+        if !identity.valid() || !identity.wire3() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid seed identity"));
+        }
+        let mut rows = encode(1, &Event::TransferContract { version: TRANSFER_CONTRACT })?;
+        rows.extend(encode(2, &Event::OperatorBootstrap { identity: identity.clone() })?);
+        Self::bootstrap_rows(root, identity, rows)
+    }
+
+    fn bootstrap_rows(root: &Path, identity: Identity, rows: Vec<u8>) -> io::Result<Self> {
         let lock = root_lock(root)?;
         let dir = anchor(&lock);
         let control = dir.join("control");
@@ -263,14 +305,9 @@ impl Ledger {
             if e.kind() != io::ErrorKind::NotFound {
                 return Err(e);
             }
-            let row = encode(
-                1,
-                &Event::OperatorBootstrap {
-                    identity: identity.clone(),
-                },
-            )?;
-            // The very first mkdir binds an interrupted bootstrap to this exact seed and grants.
-            let name = format!(".bootstrap-{}", digest(&row));
+            // The very first mkdir binds an interrupted bootstrap to these exact rows: contract
+            // marker (if any), seed IR hash, seed source descriptor and grants.
+            let name = format!(".bootstrap-{}", digest(&rows));
             let stage = dir.join(&name);
             for entry in fs::read_dir(&dir)? {
                 if entry?.file_name() != name.as_str() {
@@ -309,12 +346,12 @@ impl Ledger {
             };
             let mut prefix = Vec::new();
             (&mut f)
-                .take(row.len() as u64 + 1)
+                .take(rows.len() as u64 + 1)
                 .read_to_end(&mut prefix)?;
-            if !row.starts_with(&prefix) {
+            if !rows.starts_with(&prefix) {
                 return Err(invalid("damaged bootstrap identity"));
             }
-            f.write_all(&row[prefix.len()..])?;
+            f.write_all(&rows[prefix.len()..])?;
             f.sync_all()?;
             staging.sync_all()?;
             fs::rename(stage, &control)?;
@@ -354,10 +391,24 @@ impl Ledger {
         let mut reader = BufReader::new(&journal);
         let mut buf = Vec::new();
         let mut pos = read_row(&mut reader, &mut buf)? as u64;
-        let Event::OperatorBootstrap { identity } = decode(&buf, 1)? else {
+        let mut seq = 1;
+        let mut event = decode(&buf, seq)?;
+        // A fresh wire 3 store records the sticky marker before its bootstrap identity.
+        let contract_seq = match event {
+            Event::TransferContract { version: TRANSFER_CONTRACT } => {
+                pos += read_row(&mut reader, &mut buf)? as u64;
+                seq = 2;
+                event = decode(&buf, seq)?;
+                Some(1)
+            }
+            Event::TransferContract { .. } => return Err(invalid("unsupported transfer contract")),
+            _ => None,
+        };
+        let Event::OperatorBootstrap { identity } = event else {
             return Err(invalid("missing managed identity"));
         };
-        if identity.cell.is_empty() || !sorted(&identity.seed_grants) {
+        // Seed source fields exist exactly in a wire 3 bootstrap preceded by the marker.
+        if !identity.valid() || identity.wire3() != contract_seq.is_some() {
             return Err(invalid("invalid managed identity"));
         }
         if identity.cell != cell {
@@ -372,9 +423,10 @@ impl Ledger {
             journal: journal.try_clone()?,
             identity,
             root_commit: None,
+            contract_seq,
             latest_committed: None,
             first_backoff: false,
-            seq: 1,
+            seq,
             entries: BTreeMap::new(),
             pending: None,
             dispatching: None,
@@ -392,11 +444,15 @@ impl Ledger {
             }
             let event = decode(&buf, ledger.seq + 1)?;
             if let Event::AgentSubmit { intent } = &event {
+                let source = read_source(&ledger.objects, &intent.source_hash).map_err(required_file)?;
+                if intent.source_length.is_some_and(|n| n != source.len() as u64) {
+                    return Err(invalid("intent source length mismatch"));
+                }
                 let params = SubmitParams {
                     base_commit: intent.base_commit,
                     base_ir_hash: intent.base_ir_hash.clone(),
                     nonce: intent.nonce.clone(),
-                    source: read_source(&ledger.objects, &intent.source_hash).map_err(required_file)?,
+                    source,
                 };
                 if params.proposal_id(cell) != intent.proposal_id {
                     return Err(invalid("proposal identity mismatch"));
@@ -426,6 +482,34 @@ impl Ledger {
     }
     pub(crate) fn root_commit(&self) -> Option<u64> {
         self.root_commit
+    }
+
+    /// Whether the sticky wire 3 transfer contract marker is durable in this ledger.
+    pub fn transfer_contract(&self) -> bool {
+        self.contract_seq.is_some_and(|marker| marker <= self.seq)
+    }
+
+    /// Upgrade a legacy store to the wire 3 transfer contract. Call under the owner lock after
+    /// the bootstrap root has been acknowledged and any uncertain dispatch reconciled.
+    /// Idempotent once the marker is durable; otherwise writes nothing on refusal.
+    pub fn enable_transfer_contract(&mut self) -> io::Result<()> {
+        self.ready()?;
+        if self.transfer_contract() {
+            return Ok(());
+        }
+        if self.root_commit.is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "transfer contract requires an acknowledged bootstrap root",
+            ));
+        }
+        if self.dispatching.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "transfer contract requires a reconciled dispatch",
+            ));
+        }
+        self.append(Event::TransferContract { version: TRANSFER_CONTRACT })
     }
     pub(crate) fn latest_committed(&self) -> Option<(&Hash, u64, u64)> {
         self.latest_committed.as_ref().map(|(commit, generation, id)| (id, *commit, *generation))
@@ -550,6 +634,7 @@ impl Ledger {
                 base_ir_hash: p.base_ir_hash.clone(),
                 nonce: p.nonce.clone(),
                 source_hash: source_hash.clone(),
+                source_length: self.contract_seq.map(|_| p.source.len() as u64),
                 checked,
             },
         };
@@ -636,6 +721,15 @@ impl Ledger {
     fn apply(&mut self, event: Event) -> io::Result<()> {
         match event {
             Event::OperatorBootstrap { .. } => return Err(invalid("duplicate bootstrap")),
+            // A legacy upgrade: once, after the root, with no dispatch in flight.
+            Event::TransferContract { version: TRANSFER_CONTRACT }
+                if self.contract_seq.is_none()
+                    && self.root_commit.is_some()
+                    && self.dispatching.is_none() =>
+            {
+                self.contract_seq = Some(self.seq + 1);
+            }
+            Event::TransferContract { .. } => return Err(invalid("invalid transfer contract")),
             Event::SupervisorRoot { commit_id } => {
                 if self.root_commit.is_some() || commit_id == 0 {
                     return Err(invalid("invalid managed root commit"));
@@ -648,7 +742,10 @@ impl Ledger {
             Event::SupervisorFirstBackoff => return Err(invalid("invalid first restart backoff")),
             Event::AgentSubmit { intent } => {
                 let id = &intent.proposal_id;
-                if self.entries.contains_key(id) || !sorted(&intent.checked.added_caps) {
+                if self.entries.contains_key(id)
+                    || !sorted(&intent.checked.added_caps)
+                    || intent.source_length.is_some() != self.contract_seq.is_some()
+                {
                     return Err(invalid("duplicate or invalid intent"));
                 }
                 self.check_base(intent.base_commit, &intent.base_ir_hash)?;

@@ -54,6 +54,8 @@ fn identity() -> Identity {
         cell: "counter".into(),
         seed_hash: hash(1),
         seed_grants: vec![],
+        seed_source_length: None,
+        seed_source_hash: None,
     }
 }
 fn params(n: u8) -> SubmitParams {
@@ -531,4 +533,373 @@ fn restart_attempts_and_latch_survive_until_explicit_reset() {
         s.open().unwrap().restart_budget().unwrap(),
         RestartBudget::default()
     );
+}
+
+// --- Wire 3 transfer contract (§8.5.1 "Wire 3 durability") ---
+
+const MARKER: &str = r#"{"op":"transfer_contract","version":3}"#;
+const ROOT: &str = r#"{"op":"supervisor_root","commit_id":1}"#;
+
+fn wire3_identity() -> Identity {
+    Identity {
+        seed_source_length: Some(42),
+        seed_source_hash: Some(hash(9)),
+        ..identity()
+    }
+}
+/// A complete record with the ledger's sequence and digest envelope.
+fn craft(seq: u64, event: &str) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    let sum = Sha256::digest(format!("[{seq},{event}]"));
+    format!("[{seq},{event},\"{sum:x}\"]\n").into_bytes()
+}
+fn err<T>(r: io::Result<T>) -> io::Error {
+    r.err().expect("operation should fail")
+}
+fn rows(s: &Store) -> Vec<String> {
+    fs::read_to_string(s.journal())
+        .unwrap()
+        .split_inclusive('\n')
+        .map(String::from)
+        .collect()
+}
+/// The event object of a complete record (inverse of `craft`).
+fn event_of(row: &str) -> &str {
+    let start = row.find(',').unwrap() + 1;
+    &row[start..row.len() - r#","0000000000000000000000000000000000000000000000000000000000000000"]"#.len() - 1]
+}
+fn legacy_identity_event() -> String {
+    format!(
+        r#"{{"op":"operator_bootstrap","identity":{{"cell":"counter","seed_hash":"{}","seed_grants":[]}}}}"#,
+        hash(1)
+    )
+}
+fn wire3_identity_event() -> String {
+    format!(
+        r#"{{"op":"operator_bootstrap","identity":{{"cell":"counter","seed_hash":"{}","seed_grants":[],"seed_source_length":42,"seed_source_hash":"{}"}}}}"#,
+        hash(1),
+        hash(9)
+    )
+}
+fn rooted_legacy() -> Store {
+    let s = Store::new();
+    drop(s.init());
+    s.append(&craft(2, ROOT));
+    s
+}
+fn refused(s: &Store, journal: &[u8]) {
+    fs::write(s.journal(), journal).unwrap();
+    assert!(s.open().is_err(), "accepted {}", String::from_utf8_lossy(journal));
+    // Fail closed: a complete row is never repaired or truncated away.
+    assert_eq!(fs::read(s.journal()).unwrap(), journal);
+}
+
+#[test]
+fn fresh_wire3_store_records_the_contract_before_its_identity() {
+    let s = Store::new();
+    for invalid in [
+        identity(),
+        Identity { seed_source_hash: None, ..wire3_identity() },
+        Identity { seed_source_length: None, ..wire3_identity() },
+    ] {
+        let e = err(Ledger::bootstrap_wire3(&s.0, invalid));
+        assert_eq!(e.kind(), io::ErrorKind::InvalidInput);
+    }
+    assert_eq!(
+        err(Ledger::bootstrap(&s.0, wire3_identity())).kind(),
+        io::ErrorKind::InvalidInput
+    );
+    assert!(fs::read_dir(&s.0).unwrap().next().is_none());
+
+    let l = Ledger::bootstrap_wire3(&s.0, wire3_identity()).unwrap();
+    assert!(l.transfer_contract());
+    drop(l);
+    let r = rows(&s);
+    assert_eq!(r.len(), 2);
+    assert_eq!(r[0].as_bytes(), craft(1, MARKER));
+    assert_eq!(r[1].as_bytes(), craft(2, &wire3_identity_event()));
+    let before = fs::read(s.journal()).unwrap();
+
+    let mut l = s.open().unwrap();
+    assert!(l.transfer_contract());
+    assert_eq!(l.identity(), &wire3_identity());
+    l.enable_transfer_contract().unwrap();
+    drop(l);
+    drop(Ledger::bootstrap_wire3(&s.0, wire3_identity()).unwrap());
+    for wrong in [
+        Identity { seed_source_length: Some(43), ..wire3_identity() },
+        Identity { seed_source_hash: Some(hash(8)), ..wire3_identity() },
+        Identity { seed_grants: vec!["log".into()], ..wire3_identity() },
+    ] {
+        let e = err(Ledger::bootstrap_wire3(&s.0, wrong));
+        assert_eq!((e.kind(), e.to_string().as_str()), (io::ErrorKind::InvalidInput, "seed identity mismatch"));
+    }
+    let e = err(Ledger::bootstrap(&s.0, identity()));
+    assert_eq!((e.kind(), e.to_string().as_str()), (io::ErrorKind::InvalidInput, "seed identity mismatch"));
+    assert_eq!(fs::read(s.journal()).unwrap(), before);
+
+    // Intents after the marker carry the exact patch byte length.
+    let p = params(1);
+    let mut l = s.open().unwrap();
+    l.submit(&p, checked(true)).unwrap();
+    drop(l);
+    let r = rows(&s);
+    assert!(r[2].contains(&format!(r#""source_length":{},"nonce""#, p.source.len())), "{}", r[2]);
+    let l = s.open().unwrap();
+    assert_eq!(l.review(&p.proposal_id("counter")).unwrap().source, p.source);
+}
+
+#[test]
+fn interrupted_wire3_bootstrap_retries_only_with_its_descriptor() {
+    use sha2::{Digest, Sha256};
+    let s = Store::new();
+    drop(Ledger::bootstrap_wire3(&s.0, wire3_identity()).unwrap());
+    let all = fs::read(s.journal()).unwrap();
+    let staging = s.0.join(format!(".bootstrap-{:x}", Sha256::digest(&all)));
+    fs::rename(s.0.join("control"), &staging).unwrap();
+    let first = all.iter().position(|b| *b == b'\n').unwrap() + 1;
+    for cut in [5, first, first + 10] {
+        fs::write(staging.join("ledger.ndjson"), &all[..cut]).unwrap();
+        for wrong in [
+            Identity { seed_source_length: Some(43), ..wire3_identity() },
+            Identity { seed_source_hash: Some(hash(8)), ..wire3_identity() },
+            Identity { seed_hash: hash(3), ..wire3_identity() },
+            Identity { seed_grants: vec!["log".into()], ..wire3_identity() },
+        ] {
+            assert!(Ledger::bootstrap_wire3(&s.0, wrong).is_err());
+        }
+        assert!(Ledger::bootstrap(&s.0, identity()).is_err());
+        assert!(s.open().is_err());
+        assert_eq!(fs::read(staging.join("ledger.ndjson")).unwrap(), &all[..cut]);
+    }
+    let l = Ledger::bootstrap_wire3(&s.0, wire3_identity()).unwrap();
+    assert!(l.transfer_contract());
+    assert_eq!(fs::read(s.journal()).unwrap(), all);
+    drop(l);
+
+    // Nor can an interrupted legacy bootstrap be completed as wire 3.
+    let legacy = Store::new();
+    drop(legacy.init());
+    let row = fs::read(legacy.journal()).unwrap();
+    let staging = legacy.0.join(format!(".bootstrap-{:x}", Sha256::digest(&row)));
+    fs::rename(legacy.0.join("control"), &staging).unwrap();
+    fs::write(staging.join("ledger.ndjson"), &row[..12]).unwrap();
+    assert!(Ledger::bootstrap_wire3(&legacy.0, wire3_identity()).is_err());
+    let l = legacy.init();
+    assert!(!l.transfer_contract());
+    assert_eq!(fs::read(legacy.journal()).unwrap(), row);
+}
+
+#[test]
+fn legacy_store_reopens_byte_identically() {
+    let s = Store::new();
+    let mut l = s.init();
+    assert!(!l.transfer_contract());
+    let p = params(1);
+    l.submit(&p, checked(true)).unwrap();
+    drop(l);
+    let before = fs::read(s.journal()).unwrap();
+    let r = rows(&s);
+    assert_eq!(r[0].as_bytes(), craft(1, &legacy_identity_event()));
+    assert!(!r[1].contains("source_length"));
+    assert_eq!(craft(2, event_of(&r[1])), r[1].as_bytes());
+    let l = s.open().unwrap();
+    assert!(!l.transfer_contract());
+    assert_eq!(l.review(&p.proposal_id("counter")).unwrap().source, p.source);
+    drop(l);
+    drop(s.init());
+    assert_eq!(fs::read(s.journal()).unwrap(), before);
+}
+
+#[test]
+fn legacy_upgrade_requires_root_and_reconciled_dispatch_and_is_sticky() {
+    let s = Store::new();
+    let mut l = s.init();
+    let before = fs::read(s.journal()).unwrap();
+    assert_eq!(l.enable_transfer_contract().unwrap_err().kind(), io::ErrorKind::InvalidInput);
+    assert!(!l.transfer_contract());
+    assert_eq!(fs::read(s.journal()).unwrap(), before);
+    let pending = params(1);
+    let pending_id = pending.proposal_id("counter");
+    l.submit(&pending, checked(true)).unwrap(); // seq 2, legacy pending intent
+    drop(l);
+    s.append(&craft(3, ROOT));
+    let mut l = s.open().unwrap();
+    let direct = params(2);
+    let direct_id = direct.proposal_id("counter");
+    l.submit(&direct, checked(false)).unwrap(); // seq 4, dispatching
+    let before = fs::read(s.journal()).unwrap();
+    assert_eq!(l.enable_transfer_contract().unwrap_err().kind(), io::ErrorKind::InvalidInput);
+    assert!(!l.transfer_contract());
+    assert_eq!(fs::read(s.journal()).unwrap(), before);
+    l.finish(Receipt::Committed { proposal_id: direct_id, commit_id: 7, generation: 2 })
+        .unwrap(); // seq 5
+    l.enable_transfer_contract().unwrap(); // seq 6
+    assert!(l.transfer_contract());
+    let marked = fs::read(s.journal()).unwrap();
+    l.enable_transfer_contract().unwrap();
+    assert_eq!(fs::read(s.journal()).unwrap(), marked);
+    assert_eq!(rows(&s)[5].as_bytes(), craft(6, MARKER));
+
+    // A legacy intent is still decided after the marker; a new intent records its length.
+    l.deny(&pending_id).unwrap(); // seq 7
+    let mut next = params(3);
+    next.base_commit = 7;
+    l.submit(&next, checked(false)).unwrap(); // seq 8
+    drop(l);
+    let r = rows(&s);
+    assert!(!r[1].contains("source_length") && !r[3].contains("source_length"));
+    assert!(r[7].contains(&format!(r#""source_length":{},"#, next.source.len())));
+    let after = fs::read(s.journal()).unwrap();
+    let mut l = s.open().unwrap();
+    assert!(l.transfer_contract());
+    l.enable_transfer_contract().unwrap();
+    assert!(matches!(l.proposal(&pending_id).unwrap(), Receipt::Denied { .. }));
+    drop(l);
+    // The committed legacy root keeps its original identity.
+    let l = s.init();
+    assert!(l.transfer_contract());
+    assert_eq!(l.identity(), &identity());
+    drop(l);
+    assert!(Ledger::bootstrap_wire3(&s.0, wire3_identity()).is_err());
+    assert_eq!(fs::read(s.journal()).unwrap(), after);
+}
+
+#[test]
+fn upgrade_is_refused_while_uncertain_and_uses_the_append_boundaries() {
+    let s = rooted_legacy();
+    let mut l = s.open().unwrap();
+    l.set_write_hook(|b| if b == Boundary::AfterSync { Err(io::Error::other("lost")) } else { Ok(()) });
+    assert!(l.record_restart(RestartEvent::Attempt).is_err());
+    let before = fs::read(s.journal()).unwrap();
+    assert!(l.enable_transfer_contract().is_err());
+    assert!(!l.transfer_contract());
+    assert_eq!(fs::read(s.journal()).unwrap(), before);
+    drop(l);
+
+    let mut l = s.open().unwrap();
+    l.set_write_hook(|b| if b == Boundary::BeforeAppend { no_space(b) } else { Ok(()) });
+    assert_eq!(l.enable_transfer_contract().unwrap_err().raw_os_error(), Some(libc::ENOSPC));
+    assert!(!l.transfer_contract());
+    assert_eq!(fs::read(s.journal()).unwrap(), before);
+    // Not durable yet: the marker row is written but its sync failed.
+    l.set_write_hook(|b| if b == Boundary::BeforeSync { no_space(b) } else { Ok(()) });
+    assert!(l.enable_transfer_contract().is_err());
+    assert!(!l.transfer_contract());
+    assert!(l.enable_transfer_contract().is_err() && l.submit(&params(1), checked(true)).is_err());
+    drop(l);
+    let l = s.open().unwrap();
+    assert!(l.transfer_contract());
+    assert_eq!(rows(&s).last().unwrap().as_bytes(), craft(4, MARKER));
+}
+
+#[test]
+fn torn_marker_row_is_repaired_like_any_tail() {
+    let s = rooted_legacy();
+    let unmarked = fs::read(s.journal()).unwrap();
+    let mut l = s.open().unwrap();
+    l.enable_transfer_contract().unwrap();
+    drop(l);
+    let marked = fs::read(s.journal()).unwrap();
+    fs::write(s.journal(), &marked[..marked.len() - 5]).unwrap();
+    let mut l = s.open().unwrap();
+    assert!(!l.transfer_contract());
+    assert_eq!(fs::read(s.journal()).unwrap(), unmarked);
+    l.enable_transfer_contract().unwrap();
+    drop(l);
+    assert_eq!(fs::read(s.journal()).unwrap(), marked);
+}
+
+#[test]
+fn intent_source_length_must_match_marker_state_and_object() {
+    let p = params(1);
+    let len_field = format!(r#""source_length":{},"#, p.source.len());
+
+    let s = Store::new();
+    let mut l = s.init();
+    l.submit(&p, checked(true)).unwrap();
+    drop(l);
+    let r = rows(&s);
+    let ev = event_of(&r[1]);
+    assert_eq!(craft(2, ev), r[1].as_bytes());
+    let present = ev.replacen(r#""nonce""#, &format!(r#"{len_field}"nonce""#), 1);
+    refused(&s, &[r[0].as_bytes(), &craft(2, &present)].concat());
+    fs::write(s.journal(), r.concat()).unwrap();
+    drop(s.open().unwrap());
+
+    let w = Store::new();
+    let mut l = Ledger::bootstrap_wire3(&w.0, wire3_identity()).unwrap();
+    l.submit(&p, checked(true)).unwrap();
+    drop(l);
+    let r = rows(&w);
+    let ev = event_of(&r[2]);
+    assert_eq!(craft(3, ev), r[2].as_bytes());
+    assert!(ev.contains(&len_field));
+    let prefix = r[..2].concat();
+    for bad in [
+        ev.replacen(&len_field, "", 1),
+        ev.replacen(&len_field, &format!(r#""source_length":{},"#, p.source.len() + 1), 1),
+        ev.replacen(&len_field, &format!(r#""source_length":{},"#, p.source.len() - 1), 1),
+    ] {
+        refused(&w, &[prefix.as_bytes(), &craft(3, &bad)].concat());
+    }
+    fs::write(w.journal(), r.concat()).unwrap();
+    assert!(w.open().unwrap().transfer_contract());
+}
+
+#[test]
+fn transfer_contract_rows_fail_closed_out_of_place() {
+    let marker = |v: &str| format!(r#"{{"op":"transfer_contract","version":{v}}}"#);
+    let s = Store::new();
+    drop(s.init());
+    let boot = fs::read(s.journal()).unwrap();
+    let rooted = [boot.clone(), craft(2, ROOT)].concat();
+    // Before the root, other versions, duplicates, unknown ops and unknown fields.
+    refused(&s, &[boot.clone(), craft(2, MARKER)].concat());
+    for version in ["4", "2", "0", "3.0", "\"3\""] {
+        refused(&s, &[rooted.clone(), craft(3, &marker(version))].concat());
+    }
+    refused(&s, &[rooted.clone(), craft(3, MARKER), craft(4, MARKER)].concat());
+    refused(&s, &[rooted.clone(), craft(3, r#"{"op":"transfer_contract_v4","version":3}"#)].concat());
+    refused(&s, &[rooted.clone(), craft(3, r#"{"op":"transfer_contract","version":3,"x":1}"#)].concat());
+    refused(&s, &[rooted.clone(), craft(3, &legacy_identity_event())].concat());
+    fs::write(s.journal(), [rooted.clone(), craft(3, MARKER)].concat()).unwrap();
+    assert!(s.open().unwrap().transfer_contract());
+
+    // Not while a dispatch is unresolved at that position.
+    fs::write(s.journal(), &rooted).unwrap();
+    let mut l = s.open().unwrap();
+    l.submit(&params(1), checked(false)).unwrap();
+    drop(l);
+    let dispatching = fs::read(s.journal()).unwrap();
+    refused(&s, &[dispatching, craft(4, MARKER)].concat());
+
+    // Wire 3 framing: seed source fields exactly when row 1 is the marker.
+    let w = Store::new();
+    drop(Ledger::bootstrap_wire3(&w.0, wire3_identity()).unwrap());
+    let good = fs::read(w.journal()).unwrap();
+    let half = format!(
+        r#"{{"op":"operator_bootstrap","identity":{{"cell":"counter","seed_hash":"{}","seed_grants":[],"seed_source_hash":"{}"}}}}"#,
+        hash(1),
+        hash(9)
+    );
+    let null = format!(
+        r#"{{"op":"operator_bootstrap","identity":{{"cell":"counter","seed_hash":"{}","seed_grants":[],"seed_source_length":null,"seed_source_hash":null}}}}"#,
+        hash(1)
+    );
+    for journal in [
+        craft(1, &wire3_identity_event()),
+        craft(1, MARKER),
+        [craft(1, MARKER), craft(2, &legacy_identity_event())].concat(),
+        [craft(1, MARKER), craft(2, &half)].concat(),
+        [craft(1, MARKER), craft(2, &null)].concat(),
+        [craft(1, &marker("4")), craft(2, &wire3_identity_event())].concat(),
+        [craft(1, MARKER), craft(2, MARKER), craft(3, &wire3_identity_event())].concat(),
+        [craft(1, MARKER), craft(2, &wire3_identity_event()), craft(3, ROOT), craft(4, MARKER)].concat(),
+        [craft(1, &legacy_identity_event()), craft(2, ROOT), craft(3, MARKER), craft(4, &wire3_identity_event())].concat(),
+    ] {
+        refused(&w, &journal);
+    }
+    fs::write(w.journal(), &good).unwrap();
+    assert!(w.open().unwrap().transfer_contract());
 }
