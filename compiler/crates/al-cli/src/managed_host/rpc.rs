@@ -420,6 +420,32 @@ impl Rpc {
         })
     }
 
+    /// The published head as one verified sample: durable `commit_id`, `generation` and
+    /// `ir_hash` from a host inspection that agrees with its journal (§8.8.3).
+    pub(super) fn published(&mut self, cell: &str, store: &Path, identity: &Identity) -> io::Result<(u64, u64, Hash)> {
+        let (host, journal) = self.verified(cell, store, identity)?;
+        if host.tainted {
+            return Err(invalid("the private host is tainted"));
+        }
+        let head = &journal.head()?.fact;
+        Ok((head.commit_id, head.generation, host.ir_hash))
+    }
+
+    /// The canonical IR of the active generation, whose bytes must hash to `ir_hash`. Only the
+    /// host wire 1 `source` form reads IR; private wire 3 lists no IR read (`Unsupported`).
+    pub(super) fn source_ir(&mut self, ir_hash: &Hash) -> io::Result<Vec<u8>> {
+        if self.wire3() {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "private wire 3 has no IR read"));
+        }
+        let source: HostSource = self.call("source", json!({"format": "ir"}))?;
+        let digest = crate::managed_transfer::Artifact::of(source.text.as_bytes()).sha256;
+        if source.format != "ir" || source.ir_hash != *ir_hash || digest != *ir_hash {
+            self.stream = None;
+            return Err(invalid("private host IR has an invalid format or hash"));
+        }
+        Ok(source.text.into_bytes())
+    }
+
     pub(super) fn checkpoint(&mut self) -> io::Result<Result<CheckpointResult, RpcError>> {
         if self.wire3() {
             // Wire 3 never discloses the host-private checkpoint path (§8.5.1).

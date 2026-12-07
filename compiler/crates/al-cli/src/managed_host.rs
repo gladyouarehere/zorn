@@ -9,6 +9,7 @@ pub(crate) mod recovery;
 
 use crate::managed_ledger::{Identity, Ledger, RestartEvent};
 use crate::managed_transfer::{Artifact, Kind, TransferId, validate_file};
+use crate::navigation_index::Base as NavigationBase;
 use crate::managed_wire::{read_response_line, CheckpointResult, Hash, InspectResult, ResumeResult, RpcError, ServiceStatus, SkippedExec, SourceResult, StateParams, StateResult, VerifyResult, SOURCE_LIMIT};
 use rpc::{DeadlineStream, Rpc};
 use serde::{Deserialize, Deserializer};
@@ -138,6 +139,10 @@ pub struct ManagedHost {
     native_seed: Option<NativeSeed>,
     /// Negotiate private wire 3 with every host this instance launches (§8.5.1 A87).
     wire3: bool,
+    /// Random per instance; with `launches` it names each host incarnation (§8.8.3 `target`).
+    instance: TransferId,
+    /// Hosts this instance has installed as ready.
+    launches: u64,
 }
 
 #[derive(Deserialize)]
@@ -236,6 +241,7 @@ impl ManagedHost {
         let mut this = Self {
             phase: Phase::Quiesced, ledger, host: fs::canonicalize(host)?,
             store: fs::canonicalize(root)?.join("cell"), runtime: fs::canonicalize(runtime)?, seed, native_seed, wire3,
+            instance: crate::managed_transfer::new_transfer_id()?, launches: 0,
         };
         let budget = this.ledger.restart_budget()?;
         if budget.crash_loop {
@@ -291,6 +297,7 @@ impl ManagedHost {
             self.seed = None;
             self.native_seed = None;
             self.phase = Phase::Ready(launched.running);
+            self.launches += 1;
             Ok(())
         });
         if install.is_err() { self.schedule(now)?; }
@@ -387,6 +394,9 @@ impl ManagedHost {
             && matches!(&self.phase, Phase::Ready(h) if h.rpc.wire3() && h.rpc.connected())
     }
 
+    /// Whether launched hosts serve the canonical IR read navigation needs (host wire 1 only).
+    pub fn ir_readable(&self) -> bool { !self.wire3 }
+
     /// All mutations and monitor recovery share this exclusive ledger.
     pub fn ledger(&mut self) -> &mut Ledger { &mut self.ledger }
 
@@ -414,6 +424,25 @@ impl ManagedHost {
     pub fn source(&mut self) -> io::Result<SourceResult> {
         let (h, store, id) = self.running()?;
         h.rpc.source(&id.cell, store, id)
+    }
+
+    /// The published §8.8 base of the cell (§8.8.3): the verified durable head and this host
+    /// incarnation's `target`, `m` and 32 hex digits that no other launch reuses.
+    pub fn navigation_base(&mut self) -> io::Result<NavigationBase> {
+        use sha2::{Digest, Sha256};
+        let launch = self.launches;
+        let digest = Sha256::new_with_prefix(format!("agentlang.managed-target/1:{}:{launch}", self.instance));
+        let target = format!("m{}", &format!("{:x}", digest.finalize())[..32]);
+        let (h, store, id) = self.running()?;
+        let (commit_id, generation, ir_hash) = h.rpc.published(&id.cell, store, id)?;
+        Ok(NavigationBase { target, generation, ir_hash: ir_hash.to_string(), commit_id: Some(commit_id) })
+    }
+
+    /// The active generation's canonical IR, checked against `ir_hash` (§8.8.3). `Unsupported`
+    /// on a private wire 3 link, which lists no IR read.
+    pub fn source_ir(&mut self, ir_hash: &Hash) -> io::Result<Vec<u8>> {
+        let (h, _, _) = self.running()?;
+        h.rpc.source_ir(ir_hash)
     }
 
     pub fn checkpoint(&mut self) -> io::Result<Result<CheckpointResult, RpcError>> {

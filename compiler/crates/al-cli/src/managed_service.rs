@@ -37,7 +37,9 @@ use crate::managed_wire::{
     Endpoint, Hash, InspectResult, Method3, OperatorMethod, OperatorMethod3, OperatorResult, OperatorResult3,
     Receipt, Reply, Reply3, Request, RestartResult, ReviewOpenResult, RpcError, ServiceStatus,
     SourceOpenResult, StateParams, StateResult, SubmitParams, Success, Success3, TransferOpened, VerifyResult,
+    NavigationBaseResult, NavigationRequest,
 };
+use crate::navigation_index::{self as navigation, NavIndex, QueryError, Refusal};
 use crate::output::{EXIT_REFUSED, EXIT_TARGET, EXIT_USAGE, Failure};
 
 #[path = "managed_grants.rs"]
@@ -56,6 +58,8 @@ const TRANSFERS: &str = "transfers";
 const PUBLIC_VERSIONS: &[u64] = &[3, 2];
 const MONITOR: Duration = Duration::from_millis(20);
 const STREAM_TIMEOUT: Duration = Duration::from_secs(30);
+/// Verified navigation indexes kept in memory: the current program and the one before it.
+const NAVIGATION_CACHE: usize = 2;
 /// Concurrent operator connections; each serves one request at a time.
 const OPERATOR_STREAMS: usize = 8;
 /// `sun_path` holds at most 107 bytes plus NUL (`UNIX_PATH_MAX`).
@@ -251,6 +255,31 @@ fn head(line: &[u8]) -> Option<(u64, String)> {
     serde_json::from_slice::<Head>(line).ok().map(|h| (h.v, h.method))
 }
 
+fn internal(message: &str) -> RpcError {
+    rpc("E_INTERNAL", message, Map::new())
+}
+
+/// A private wire 3 host lists no IR read, so this backend cannot index its program (§8.8.3).
+fn navigation_unavailable() -> RpcError {
+    RpcError::with_reason("E_UNKNOWN_METHOD", "navigation is not available on this backend", "navigation_unavailable")
+}
+
+fn query_error(e: QueryError) -> RpcError {
+    match e {
+        QueryError::Refused(Refusal { code, details: d }) => {
+            let message = match code {
+                "E_NAVIGATION_STALE_BASE" => "the request's base is not the published program; observe the base again",
+                "E_BAD_REQUEST" => "not a valid navigation request for this program",
+                _ => "navigation request refused",
+            };
+            rpc(code, message, details(d))
+        }
+        QueryError::NotStatic => rpc("E_NAVIGATION_DENIED", "no window is authorized on a delegated managed stream",
+            details(json!({"reason": "no_authorized_window"}))),
+        QueryError::WrongIndex => internal("navigation index of another program"),
+    }
+}
+
 fn unknown_proposal() -> RpcError {
     RpcError::with_reason("E_BAD_REQUEST", "no proposal with this ID", "unknown_proposal")
 }
@@ -301,6 +330,9 @@ pub struct Daemon {
     /// Public wire 3 is offered on fresh streams (decided once, at startup).
     wire3: bool,
     transfers: TransferStore,
+    /// Navigation indexes by `ir_hash`, most recently used first (§8.8.3). Facts depend only on
+    /// the IR, so an entry never needs invalidation; the base is compared under the gate.
+    navigation: Mutex<Vec<Arc<NavIndex>>>,
 }
 
 struct Restarts {
@@ -321,7 +353,7 @@ impl Daemon {
             cell, gate: Mutex::new(None), profile, excluded, builds, private, serial: AtomicU64::new(1),
             operators: AtomicUsize::new(0),
             restarts: Mutex::new(Restarts { requested: 0, completed: 0, status: ServiceStatus::Starting }),
-            restarted: Condvar::new(), wire3: false, transfers,
+            restarted: Condvar::new(), wire3: false, transfers, navigation: Mutex::new(Vec::new()),
         }
     }
 
@@ -472,6 +504,8 @@ impl Daemon {
             }
             AgentMethod::Submit(p) => AgentResult::Submit(self.submit(&p)?),
             AgentMethod::Proposal(p) => AgentResult::Proposal(self.proposal(&p.proposal_id)?),
+            AgentMethod::NavigationBase(_) => AgentResult::NavigationBase(self.navigation_base()?),
+            AgentMethod::Navigate(request) => AgentResult::Navigate(self.navigate(&request)?),
         };
         Ok(Success::Agent(result))
     }
@@ -487,6 +521,66 @@ impl Daemon {
         let mut guard = self.lock();
         let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
         Ok(host.ledger().proposal(id).map_err(ledger_error)?.clone())
+    }
+
+    /// The published base under the gate, or the refusal of a backend that cannot read its IR.
+    fn published(host: &mut ManagedHost) -> Result<navigation::Base, RpcError> {
+        if !host.ir_readable() { return Err(navigation_unavailable()); }
+        if host.status() != ServiceStatus::Ready { return Err(busy(host.status(), "host_unavailable")); }
+        host.navigation_base().map_err(|e| Self::host_unavailable(host, &e))
+    }
+
+    /// Agent `navigation_base {}` (§8.8.3).
+    fn navigation_base(&self) -> Result<NavigationBaseResult, RpcError> {
+        let mut guard = self.lock();
+        let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
+        Ok(NavigationBaseResult { base: Self::published(host)? })
+    }
+
+    /// Agent `navigate` (§8.8.3): one static §8.8 query against the published program of this
+    /// cell. Authorization precedes any host access; the whole base is compared with one
+    /// verified sample under the mutation gate; the answer depends only on that `ir_hash`.
+    /// Nothing is journaled, built, proposed or dispatched.
+    fn navigate(&self, request: &NavigationRequest) -> Result<Value, RpcError> {
+        let bytes = request.as_str().as_bytes();
+        let shape = navigation::Base { target: "-".into(), generation: 0, ir_hash: "0".repeat(64), commit_id: None };
+        if let Err(QueryError::NotStatic) = navigation::precheck(bytes, &shape) {
+            return Err(query_error(QueryError::NotStatic));
+        }
+        let mut guard = self.lock();
+        let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
+        let current = Self::published(host)?;
+        navigation::precheck(bytes, &current).map_err(query_error)?;
+        let index = match self.cached_index(&current.ir_hash) {
+            Some(index) => index,
+            None => {
+                // Read under the gate that took the sample, so these are that generation's bytes.
+                let hash: Hash = current.ir_hash.parse().map_err(|_| internal("published ir_hash"))?;
+                let ir = host.source_ir(&hash).map_err(|e| Self::host_unavailable(host, &e))?;
+                drop(guard);
+                let built = navigation::build_index(&ir)
+                    .map_err(|e| internal(&format!("cannot index the published IR: {e}")))?;
+                if built.ir_hash() != current.ir_hash { return Err(internal("navigation index of another program")); }
+                self.remember_index(Arc::new(built))
+            }
+        };
+        index.query(bytes, &current).map_err(query_error)
+    }
+
+    fn cached_index(&self, ir_hash: &str) -> Option<Arc<NavIndex>> {
+        let mut cache = self.navigation.lock().unwrap_or_else(|p| p.into_inner());
+        let at = cache.iter().position(|index| index.ir_hash() == ir_hash)?;
+        let index = cache.remove(at);
+        cache.insert(0, Arc::clone(&index));
+        Some(index)
+    }
+
+    fn remember_index(&self, index: Arc<NavIndex>) -> Arc<NavIndex> {
+        let mut cache = self.navigation.lock().unwrap_or_else(|p| p.into_inner());
+        cache.retain(|old| old.ir_hash() != index.ir_hash());
+        cache.insert(0, Arc::clone(&index));
+        cache.truncate(NAVIGATION_CACHE);
+        index
     }
 
     /// Pin the published generation in the host, copy its exact bytes into a private file of this
@@ -587,6 +681,8 @@ impl Daemon {
                     t.close(role, &p.transfer_id);
                     AgentResult3::TransferClose(transfer::Empty {})
                 }
+                AgentMethod3::NavigationBase(_) => AgentResult3::NavigationBase(self.navigation_base()?),
+                AgentMethod3::Navigate(request) => AgentResult3::Navigate(self.navigate(&request)?),
             }),
             Method3::Operator(m) if endpoint == Endpoint::Operator => Success3::Operator(match m {
                 OperatorMethod3::ReviewOpen(p) => OperatorResult3::ReviewOpen(self.review_open(&p.proposal_id)?),
