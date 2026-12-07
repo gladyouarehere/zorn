@@ -70,6 +70,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
 
+# Run graph and pathfinding comparisons with hardware cache and branch counters
+./bench/docker/run.sh --cpu 5 --pmu -- \
+  python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters
+
 # Open an interactive shell inside the container
 ./bench/docker/run.sh shell
 ```

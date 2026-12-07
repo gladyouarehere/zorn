@@ -440,3 +440,7 @@ compiler versions and source hashes for comparisons. The shared wrapper pins
 all implementations, including agentlang, to the same CPU and builds them in
 the same container. RSS, PSS and timings include the language-specific runtimes
 and harnesses, rather than subtracting a baseline.
+
+### Graph and pathfinding
+
+The [graph suite](graph/README.md) compares Dijkstra, A*, BFS/DFS and Kahn topological sort across nine toolchain variants on reproducible graphs, checking full visitation orders and collecting time, hardware counters and peak RSS.
