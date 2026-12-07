@@ -30,11 +30,11 @@ The Dockerfile pins the Arch base digest, package repository date and AWFY revis
 The wrapper tags the image by Dockerfile hash and builds it on first use. Installed:
 - C/C++: `gcc`, `g++`, `clang`, `clang++`, `lld`, `binutils`
 - Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
-- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), `python3`, `luajit`, `lua`, `ruby`
+- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `luajit`, `lua`, `ruby`
 - Pinned *Are We Fast Yet?* checkout pre-cloned at `/opt/awfy` (`AWFY_CHECKOUT=/opt/awfy`)
 
 When implementing a ticket that requires an additional runtime or SDK (such as
-GraalVM, .NET, PyPy, Bun, Deno, OCaml, SBCL, or Erlang/BEAM), add it to
+GraalVM, .NET, PyPy, OCaml, SBCL, or Erlang/BEAM), add it to
 `bench/docker/Dockerfile` rather than installing it on the host or skipping
 tests.
 
