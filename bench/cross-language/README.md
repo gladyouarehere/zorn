@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust, Zig and Go ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, word count and loopback HTTP.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -50,7 +50,7 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy
 
 The sweep uses runtime sizes with one build per workload and implementation. Every
 size runs the same balanced rotation, including agentlang, C, C++, Rust, Zig, Go,
-Java, and Python. It uses matched C++ and Java because their upstream Sieve and Queens
+Java, JavaScript, TypeScript, and Python. It uses matched C++, Java, JavaScript and TypeScript because their upstream Sieve and Queens
 entry points have fixed sizes. Python calls the upstream Sieve kernel with a
 bytearray, uses a size-aware Queens port, and calls the upstream Mandelbrot kernel.
 The single-size command still runs the original upstream entries.
@@ -68,8 +68,8 @@ prefix on each call. Java and Python allocate a new flag buffer per call. Native
 Python, and Java iteration budgets shrink in proportion to work above the
 historical input, with a minimum of one. The Java stability fields remain
 important at larger sizes, where the warmup cap can be too short to establish
-stability. With both compilers present, `--rounds 13` gives one complete
-rotation per size for a shorter verification run.
+stability. Script warmup and sample counts scale by the same work ratio. The
+runner reports the required multiple when `--rounds` cannot form a full rotation.
 
 The sweep's JSON schema is identified by `sweep.schema_version: 1`. The top-level
 `sweep.cpu_caches` records the selected Linux CPU's data and unified caches,
@@ -79,7 +79,7 @@ Each `workloads.<name>` contains:
 | Field | Contents |
 |---|---|
 | `work_unit` | `flag_operations`, `candidate_row_checks`, or `escape_iterations` |
-| `points` | Ordered by size. Each point has the single-size report fields (including `expected`, `order`, raw `ns_per_invocation`, `median_ns`, ratios, and Go and Java telemetry), plus `work_units` and `working_set_bytes`. The latter is the active Sieve flag footprint and is `null` for Queens and Mandelbrot. Per-point batch budgets include Java in sweep mode. |
+| `points` | Ordered by size. Each point has the single-size report fields (including `expected`, `order`, raw `ns_per_invocation`, `median_ns`, ratios, and Go, Java and script telemetry), plus `work_units` and `working_set_bytes`. The latter is the native Sieve flag footprint and is `null` for Queens and Mandelbrot; JavaScript array storage can be larger. Per-point batch budgets include Java and scripts in sweep mode. |
 | `fits` | Per-implementation ordinary least squares fit of median nanoseconds against work units. Reports `intercept_ns`, `ns_per_work_unit`, and `r_squared` (`null` for constant timing). |
 | `intervals` | Each adjacent pair's `from_size`, `to_size`, and per-implementation `ns_per_work_unit` (change in median time divided by change in work). `crossed_cache_levels` lists capacities at least as large as the starting footprint and smaller than the ending footprint. It is `null` when there is no footprint estimate or cache data. |
 
@@ -113,6 +113,20 @@ bench/docker/run.sh -- python3 -IB -m unittest discover -s bench/cross-language 
 Each invocation is checked against the shared numerical oracle and its result is written to a volatile sink; sizes enter at runtime. Upstream Sieve and Queens hard-code 5,000 and eight respectively; the adapter rejects other sizes for those upstream classes. The original Mandelbrot numeric method is private, so a typed method handle calls it directly, without changing its source or replacing its checksum with a boolean. Java's matched Sieve returns a primitive; matched Queens also observes the completed board; matched Mandelbrot uses the same arithmetic as the native ports. Java arrays remain heap objects, not native inline arrays.
 
 The report records `java`/`javac` versions, requested flags, actual JVM input arguments, VM version, effective tiered compilation settings, GC names, per-process peak RSS in KiB and GC logs/pause counts. Collection counts/time and current-thread allocated bytes cover warmup after the first invocation plus warm samples, including measurement-harness allocations; unavailable counters are `null`. Allocated bytes are not a count of allocated objects. `-Xlog:gc` covers the whole JVM including startup. Individual-call timers, the volatile sink, validation and telemetry add overhead; unlike the native batch timers, they are not subtracted.
+
+### JavaScript and TypeScript
+
+The main runner includes Node.js and, when available, Bun and Deno. Each runs both the checked-in TypeScript adapter directly and the JavaScript emitted from the same source by `tsc`, for upstream and matched kernels. Node must support native type stripping; the shared image supplies all three runtimes and TypeScript. Type annotations are erased, so the two variants measure the same algorithms, including any runtime startup or type-stripping cost; they are not separate language implementations. Bun uses JavaScriptCore, while Node and Deno use V8.
+
+Each sample launches a separate, untimed oracle preflight, then a fresh measured process. `cold_process_ns` runs from launching the RSS helper through the first checked result and its output; `first_ns` isolates that invocation. `warmup_ns` records every invocation, starting with the first. The same three 50-invocation window heuristic as Java reports `warmup_stable`; hitting `--script-warmup` without it does not prove steady state. `steady_ns` contains every individually timed warm invocation, with `warm_ns` summarizing them across processes. A check immediately precedes the warm batch, every timed result is checked, and a final untimed result is checked afterward. The separate preflight leaves the measured process's JIT cold but may warm OS file caches. All variants participate in the same balanced, CPU-pinned rotation as the other languages.
+
+The report records `node -v`, Node's V8 version, available Bun/Deno versions, the TypeScript compiler and its flags, each launch command and runtime input arguments, runtime-reported versions, `NODE_OPTIONS`, and per-process peak RSS in KiB. RSS includes the runtime and harness. The adapter passes the workload size at runtime and folds observed results into a published checksum sink. Its upstream Sieve calls the original `sieve` method with runtime-sized flags; upstream Queens fixes its size at eight and its adapter observes and checks all ten written boards. The matched Queens also checks its boards. Tests exercise alternate sizes in the same warmed process, verify the Node optimized Sieve path, and reject incorrect checksums and boards. These checks establish observable data dependencies, not a proof about every optimization made by a JIT. Validation, checksum work, individual timers and the board checks add overhead, especially to Queens; compare results as measured rather than attributing all time to the kernel alone.
+
+For a shorter exploratory comparison on one workload, use enough rounds for the complete balanced rotation (the runner reports the required multiple if `--rounds` is invalid):
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --workload sieve --java-warmup 10 --java-samples 2 --script-warmup 10 --script-samples 2 > run.json
+```
 
 ### Storage allocation and teardown
 
@@ -327,7 +341,7 @@ Run the automated auditor in the shared benchmark image on a single CPU.
 bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/audit.py /opt/awfy --cpu 5 > audit.json
 ```
 
-The auditor builds both runners' implementations and emits one JSON report.
+The auditor builds the native, Go, Java, Python and Storage implementations and emits one JSON report. The main runner's JavaScript and TypeScript variants are checked by `test_script.py` and are not yet included in this auditor's report.
 It exits 0 when all applicable checks pass and 1 when a check or setup fails.
 Use `--workload sieve`, `--workload queens`, `--workload mandelbrot`, or
 `--workload storage` to select workloads. Repeat the flag to select several.
