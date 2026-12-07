@@ -5,6 +5,7 @@
 //! with a deterministic engine ([`mutate`]), catches panics, and saves every offending input.
 
 pub mod corpus;
+pub mod known;
 pub mod mutate;
 pub mod patch;
 pub mod props;
@@ -222,6 +223,7 @@ impl Finding {
             "message": self.message,
             "input_len": self.input_len,
             "artifact": self.artifact.as_ref().map(|p| p.display().to_string()),
+            "ticket": self.ticket(),
         })
     }
 }
@@ -235,7 +237,10 @@ pub struct Report {
     pub seconds: f64,
     /// Executions without a finding, by the furthest stage they reached.
     pub outcomes: BTreeMap<&'static str, u64>,
+    /// New findings: property violations that match no entry of [`known::KNOWN_ISSUES`].
     pub findings: Vec<Finding>,
+    /// Findings of known, ticketed bugs ([`known::KNOWN_ISSUES`]).
+    pub known: Vec<Finding>,
 }
 
 impl Report {
@@ -248,8 +253,12 @@ impl Report {
             "seconds": (self.seconds * 1000.0).round() / 1000.0,
             "outcomes": self.outcomes,
             "findings": self.findings.iter().map(Finding::to_json).collect::<Vec<_>>(),
+            "known": self.known.iter().map(Finding::to_json).collect::<Vec<_>>(),
         })
     }
+
+    /// Whether the run passes: no new findings, and with `strict` no known ones either.
+    pub fn passed(&self, strict: bool) -> bool { self.findings.is_empty() && (!strict || self.known.is_empty()) }
 }
 
 struct Recorder<'a> {
@@ -257,21 +266,23 @@ struct Recorder<'a> {
     target: TargetKind,
     keys: HashSet<String>,
     findings: Vec<Finding>,
+    known: Vec<Finding>,
 }
 
 impl Recorder<'_> {
     fn record(&mut self, iteration: Option<u64>, origin: &str, input: &[u8], message: String, save: bool) {
         let mut finding = Finding { target: self.target, seed: self.config.seed, iteration, origin: origin.into(),
             message, input_len: input.len(), artifact: None };
+        let list_len = if finding.ticket().is_some() { self.known.len() } else { self.findings.len() };
         // One report per distinct key; the first (usually smallest-numbered) input represents it.
-        if self.findings.len() >= self.config.max_findings || !self.keys.insert(finding.key().to_string()) { return; }
+        if list_len >= self.config.max_findings || !self.keys.insert(finding.key().to_string()) { return; }
         if save && let Some(dir) = &self.config.artifacts {
             let path = dir.join(format!("{}-{:016x}", self.target.name(), fnv1a(input)));
             if std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&path, input)).is_ok() {
                 finding.artifact = Some(path);
             }
         }
-        self.findings.push(finding);
+        if finding.ticket().is_some() { self.known.push(finding) } else { self.findings.push(finding) }
     }
 }
 
@@ -301,7 +312,7 @@ fn fuzz_here(kind: TargetKind, config: &Config) -> Result<Report, String> {
         if let Some(path) = &inflight { let _ = std::fs::write(path, input); }
         target.execute(input)
     };
-    let mut recorder = Recorder { config, target: kind, keys: HashSet::new(), findings: Vec::new() };
+    let mut recorder = Recorder { config, target: kind, keys: HashSet::new(), findings: Vec::new(), known: Vec::new() };
     let mut pool: Vec<Vec<u8>> = Vec::with_capacity(seeds.len());
     // Indices into `pool` of inputs that reached the target's deep stage.
     let mut deep: Vec<usize> = Vec::new();
@@ -357,7 +368,7 @@ fn fuzz_here(kind: TargetKind, config: &Config) -> Result<Report, String> {
     }
     if let Some(path) = &inflight { let _ = std::fs::remove_file(path); }
     Ok(Report { target: kind, executions, seeds: seed_count, pool: pool.len(), seconds: started.elapsed().as_secs_f64(),
-        outcomes, findings: recorder.findings })
+        outcomes, findings: recorder.findings, known: recorder.known })
 }
 
 /// Runs each file once (deterministic reproduction). Files are not copied to the artifacts.
@@ -369,7 +380,7 @@ pub fn replay(kind: TargetKind, files: &[PathBuf], config: &Config) -> Result<Re
         let target = Target::new(kind, &config.conformance)?;
         let started = Instant::now();
         let config = Config { max_findings: usize::MAX, ..config };
-        let mut recorder = Recorder { config: &config, target: kind, keys: HashSet::new(), findings: Vec::new() };
+        let mut recorder = Recorder { config: &config, target: kind, keys: HashSet::new(), findings: Vec::new(), known: Vec::new() };
         let mut outcomes = BTreeMap::new();
         for file in &files {
             let input = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -383,7 +394,7 @@ pub fn replay(kind: TargetKind, files: &[PathBuf], config: &Config) -> Result<Re
             }
         }
         Ok(Report { target: kind, executions: files.len() as u64, seeds: 0, pool: 0,
-            seconds: started.elapsed().as_secs_f64(), outcomes, findings: recorder.findings })
+            seconds: started.elapsed().as_secs_f64(), outcomes, findings: recorder.findings, known: recorder.known })
     })?
 }
 

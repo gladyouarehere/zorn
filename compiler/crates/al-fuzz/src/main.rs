@@ -1,8 +1,9 @@
 //! `al-fuzz <syntax|check|ir|patch|all> [--seconds N] [--iterations N] [--seed S] [--corpus DIR]
-//! [--artifacts DIR] [--replay FILE...]`
+//! [--artifacts DIR] [--strict] [--replay FILE...]`
 //!
-//! Prints exactly one JSON object on stdout. Exit status: 0 no findings, 1 findings, 2 usage
-//! error, 3 the corpus or another input cannot be read.
+//! Prints exactly one JSON object on stdout. Exit status: 0 no new findings, 1 new findings (or,
+//! with `--strict`, findings of known issues), 2 usage error, 3 the corpus or another input cannot
+//! be read. Findings of the known, ticketed bugs of `al_fuzz::known` are listed under `known`.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -11,12 +12,13 @@ use std::time::Duration;
 use al_fuzz::{Config, Report, TargetKind, fuzz, replay};
 use serde_json::{Value, json};
 
-const USAGE: &str = "al-fuzz <syntax|check|ir|patch|all> [--seconds N] [--iterations N] [--seed S] [--corpus DIR] [--artifacts DIR] [--replay FILE...]";
+const USAGE: &str = "al-fuzz <syntax|check|ir|patch|all> [--seconds N] [--iterations N] [--seed S] [--corpus DIR] [--artifacts DIR] [--strict] [--replay FILE...]";
 
 struct Args {
     targets: Vec<TargetKind>,
     config: Config,
     replay: Vec<PathBuf>,
+    strict: bool,
 }
 
 fn parse(argv: &[String]) -> Result<Args, String> {
@@ -24,6 +26,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
     let mut targets = None;
     let mut replay = Vec::new();
     let mut replaying = false;
+    let mut strict = false;
     let mut i = 0;
     while i < argv.len() {
         let arg = argv[i].as_str();
@@ -56,6 +59,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             "--corpus" => { config.conformance = PathBuf::from(value(arg)?); replaying = false; }
             "--artifacts" => { config.artifacts = Some(PathBuf::from(value(arg)?)); replaying = false; }
             "--replay" => { replaying = true; }
+            "--strict" => { strict = true; replaying = false; }
             "-h" | "--help" => return Err("help".into()),
             _ if arg.starts_with("--") => return Err(format!("unknown option {arg}")),
             _ if replaying => replay.push(PathBuf::from(arg)),
@@ -75,7 +79,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
     if replay.is_empty() && config.iterations.is_none() && config.duration.is_none() {
         config.iterations = Some(1000);
     }
-    Ok(Args { targets, config, replay })
+    Ok(Args { targets, config, replay, strict })
 }
 
 fn emit(value: &Value, code: u8) -> ExitCode {
@@ -112,6 +116,6 @@ fn main() -> ExitCode {
             }
         }
     }
-    let ok = reports.iter().all(|r| r.findings.is_empty());
+    let ok = reports.iter().all(|r| r.passed(args.strict));
     emit(&json!({"ok": ok, "targets": reports.iter().map(Report::to_json).collect::<Vec<_>>()}), if ok { 0 } else { 1 })
 }

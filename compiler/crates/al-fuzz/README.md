@@ -81,13 +81,14 @@ Options:
 | `--seed S` | Decimal or `0x` hexadecimal; the default is 0. |
 | `--corpus DIR` | The conformance root to seed from. |
 | `--artifacts DIR` | Where offending inputs are written; the default is `compiler/target/al-fuzz/artifacts`. |
+| `--strict` | Known issues (see below) also fail the run. |
 | `--replay FILE...` | Runs each file once against a single target and reports every failing file. |
 
 The binary prints exactly one JSON object on stdout:
 
 ```json
 {"ok": true, "targets": [{"target": "syntax", "executions": 62736, "seeds": 654, "pool": 1330, "seconds": 20.332,
-  "outcomes": {"parse_error": 50165, "parsed_and_formatted": 12571}, "findings": []}, ...]}
+  "outcomes": {"parse_error": 50165, "parsed_and_formatted": 12571}, "findings": [], "known": []}, ...]}
 ```
 
 `outcomes` counts executions without a finding by the furthest stage they reached. A finding has
@@ -98,15 +99,17 @@ these fields:
 - `origin`: the seed file, the replayed file, or `mutation`
 - `message`, `input_len`
 - `artifact`: the path of the saved input
+- `ticket`: the tracking ticket of a known issue, else `null`
 
-Each target reports at most 50 findings, one per distinct key.
+`findings` lists new findings. `known` lists findings of known issues. Each list holds at most
+50 findings per target, one per distinct key.
 
 Exit status:
 
 | Status | Meaning |
 |---|---|
-| 0 | No findings. |
-| 1 | Findings. |
+| 0 | No new findings. Known issues do not count unless `--strict` is given; `ok` follows the same rule. |
+| 1 | New findings, or with `--strict` any finding. |
 | 2 | Usage error: `{"ok": false, "error": {"code": "E_USAGE", ...}}`. |
 | 3 | The corpus or a replayed file cannot be read (`E_IO`). |
 
@@ -126,15 +129,20 @@ finishes normally. A leftover `inflight-*` file is the input that crashed the pr
 ## Tests
 
 `cargo test --locked -p al-fuzz` runs `tests/smoke.rs`. For each target it runs the complete seed
-corpus plus a fixed number of mutations from a fixed seed, and fails on any finding. The run takes
-about 15 s in a debug build.
+corpus plus a fixed number of mutations from a fixed seed, and fails on any new finding. The run
+takes about 15 s in a debug build.
 
-A finding caused by a known compiler bug can be allowed in `KNOWN_ISSUES` in `tests/smoke.rs`. An
-entry needs all of:
+## Known issues
 
-- the targets and the finding key
+A known issue is a compiler bug that is already ticketed. It is listed in `KNOWN_ISSUES` in
+`src/known.rs`, which the binary and the smoke test share. An entry needs all of:
+
+- the targets and the exact finding key (the text before ` | `)
 - a minimized reproducer under `corpus/known/`
 - the tracking ticket
 
-The test replays each reproducer to confirm that it still fails. Remove the entry together with
-the fix.
+A matching finding goes into `known` with its ticket and does not fail a run, so a fuzzing gate
+fails only on new findings. `--strict` turns known issues into failures as well.
+
+`known_reproducers_replay_as_documented` in the smoke test replays each reproducer to confirm that
+it still fails with its key. Remove the entry together with the fix.

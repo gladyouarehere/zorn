@@ -1,43 +1,11 @@
 //! Bounded, deterministic fuzzing: every target runs its whole seed corpus and a fixed number of
-//! mutations from a fixed seed. Any finding fails the test unless it matches `KNOWN_ISSUES`.
+//! mutations from a fixed seed. Any new finding fails the test; findings of the ticketed bugs of
+//! `al_fuzz::known::KNOWN_ISSUES` are allowed.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use al_fuzz::{Config, Finding, Report, TargetKind, corpus, fuzz, patch::PatchTarget, replay};
-
-/// Findings caused by known compiler bugs, matched narrowly by target and finding key (the text
-/// before ` | ` in the message). Each entry names its minimized reproducer under `corpus/known/`
-/// and the ticket that tracks the bug; remove the entry together with the fix.
-struct KnownIssue {
-    /// Targets that observe the bug; the first one replays the reproducer.
-    targets: &'static [&'static str],
-    key: &'static str,
-    reproducer: &'static str,
-    ticket: &'static str,
-}
-
-const KNOWN_ISSUES: &[KnownIssue] = &[
-    // `al-check/src/body.rs` derives sub-spans with `offset`, `head` and `arm_pattern`, which assume
-    // that `Name::V` or `module::f` is written on one line without trivia. The parser accepts
-    // whitespace, line breaks and comments around `::`; the reported line and column then disagree
-    // with the byte offsets, the span can split a UTF-8 character, and with spaces the span covers
-    // `:` or comment text instead of the name.
-    KnownIssue { targets: SPAN_TARGETS, key: "span-coordinates E_UNKNOWN_VARIANT",
-        reproducer: "variant-payload-expr-across-lines.al", ticket: "tk-TODO" },
-    KnownIssue { targets: SPAN_TARGETS, key: "span-coordinates E_UNKNOWN_VARIANT",
-        reproducer: "variant-pattern-across-lines.al", ticket: "tk-TODO" },
-    KnownIssue { targets: SPAN_TARGETS, key: "span-not-char-boundary E_UNKNOWN_VARIANT",
-        reproducer: "variant-pattern-comment-utf8.al", ticket: "tk-TODO" },
-    KnownIssue { targets: SPAN_TARGETS, key: "span-coordinates E_VARIANT_PAYLOAD",
-        reproducer: "variant-pattern-payload-across-lines.al", ticket: "tk-TODO" },
-    KnownIssue { targets: SPAN_TARGETS, key: "span-coordinates E_TYPE_MISMATCH",
-        reproducer: "pattern-type-mismatch-across-lines.al", ticket: "tk-TODO" },
-    KnownIssue { targets: SPAN_TARGETS, key: "span-coordinates E_UNKNOWN_NAME",
-        reproducer: "qualified-call-across-lines.al", ticket: "tk-TODO" },
-];
-
-/// The targets that check diagnostics of `al-check`.
-const SPAN_TARGETS: &[&str] = &["check", "ir", "patch"];
+use al_fuzz::known::KNOWN_ISSUES;
+use al_fuzz::{Config, Report, TargetKind, corpus, fuzz, patch::PatchTarget, replay};
 
 /// Mutations per target after the seed corpus. Chosen so the whole file stays well under 30 s in
 /// a debug build; the `check` and `ir` targets verify every input twice and cost the most.
@@ -54,14 +22,11 @@ fn config(name: &str) -> Config {
     }
 }
 
-fn known(finding: &Finding) -> Option<&'static KnownIssue> {
-    KNOWN_ISSUES.iter().find(|k| k.targets.contains(&finding.target.name()) && k.key == finding.key())
-}
-
 fn assert_clean(report: &Report) {
-    let unexpected: Vec<_> = report.findings.iter().filter(|f| known(f).is_none()).map(|f| f.to_json()).collect();
-    assert!(unexpected.is_empty(), "{} findings:\n{}", report.target.name(),
+    let unexpected: Vec<_> = report.findings.iter().map(|f| f.to_json()).collect();
+    assert!(unexpected.is_empty(), "{} new findings:\n{}", report.target.name(),
         serde_json::to_string_pretty(&unexpected).unwrap());
+    assert!(report.known.iter().all(|f| f.ticket().is_some()));
 }
 
 fn run(kind: TargetKind) {
@@ -100,11 +65,11 @@ fn same_seed_same_run() {
 fn known_reproducers_replay_as_documented() {
     for issue in KNOWN_ISSUES {
         assert!(issue.ticket.starts_with("tk-"), "{}", issue.reproducer);
-        let kind = TargetKind::from_name(issue.targets[0]).unwrap();
-        let file: PathBuf = corpus::default_corpus().join("known").join(issue.reproducer);
-        let report = replay(kind, &[file], &config("known")).unwrap();
-        assert!(report.findings.iter().any(|f| f.key() == issue.key),
+        let report = replay(issue.targets[0], &[issue.reproducer_path()], &config("known")).unwrap();
+        assert!(report.findings.is_empty(), "{}: {:?}", issue.reproducer, report.findings);
+        assert!(report.known.iter().any(|f| f.key() == issue.key && f.ticket() == Some(issue.ticket)),
             "{} no longer reproduces {}; remove the entry if it is fixed", issue.reproducer, issue.key);
+        assert!(report.passed(false) && !report.passed(true));
     }
 }
 
