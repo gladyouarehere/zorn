@@ -89,6 +89,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters
 
+# Run dense GEMM, FFT and software graphics across all ten implementations
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/numeric/bench.py --cpu 5 --rounds 1 > numeric-run.json
+
 # Run sustained HTTP/1.1 load and tail latency across all implementations
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/http_load_bench.py --cpu 5 > http-load.json

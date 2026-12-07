@@ -36,9 +36,58 @@ ticket (see RESULTS.md).
 
 **Project authoring.** Run `cargo build --manifest-path compiler/Cargo.toml --release --locked -p al-cli --bin agentlang`, then `python3 -B bench/project_authoring.py` (or set `AGENTLANG` to that binary). It times fresh CLI processes over warm files: `check` of one file vs. its three-member project, `pack`, offline `diff` of the documented FIFO edit, and a native project `build` into a private output directory. One warm-up and 21 measured samples per case, rotating order, monotonic wall time through stdout receipt; oracle checks are outside the timed interval. No daemon, live patch, latency threshold or claim about other machines.
 
+**Managed production boundary.** Run the following on an unprivileged operator account with
+the [two-UID launcher prerequisites](../examples/managed-counter/README.md#prerequisites).
+Run the production and ASan/UBSan profiles separately; each JSON report contains its own
+standalone comparison using that exact host binary. `bench/run.sh` remains a separate baseline:
+
+```sh
+cargo build --manifest-path compiler/Cargo.toml --release --locked --workspace --features al-cli/bench-managed
+make -C runtime all
+make -C runtime BUILD=build/asan SANITIZE='-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1' all
+AGENTLANG="$PWD/compiler/target/release/agentlang" bench/run.sh --json > standalone.json
+AGENTLANG_BIN_DIR="$PWD/compiler/target/release" examples/managed-counter/run.sh --bench-managed > managed-production.json
+AGENTLANG_BIN_DIR="$PWD/compiler/target/release" AGENTLANG_HOST="$PWD/runtime/build/asan/agentlang-host" examples/managed-counter/run.sh --bench-managed > managed-asan.json
+```
+
+A successful run outputs one `agentlang.managed-boundary-benchmark/v1` JSON object, including host
+SHA-256, principal UIDs, raw samples, nearest-rank p50/p95/p99, absolute deltas and ratios.
+It uses the launcher's real subordinate UID, confined build, private host channel and
+quota-limited tmpfs; no single-UID fallback is allowed. A warmup and 21 fresh-store samples
+are taken for each patch kind, with 101 RPC samples per store after five warmups. For a smoke
+run, set `MANAGED_BENCH_SAMPLES` and `MANAGED_BENCH_RPC_SAMPLES` to positive integers; small
+counts do not give meaningful tail percentiles. Tests: `python3 -B -m unittest discover -s bench -p test_managed_latency.py`.
+
+The seed has 32,768 four-u64 arena elements (1 MiB occupied payload). Both hosts run with
+64 MiB per allocation domain, a 200 ms deadline, durable stores on the same tmpfs, full
+snapshots and one probation tick. After each managed submission, the benchmark submits its
+exact committed native artifact to a fresh standalone host and compares the managed private
+host patch round trip with the standalone RPC round trip. It also compares the managed agent
+CLI's full source submit with a standalone CLI patch that builds the same source, and records
+the confined build interval separately. Each result, arena contents, migration, receipt and
+restored generation is checked. Timings are observations, not pass/fail budgets.
+
+Persistent RPC clients time send through complete reply in the appropriate agent/operator UID;
+`state` reads the same marker. Standalone `inspect` requests the host's brief response and
+managed `inspect` requests the service response; their contents and work differ. The managed
+agent and operator endpoints do not expose manual `tick` ([DESIGN.md §8.5.1](../DESIGN.md#851-managed-single-cell-updates-v02-release-contract)).
+The report measures standalone `tick` on a paused host and explicitly leaves the managed value
+and comparison null after checking that the managed request is refused. Checkpoint compares
+the standalone host and operator RPC; restore compares standalone CLI start-to-ready with the
+managed supervisor and host start-to-ready. Graceful shutdown writes another checkpoint before
+restore. RSS is instantaneous `/proc` VmRSS, reported for the standalone host, managed host,
+daemon, and host-plus-daemon sum; shared pages can be counted twice. The delta of percentiles
+compares distributions and is not a paired causal measurement. Process starts, credentials,
+protocols, durable ledgers and scheduler noise make these end-to-end comparisons; they do not
+isolate a single instruction-level privilege-switch cost.
+
 **Linux applications.** The [application workloads and release targets](LINUX-APPLICATIONS.md)
 measure the game, HTTP server, CLI startup, word count and a live handler edit. Run
 `sh tests/e2e/linux-language/perf.sh` to print the checked measurements.
+
+**Checkpoints.** The [durable checkpoint benchmark](checkpoint/README.md) measures ALSTATE1
+write/read throughput, `fsync`, journal replay, cold restore and peak RSS for String, Bytes, Seq,
+payload-enum and Arena states from 1 KiB to 100 MiB on tmpfs and a real filesystem.
 
 **Cross-language kernels.** The [Are We Fast Yet? comparison](cross-language/README.md) runs
 Sieve, Queens and Mandelbrot in agentlang, C++, Rust, Zig, optional Java and Python on one pinned CPU.
