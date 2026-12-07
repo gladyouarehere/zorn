@@ -25,6 +25,9 @@ use crate::types::CTypes;
 /// without its calls and inner loops (which poll themselves), stays far below a millisecond.
 pub const STRIP_ITERS: u32 = 4096;
 
+/// Below this many known iterations, leave byte pushes as a simple short loop.
+const MIN_BYTE_FILL_ITERS: i128 = 16;
+
 /// One entry of the descriptor's trap-site table. Its index is the site id passed to every helper
 /// that can trap.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -650,19 +653,34 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 let i = self.let_temp(&ty, &l);
                 // `hi` is evaluated once (DESIGN.md §4.7), even if the body changes its place.
                 let h = self.let_temp(&ty, &h);
-                let short = matches!((const_int(lo), const_int(hi)),
-                    (Some(a), Some(b)) if b - a <= i128::from(STRIP_ITERS));
-                if ty == "usize" && !short && let Some((call, target, byte)) = byte_fill(body) {
-                    let label = self.loop_open(site);
-                    self.line(&format!("if (!({i} < {h})) break;"));
-                    let end = self.let_temp("usize", &format!("al_strip_end_usize({i}, {h}, {STRIP_ITERS}u)"));
+                let count = match (const_int(lo), const_int(hi)) {
+                    (Some(a), Some(b)) => Some(b - a),
+                    _ => None,
+                };
+                let short = count.is_some_and(|n| n <= i128::from(STRIP_ITERS));
+                let fill = !short || count.is_some_and(|n| n >= MIN_BYTE_FILL_ITERS);
+                if fill && (short || ty == "usize") && let Some((call, target, byte)) = byte_fill(body) {
+                    let (label, begin, end) = if short {
+                        // The whole constant range fits in one chunk and polls exactly once.
+                        // Normalize its known length so signed or non-usize bounds need no cast.
+                        self.forget_slots();
+                        self.line(&format!("al_safepoint(ctx, {site}u);"));
+                        (None, "0u".to_string(), format!("{}u", count.unwrap()))
+                    } else {
+                        let label = self.loop_open(site);
+                        self.line(&format!("if (!({i} < {h})) break;"));
+                        let end = self.let_temp("usize", &format!("al_strip_end_usize({i}, {h}, {STRIP_ITERS}u)"));
+                        (Some(label), i.clone(), end)
+                    };
                     let lv = self.lookup(target).lv;
                     let value = self.value(byte, false);
                     let fill_site = self.site(&call.span);
-                    self.line(&format!("al_bytes_fill_chunk(ctx, &({lv}), {value}, {i}, {end}, {fill_site}u);"));
+                    self.line(&format!("al_bytes_fill_chunk(ctx, &({lv}), {value}, {begin}, {end}, {fill_site}u);"));
                     self.forget_slots();
-                    self.line(&format!("{i} = {end};"));
-                    self.loop_close(label);
+                    if let Some(label) = label {
+                        self.line(&format!("{i} = {end};"));
+                        self.loop_close(label);
+                    }
                 } else {
                     let label = if short { self.short_open(site, &i, &h) }
                         else { self.strip_open(site, &ty, tag, &i, &h) };
