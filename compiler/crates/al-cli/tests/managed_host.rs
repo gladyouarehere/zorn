@@ -97,6 +97,8 @@ impl Fixture {
                 cell: facts["cell"].as_str().unwrap().into(),
                 seed_hash: facts["ir_hash"].as_str().unwrap().parse().unwrap(),
                 seed_grants: grants.iter().map(|g| (*g).into()).collect(),
+                seed_source_length: None,
+                seed_source_hash: None,
             },
             binary: bundle.join(manifest["binary"].as_str().unwrap()),
         }

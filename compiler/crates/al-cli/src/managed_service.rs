@@ -614,7 +614,9 @@ fn seed(daemon: &Daemon, config: &Config, path: &Path) -> Result<(Seed, Bundle),
             json!({"expected": config.cell, "actual": facts.cell})));
     }
     let binary = bundle_binary(&bundle.0).map_err(|e| Failure::io(&bundle.0, "read", &e))?;
-    let identity = Identity { cell: facts.cell, seed_hash: facts.ir_hash, seed_grants: grants };
+    let identity = Identity {
+        cell: facts.cell, seed_hash: facts.ir_hash, seed_grants: grants, seed_source_length: None, seed_source_hash: None,
+    };
     Ok((Seed { identity, binary }, bundle))
 }
 
