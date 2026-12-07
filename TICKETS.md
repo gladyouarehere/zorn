@@ -43,7 +43,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-f54f67](.tickets/tk-f54f67.md) | open | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
 | [tk-5575b0](.tickets/tk-5575b0.md) | open | high | task | Reuse unaffected type and verifier results without weakening whole-program checks |  |
 | [tk-a7f6cc](.tickets/tk-a7f6cc.md) | open | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
-| [tk-b770bc](.tickets/tk-b770bc.md) | open | high | task | Query running definitions and reference slices without transferring the full program |  |
+| [tk-b770bc](.tickets/tk-b770bc.md) | done | high | task | Query running definitions and reference slices without transferring the full program |  |
 | [tk-db70de](.tickets/tk-db70de.md) | open | high | task | Expose authorized navigation on a delegated managed stream without host access |  |
 | [tk-54120e](.tickets/tk-54120e.md) | open | high | task | Record a blind Grid Runner edit baseline from request to real pixels and PCM |  |
 | [tk-630bb5](.tickets/tk-630bb5.md) | open | high | task | Make Grid Runner walls, player, pickup and HUD inspectable from the rendered scene |  |
