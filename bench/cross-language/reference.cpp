@@ -34,6 +34,11 @@ using Workload = Mandelbrot;
 #elif defined(AWFY_STORAGE)
 #include "storage.h"
 using Workload = Storage;
+#elif defined(AWFY_BOUNCE)
+#include "bounce.h"
+using Workload = Bounce;
+#elif defined(AWFY_MATCHED_BOUNCE)
+#include "bounce.hpp"
 #elif defined(AWFY_LIST)
 #include "list.h"
 #elif defined(AWFY_LIST_ARENA)
@@ -177,7 +182,7 @@ static uint64_t matched_kernel(uint32_t size) {
 struct State {
     uint64_t checksum;
     uint32_t size;
-#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS) || defined(AWFY_MANDELBROT) || defined(AWFY_STORAGE)
+#if defined(AWFY_SIEVE) || defined(AWFY_QUEENS) || defined(AWFY_MANDELBROT) || defined(AWFY_STORAGE) || defined(AWFY_BOUNCE)
     Workload workload;
 #elif defined(AWFY_INPUT_SIEVE)
     bool flags[flag_capacity];
@@ -218,8 +223,10 @@ static void step(void *memory, double) {
     s->checksum = std::any_cast<int32_t>(s->workload.benchmark());
 #elif defined(AWFY_QUEENS)
     s->checksum = std::any_cast<bool>(s->workload.benchmark());
-#elif defined(AWFY_STORAGE)
+#elif defined(AWFY_STORAGE) || defined(AWFY_BOUNCE)
     s->checksum = std::any_cast<int32_t>(s->workload.benchmark());
+#elif defined(AWFY_MATCHED_BOUNCE)
+    s->checksum = matched_bounce();
 #elif defined(AWFY_LIST) || defined(AWFY_LIST_ARENA)
 #if defined(AWFY_LIST)
     s->checksum = std::any_cast<int32_t>(List{}.benchmark());
