@@ -14,7 +14,7 @@ ARG AWFY_COMMIT=715573ac44d59a449eea593ceb3709fcb6b0cbf1
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl xz-utils git make gcc g++ clang libclang-rt-dev binutils \
-      golang-go openjdk-21-jdk-headless nodejs node-typescript python3 \
+      openjdk-21-jdk-headless nodejs node-typescript python3 \
       procps util-linux && \
     rm -rf /var/lib/apt/lists/*
 
@@ -30,6 +30,19 @@ RUN set -eu; \
     tar -xf /tmp/zig.tar.xz -C /opt/zig --strip-components=1; \
     rm /tmp/zig.tar.xz; \
     ln -s /opt/zig/zig /usr/local/bin/zig
+
+# Go's shared runner uses sync.WaitGroup.Go (Go 1.25 or newer).
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) sha=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;; \
+      arm64) sha=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;; \
+      *) echo "Unsupported benchmark architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 "https://go.dev/dl/go1.27.4.linux-$TARGETARCH.tar.gz" -o /tmp/go.tar.gz; \
+    echo "$sha  /tmp/go.tar.gz" | sha256sum -c -; \
+    tar -xf /tmp/go.tar.gz -C /opt; \
+    rm /tmp/go.tar.gz; \
+    ln -s /opt/go/bin/go /usr/local/bin/go
 
 RUN git clone --filter=blob:none --no-checkout https://github.com/smarr/are-we-fast-yet.git /opt/awfy && \
     git -C /opt/awfy checkout --detach "$AWFY_COMMIT" && \

@@ -41,6 +41,11 @@ print(json.dumps({"arch": os.uname().machine, "cohort": sys.argv[1], "cpu_model"
                   "worktree_dirty": bool(subprocess.check_output(
                       ["git", "status", "--porcelain", "--untracked-files=no"]))}))
 PY
+# Exercise the runtime readiness syscall on this kernel before collecting timings.
+gcc -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror -I runtime/include \
+    runtime/tests/test_poll.c runtime/src/resource.c -o "$BENCH_BUILD/test-poll"
+"$BENCH_BUILD/test-poll"
+
 # A separate instrumented pass exercises the same C projection and its runtime
 # helpers under UBSan. Exclude these timings from the measured captures.
 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \

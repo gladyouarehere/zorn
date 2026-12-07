@@ -139,7 +139,7 @@ python3 -IB bench/history.py report "$out"/capture-*.json \
 The runner captures eight independent invocations per suite and revision. Set
 `BENCH_HISTORY_RUNS` inside the container to change the count, for example
 `-- env BENCH_HISTORY_RUNS=1 sh bench/portability.sh ...` for one verification run.
-The Docker base image, AWFY checkout and Zig archive are pinned. The job hashes the
+The Docker base image, AWFY checkout, and Go and Zig archives are pinned. The job hashes the
 installed Debian package inventory so updated packages start a new comparison series.
 
 ### Import and compare other runs
