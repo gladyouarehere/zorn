@@ -42,7 +42,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
 | [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
-| [tk-9710d2](.tickets/tk-9710d2.md) | open | medium | task | Add cross-language cold startup, binary size, and compile-time benchmark suite |  |
 | [tk-a8f435](.tickets/tk-a8f435.md) | open | medium | task | Port AWFY Bounce benchmark (100 bouncing balls) across languages |  |
 | [tk-d7ba4f](.tickets/tk-d7ba4f.md) | open | medium | improvement | Add Linux perf&#95;event&#95;open hardware PMU counters to bench&#95;host and cross-language runner |  |
 | [tk-2f6e2f](.tickets/tk-2f6e2f.md) | open | medium | task | Add dense linear algebra, FFT, and software rasterizer/raytracer benchmark suite |  |
@@ -316,6 +315,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-fb8ddf](.tickets/tk-fb8ddf.md) | done | medium | bug | Preserve declaration order for typed struct JSON through CLI output |  |
 | [tk-a395a0](.tickets/tk-a395a0.md) | done | medium | task | Score the 50 ns guard target on measured thread CPU time, not maximum-clock projection |  |
 | [tk-810680](.tickets/tk-810680.md) | done | medium | bug | Reject mistyped budget verdicts when validating saved benchmark reports |  |
+| [tk-9710d2](.tickets/tk-9710d2.md) | done | medium | task | Add cross-language cold startup, binary size, and compile-time benchmark suite |  |
 | [tk-51f6c4](.tickets/tk-51f6c4.md) | cancelled | medium | bug | Refresh bench/latency/Cargo.lock after al-ir gained serde&#95;stacker |  |
 | [tk-b73f7a](.tickets/tk-b73f7a.md) | done | medium | bug | Honor the CLI end-of-options marker for global flags |  |
 | [tk-a3a566](.tickets/tk-a3a566.md) | done | medium | bug | Resolve an explicit socket path without scanning the runtime directory |  |
