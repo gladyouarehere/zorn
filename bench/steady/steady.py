@@ -19,6 +19,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import statistics
 import subprocess
@@ -173,7 +174,8 @@ def guard_row(cc_name, o, conditions):
                  and conditions["arch"] == "x86_64" and conditions["os"] == "Linux"
                  and conditions["ac_online"] == "1" and conditions["driver"] in (None, "intel_pstate")
                  and conditions["governor"] in (None, "powersave") and conditions["epp"] in (None, "performance")
-                 and cc_name in ("gcc 16.2.1", "clang 23.1.3") and o["abi_version"] == 1
+                 and re.fullmatch(r"(?:gcc 16\.2|clang 23\.1)\.[0-9]+", cc_name) is not None
+                 and o["abi_version"] == 1
                  and o["calls"] == 1000000 and len(ns) == 9)
     row = {"compiler": cc_name, "abi_version": o["abi_version"], "conditions": conditions, "reference": reference,
            "calls_per_sample": o["calls"], "samples": len(ns), "budget_basis": "thread_cpu",
