@@ -27,3 +27,7 @@ al-check = { path = "../../compiler/crates/al-check" }
 al-codegen-c = { path = "../../compiler/crates/al-codegen-c" }
 serde_json = "1"
 libc = "0.2"
+
+[[bin]]
+name = "al-bench-fixture"
+path = "src/fixture.rs"

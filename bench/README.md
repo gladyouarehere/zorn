@@ -109,3 +109,74 @@ predates `wall_ns_per_call` and `budget_basis`; see [RESULTS.md](RESULTS.md) for
 | Guard cost | ≤ 50 ns median **measured thread CPU time** per empty guarded call on the [declared reference setup](steady/NOTES.md#guard-cost). Other runs report measurements only. |
 | Code-only patch | submit-to-commit ≤ 5 ms (the C compiler excluded) for states up to 1 MiB; larger states report measurements only ([why](RESULTS.md#100-mib-full-snapshots-scope-of-the-submit-budget)) |
 | Pause | ≤ one tick period for states up to 1 MiB |
+
+## Benchmark history and native ARM64 measurements
+
+[Benchmark history](../.github/workflows/benchmark-history.yml) publishes a Markdown
+dashboard and a versioned JSON archive in GitHub Actions. The Linux x86-64 and ARM64
+jobs measure the steady-state and AWFY workloads on native runners, pinned to one CPU
+per job. AWFY compares agentlang, C, C++, Rust, Zig, Go, Java, Node.js and CPython. Each
+benchmark checks the result against its oracle. The steady-state job also runs the
+generated C and its harness under UBSan before timing the uninstrumented builds.
+
+The portability job uses the production frontend and C generator to emit verified C
+for fixed benchmark fixtures. GCC and Clang compile the fixtures with layout assertions
+for the existing benchmark harness. The ARM64 measurements cover these workloads and
+guard/safepoint costs. Production bundle and host stack qualification remains the
+separate x86-64 Linux profile described in [DESIGN.md](../DESIGN.md#6-the-living-artifact-format-code--live-schema-idl).
+
+Reproduce the two-suite job on a native Linux x86-64 or ARM64 machine. Use an allowed
+CPU from `taskset -pc $$` in place of 5.
+
+```sh
+out=$(mktemp -d)
+bench/docker/run.sh --portable --cpu 5 --io-dir "$out" -- \
+  sh bench/portability.sh /io-work local-lab "$(date -u +%Y%m%dT%H%M%SZ)"
+python3 -IB bench/history.py report "$out"/capture-*.json \
+  --json "$out/history.json" --markdown "$out/history.md"
+```
+
+The runner captures eight independent invocations per suite and revision. Set
+`BENCH_HISTORY_RUNS` inside the container to change the count, for example
+`-- env BENCH_HISTORY_RUNS=1 sh bench/portability.sh ...` for one verification run.
+The Docker base image, AWFY checkout and Zig archive are pinned. The job hashes the
+installed Debian package inventory so updated packages start a new comparison series.
+
+### Import and compare other runs
+
+`history.py capture` accepts the steady-state report, the latency package's JSON,
+either section of the combined `bench/run.sh --json` output, Linux application JSON,
+both modes of `check_scaling.py`, or the AWFY and bytes cross-language reports.
+Choose `steady`, `latency`, `linux-application`, `compiler-scaling`, or
+`cross-language` as the first argument.
+
+```sh
+python3 -IB bench/history.py capture compiler-scaling scaling.json \
+  --revision "$(git rev-parse HEAD)" --run-id scaling-session-1 \
+  --environment environment.json --output scaling-capture.json
+python3 -IB bench/history.py report previous/history.json scaling-capture.json \
+  --json history.json --markdown history.md
+```
+
+An environment file must identify the comparable setup with `arch`, `cohort`,
+`cpu_model`, and `toolchain`. Record the pinned CPU, operating system, tuning,
+storage or other workload conditions alongside these fields. Reuse an environment
+only for equivalent setups. Each capture needs a unique run ID within its suite.
+Use `--captured-at` with the original ISO 8601 timestamp when importing an earlier run.
+Captures without comparable environment metadata still appear in the archive and
+dashboard.
+
+The dashboard compares each series to the latest earlier revision with compatible
+architecture, environment, toolchains and benchmark settings. It uses one summary
+per independent capture so repeated timings from a single process contribute one
+observation. An alert requires at least eight captures per revision, a one-sided
+Mann–Whitney permutation test with Holm-adjusted p ≤ 0.05, and the lower bound of a
+seeded 95% bootstrap interval for median worsening above 5%. Median throughput is
+tested for a decrease. Other reported measures are tested for an increase. Isolated
+slow samples, incomplete baselines and changes within the effect threshold do not meet
+the alert criteria. Hosted-runner results should be confirmed with repeat measurements
+on a fixed machine when investigating an alert.
+
+Every published history archive contains the normalized observations and can be
+supplied as an input to the next report. GitHub Actions carries the latest
+default-branch archive forward and keeps raw per-architecture captures for 30 days.

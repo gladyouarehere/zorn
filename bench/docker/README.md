@@ -129,3 +129,14 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/startup_size_compile_bench.py --cpu 5 > startup-size-compile.json
 ```
+
+## Native portability image
+
+Use `run.sh --portable` on x86-64 or ARM64 Linux for the steady-state and AWFY
+kernel benchmarks. The portable Debian image installs GCC, Clang, C++, Rust,
+Zig, Go, OpenJDK, Node.js, TypeScript and CPython on both architectures. It
+builds the verified C fixture emitter in the container before timing. The
+full Arch image handles `run.sh test` and the broader adapter suite on x86-64.
+
+See the [history and portability commands](../README.md#benchmark-history-and-native-arm64-measurements)
+to capture, publish and compare the measurements.

@@ -271,6 +271,7 @@ def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=N
         source = upstream / "benchmarks/Java/src"
         output(java["javac"], "-d", classes, *(source / f"{name}.java"
                for name in ("Benchmark", "Sieve", "Queens", "Mandelbrot", "Permute")), HERE / "CrossLanguageJava.java")
+    fixture = os.environ.get("BENCH_FIXTURE_CODEGEN")
     for name, (size, expected, *_) in CASES.items():
         if workloads is not None and name not in workloads:
             continue
@@ -279,8 +280,18 @@ def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=N
         for cc in compilers:
             label = f"agentlang ({cc})"
             bundle = out / f"{name}-{cc}.albundle"
+            source = HERE / (name + ".al")
+            if fixture:
+                directory = out / f"{name}-{cc}-fixture"
+                meta = steady.emit_fixture(fixture, source, directory)
+                generated = directory / "generated.c"
+                so = directory / "cell.so"
+                output(cc, *steady.SHIPPED_FLAGS, "-Wl,-z,defs", generated, "-o", so)
+                artifacts[name][cc] = {**meta, "generated_sha256": hashlib.sha256(generated.read_bytes()).hexdigest()}
+                native[label] = ("step", so)
+                continue
             try:
-                output(cli, "--json", "build", HERE / (name + ".al"), "-o", bundle, env={**os.environ, "CC": cc})
+                output(cli, "--json", "build", source, "-o", bundle, env={**os.environ, "CC": cc})
             except subprocess.CalledProcessError as error:
                 raise RuntimeError(f"{name} {label}: {error.output}") from error
             manifest = json.loads((bundle / "manifest.json").read_text())
@@ -575,6 +586,7 @@ def run():
 
     data = {
         "upstream": UPSTREAM,
+        "build_method": "benchmark_fixture" if os.environ.get("BENCH_FIXTURE_CODEGEN") else "qualified_bundle",
         "project_revision": output("git", "-C", ROOT, "rev-parse", "HEAD"),
         "started_utc": datetime.now(timezone.utc).isoformat(),
         "kernel": platform.release(),

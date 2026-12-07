@@ -1,0 +1,92 @@
+name: Benchmark history
+
+on:
+  push:
+    paths:
+      - .github/workflows/benchmark-history.yml
+  schedule:
+    - cron: '27 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: benchmark-history-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test history normalization and regression detection
+        run: python3 -B -m unittest discover -s bench -p test_history.py
+      - name: Benchmark native toolchains on one CPU
+        env:
+          ARCH: ${{ matrix.arch }}
+          COHORT: github-${{ matrix.runner }}
+        run: |
+          test "$(uname -m)" = "$ARCH"
+          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+          output="$RUNNER_TEMP/benchmark"
+          mkdir -p "$output"
+          bench/docker/run.sh --portable --cpu "$cpu" --io-dir "$output" -- \
+            sh bench/portability.sh /io-work "$COHORT" "$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT.$ARCH"
+      - name: Publish measurements and sanitizer report
+        uses: actions/upload-artifact@v4
+        with:
+          name: measurements-${{ matrix.arch }}
+          path: ${{ runner.temp }}/benchmark/
+          if-no-files-found: error
+          retention-days: 30
+
+  dashboard:
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: measurements-*
+          path: measurements
+      - name: Compare with the published default-branch history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          mkdir -p history
+          shopt -s nullglob
+          inputs=(measurements/measurements-*/capture-*.json)
+          if [ "${#inputs[@]}" -eq 0 ]; then
+            echo "No normalized measurements were uploaded" >&2
+            exit 1
+          fi
+          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=benchmark-history" \
+            --jq ".artifacts[] | select(.expired == false and .workflow_run.head_branch == \"$DEFAULT_BRANCH\") | .workflow_run.id" \
+            | sort -rn | sed -n 1p)
+          if [ -n "$previous" ]; then
+            gh run download "$previous" -n benchmark-history -D previous
+            inputs+=(previous/history.json)
+          fi
+          python3 -IB bench/history.py report "${inputs[@]}" --revision "$GITHUB_SHA" \
+            --json history/history.json --markdown history/history.md
+          cat history/history.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish history archive and regression dashboard
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-history
+          path: history/
+          if-no-files-found: error
+          retention-days: 90

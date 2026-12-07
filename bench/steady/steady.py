@@ -126,6 +126,10 @@ def find_agentlang(arg):
     raise BenchError("no agentlang binary: pass --agentlang PATH, set AGENTLANG, or build compiler/")
 
 
+def emit_fixture(emitter, source, directory):
+    return json.loads(run([emitter, source, directory], what=f"emit benchmark fixture {source}"))
+
+
 def pick_cpu():
     """One CPU for all timed runs: $BENCH_CPU, else the highest-numbered of the allowed CPUs
     with the highest maximum frequency (on hybrid machines a performance core), so that runs
@@ -302,7 +306,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--quick", action="store_true", help="fewer steps and samples, 1 KiB and 1 MiB states")
     ap.add_argument("--agentlang", help="the agentlang binary (default: $AGENTLANG, compiler/target, PATH)")
+    ap.add_argument("--ubsan", action="store_true", help="check the short workload under UBSan")
     args = ap.parse_args()
+    if args.ubsan and not args.quick:
+        ap.error("--ubsan requires --quick")
+    fixture = os.environ.get("BENCH_FIXTURE_CODEGEN")
+    san = ["-fsanitize=undefined", "-fno-sanitize-recover=all"] if args.ubsan else []
     t_start = time.monotonic()
 
     if args.quick:
@@ -314,13 +323,13 @@ def main():
         guard_calls, guard_samples = 1000000, 9
         sizes = [(s, {"1KiB": 2000, "1MiB": 200, "100MiB": 10}[s[0]]) for s in STATE_SIZES]
 
-    agentlang = find_agentlang(args.agentlang)
+    agentlang = None if fixture else find_agentlang(args.agentlang)
     compilers = find_compilers()
     out = os.path.join(os.environ.get("BENCH_BUILD") or os.path.join(REPO, "build", "bench"), "steady")
     if os.path.isdir(out):
         shutil.rmtree(out)
     os.makedirs(out)
-    log(f"agentlang {agentlang}; compilers {', '.join(c[2] for c in compilers)}; build dir {out}")
+    log(f"agentlang {fixture or agentlang}; compilers {', '.join(c[2] for c in compilers)}; build dir {out}")
 
     # 1. Bundles: generated.c and the header it was generated against.
     programs = {w: os.path.join(BENCH, "programs", f"{w}.al") for w in WORKLOADS + ["empty"]}
@@ -334,7 +343,10 @@ def main():
 
     def build_bundle(name):
         bundle = os.path.join(out, "bundles", f"{name}.albundle")
-        run([agentlang, "--json", "build", programs[name], "-o", bundle], what=f"agentlang build {name}")
+        if fixture:
+            emit_fixture(fixture, programs[name], bundle)
+        else:
+            run([agentlang, "--json", "build", programs[name], "-o", bundle], what=f"agentlang build {name}")
         return name, bundle
 
     jobs = max(2, os.cpu_count() or 2)
@@ -354,7 +366,7 @@ def main():
         host = os.path.join(out, cc, "bench_host")
         os.makedirs(os.path.dirname(host), exist_ok=True)
         hosts[cc] = host
-        tasks.append((f"{cc} bench_host", [path] + HOST_FLAGS + ["-I", os.path.join(RUNTIME, "include"),
+        tasks.append((f"{cc} bench_host", [path] + HOST_FLAGS + san + ["-I", os.path.join(RUNTIME, "include"),
                       "-I", os.path.join(BENCH, "ref"), os.path.join(BENCH, "harness", "bench_host.c")] +
                       [os.path.join(RUNTIME, "src", f"{s}.c") for s in HOST_SOURCES] +
                       [os.path.join(REPO, "providers", s) for s in PROVIDER_SOURCES] +
@@ -363,7 +375,7 @@ def main():
             so = os.path.join(out, cc, "ref", f"{w}.so")
             os.makedirs(os.path.dirname(so), exist_ok=True)
             refs[(cc, w)] = so
-            tasks.append((f"{cc} ref {w}", [path] + REF_FLAGS + ["-I", os.path.join(BENCH, "ref"),
+            tasks.append((f"{cc} ref {w}", [path] + REF_FLAGS + san + ["-I", os.path.join(BENCH, "ref"),
                           os.path.join(BENCH, "ref", f"{w}.c"), "-o", so], None))
         cell_sets = [(w, VARIANTS) for w in WORKLOADS] + [("empty", ["checked"])]
         if cc == compilers[0][0]:
@@ -383,7 +395,7 @@ def main():
                     f.write(patch_header(header, removes, v) if removes else header)
                 cells[(cc, name, v)] = os.path.join(d, "cell.so")
                 # Quoted includes search the file's own directory first: the private header.
-                tasks.append((f"{cc} {name}/{v}", [path] + SHIPPED_FLAGS + ["generated.c", "-o", "cell.so"], d))
+                tasks.append((f"{cc} {name}/{v}", [path] + SHIPPED_FLAGS + san + ["generated.c", "-o", "cell.so"], d))
     log(f"compiling {len(tasks)} objects with {jobs} jobs")
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         list(ex.map(lambda t: run(t[1], cwd=t[2], what=t[0]), tasks))
@@ -477,7 +489,10 @@ def main():
     if errors:
         raise BenchError(f"validation failed ({len(errors)} mismatches):\n" + "\n".join(errors))
     log(f"done: build {t_built - t_start:.1f} s, total {time.monotonic() - t_start:.1f} s")
-    print(json.dumps({"steady_state": steady, "guard": guard, "snapshot_clone": clone}))
+    print(json.dumps({"mode": "quick" if args.quick else "full",
+                      "build_method": "benchmark_fixture" if fixture else "qualified_bundle",
+                      "instrumentation": "ubsan" if args.ubsan else "none",
+                      "steady_state": steady, "guard": guard, "snapshot_clone": clone}))
 
 
 def sizes_list(sizes):
