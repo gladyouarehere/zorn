@@ -70,6 +70,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/list_bench.py /opt/awfy --cpu 5
 
+# Run AWFY Richards with process-wide hardware branch counters
+./bench/docker/run.sh --cpu 5 --pmu -- \
+  python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
+
 # Open an interactive shell inside the container
 ./bench/docker/run.sh shell
 ```
