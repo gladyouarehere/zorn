@@ -5,9 +5,11 @@
 #   1. against providers/window/build/frame-peer, which applies the provider's open and frame
 #      checks and verifies every byte: native 4K and 8K payloads, budget refusal, backpressure
 #      with a paused consumer and recovery, an interrupted copy, small frames, descriptor and
-#      memory stability, rollback of a trial open, sender death and provider death;
+#      memory stability, rollback of a trial open, sender death, provider death and frames queued
+#      before the consumer takes the open;
 #   2. against the SDL provider on a private Xvfb display: 4K and 8K frames without a terminal
-#      event, backpressure, stability, and protocol checks the provider makes on its own.
+#      event, backpressure, stability, frames queued before the provider takes the open, and
+#      protocol checks the provider makes on its own.
 . "${E2E_LIB:=$(cd "$(dirname "$0")/../lib" && pwd)}/common.sh"
 [ "$(uname -s)" = Linux ] || e2e_skip 'the frame transport requires Linux'
 command -v Xvfb >/dev/null || e2e_skip 'frame transport acceptance requires Xvfb'
@@ -314,6 +316,22 @@ expect closed
 wait_peer
 e2e_stop "$second_id"
 
+# Opening is asynchronous (§10.6.16): the host presents without waiting for the provider to take
+# the open. With the consumer stopped until after three frames are queued, it accepts the open and
+# consumes the queued frames in order from the first.
+kill -STOP "$peer_pid" && stopped_pid=$peer_pid
+AGENTLANG_WINDOW_FRAME_BUDGET=67108864 e2e_start "$E2E_TMP/frames.al" --paused --grant window
+do_exec "$E2E_ID" 'fill(inout state, 64, 48); send(inout state, 3);'
+arena "$E2E_PID" | awk 'NR == 1 && $1 == 3 && $2 == 0 { ok = 1 } END { exit !ok }' ||
+    e2e_fail "frames were not queued before the open was taken: $(arena "$E2E_PID")"
+kill -CONT "$peer_pid" && stopped_pid=
+expect "open 320 200 67108864"
+expect_frames 64 48 1 3
+wait_peer
+e2e_stop "$E2E_ID"
+expect closed
+wait_peer
+
 # A frame larger than the whole configured budget is refused before anything is queued.
 AGENTLANG_WINDOW_FRAME_BUDGET=67108864 e2e_start "$E2E_TMP/frames.al" --paused --grant window
 expect "open 320 200 67108864"
@@ -367,6 +385,22 @@ wait_until 60 drained "$host_pid" || e2e_fail 'provider did not drain the repeat
 e2e_stop "$E2E_ID"
 wait_until 10 sh -c "! kill -0 $child 2>/dev/null" || e2e_fail 'window process outlived its connection'
 
+# The display process, too, accepts an open whose arena already holds frames the host queued
+# before the open was taken, and shows them.
+kill -STOP "$provider_pid" && stopped_pid=$provider_pid
+e2e_start "$E2E_TMP/frames.al" --paused --grant window
+host_pid=$E2E_PID
+do_exec "$E2E_ID" 'fill(inout state, 64, 48); send(inout state, 3);'
+arena "$host_pid" | awk 'NR == 1 && $1 == 3 && $2 == 0 { ok = 1 } END { exit !ok }' ||
+    e2e_fail "frames were not queued before the provider took the open: $(arena "$host_pid")"
+kill -CONT "$provider_pid" && stopped_pid=
+wait_until 60 drained "$host_pid" || e2e_fail "provider did not consume frames queued before the open: $(arena "$host_pid")"
+do_exec "$E2E_ID" 'assert terminal(inout state) == 0;'
+wait_until 10 sh -c "pgrep -P $provider_pid >/dev/null" || e2e_fail 'no window process after a delayed open'
+child=$(pgrep -P "$provider_pid")
+e2e_stop "$E2E_ID"
+wait_until 10 sh -c "! kill -0 $child 2>/dev/null" || e2e_fail 'window process outlived its connection'
+
 # The provider checks the protocol itself: a foreign or malformed open or frame ends the
 # connection with a terminal EPROTO event, an oversized arena with ENOSPC; a valid frame is
 # consumed and its space returned.
@@ -375,10 +409,11 @@ import errno, fcntl, mmap, os, socket, struct, sys, time
 
 HEADER, ALIGN, MAGIC, PROTOCOL = 65536, 65536, 0x46574C41, 2
 
-def arena(capacity, seal=True, magic=MAGIC):
+def arena(capacity, seal=True, magic=MAGIC, seq=0, done=0):
     fd = os.memfd_create("test-arena", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
     os.ftruncate(fd, HEADER + capacity)
-    os.pwrite(fd, struct.pack("<IIQ", magic, PROTOCOL, capacity), 0)
+    os.pwrite(fd, struct.pack("<IIQQ", magic, PROTOCOL, capacity, seq), 0)
+    os.pwrite(fd, struct.pack("<Q", done), 576)
     if seal:
         fcntl.fcntl(fd, fcntl.F_ADD_SEALS, fcntl.F_SEAL_SEAL | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_GROW)
     return fd
@@ -425,6 +460,8 @@ refused(opened(arena(ALIGN, seal=False)), errno.EPROTO, "unsealed arena")
 refused(opened(arena(ALIGN, magic=0)), errno.EPROTO, "foreign arena header")
 refused(opened(arena(ALIGN), struct.pack("=IIII", 0, 64, 64, 3)), errno.EPROTO, "protocol 3 open")
 refused(opened(arena(5 << 30)), errno.ENOSPC, "arena over the provider budget")
+refused(opened(arena(ALIGN, seq=1, done=1)), errno.EPROTO, "arena with a frame already consumed")
+refused(opened(arena(ALIGN, seq=33)), errno.EPROTO, "arena with more queued frames than slots")
 for label, message in (("skipped sequence", frame(seq=2)),
                        ("offset past the ring", frame(offset=ALIGN)),
                        ("unaligned offset", frame(offset=4096)),
@@ -440,6 +477,20 @@ for label, message in (("skipped sequence", frame(seq=2)),
 s = opened(arena(ALIGN))
 socket.send_fds(s, [frame()], [os.memfd_create("extra")])
 refused(s, errno.EPROTO, "frame with a descriptor")
+
+# Frames queued with the open, before the provider takes it, are consumed in order.
+fd = arena(2 * ALIGN, seq=2)
+s = opened(fd)
+s.sendall(frame())
+s.sendall(frame(seq=2, offset=ALIGN))
+m = mmap.mmap(fd, HEADER)
+deadline = time.monotonic() + 20
+while struct.unpack_from("<Q", m, 576)[0] != 2:
+    if time.monotonic() > deadline:
+        sys.exit("frames queued with the open were not consumed")
+    time.sleep(0.02)
+m.close()
+s.close()
 
 fd = arena(ALIGN)
 s = opened(fd)
@@ -462,4 +513,4 @@ PROTOCOL
 kill -0 "$provider_pid" || e2e_fail 'provider exited after protocol checks'
 
 e2e_assert_clean
-echo 'PASS frame-transport: 4K/8K payloads verified byte for byte, budget refusal, backpressure and recovery, interrupted copy, small frames, descriptor and memory stability, rollback, sender and provider death, provider protocol checks'
+echo 'PASS frame-transport: 4K/8K payloads verified byte for byte, budget refusal, backpressure and recovery, interrupted copy, small frames, descriptor and memory stability, rollback, sender and provider death, frames queued before the open is taken, provider protocol checks'

@@ -9,11 +9,13 @@
  * A frame is copied whole into free ring space and then announced with one
  * fixed-size al_window_frame_msg_t on the SOCK_SEQPACKET connection, so no
  * socket packet grows with the frame and no pointer into the caller's buffer
- * survives the call. The provider consumes frames strictly in sequence and
- * publishes the last consumed sequence number in `done`; the host reuses the
- * space of every frame up to `done`. Everything a window holds is released
- * with its two descriptors: closing them (close, rollback, host or provider
- * death) frees the queued payloads exactly once.
+ * survives the call. Opening is asynchronous: the host may queue frames
+ * before the provider has taken the open request, and their descriptors wait
+ * behind it on the connection. The provider consumes frames strictly in
+ * sequence from 1 and publishes the last consumed sequence number in `done`;
+ * the host reuses the space of every frame up to `done`. Everything a window
+ * holds is released with its two descriptors: closing them (close, rollback,
+ * host or provider death) frees the queued payloads exactly once.
  *
  * Only the host writes the ring and its client fields; only the provider
  * writes `done`. Neither trusts what the other writes: the provider checks
@@ -228,7 +230,13 @@ AL_WINDOW_FN void al_window_rx_drop_fds(struct msghdr *m)
 /* Takes the open request and maps its arena. `limit` bounds the arena's ring
  * capacity. Returns 0, or a positive errno for the terminal event: EPROTO for
  * a malformed or foreign request, EINVAL for unusable window dimensions,
- * ENOSPC for an arena over the limit and EIO for a failed mapping. */
+ * ENOSPC for an arena over the limit and EIO for a failed mapping.
+ *
+ * The host does not wait for this check before presenting, so the arena may
+ * already hold queued frames: `seq` is any count the host can reach before
+ * the first is consumed (at most AL_WINDOW_SLOTS), while `done`, which only
+ * the provider writes, must still be 0. Those frames are then consumed from
+ * sequence number 1 like any other. */
 AL_WINDOW_FN int al_window_rx_open(int fd, uint64_t limit, al_window_rx_t *rx)
 {
     al_window_open_msg_t open;
@@ -275,7 +283,7 @@ AL_WINDOW_FN int al_window_rx_open(int fd, uint64_t limit, al_window_rx_t *rx)
     }
     const al_window_arena_t *header = base;
     if (header->magic != AL_WINDOW_ARENA_MAGIC || header->protocol != AL_WINDOW_PROTOCOL ||
-        header->capacity != capacity || header->seq != 0 ||
+        header->capacity != capacity || header->seq > AL_WINDOW_SLOTS ||
         atomic_load_explicit(&header->done, memory_order_relaxed) != 0) {
         (void)munmap(base, (size_t)st.st_size);
         result = EPROTO;

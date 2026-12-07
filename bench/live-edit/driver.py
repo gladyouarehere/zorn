@@ -86,10 +86,7 @@ def state_scope(text, channels=()):
 class GridGame(gb.Game):
     """The original session of one variant, read through the variant's field names.
 
-    The session starts paused, takes one tick, finds the provider's window and
-    only then runs at the normal period, as tests/e2e/linux-language/game.sh
-    does. Starting directly at the tick period loses the window worker in about
-    half of the sessions on this tree (tk-dabdbc). Observation starts later.
+    The session starts directly at the tick period, as grid_baseline.Game does.
     """
 
     def __init__(self, stack, directory, helper, settings, game_file, variant):
@@ -135,15 +132,13 @@ wait "$xvfb_pid"
         cleanup = ROOT / "tests/e2e/lib/runtime_cleanup.py"
         stack.callback(sp.run, [sys.executable, "-IB", cleanup, CLI, directory / "rt"],
                        env=self.env, stdout=sp.DEVNULL, check=True, timeout=20)
-        started = json.loads(gb.checked([CLI, "--json", "run", game_file, "--detach", "--paused",
+        started = json.loads(gb.checked([CLI, "--json", "run", game_file, "--detach",
                                          "--grant", "window,sound", "--tick-ms", str(settings["tick_ms"])],
                                         env=self.env))["result"]
         self.address = Path(started["socket"])
         self.pid = started["pid"]
         self.host = stack.enter_context(gb.Host(self.address))
-        gb.checked([CLI, "--json", "tick", self.address, "1"], env=self.env)
         self.xid = gb.checked([*self.helper, "find"], env=self.env).decode().strip()
-        gb.checked([CLI, "--json", "resume", self.address], env=self.env)
         self.session = self.identity()
         if sp.run([*self.helper, "sample", "1"], env=self.env, capture_output=True, timeout=3).returncode == 0:
             raise RuntimeError("X11 oracle accepted a foreign window ID")
