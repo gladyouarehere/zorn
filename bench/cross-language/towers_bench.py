@@ -14,6 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import go_bench
 import run as common
 from storage_bench import sample, stats
 
@@ -77,22 +78,21 @@ def build(out, upstream, cli, warmup, samples):
         common.output(*cpp_args, "-DAWFY_KERNEL", rust_lib, "-o", rust_so)
         commands[f"Rust ({mode})"] = [host, "ref", rust_so, *native_args]
 
-    go = out / "towers-go"
-    common.output("go", "build", "-o", go, HERE / "towers.go")
+    go, go_build = go_bench.build(out)
     classes = out / "java"
     classes.mkdir()
     java_source = upstream / "benchmarks/Java/src"
     common.output("javac", "-d", classes,
                   *(java_source / f"{name}.java" for name in ("Benchmark", "Sieve", "Queens", "Mandelbrot", "Towers")),
                   HERE / "CrossLanguageJava.java")
-    commands["Go"] = [go, str(warmup), str(samples)]
+    commands["Go"] = [go, "towers", str(DISKS), str(EXPECTED), str(warmup), "1", str(samples)]
     commands["Java (upstream)"] = ["java", *common.JAVA_FLAGS, "-cp", classes, "CrossLanguageJava",
                                    "towers", "upstream", str(DISKS), str(EXPECTED), str(max(1, warmup)), str(samples)]
     commands["Node.js (upstream)"] = ["node", HERE / "towers.js", upstream / "benchmarks/JavaScript",
                                        str(warmup), str(samples)]
     commands["Python (upstream)"] = [sys.executable, "-IB", __file__, "--python-sample",
                                       upstream, str(warmup), str(samples)]
-    return commands, launcher, {key: manifest[key] for key in ("ir_hash", "bundle_hash", "compiler_version", "build")}
+    return commands, launcher, {key: manifest[key] for key in ("ir_hash", "bundle_hash", "compiler_version", "build")}, go_build
 
 
 def main():
@@ -119,13 +119,12 @@ def main():
         parser.error("upstream source directories have local changes")
 
     tools = {name: common.output(name, "--version").splitlines()[0] for name in ("gcc", "g++", "rustc", "node")}
-    tools["go"] = common.output("go", "version")
     tools.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                   for name in ("java", "javac")})
     tools["python"] = platform.python_implementation() + " " + platform.python_version()
-    files = [HERE / name for name in ("towers.al", "towers.rs", "towers_arena.hpp", "towers.go", "towers.js",
+    files = [HERE / name for name in ("towers.al", "towers.rs", "towers_arena.hpp", "towers.js",
                                       "towers_bench.py", "reference.cpp", "CrossLanguageJava.java", "storage_bench.py",
-                                      "storage_rss.c", "run.py")]
+                                      "storage_rss.c", "run.py", "go_bench.py", *go_bench.SOURCES)]
     files.append(ROOT / "bench/harness/bench_host.c")
     report = {"upstream": common.UPSTREAM, "project_revision": common.output("git", "-C", ROOT, "rev-parse", "HEAD"),
               "cpu": args.cpu, "rounds": args.rounds, "samples_per_round": args.samples, "warmup": args.warmup,
@@ -133,19 +132,24 @@ def main():
               "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
     os.sched_setaffinity(0, {args.cpu})
     with tempfile.TemporaryDirectory(prefix="al-towers-") as temporary:
-        commands, launcher, report["bundle"] = build(Path(temporary), upstream, args.agentlang.resolve(), args.warmup, args.samples)
+        commands, launcher, report["bundle"], report["go"] = build(
+            Path(temporary), upstream, args.agentlang.resolve(), args.warmup, args.samples)
+        tools["go"] = report["go"]["version"]
         report["conditions_before"] = common.conditions(args.cpu)
         languages = list(commands)
         runs = {language: [] for language in languages}
         report["order"] = []
         for round_number in range(args.rounds):
-            order = languages if (round_number // len(languages)) % 2 == 0 else languages[::-1]
-            offset = round_number % len(languages)
-            order = order[offset:] + order[:offset]
+            order = common.rotation(languages, round_number)
             report["order"].append(order)
             for language in order:
-                result = sample(commands[language], launcher, java=language == "Java (upstream)",
-                                expected=EXPECTED, workload="Towers")
+                if language == "Go":
+                    result = go_bench.sample(commands[language], launcher)
+                    if (result.get("result"), result.get("result_final")) != (EXPECTED, EXPECTED):
+                        raise ValueError(f"Towers oracle mismatch: {result}")
+                else:
+                    result = sample(commands[language], launcher, java=language == "Java (upstream)",
+                                    expected=EXPECTED, workload="Towers")
                 if len(result["ns_per_step"]) != args.samples:
                     raise ValueError(f"{language}: incorrect sample count")
                 runs[language].append(result)
@@ -157,6 +161,8 @@ def main():
                        "peak_rss_kib": stats([run["peak_rss_kib"] for run in samples]), "runs": samples}
             for language, samples in runs.items()
         }
+        for metric in ("cold_startup_ns", "cold_process_ns"):
+            report["implementations"]["Go"][metric] = stats([run[metric] for run in runs["Go"]])
     print(json.dumps(report, indent=2, sort_keys=True))
 
 

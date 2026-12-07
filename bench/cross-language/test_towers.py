@@ -17,6 +17,7 @@ class TowersTests(unittest.TestCase):
                    "--rounds", "1", "--samples", "2", "--warmup", "2"]
         report = json.loads(subprocess.check_output(command, text=True))
         self.assertEqual((report["disks_moved"], report["expected"]), (13, 8191))
+        self.assertGreater(report["go"]["binary_bytes"], 0)
         self.assertEqual(set(report["implementations"]), {
             "agentlang (arena)", "C++ (heap)", "C++ (arena)", "Rust (heap)", "Rust (arena)",
             "Go", "Java (upstream)", "Node.js (upstream)", "Python (upstream)",
@@ -28,3 +29,6 @@ class TowersTests(unittest.TestCase):
                 self.assertEqual(len(run["ns_per_step"]), 2)
                 self.assertTrue(all(ns > 0 for ns in run["ns_per_step"]))
                 self.assertGreater(run["peak_rss_kib"], 0)
+                if language == "Go":
+                    self.assertGreater(run["cold_startup_ns"], 0)
+                    self.assertIn("mallocs", run["memstats"])

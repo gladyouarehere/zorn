@@ -18,6 +18,7 @@ from typing import NamedTuple
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(ROOT / "bench/steady")]
+import go_bench
 import steady
 import sweep
 
@@ -88,6 +89,12 @@ def output(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
 
 
+def rotation(languages, round_number):
+    offset = round_number % len(languages)
+    order = languages if (round_number // len(languages)) % 2 == 0 else languages[::-1]
+    return order[offset:] + order[:offset]
+
+
 def python_queens(size):
     def solve():
         rows = [True] * size
@@ -145,6 +152,8 @@ def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=N
     providers = [ROOT / "providers" / src for src in steady.PROVIDER_SOURCES]
     output("gcc", *steady.HOST_FLAGS, "-I", include, "-I", ROOT / "bench/ref",
            ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
+    output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", out / "storage_rss")
+    go, go_build = go_bench.build(out)
     binaries, artifacts = {}, {}
     classes = None
     if all(java.values()):
@@ -201,7 +210,7 @@ def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=N
                    HERE / "reference.cpp", *extra, "-o", so)
             native[label] = ("ref", so)
 
-    return host, binaries, classes, artifacts
+    return host, binaries, classes, go, artifacts, go_build
 
 
 def measurement_cases(name, sweep_mode, java_warmup, java_samples):
@@ -221,7 +230,7 @@ def measurement_cases(name, sweep_mode, java_warmup, java_samples):
     ]
 
 
-def case_commands(host, native, classes, java, upstream, name, case, sweep_mode):
+def case_commands(host, native, classes, go, java, upstream, name, case, sweep_mode):
     commands = {
         label: [host, mode, so, "--steps", str(case.native_steps), "--samples", "1",
                 "--warmup", str(case.native_warmup), "--validate", "1", "--size", str(case.size)]
@@ -230,6 +239,8 @@ def case_commands(host, native, classes, java, upstream, name, case, sweep_mode)
     commands["Python"] = [sys.executable, "-IB", __file__, "--python-sample", upstream, name]
     if sweep_mode:
         commands["Python"].extend([str(case.size), str(case.python_steps), str(case.python_warmup)])
+    commands["Go"] = [go, name, str(case.size), str(case.expected),
+                      str(case.native_warmup), str(case.native_steps), "1"]
     if classes is not None:
         for variant in (("matched",) if sweep_mode else ("upstream", "matched")):
             commands[f"Java ({variant})"] = [
@@ -241,30 +252,32 @@ def case_commands(host, native, classes, java, upstream, name, case, sweep_mode)
 
 def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, workloads=None):
     """Build the single-size commands used by the benchmark auditor."""
-    host, binaries, classes, artifacts = build_artifacts(
+    host, binaries, classes, go, artifacts, go_build = build_artifacts(
         out, upstream, cli, ["gcc", "clang"] if has_clang else ["gcc"], java, False, workloads)
     commands = {
-        name: case_commands(host, native, classes, java, upstream, name,
+        name: case_commands(host, native, classes, go, java, upstream, name,
                             Case(*CASES[name], java_warmup, java_samples), False)
         for name, native in binaries.items()
     }
-    return commands, artifacts
+    return commands, artifacts, go_build
 
 
-def measure(name, case, commands, languages, rounds, compilers):
+def measure(name, case, commands, languages, rounds, compilers, rss_launcher):
     samples = {lang: [] for lang in languages}
     java_runs = {lang: [] for lang in languages if lang.startswith("Java ")}
+    go_runs = []
     orders = []
-    n_langs = len(languages)
     for i in range(rounds):
-        order = languages if (i // n_langs) % 2 == 0 else languages[::-1]
-        order = order[i % n_langs:] + order[:i % n_langs]
+        order = rotation(languages, i)
         orders.append(order)
         for lang in order:
             try:
                 if lang in java_runs:
                     sample = java_sample(commands[lang])
                     java_runs[lang].append(sample)
+                elif lang == "Go":
+                    sample = go_bench.sample(commands[lang], rss_launcher)
+                    go_runs.append(sample)
                 else:
                     sample = json.loads(output(*commands[lang]))
             except subprocess.CalledProcessError as error:
@@ -273,7 +286,7 @@ def measure(name, case, commands, languages, rounds, compilers):
                 raise ValueError(f"{name} {case.size} {lang}: expected {case.expected}, got {sample}")
             samples[lang].append(sample["ns_per_step"][0])
     medians = {lang: statistics.median(xs) for lang, xs in samples.items()}
-    return {
+    report = {
         "size": case.size,
         "expected": case.expected,
         "steps_per_sample": {"native": case.native_steps, "Python": case.python_steps},
@@ -297,6 +310,14 @@ def measure(name, case, commands, languages, rounds, compilers):
             for lang, runs in java_runs.items()
         },
     }
+    if go_runs:
+        report["go"] = {
+            "cold_startup_ns": stats([run["cold_startup_ns"] for run in go_runs]),
+            "cold_process_ns": stats([run["cold_process_ns"] for run in go_runs]),
+            "peak_rss_kib": stats([run["peak_rss_kib"] for run in go_runs]),
+            "runs": go_runs,
+        }
+    return report
 
 
 def conditions(cpu):
@@ -322,6 +343,8 @@ def run():
     args = p.parse_args()
     if "gcc" not in compilers:
         p.error("gcc is required")
+    if not shutil.which("go"):
+        p.error("missing tool: go (use bench/docker/run.sh)")
     if args.sweep and not all(java.values()):
         p.error("--sweep requires both java and javac")
     languages = [f"agentlang ({cc})" for cc in compilers] + [
@@ -329,7 +352,7 @@ def run():
     ]
     if not args.sweep:
         languages.append("C++ (upstream)")
-    languages += ["C++ (matched)", "Rust", *(f"Zig ({mode})" for mode in ZIG_MODES), "Python"]
+    languages += ["C++ (matched)", "Rust", *(f"Zig ({mode})" for mode in ZIG_MODES), "Python", "Go"]
     if all(java.values()):
         if not args.sweep:
             languages.append("Java (upstream)")
@@ -379,7 +402,7 @@ def run():
                   "zig_link": " ".join(ZIG_LINK_FLAGS)},
         "python": platform.python_implementation() + " " + platform.python_version(),
         "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".py", ".java")},
+                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".go", ".py", ".java")},
         "java": {"available": all(java.values()), "missing": [name for name, path in java.items() if not path],
                  "warmup_max_iterations": args.java_warmup, "warm_invocations": args.java_samples},
         "workloads": {},
@@ -389,15 +412,17 @@ def run():
         caches = sweep.data_caches(args.cpu)
         data["sweep"] = {"schema_version": 1, "cpu_caches": caches}
     with tempfile.TemporaryDirectory(prefix="al-awfy-") as tmp:
-        host, binaries, classes, data["bundles"] = build_artifacts(
-            Path(tmp), upstream, args.agentlang.resolve(), compilers, java, args.sweep)
         os.sched_setaffinity(0, {args.cpu})
+        out = Path(tmp)
+        host, binaries, classes, go, data["bundles"], data["go"] = build_artifacts(
+            out, upstream, args.agentlang.resolve(), compilers, java, args.sweep)
+        data["tools"]["go"] = data["go"]["version"]
         data["conditions_before"] = conditions(args.cpu)
         for name, workload_cases in cases.items():
             points = []
             for case in workload_cases:
-                commands = case_commands(host, binaries[name], classes, java, upstream, name, case, args.sweep)
-                point = measure(name, case, commands, languages, args.rounds, compilers)
+                commands = case_commands(host, binaries[name], classes, go, java, upstream, name, case, args.sweep)
+                point = measure(name, case, commands, languages, args.rounds, compilers, out / "storage_rss")
                 if args.sweep:
                     point["work_units"] = case.work_units
                     point["working_set_bytes"] = case.size if name == "sieve" else None
