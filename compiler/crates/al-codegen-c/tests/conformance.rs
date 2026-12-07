@@ -145,6 +145,19 @@ fn string_search_clang_o2() {
 }
 
 #[test]
+fn counted_loop_execution() {
+    for cc in compilers() {
+        for name in [
+            "nested_counted_crc", "for_range_boundaries", "for_range_strip_chunks", "loop_control",
+            "handles_mutation_during_iteration", "repeat_array_evaluates_once", "deadline_constant_nested_loops",
+        ] {
+            let path = repo().join(format!("tests/conformance/run/{name}.al"));
+            if let Some(failure) = run_case(&path, cc, "-O2", false) { panic!("{failure}"); }
+        }
+    }
+}
+
+#[test]
 fn run_corpus_gcc_o0() {
     if !have("gcc") { eprintln!("notice: gcc not found; skipped"); return; }
     run_all("gcc", "-O0", false);
