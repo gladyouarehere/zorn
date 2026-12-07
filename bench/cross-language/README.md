@@ -139,7 +139,53 @@ measures matched implementations at 6, 7 and 8 elements (8,660, 69,281 and
 batch checks the count before warmup and after timing. The Go, Java, JavaScript,
 TypeScript, Lua, Python and Ruby drivers check every invocation.
 
-### Java
+### GraalVM JIT and Native Image
+
+`graal_bench.py` compares zero-GC agentlang, OpenJDK HotSpot, GraalVM Community
+JIT, and Native Image with Serial and G1. It runs the Sieve, Queens and Mandelbrot
+kernels above using the matched Java adapter, the multilingual fixture from
+`application_bench.py` through the shipped word-count algorithm, and the
+three-byte HTTP/1.1 response from the loopback HTTP suite. The HTTP comparison
+uses one client, one server worker, and a new connection per request.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/graal_bench.py /opt/awfy --cpu 5 > graal-run.json
+```
+
+The shared image provides GraalVM CE for the JIT and Serial Native Image, and
+Oracle GraalVM for G1 Native Image. The two AOT variants use different GraalVM
+editions. The [Native Image GC documentation](https://www.graalvm.org/jdk25/reference-manual/native-image/optimizations-and-performance/MemoryManagement/)
+describes their collector availability. Outside the shared image, set
+`GRAALVM_HOME` and `GRAALVM_G1_HOME` or pass `--graalvm` and `--g1-graalvm`.
+Each installation is optional. An explicitly configured toolchain must build
+and run successfully. OpenJDK supplies the shared Java class files.
+
+Each round starts a fresh process for each mode and rotates execution order.
+`cold_process_ns` measures wall time from launch through the first checked
+output. HTTP also reports `cold_startup_ns` through the server-ready line. The
+word-count worker opens the same tmpfs input and writes a full frequency table
+on each request, with a fresh scanner or map each time. This measures file I/O
+with page cache and includes the local pipe transfer. HTTP measures each
+request through receipt of its body and checks status, version, content length,
+connection closure, body bytes, and server counters. The kernel adapters
+check each invocation against the shared numerical oracle.
+
+The report includes the warmup curve where timed and all individual samples
+after the fixed warmup budget. `warmup_stable` compares the last three 50-call
+window medians, with a 10% tolerance. It is a heuristic for interpreting JIT
+results and is null when fewer than 150 warmup calls were recorded. Agentlang
+kernel warmup runs without per-call timing. Process peak RSS covers the
+complete run, including startup, warmup, and runtime overhead. The report
+records exact SDK versions, JVM and Native Image flags, build time, builder
+peak RSS, and executable size for the image containing all five workloads.
+
+`native_image_over_agentlang` divides the same-workload Native Image medians
+by the agentlang medians for startup latency, peak RSS, and warm invocation or
+request latency. Ratios above one indicate higher time or memory use for
+Native Image. Each ratio reflects the recorded collector, workload, and CPU.
+
+### OpenJDK HotSpot warmup in the main runner
 
 Each Java sample is a fresh JVM. The report keeps three views separate in each workload's `java` object:
 

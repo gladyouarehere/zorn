@@ -26,7 +26,8 @@
  *        and al_reflect_clone of the live state timed alone; reports the clone domain's bytes
  *        (al_domain_bytes) and checks that the clone has the same content as the source.
  *
- * Prints exactly one JSON object on stdout, {"error": ...} with exit status 2 on failure. */
+ * Prints one JSON result on stdout, {"error": ...} with exit status 2 on failure.
+ * With step --report-first, it also emits a flushed line after the first validated step. */
 #define _DEFAULT_SOURCE
 #define _XOPEN_SOURCE 700
 #include "agentlang_guard.h"
@@ -95,6 +96,7 @@ typedef struct {
     bool has_oracle;
     bool counters;
     uint32_t pmu_type;
+    bool report_first;
     double expected, tolerance;
 
     const al_cell_descriptor_t *d;
@@ -522,11 +524,18 @@ static void cell_mode(bench_t *b, al_guard_t *g)
         }
         return;
     }
+    uint64_t first_start = b->report_first ? now_ns() : 0;
     for (unsigned long v = 0; v < b->validate; v++)
         if (!guarded(b, g, call_step, "validation step")) return;
+    uint64_t first_ns = b->report_first ? now_ns() - first_start : 0;
     if (!cell_result(b, b->result, sizeof b->result)) {
         b->error = "the state has no u64 or f64 field named checksum";
         return;
+    }
+    if (b->report_first) {
+        if (!check_oracle(b, b->result)) return;
+        printf("{\"result\":%s,\"first_ns\":%" PRIu64 "}\n", b->result, first_ns);
+        fflush(stdout);
     }
     time_steps(b, g);
     for (unsigned long v = 0; !b->error && v < b->post_validate; v++)
@@ -624,7 +633,7 @@ int main(int argc, char **argv)
 {
     static const char usage[] = "bench_host step|domain|ref|guard|clone SO [--steps N] [--calls N] [--samples K] "
                                 "[--warmup W] [--validate V] [--post-validate P] [--runs R] [--freq-file PATH] [--size N] "
-                                "[--expect-f64 EXPECTED TOLERANCE] [--counters [--pmu-type N]]";
+                                "[--expect-f64 EXPECTED TOLERANCE] [--counters [--pmu-type N]] [--report-first]";
     bench_t b = {.steps = 10, .samples = 5, .warmup = 2, .validate = 3, .runs = 5, .invariant = -1};
     if (argc < 3) return fail("usage", usage);
     b.mode = argv[1];
@@ -633,6 +642,10 @@ int main(int argc, char **argv)
         const char *a = argv[i];
         if (!strcmp(a, "--counters")) {
             b.counters = true;
+            continue;
+        }
+        if (!strcmp(a, "--report-first")) {
+            b.report_first = true;
             continue;
         }
         if (i + 1 >= argc) return fail("usage", a);
@@ -682,6 +695,8 @@ int main(int argc, char **argv)
     if (b.post_validate && strcmp(b.mode, "step")) return fail("usage", "--post-validate requires step");
     if (b.has_oracle && ((strcmp(b.mode, "step") && !is_ref) || !b.validate || b.steps != 1))
         return fail("usage", "--expect-f64 requires step or ref, validation, and --steps 1");
+    if (b.report_first && (strcmp(b.mode, "step") || b.validate != 1 || !b.has_oracle))
+        return fail("usage", "--report-first requires step, --validate 1, and an oracle");
     if (!b.steps || !b.samples || !b.runs || (!strcmp(b.mode, "domain") && !b.validate))
         return fail("usage", "counts must be positive");
     size_t n_ns = is_clone ? b.runs : b.samples;

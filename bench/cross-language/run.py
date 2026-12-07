@@ -250,11 +250,10 @@ def python_sample(upstream, name, size=None, steps=None, warmup=None, sweep_mode
 
 
 def build_host(out):
-    include = ROOT / "runtime/include"
     host = out / "bench_host"
     sources = [ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
     providers = [ROOT / "providers" / src for src in steady.PROVIDER_SOURCES]
-    output("gcc", *steady.HOST_FLAGS, "-I", include, "-I", ROOT / "bench/ref",
+    output("gcc", *steady.HOST_FLAGS, "-I", ROOT / "runtime/include", "-I", ROOT / "bench/ref",
            ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
     return host
 
