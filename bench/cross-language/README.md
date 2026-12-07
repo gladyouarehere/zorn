@@ -363,3 +363,13 @@ compiler versions and source hashes for comparisons. The shared wrapper pins
 all implementations, including agentlang, to the same CPU and builds them in
 the same container. RSS, PSS and timings include the language-specific runtimes
 and harnesses, rather than subtracting a baseline.
+
+## UTF-8 text, CSV, and access logs
+
+The [text suite](text/README.md) compares strict UTF-8 validation, substring
+search, boundary-aware slicing, code-point iteration, RFC 4180 CSV and
+structured access-log parsing across agentlang, C++, Rust, Go, Zig, Python,
+Node.js and both Java string and UTF-8 byte views. It generates 1, 16 and
+64 MiB ASCII and multilingual corpora and rejects malformed UTF-8. Its report
+includes throughput, peak RSS and allocation counts with their measurement
+scopes.

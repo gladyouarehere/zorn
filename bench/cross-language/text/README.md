@@ -1,0 +1,109 @@
+# Cross-language text workloads
+
+`text_bench.py` runs the same byte inputs through agentlang, C++, Rust, Go, Zig,
+Python, Node.js, Java `String` (UTF-16), and Java UTF-8 byte views. Each timed
+operation validates the entire input strictly as UTF-8 first. Malformed input
+returns `(false, 0)` before searching, slicing, iteration, or parsing. The
+valid-input path includes construction of the implementation's owned text or
+byte value; input file I/O and compilation are outside the timer. Agentlang is
+a compiled cell called under the runtime guard, and its byte input is installed
+in a domain before timing. Search in agentlang calls `string_find`, which uses
+the runtime's Crochemore–Perrin implementation.
+
+Run all corpus sizes and workloads on one available CPU in the shared image:
+
+```sh
+bench/docker/run.sh --cpu 2 -- python3 -IB bench/cross-language/text_bench.py --cpu 2 > text-report.json
+```
+
+Choose a CPU from `taskset -pc $$`; CPU 2 is an example. The full run is long,
+especially the instrumented Python and managed-runtime passes. For a smaller
+smoke run that still builds and executes every language, use:
+
+```sh
+bench/docker/run.sh --cpu 2 -- python3 -IB bench/cross-language/text_bench.py \
+  --cpu 2 --sizes 1 --rounds 1 --samples 1 --warmup 0 > text-smoke.json
+```
+
+The [verification run](../text-verification-run.json) covers the full matrix
+on 7 December 2026 with one sample and no warmup. Other container work was
+running concurrently. It demonstrates oracle and measurement coverage; its
+timings do not establish comparative performance.
+
+`--sizes` accepts distinct values from `1 16 64` MiB; `--operations`,
+`--alphabets`, and `--input-cases` select subsets. Defaults cover all six
+operations, ASCII and multilingual text, valid and malformed cases, and all
+three sizes. Samples run in each process after its warmups; implementation order
+rotates across cases and rounds. The JSON report records source and input hashes,
+revision and dirty state, tool versions, execution order, each duration, median
+MiB/s, process peak RSS from `wait4`, and scoped allocation counts. All
+implementations must match the independent oracle on every run; a disagreement,
+missing tool, failed process, missing allocation metric, or malformed result
+fails the entire run. The report's peak RSS includes process startup and input
+storage; it excludes the separate allocation-profiling processes.
+
+The generator creates exact-size corpora without splitting a UTF-8 code point
+or a CSV/log record. Multilingual fixtures contain Latin accents, Greek,
+Cyrillic, Arabic, CJK, emoji and a combining sequence; ASCII fixtures contain
+only ASCII. Malformed cases replace the final byte with `0xFF`, so validation
+must inspect nearly the entire input before rejection. Tests additionally cover
+overlong sequences, surrogates, out-of-range scalars and truncated sequences.
+Fixtures live in the container's temporary filesystem, outside measured time.
+
+## Operations and checksums
+
+Lengths and search positions are UTF-8 byte offsets, and text is never
+normalized. All checksums below use nonnegative integer arithmetic; the largest
+specified corpus is within the exactly representable integer range of Node.js.
+
+- **validate:** checksum is the input byte length.
+- **find:** find non-overlapping occurrences of the ASCII `needle`; checksum is
+  the sum of each occurrence's byte offset plus 257.
+- **slice:** copy consecutive 4096-byte chunks, extending an end past UTF-8
+  continuation bytes to the next boundary. Sum each copied chunk's byte length
+  and first byte.
+- **codepoints:** sum Unicode scalar values, treating U+0000 as ordinary data.
+- **csv:** parse four fields per record using RFC 4180 quoting: commas delimit
+  fields, a quoted field can contain commas or CR/LF, doubled quotes decode to
+  one quote, records end in CRLF, and the final record may omit CRLF. Unquoted
+  quotes, misplaced closing quotes, bare line breaks, ASCII controls other than
+  quoted CR/LF, and records with another field count are rejected. Unicode
+  scalar values extend RFC 4180's ASCII `TEXTDATA`. The checksum is the sum of
+  all decoded field UTF-8 bytes plus 13 per field and 257 per record.
+- **log:** parse `IPv4 - user [timestamp] "METHOD path HTTP/1.1" status bytes\n`.
+  IPv4 has four decimal octets in 0–255; user and path are nonempty and contain
+  no spaces or CR/LF; the nonempty timestamp excludes brackets and CR/LF;
+  METHOD contains uppercase ASCII letters; status is three digits in 100–599;
+  bytes is decimal in 0–4294967295. Each record requires a newline. Sum every
+  byte of each original record, including the newline, plus 257 per record,
+  13 times the status, and the byte count.
+
+The CSV oracle uses Python's `csv.reader` after an independent structural
+validator; the log oracle uses a regular expression and numeric checks. Text
+oracles operate independently of the benchmark implementations. Checksums are
+not cryptographic digests; fixture SHA-256 values additionally identify inputs.
+
+## Allocation accounting
+
+The report labels the measured scope instead of suggesting that different
+runtime counters are equivalent:
+
+| Implementation | Counted during each workload invocation |
+|---|---|
+| agentlang | Bytes/String domain growth calls through the host API; input installation is excluded |
+| C++ | Calls to `operator new`/`new[]`, including calls by the standard library, not direct `malloc` |
+| Rust | Calls to the global allocator's alloc, alloc-zeroed and realloc methods |
+| Go | Change in `runtime.MemStats.Mallocs`, including other runtime allocations during the call |
+| Zig | Calls to its workload allocator for owned input and copied slices |
+| Python | CPython RAW, MEM and OBJ allocator calls, including realloc, reported separately; nested calls can appear in more than one domain and must not be added together |
+| Node.js | V8 traced heap-object allocations with the workload kernel on the stack, including objects collected before the snapshot; native/external backing stores are outside V8's heap-object count |
+| Java | JFR object-allocation events on the workload thread whose stack includes the kernel, in a separate process with `-XX:-UseTLAB`; normal timed runs retain the JVM default. The report also includes per-thread allocated bytes from the timed run |
+
+Python, Node.js and Java use separate profiled invocations so their counters do
+not affect the reported latency or RSS. The profiling runtime and settings can
+change allocation behavior (particularly Java without TLABs); counts are
+measurements of those stated configurations, not a claim that the runtimes use
+identical allocators. The native counters are enabled during timing and have
+small bookkeeping costs. The workload runner does not claim that a single
+smoke run is a controlled performance study: use repeated rounds and inspect
+machine load and CPU frequency before comparing measurements.
