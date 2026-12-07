@@ -358,3 +358,71 @@ batches across implementations.
 - **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, and per-solve `new[]`/`delete[]` in Queens). Matched native implementations keep Sieve flags in benchmark state and Queens boards on the stack, and report a direct `uint64_t` checksum.
 - **Dead-store prevention:** The matched Queens ports observe every active `queen_rows` entry (`>= 0` and column sum `== size * (size - 1) / 2`) on every solve. Rust, Zig, and `C++ (matched)` also use optimization barriers around the board reset and solve.
 - **Safety:** Both agentlang variants run through guarded cell entry with bounds checks, integer overflow checks, stack checks, and safepoints enabled. Zig ReleaseSafe enables runtime safety checks; ReleaseFast disables them. Differences between these modes also include compiler optimization effects, so they do not isolate an exact cost of agentlang's checks or guard. The separate [steady-state ablation](../steady/NOTES.md#variants-attributing-the-overhead) measures individual agentlang check variants.
+
+### Retained memory and allocation churn
+
+`memory_bench.py` compares compiled agentlang with C++, Rust, Zig, Go,
+Node.js, Python, and Java with G1GC, ZGC and SerialGC. Each Java collector is
+run once with its default heap sizing and once with `-Xms512m -Xmx512m`. It
+requires the shared benchmark image and Linux `/proc/<pid>/smaps_rollup`.
+
+```sh
+bench/docker/run.sh test
+# Use a CPU from `taskset -pc $$`; 5 is an example.
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/memory_bench.py --cpu 5 > memory-run.json
+# Short verification run covering every language and all three working-set sizes:
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/memory_bench.py --cpu 5 --samples 2 --warmup 1 > memory-smoke.json
+```
+
+Each process retains a table of 1, 16 or 128 MiB of payload in 4 KiB blocks,
+then repeatedly creates and checks another table of the same size before
+releasing it. The first and last byte of every block are touched and summed;
+checkpoints and every iteration must produce `3 * block_count`. The retained
+table is checked again after timing. Agentlang stores blocks inline in an
+`Arena<Block>` in a long-lived cell domain, and creates a separate cell domain
+for every transient table. The other implementations use a table of separately
+allocated blocks; the table representation, allocator, managed heap layout and
+runtime checks therefore differ. The comparison measures these real choices,
+not identical allocation calls or a synthetic memory-only baseline. C++ and
+Rust release their blocks individually; Zig uses the C allocator. Python uses
+reference-counted `bytearray`s, while Go, Java and Node.js reclaim unreachable
+tables according to their runtimes. Node.js uses `Uint8Array` backing stores.
+
+For each process the JSON report includes:
+
+- Peak `ru_maxrss` from `wait4`, including startup, warmup and the complete
+  timed run. A small native parent reaps the actual measured process, avoiding
+  inheritance of the Python runner's high-water mark.
+- PSS at two untimed checkpoints: first with the retained table live, then
+  with both tables live. The child waits while the runner reads
+  `/proc/<pid>/smaps_rollup`; these are snapshots, not a sampled peak PSS.
+- For agentlang, each checkpoint's `al_domain_bytes` and
+  `domain_overhead_ratio = (domain_bytes - payload_bytes) / payload_bytes`.
+  This is the runtime's live payload accounting, including state, arena
+  capacity and generation arrays. It excludes mapping headers, page rounding,
+  uncommitted pages and the allocator's own metadata; use RSS/PSS for process
+  footprint.
+- Every timed cycle in nanoseconds, its nearest-rank p99 and p99.9, and
+  payload allocation throughput in MiB/s (logical transient payload divided by
+  the sum of cycle times). Each cycle includes table allocation, initialization,
+  checksum and release of its reference or domain. The native adapters and
+  agentlang additionally report individual release times.
+- Java GC logs and the p99/p99.9 of logged stop-the-world `Pause` events, when
+  present. Go GC trace lines and their first and last stop-the-world phases are
+  reported separately in the same form. The cycle percentiles are observable
+  latency spikes, not isolated GC pauses: they include scheduling, page faults,
+  allocation and other work. JVM and Go GC events cover startup and warmup too and
+  are not matched to individual cycles. A run with no logged pauses reports
+  `null` for their summary. GC logging is enabled during measurement and can
+  affect the timings.
+
+The default 1,000 timed cycles give the p99.9 at least 1,000 observations per
+process but can allocate hundreds of GiB cumulatively and take considerable
+time. `--samples`, `--warmup`, `--rounds` and `--sizes` change the experiment;
+short smoke runs validate behavior but do not establish tail latency. Each round
+uses fresh processes and rotates execution order; use at least 13 rounds to
+cover all starting positions. Record the full JSON, host/container conditions,
+compiler versions and source hashes for comparisons. The shared wrapper pins
+all implementations, including agentlang, to the same CPU and builds them in
+the same container. RSS, PSS and timings include the language-specific runtimes
+and harnesses, rather than subtracting a baseline.
