@@ -12,6 +12,7 @@ import tempfile
 import subprocess
 import unittest
 from unittest import mock
+import audit
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("cross_language_run", HERE / "run.py")
@@ -108,6 +109,40 @@ class NativeBenchmarkTests(unittest.TestCase):
     def test_o3_changes_only_optimization_flag(self):
         self.assertEqual(runner.C_FLAGS[3], ["-O3" if flag == "-O2" else flag for flag in runner.C_FLAGS[2]])
         self.assertEqual(runner.C_FLAGS[2], runner.steady.SHIPPED_FLAGS)
+
+    def test_audit_observes_optimized_queens_board_stores(self):
+        for label, (mode, so) in self.variants["queens"].items():
+            with self.subTest(variant=label):
+                code = list(audit.instructions(audit.capture("objdump", "-d", "-w", "-Mintel", so)))
+                command = [self.host, mode, so, "--steps", "1", "--samples", "1",
+                           "--warmup", "1", "--size", "8", "--validate", "1"]
+                result = audit.native_output_check("queens", so, code, command, label, 8, 1, so.parent)
+                self.assertEqual(result["status"], "pass", result)
+
+    @unittest.skipUnless(os.environ.get("AGENTLANG"), "requires AGENTLANG")
+    def test_audit_rejects_cell_rebuilt_with_missing_poll(self):
+        _, cell = self.variants["sieve"]["agentlang (gcc)"]
+        bundle = cell.parent
+        out = Path(self.directory.name)
+        original = audit.safety_check("sieve", "agentlang (gcc)", cell,
+                                      audit.nm_symbols(cell), out / "checked-sieve")
+        self.assertEqual(original["status"], "pass", original)
+        scratch = out / "changed-cell"
+        scratch.mkdir()
+        generated = (bundle / "generated.c").read_text()
+        changed = generated.replace("al_safepoint(ctx, 0u);", "", 1)
+        self.assertNotEqual(changed, generated)
+        (scratch / "generated.c").write_text(changed)
+        shutil.copy(bundle / "agentlang_rt.h", scratch)
+        compiled = scratch / "generated.so"
+        audit.capture("gcc", *runner.steady.SHIPPED_FLAGS, "-fstack-usage", "-I.",
+                      "generated.c", "-o", compiled, cwd=scratch)
+        artifact = bundle / "changed.so"
+        shutil.copy(compiled, artifact)
+        changed_result = audit.safety_check("sieve", "agentlang (gcc)", artifact,
+                                            audit.nm_symbols(artifact), out / "replay-sieve")
+        self.assertEqual(changed_result["status"], "fail", changed_result)
+        self.assertFalse(changed_result["matches_checked_rebuild"])
 
 
 @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG"),
