@@ -2,6 +2,11 @@
 
 The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
 
+For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
+and 100 MiB, see the [word-count benchmark](word_count/README.md).
+The [verification run](word-count-verification-run.json) records nine balanced
+rounds on a shared host with a Btrfs filesystem and without clearing caches.
+
 | One measured invocation | Input | Verified result |
 |---|---|---:|
 | Sieve of Eratosthenes | 5,000 flags, mark multiples starting at twice each prime | 669 primes |
@@ -207,7 +212,7 @@ individual samples. The core was pinned, not isolated from other workloads.
 
 ### Word count and loopback HTTP
 
-`application_bench.py` compares the Go ports with the shipped agentlang examples. It uses the same UTF-8 input and sorted count output as [the Linux application benchmarks](../LINUX-APPLICATIONS.md). The word-count port uses 4 KiB input buffering, UTF-8 decoding, FNV-1a hashing with linear probing, and heapsort. It compares all output bytes on every invocation. Agentlang timings include each run-once process launch. Go reports a fresh process through its first verified result, then in-process timings using the same input bytes.
+`application_bench.py` compares the Go ports with the shipped agentlang examples. It uses the same small UTF-8 input and sorted count output as [the Linux application benchmarks](../LINUX-APPLICATIONS.md). This is a startup and functional check; use the [multi-megabyte file benchmark](word_count/README.md) for throughput. The word-count port uses 4 KiB input buffering, UTF-8 decoding, FNV-1a hashing with linear probing, and heapsort. It compares all output bytes on every invocation. Agentlang timings include each run-once process launch. Go reports a fresh process through its first verified result, then in-process timings using the same input bytes.
 
 The HTTP port runs the same incremental state machine with an 8 KiB request buffer. Two Go workers use TCP on an ephemeral IPv4 loopback port and close each connection after one response. Both servers run the same two-client workload, with eight requests per client per batch and byte validation on every response. Request latency includes connection and response transfer through EOF. The cold measurement ends when the parent receives the listening port.
 
