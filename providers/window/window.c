@@ -2,8 +2,11 @@
 #define _GNU_SOURCE
 #endif
 #include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -15,6 +18,7 @@
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -27,7 +31,74 @@
 
 enum { WINDOW_OPEN, WINDOW_PRESS, WINDOW_RELEASE, WINDOW_RESIZE, WINDOW_CLOSE, WINDOW_ERROR, WINDOW_FRAME };
 typedef uint32_t packet_t[3];
-typedef struct { int fd; SDL_atomic_t redraw; } window_peer_t;
+typedef struct {
+    int fd;
+    long pid;
+    SDL_atomic_t redraw;
+    /* The last poll wakeup, for the trace: its monotonic time and poll's result (0: timeout). */
+    _Atomic uint64_t wake_ns;
+    _Atomic int wake_fds;
+} window_peer_t;
+
+/* --trace FILE (benchmark instrumentation; nothing reaches the client): one JSON object per
+ * forwarded event and per displayed client frame, with CLOCK_MONOTONIC nanoseconds. Each line is
+ * one write to an O_APPEND descriptor, so the lines of concurrent windows stay whole. */
+static int trace_fd = -1;
+#define TRACE_LINE_MAX 384
+
+static uint64_t monotonic_ns(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * UINT64_C(1000000000) + (uint64_t)t.tv_nsec;
+}
+
+/* A failed trace write loses the line but never the window. */
+static void trace_write(const char *line, int length)
+{
+    if (length <= 0 || length >= TRACE_LINE_MAX) return;
+    size_t left = (size_t)length;
+    while (left) {
+        ssize_t written = write(trace_fd, line, left);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) return;
+        line += written;
+        left -= (size_t)written;
+    }
+}
+
+static void trace_wake(const window_peer_t *peer, char wake[static 24], int *fds)
+{
+    uint64_t ns = atomic_load_explicit(&peer->wake_ns, memory_order_relaxed);
+    *fds = atomic_load_explicit(&peer->wake_fds, memory_order_relaxed);
+    if (ns) snprintf(wake, 24, "%" PRIu64, ns);
+    else snprintf(wake, 24, "null");
+}
+
+static void trace_event(const window_peer_t *peer, uint32_t type, uint32_t a, uint32_t b,
+                        uint64_t arrival, uint64_t sent)
+{
+    char line[TRACE_LINE_MAX], wake[24];
+    int fds;
+    trace_wake(peer, wake, &fds);
+    trace_write(line, snprintf(line, sizeof line,
+        "{\"stage\":\"window_event\",\"pid\":%ld,\"kind\":%" PRIu32 ",\"a\":%" PRIu32 ",\"b\":%" PRIu32
+        ",\"wake_ns\":%s,\"wake_fds\":%d,\"arrival_ns\":%" PRIu64 ",\"sent_ns\":%" PRIu64 "}\n",
+        peer->pid, type, a, b, wake, fds, arrival, sent));
+}
+
+static void trace_frame(const window_peer_t *peer, uint64_t seq, uint32_t width, uint32_t height,
+                        uint64_t received, const uint64_t presented[2])
+{
+    char line[TRACE_LINE_MAX], wake[24];
+    int fds;
+    trace_wake(peer, wake, &fds);
+    trace_write(line, snprintf(line, sizeof line,
+        "{\"stage\":\"window_frame\",\"pid\":%ld,\"seq\":%" PRIu64 ",\"width\":%" PRIu32
+        ",\"height\":%" PRIu32 ",\"wake_ns\":%s,\"wake_fds\":%d,\"recv_ns\":%" PRIu64
+        ",\"submit_ns\":%" PRIu64 ",\"present_ns\":%" PRIu64 "}\n",
+        peer->pid, seq, width, height, wake, fds, received, presented[0], presented[1]));
+}
 
 static bool send_event(int fd, uint32_t type, uint32_t a, uint32_t b)
 {
@@ -39,21 +110,31 @@ static bool send_event(int fd, uint32_t type, uint32_t a, uint32_t b)
 static int SDLCALL forward_event(void *data, SDL_Event *event)
 {
     window_peer_t *peer = data;
-    int fd = peer->fd;
-    bool sent = true;
-    if (event->type == SDL_KEYDOWN && !event->key.repeat)
-        sent = send_event(fd, WINDOW_PRESS, event->key.keysym.scancode, 0);
-    else if (event->type == SDL_KEYUP)
-        sent = send_event(fd, WINDOW_RELEASE, event->key.keysym.scancode, 0);
-    else if (event->type == SDL_WINDOWEVENT) {
+    uint64_t arrival = trace_fd >= 0 ? monotonic_ns() : 0;
+    uint32_t type = 0, a = 0, b = 0;
+    bool valid = true;
+    if (event->type == SDL_KEYDOWN && !event->key.repeat) {
+        type = WINDOW_PRESS;
+        a = event->key.keysym.scancode;
+    } else if (event->type == SDL_KEYUP) {
+        type = WINDOW_RELEASE;
+        a = event->key.keysym.scancode;
+    } else if (event->type == SDL_WINDOWEVENT) {
         if (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
-            uint32_t w = (uint32_t)event->window.data1, h = (uint32_t)event->window.data2;
-            sent = w && h && w <= EVENT_ARG_MAX && h <= EVENT_ARG_MAX && send_event(fd, WINDOW_RESIZE, w, h);
-            if (sent) SDL_AtomicSet(&peer->redraw, 1);
+            type = WINDOW_RESIZE;
+            a = (uint32_t)event->window.data1;
+            b = (uint32_t)event->window.data2;
+            valid = a && b && a <= EVENT_ARG_MAX && b <= EVENT_ARG_MAX;
         } else if (event->window.event == SDL_WINDOWEVENT_CLOSE)
-            sent = send_event(fd, WINDOW_CLOSE, 0, 0);
+            type = WINDOW_CLOSE;
     }
-    if (!sent) (void)shutdown(fd, SHUT_RDWR);
+    if (!type) return 0;
+    if (!valid || !send_event(peer->fd, type, a, b)) {
+        (void)shutdown(peer->fd, SHUT_RDWR);
+        return 0;
+    }
+    if (type == WINDOW_RESIZE) SDL_AtomicSet(&peer->redraw, 1);
+    if (trace_fd >= 0) trace_event(peer, type, a, b, arrival, monotonic_ns());
     return 0;
 }
 
@@ -80,11 +161,14 @@ static SDL_Window *open_window(int fd, uint32_t width, uint32_t height)
     return window;
 }
 
-static bool draw_frame(SDL_Renderer *renderer, SDL_Texture *texture)
+/* PRESENTED, if given, receives the monotonic times just before and just after SDL_RenderPresent. */
+static bool draw_frame(SDL_Renderer *renderer, SDL_Texture *texture, uint64_t presented[2])
 {
     if (SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) < 0 || SDL_RenderClear(renderer) < 0 ||
         (texture && SDL_RenderCopy(renderer, texture, NULL, NULL) < 0)) return false;
+    if (presented) presented[0] = monotonic_ns();
     SDL_RenderPresent(renderer);
+    if (presented) presented[1] = monotonic_ns();
     return true;
 }
 
@@ -119,13 +203,14 @@ static void serve(int fd)
     SDL_Window *window = open_window(fd, request[1], request[2]);
     if (window) {
         SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-        if (!renderer || !draw_frame(renderer, NULL)) {
+        if (!renderer || !draw_frame(renderer, NULL, NULL)) {
             fprintf(stderr, "window SDL renderer: %s\n", SDL_GetError());
             (void)send_event(fd, WINDOW_ERROR, EIO, 0);
         } else {
-            window_peer_t peer = {.fd = fd};
+            window_peer_t peer = {.fd = fd, .pid = (long)getpid()};
             SDL_Texture *texture = NULL;
             uint32_t width = 0, height = 0;
+            uint64_t frames = 0;
             struct { packet_t header; uint8_t pixels[FRAME_BYTES_MAX]; } frame;
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
             SDL_SetEventFilter(forward_event, &peer);
@@ -133,15 +218,21 @@ static void serve(int fd)
             fds[1].fd = x11_display_fd(window);
             while (true) {
                 /* Periodic pumping also services SDL work without X11 readiness. */
-                if (poll(fds, 2, 16) < 0) {
+                int ready = poll(fds, 2, 16);
+                if (ready < 0) {
                     if (errno == EINTR) continue;
                     break;
+                }
+                if (trace_fd >= 0) {
+                    atomic_store_explicit(&peer.wake_ns, monotonic_ns(), memory_order_relaxed);
+                    atomic_store_explicit(&peer.wake_fds, ready, memory_order_relaxed);
                 }
                 if (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
                 SDL_PumpEvents();
                 if (fds[0].revents) {
                     if (!(fds[0].revents & POLLIN)) break;
                     ssize_t received = recv(fd, &frame, sizeof frame, MSG_TRUNC);
+                    uint64_t received_ns = trace_fd >= 0 ? monotonic_ns() : 0;
                     if (received < 0 && (errno == EAGAIN || errno == EINTR)) continue;
                     if (received < (ssize_t)sizeof frame.header) break;
                     uint32_t w = frame.header[1], h = frame.header[2];
@@ -162,9 +253,12 @@ static void serve(int fd)
                         height = h;
                     }
                     (void)SDL_AtomicSet(&peer.redraw, 0);
+                    uint64_t presented[2] = {0, 0};
                     if (SDL_UpdateTexture(texture, NULL, frame.pixels, (int)(w * 4u)) < 0 ||
-                        !draw_frame(renderer, texture)) break;
-                } else if (SDL_AtomicSet(&peer.redraw, 0) && !draw_frame(renderer, texture)) {
+                        !draw_frame(renderer, texture, presented)) break;
+                    ++frames;
+                    if (trace_fd >= 0) trace_frame(&peer, frames, w, h, received_ns, presented);
+                } else if (SDL_AtomicSet(&peer.redraw, 0) && !draw_frame(renderer, texture, NULL)) {
                     break;
                 }
             }
@@ -259,8 +353,15 @@ static int serve_clients(int server, int signals, const sigset_t *child_mask)
     return result;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc == 3 && strcmp(argv[1], "--trace") == 0) {
+        trace_fd = open(argv[2], O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+        if (trace_fd < 0) { perror("open window trace"); return EXIT_FAILURE; }
+    } else if (argc != 1) {
+        fprintf(stderr, "usage: agentlang-window [--trace TRACE_FILE]\n");
+        return 2;
+    }
     struct sockaddr_un address = {0};
     socklen_t length;
     if (!socket_address(&address, &length)) {
