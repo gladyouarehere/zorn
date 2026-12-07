@@ -75,6 +75,7 @@ make fuzz-replay                  # dedicated ASan+UBSan build in build/fuzz/rep
 make fuzz-replay CC=clang
 make fuzz-smoke                   # libFuzzer, FUZZ_SECONDS=60 per target, FUZZ_CC=clang
 make fuzz-smoke FUZZ_SECONDS=20
+make fuzz-replay FUZZ_STRICT=1    # also fail on known issues (see below)
 make fuzz-corpus                  # regenerate corpus/alstate and corpus/reflect
 ```
 
@@ -98,6 +99,25 @@ Interesting new inputs found that way can be minimized
 (`-merge=1 NEW_DIR build/fuzz/corpus/<target>`) and added to `corpus/json/` or
 `corpus/rpc/` by hand; the two generated directories are owned by
 `gen_corpus.c`.
+
+## Known issues and FUZZ_STRICT
+
+Like the Rust side (`al-fuzz`), the harnesses report a finding that matches a
+known open bug separately and do not fail on it unless built strict, so that
+`fuzz-smoke` in CI fails only on new findings:
+
+| Ticket | Harness | Tolerated case | Reproducer |
+|---|---|---|---|
+| tk-54fc62 | `rpc` | a valid request whose `method` string contains a NUL byte is dispatched by its C-string prefix (`"ping\u0000"` answers as `ping`); only the dispatch/method-identity check is skipped for such requests, every other check applies | `crashes/rpc-method-embedded-nul` |
+
+`FUZZ_STRICT=1` (for `fuzz-replay` and `fuzz-smoke`) compiles the harnesses with
+`-DAL_FUZZ_STRICT`, which removes every tolerance; strict builds use their own
+directories (`build/fuzz/replay-<cc>-strict/`, `build/fuzz/smoke-strict/`).
+`fuzz-replay` always also builds `replay-rpc-strict` and checks that the
+reproducer still fails it and passes the tolerant build, so the reproducer
+stays honest. When the fix lands, that check fails: remove the tolerance in
+`fuzz_rpc.c` (`classify`), move the reproducer into `corpus/rpc/` and drop the
+row above.
 
 ## Reproducing a finding
 

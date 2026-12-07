@@ -59,9 +59,14 @@ fuzz_replay := $(addprefix $(BUILD)/fuzz/replay-,$(fuzz_targets))
 fuzz_libfuzzer := $(addprefix $(BUILD)/fuzz/libfuzzer-,$(fuzz_targets))
 fuzz_gen := $(if $(wildcard fuzz/gen_corpus.c),$(BUILD)/fuzz/gen_corpus)
 fuzz_generated := alstate reflect
-objects += $(patsubst %.c,$(BUILD)/%.o,$(wildcard fuzz/*.c))
+objects += $(patsubst %.c,$(BUILD)/%.o,$(wildcard fuzz/*.c)) $(BUILD)/fuzz/fuzz_rpc-strict.o
 FUZZ_CC ?= clang
 FUZZ_SECONDS ?= 60
+# FUZZ_STRICT=1 also fails on the known issues the harnesses tolerate (fuzz/README.md).
+FUZZ_STRICT ?=
+fuzz_strict := $(filter 1,$(FUZZ_STRICT))
+fuzz_suffix := $(if $(fuzz_strict),-strict)
+fuzz_known := fuzz/crashes/rpc-method-embedded-nul
 fuzz_san := $(san_flags) -fno-sanitize-recover=all
 fuzz_libfuzzer_san := -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all \
                       -fno-omit-frame-pointer -g -O1
@@ -107,12 +112,25 @@ check-compilers:
 	done
 
 # Corpus replay in a dedicated ASan+UBSan build that stops at the first report.
+# The reproducer of the known issue tk-54fc62 must still fail the strict build
+# and pass the tolerant one; once it is fixed, the tolerance in fuzz/fuzz_rpc.c
+# goes and the reproducer moves into fuzz/corpus/rpc/.
 fuzz-replay:
-	$(MAKE) BUILD='build/fuzz/replay-$(notdir $(CC))' SANITIZE='$(fuzz_san)' fuzz-replay-run
+	$(MAKE) BUILD='build/fuzz/replay-$(notdir $(CC))$(fuzz_suffix)' SANITIZE='$(fuzz_san)' fuzz-replay-run
 
-fuzz-replay-run: $(fuzz_replay) $(fuzz_gen)
+fuzz-replay-run: $(fuzz_replay) $(fuzz_gen) $(BUILD)/fuzz/replay-rpc-strict
 	@$(fuzz_check_corpus)
 	@$(fuzz_replay_corpus)
+	@set -e; log='$(BUILD)/fuzz/known-issue.log'; export UBSAN_OPTIONS=halt_on_error=1; \
+	if "$(BUILD)/fuzz/replay-rpc-strict" $(fuzz_known) > "$$log" 2>&1; then \
+		echo "fuzz-replay: the strict build passes $(fuzz_known): if tk-54fc62 is fixed, remove its tolerance in fuzz/fuzz_rpc.c and move the reproducer into fuzz/corpus/rpc/" >&2; \
+		exit 1; \
+	fi; \
+	if "$(BUILD)/fuzz/replay-rpc" $(fuzz_known) >> "$$log" 2>&1; then known=pass; else known=fail; fi; \
+	if [ "$$known" != "$(if $(fuzz_strict),fail,pass)" ]; then \
+		cat "$$log" >&2; echo "fuzz-replay: replay-rpc should $(if $(fuzz_strict),fail,pass) on $(fuzz_known)" >&2; exit 1; \
+	fi; \
+	echo "known issue tk-54fc62 ($(fuzz_known)): fails the strict build, $(if $(fuzz_strict),fails,tolerated by) this build"
 
 # libFuzzer for FUZZ_SECONDS per target, from a scratch copy of the corpus;
 # crashes, leaks and timeouts land in build/fuzz/artifacts/ and fail the target.
@@ -125,7 +143,7 @@ fuzz-smoke:
 		echo "fuzz-smoke: $(FUZZ_CC) cannot link libFuzzer targets (-fsanitize=fuzzer); set FUZZ_CC to a clang with compiler-rt" >&2; \
 		exit 1; \
 	fi
-	$(MAKE) BUILD=build/fuzz/smoke CC='$(FUZZ_CC)' SANITIZE='$(fuzz_libfuzzer_san)' fuzz-smoke-run
+	$(MAKE) BUILD=build/fuzz/smoke$(fuzz_suffix) CC='$(FUZZ_CC)' SANITIZE='$(fuzz_libfuzzer_san)' fuzz-smoke-run
 
 fuzz-smoke-run: $(fuzz_libfuzzer)
 	@set -e; mkdir -p build/fuzz/artifacts; \
@@ -218,7 +236,7 @@ $(tools) $(tests): %: %.o $(archive)
 endif
 
 # fuzz_rpc compiles src/rpc.c in and replaces the host (fuzz/fuzz_rpc.c).
-$(BUILD)/fuzz/replay-rpc $(BUILD)/fuzz/libfuzzer-rpc: private override LDFLAGS += \
+$(BUILD)/fuzz/replay-rpc $(BUILD)/fuzz/replay-rpc-strict $(BUILD)/fuzz/libfuzzer-rpc: private override LDFLAGS += \
 	-Wl,--wrap=al_host_request -Wl,--wrap=al_host_cell_name -Wl,--wrap=al_host_step_started_ns \
 	-Wl,--wrap=al_host_guard -Wl,--wrap=al_guard_request
 $(BUILD)/fuzz/replay-%: $(BUILD)/fuzz/fuzz_%.o $(BUILD)/fuzz/driver.o $(archive)
@@ -226,7 +244,12 @@ $(BUILD)/fuzz/replay-%: $(BUILD)/fuzz/fuzz_%.o $(BUILD)/fuzz/driver.o $(archive)
 $(BUILD)/fuzz/libfuzzer-%: $(BUILD)/fuzz/fuzz_%.o $(archive)
 	$(CC) $(LDFLAGS) $(SANITIZE) -fsanitize=fuzzer -o $@ $^ $(LDLIBS) $(runtime_libs)
 # Keep the harness objects that only the pattern rules above name.
-.SECONDARY: $(patsubst %.c,$(BUILD)/%.o,$(wildcard fuzz/fuzz_*.c))
+.SECONDARY: $(patsubst %.c,$(BUILD)/%.o,$(wildcard fuzz/fuzz_*.c)) $(BUILD)/fuzz/fuzz_rpc-strict.o
+$(BUILD)/fuzz/%.o: object_cflags := $(if $(fuzz_strict),-DAL_FUZZ_STRICT)
+$(BUILD)/fuzz/fuzz_rpc-strict.o: fuzz/fuzz_rpc.c Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -pthread $(SANITIZE) -DAL_FUZZ_STRICT \
+		-MMD -MP -c $< -o $@
 ifneq ($(fuzz_gen),)
 $(fuzz_gen): $(BUILD)/fuzz/gen_corpus.o $(archive)
 	$(CC) $(LDFLAGS) $(SANITIZE) -o $@ $^ $(LDLIBS) $(runtime_libs)
