@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage and Towers use the separate runners below.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage, Towers and NBody have dedicated runners described below.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -93,6 +93,42 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/towers_bench.py 
 Each arena starts empty, grows to hold 14 nodes, and uses checked generational handles for the pile heads and disk links. The C++ and Rust slabs use separate slot and generation buffers, growing from 8 to 16 slots. All three arena kernels drain the final piles in order, free each disk, and check that zero live slots remain before the arena is destroyed. Timings include construction, moves, validation and explicit arena teardown. The managed runtimes schedule reclamation independently. The agentlang timer also includes guarded cell dispatch.
 
 The runner builds all variants before timing, rotates the order across forward and reverse rounds, and records individual invocation latencies and process peak RSS. The default 18 rounds cover both rotations for all nine variants. Java uses the same warmup heuristic and telemetry as Storage.
+
+### NBody
+
+`nbody_bench.py` compares the AWFY symplectic integrator for the Sun, Jupiter,
+Saturn, Uranus and Neptune at 1,000, 25,000 and 250,000 steps. Each batch builds
+a fresh system, balances its initial momentum, advances it with a fixed step
+of 0.01 and reads its total kinetic and potential energy. The step count enters
+agentlang and the native references through the benchmark host's runtime state.
+The Go, Java, Node.js and Python drivers take it from their command lines.
+
+| Steps | Expected final energy |
+|---:|---:|
+| 1,000 | −0.169087605234606 |
+| 25,000 | −0.16907126522770957 |
+| 250,000 | −0.1690859889909308 |
+
+The pinned upstream Python kernel supplies the first two oracles. AWFY
+publishes the third. The drivers validate an untimed simulation before
+measurement and validate every warmup and timed batch within an absolute
+tolerance of `1e-12`. Timing includes system initialization, integration
+and energy calculation. Oracle comparisons occur outside the timer.
+
+The agentlang and C builds use GCC and Clang with `-ffp-contract=off`. Rust
+uses ordinary binary64 operators, Zig uses strict float mode in both ReleaseSafe
+and ReleaseFast, and Go uses explicit rounding at multiply-add boundaries.
+Java, Node.js and Python run the pinned upstream arithmetic.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/nbody_bench.py /opt/awfy > nbody-run.json
+```
+
+The report includes raw times and latency summaries per step count, the run
+order, both reported energies, and the toolchain versions. Each round starts
+fresh processes. Use `--warmup`, `--samples` and `--rounds` to adjust the
+measurement. JVM and V8 warmup depends on the selected counts.
 
 ## Fairness and anti-cheating controls
 

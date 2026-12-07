@@ -89,6 +89,13 @@ Sebastian Kanthak.
 
 SOM was later used for various research projects by Stefan Marr.
 
+## NBody
+
+The NBody kernel comes from the Computer Language Benchmarks Game.
+Mark C. Lewis contributed it and Chad Whipkey modified it.
+AWFY adapted the Java implementation through SOM. Stefan Marr ported it to JavaScript.
+The pinned AWFY checkout carries the following license for Benchmarks Game sources.
+
 $Id: LICENSE,v 1.1 2012-12-29 19:28:50 igouy-guest Exp $
 
 Revised BSD license

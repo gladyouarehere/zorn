@@ -75,6 +75,8 @@ typedef struct {
     unsigned long steps, samples, warmup, validate, runs;
     uint32_t input_size;
     bool has_size;
+    bool has_oracle;
+    double expected, tolerance;
 
     const al_cell_descriptor_t *d;
     const bench_ref_t *ref;
@@ -244,6 +246,29 @@ static void ref_result(bench_t *b, char *buf, size_t n)
     else format_f64(buf, n, b->ref->result_f64(b->state));
 }
 
+static bool check_oracle(bench_t *b, const char *result)
+{
+    if (!b->has_oracle) return true;
+    char *end;
+    double actual = strtod(result, &end);
+    if (end != result && !*end && fabs(actual - b->expected) <= b->tolerance) return true;
+    b->error = "oracle mismatch";
+    snprintf(b->detail, sizeof b->detail, "got %s, expected %.17g within %.17g",
+             result, b->expected, b->tolerance);
+    return false;
+}
+
+static bool check_batch(bench_t *b)
+{
+    if (!b->has_oracle) return true;
+    if (b->ref) ref_result(b, b->result_final, sizeof b->result_final);
+    else if (!cell_result(b, b->result_final, sizeof b->result_final)) {
+        b->error = "the state has no u64 or f64 field named checksum";
+        return false;
+    }
+    return check_oracle(b, b->result_final);
+}
+
 /* ---- Content digest of a state (clone validation) ------------------------------------ */
 
 static uint64_t fnv(uint64_t h, const void *p, size_t n)
@@ -309,9 +334,11 @@ static uint64_t digest(uint64_t h, const al_type_desc_t *types, uint32_t type, c
 
 static void time_steps(bench_t *b, al_guard_t *g)
 {
+    if (!check_oracle(b, b->result)) return;
     for (unsigned long w = 0; w < b->warmup; w++) {
         if (!g) b->ref->step(b->state, DT);
         else if (!guarded(b, g, call_step, "warm-up step")) return;
+        if (!check_batch(b)) return;
     }
     for (unsigned long k = 0; k < b->samples; k++) {
         uint64_t t0 = now_ns();
@@ -322,6 +349,7 @@ static void time_steps(bench_t *b, al_guard_t *g)
             for (unsigned long n = 0; n < b->steps; n++) b->ref->step(b->state, DT);
         }
         b->ns[k] = (double)(now_ns() - t0) / (double)b->steps;
+        if (!check_batch(b)) return;
     }
 }
 
@@ -548,7 +576,8 @@ static void print_ns(const double *v, size_t n)
 int main(int argc, char **argv)
 {
     static const char usage[] = "bench_host step|domain|ref|guard|clone SO [--steps N] [--calls N] [--samples K] "
-                                "[--warmup W] [--validate V] [--runs R] [--freq-file PATH] [--size N]";
+                                "[--warmup W] [--validate V] [--runs R] [--freq-file PATH] [--size N] "
+                                "[--expect-f64 EXPECTED TOLERANCE]";
     bench_t b = {.steps = 10, .samples = 5, .warmup = 2, .validate = 3, .runs = 5, .invariant = -1};
     if (argc < 3) return fail("usage", usage);
     b.mode = argv[1];
@@ -562,6 +591,17 @@ int main(int argc, char **argv)
         }
         char *end;
         const char *number = argv[++i];
+        if (!strcmp(a, "--expect-f64")) {
+            b.expected = strtod(number, &end);
+            if (end == number || *end || !isfinite(b.expected) || i + 1 >= argc)
+                return fail("usage", "expected a finite oracle and tolerance");
+            number = argv[++i];
+            b.tolerance = strtod(number, &end);
+            if (end == number || *end || !isfinite(b.tolerance) || b.tolerance < 0)
+                return fail("usage", "tolerance must be finite and nonnegative");
+            b.has_oracle = true;
+            continue;
+        }
         unsigned long v = strtoul(number, &end, 10);
         if (!strcmp(a, "--size")) {
             if (!v || v > UINT32_MAX || end == number || *end) return fail("usage", "size must fit a positive u32");
@@ -580,6 +620,8 @@ int main(int argc, char **argv)
     if (!is_ref && !is_clone && strcmp(b.mode, "step") && strcmp(b.mode, "domain") &&
         strcmp(b.mode, "guard")) return fail("usage", usage);
     if (b.has_size && strcmp(b.mode, "step") && !is_ref) return fail("usage", "--size requires step or ref");
+    if (b.has_oracle && ((strcmp(b.mode, "step") && !is_ref) || !b.validate || b.steps != 1))
+        return fail("usage", "--expect-f64 requires step or ref, validation, and --steps 1");
     if (!b.steps || !b.samples || !b.runs || (!strcmp(b.mode, "domain") && !b.validate))
         return fail("usage", "counts must be positive");
     size_t n_ns = is_clone ? b.runs : b.samples;
