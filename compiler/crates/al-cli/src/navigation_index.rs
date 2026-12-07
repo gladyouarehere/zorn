@@ -62,6 +62,8 @@ pub const VERSION: u64 = 1;
 pub const SCHEMA: &str = "agentlang.navigation/v1";
 /// File name suffix of an index in a store directory.
 pub const SUFFIX: &str = ".alnav";
+/// File name suffix of the canonical source an index refers to, stored next to it (§8.8.1).
+pub const SOURCE_SUFFIX: &str = ".al";
 
 const MAGIC: &[u8] = b"agentlang.navigation-index/1\n";
 const EXTENT: &str = "len";
@@ -692,6 +694,25 @@ fn mismatch(file: &IndexFile, decoded: &Decoded) -> Option<&'static str> {
     None
 }
 
+/// Checks a published file against the canonical source it refers to, without the IR (§8.8.1): the
+/// identity, the source digest, every span and the reverse tables. `None` if it may be served.
+fn unservable(file: &IndexFile, ir_hash: &str, source: &str) -> Option<&'static str> {
+    if file.ir_hash != ir_hash { return Some("ir_hash"); }
+    if file.source_sha256 != sha256_hex(source.as_bytes()) || file.source_bytes != source.len() as u64 {
+        return Some("canonical source");
+    }
+    let mut previous_end = 0;
+    for unit in &file.units {
+        let [start, end] = unit.span;
+        if start < previous_end || start > end || end > file.source_bytes { return Some("span"); }
+        if !source.is_char_boundary(start as usize) || !source.is_char_boundary(end as usize) { return Some("span"); }
+        if unit.definitions.is_empty() || !rows_inside(unit, source) { return Some("span"); }
+        previous_end = end;
+    }
+    if file.reverse != Reverse::of(&file.units) { return Some("reverse tables"); }
+    None
+}
+
 /// Every relative span lies inside the unit, on code point boundaries of the canonical source.
 fn rows_inside(unit: &Unit, source: &str) -> bool {
     let [start, end] = unit.span;
@@ -739,6 +760,15 @@ fn build(decoded: Decoded, previous: Option<&IndexFile>) -> Result<(NavIndex, Ve
 /// Builds the index of a canonical `ir.json` in memory without a store.
 pub fn build_index(ir_json: &[u8]) -> Result<NavIndex, IndexError> {
     build(decode_ir(ir_json)?, None).map(|(index, _)| index)
+}
+
+/// [`build_index`] with the report of an index that is not published, for example because the
+/// store cannot be trusted; `rejected` says why.
+pub fn build_unpublished(ir_json: &[u8], rejected: &str) -> Result<(NavIndex, Report), IndexError> {
+    let started = Instant::now();
+    let (index, recomputed) = build(decode_ir(ir_json)?, None)?;
+    let report = report(&index, Outcome::Built, Some(rejected.into()), None, recomputed, started, false, Some(rejected.into()));
+    Ok((index, report))
 }
 
 // ---- The store ----------------------------------------------------------------------------------
@@ -812,7 +842,9 @@ impl IndexStore {
             Ok(file) => match mismatch(&file, &decoded) {
                 None => {
                     let index = NavIndex::assemble(file, decoded.source);
-                    let report = report(&index, Outcome::Loaded, None, None, Vec::new(), started, true, None);
+                    // A store written before the source was kept beside the index lacks it.
+                    let sidecar = self.publish_source(&index);
+                    let report = report(&index, Outcome::Loaded, None, None, Vec::new(), started, true, sidecar.err());
                     return Ok((index, report));
                 }
                 Some(problem) => format!("stale: {problem}"),
@@ -830,8 +862,56 @@ impl IndexStore {
     }
 
     fn publish(&self, index: &NavIndex) -> Result<(), String> {
-        fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.dir).map_err(|e| e.to_string())?;
+        self.publish_source(index)?;
         write_atomic(&self.path(index.ir_hash()), index.encoded()).map_err(|e| e.to_string())
+    }
+
+    /// Writes the canonical source beside the index unless the stored copy is already exact.
+    fn publish_source(&self, index: &NavIndex) -> Result<(), String> {
+        fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.dir).map_err(|e| e.to_string())?;
+        let path = self.source_path(index.ir_hash());
+        if fs::read(&path).is_ok_and(|bytes| bytes == index.source.as_bytes()) { return Ok(()); }
+        write_atomic(&path, index.source.as_bytes()).map_err(|e| e.to_string())
+    }
+
+    /// The file holding the canonical source of `ir_hash`.
+    pub fn source_path(&self, ir_hash: &str) -> PathBuf { self.dir.join(format!("{ir_hash}{SOURCE_SUFFIX}")) }
+
+    /// Serves the published index of `ir_hash` without its IR (§8.8.1). The index was verified
+    /// against the IR when it was built; this checks the file's checksum, format, version and
+    /// identity, the digest of the canonical source stored beside it, every span and the reverse
+    /// tables. An error names why the entry cannot be served (`missing`, a failed check, or an I/O
+    /// error).
+    pub fn load(&self, ir_hash: &str) -> Result<(NavIndex, Loaded), String> {
+        let bytes = match fs::read(self.path(ir_hash)) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err("missing".into()),
+            Err(e) => return Err(format!("unreadable: {e}")),
+        };
+        let file = decode(&bytes)?;
+        let source = match fs::read(self.source_path(ir_hash)) {
+            Ok(source) => source,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err("missing source".into()),
+            Err(e) => return Err(format!("unreadable source: {e}")),
+        };
+        let read = Loaded { index_bytes: bytes.len() as u64, source_bytes: source.len() as u64 };
+        let source = String::from_utf8(source).map_err(|_| "stale: canonical source".to_string())?;
+        if let Some(problem) = unservable(&file, ir_hash, &source) { return Err(format!("stale: {problem}")); }
+        Ok((NavIndex::assemble(file, source), read))
+    }
+}
+
+/// The bytes [`IndexStore::load`] read from the store.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Loaded {
+    pub index_bytes: u64,
+    pub source_bytes: u64,
+}
+
+impl Report {
+    /// The report of an index served by [`IndexStore::load`] since `started`.
+    pub fn served(index: &NavIndex, started: Instant) -> Report {
+        report(index, Outcome::Loaded, None, None, Vec::new(), started, true, None)
     }
 }
 
@@ -967,23 +1047,43 @@ pub(crate) fn page_bound(value: Option<&Value>, range: std::ops::RangeInclusive<
     }
 }
 
+/// A parsed static request whose base equals the serving view's current base.
+struct Checked {
+    base: Base,
+    query: Query,
+    offset: u64,
+    limit: u64,
+}
+
+fn check_request(request: &[u8], current: &Base) -> Result<Checked, QueryError> {
+    if request.len() > REQUEST_LIMIT { return Err(bad_request().into()); }
+    let request = al_ir::parse_json(request).map_err(|_| bad_request())?;
+    let object = fields(&request, &["schema", "base", "query"], &["offset", "limit"])?;
+    if object["schema"].as_str() != Some(SCHEMA) { return Err(bad_request().into()); }
+    let base = parse_base(&object["base"])?;
+    let Some(query) = parse_query(&object["query"])? else { return Err(QueryError::NotStatic) };
+    let snippet = matches!(query, Query::Snippet { .. });
+    let offset = page_bound(object.get("offset"), 0..=U32_MAX, 0)?;
+    let limit = if snippet { page_bound(object.get("limit"), 4..=4096, 4096)? } else { page_bound(object.get("limit"), 1..=64, 16)? };
+    if base != *current {
+        return Err(Refusal { code: "E_NAVIGATION_STALE_BASE", details: json!({"expected": base, "actual": current}) }.into());
+    }
+    Ok(Checked { base, query, offset, limit })
+}
+
+/// Validates a static §8.8 request and compares its base with `current` without an index: the
+/// refusals [`NavIndex::query`] gives before it reads any fact (malformed request, stale base, a
+/// visual query). A serving view uses it to refuse before resolving an index.
+pub fn precheck(request: &[u8], current: &Base) -> Result<(), QueryError> {
+    check_request(request, current).map(|_| ())
+}
+
 impl NavIndex {
     /// Answers one static §8.8 request against this generation. `current` is the base the serving
     /// view read from the published program in the same coherent observation; the caller has
     /// already authorized the request (§8.8 "Authorization").
     pub fn query(&self, request: &[u8], current: &Base) -> Result<Value, QueryError> {
-        if request.len() > REQUEST_LIMIT { return Err(bad_request().into()); }
-        let request = al_ir::parse_json(request).map_err(|_| bad_request())?;
-        let object = fields(&request, &["schema", "base", "query"], &["offset", "limit"])?;
-        if object["schema"].as_str() != Some(SCHEMA) { return Err(bad_request().into()); }
-        let base = parse_base(&object["base"])?;
-        let Some(query) = parse_query(&object["query"])? else { return Err(QueryError::NotStatic) };
-        let snippet = matches!(query, Query::Snippet { .. });
-        let offset = page_bound(object.get("offset"), 0..=U32_MAX, 0)?;
-        let limit = if snippet { page_bound(object.get("limit"), 4..=4096, 4096)? } else { page_bound(object.get("limit"), 1..=64, 16)? };
-        if base != *current {
-            return Err(Refusal { code: "E_NAVIGATION_STALE_BASE", details: json!({"expected": base, "actual": current}) }.into());
-        }
+        let Checked { base, query, offset, limit } = check_request(request, current)?;
         if current.ir_hash != self.file.ir_hash { return Err(QueryError::WrongIndex); }
 
         let result = match query {

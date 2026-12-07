@@ -1,0 +1,83 @@
+{
+  "schema": "agentlang.live-edit/v1",
+  "plan_sha256": "3d613d257681b9b01521895682c3153684587fcddb15c7838fe6ca9ef67a1249",
+  "clock": {
+    "source": "CLOCK_MONOTONIC",
+    "domain": "synthetic-boot"
+  },
+  "samples": [
+    {
+      "id": "wall",
+      "request_ns": 10000000,
+      "request_sha256": "9a60dedd622a39072222530c2e8fec76ca7b4f65b9be4b9ce5f023439ba984fe",
+      "finished_ns": 510000000,
+      "outcome": "ok",
+      "binding": {
+        "at_ns": 45000000,
+        "scope": "scene/wall#7/fill"
+      },
+      "stages": {
+        "patch_ready": 310000000,
+        "verified": 410000000,
+        "built": null,
+        "committed": 510000000
+      },
+      "watch": {
+        "started_ns": 9999998,
+        "ended_ns": 2010000000,
+        "session_start": "run-wall",
+        "session_end": "run-wall",
+        "restarts": 0,
+        "edits": [
+          {
+            "at_ns": 510000000,
+            "scope": "scene/wall#7/fill",
+            "class": "state"
+          }
+        ],
+        "protected_changes": 0,
+        "readings": [
+          {
+            "observed_ns": 9999999,
+            "presented_ns": null,
+            "session": "run-wall",
+            "channel": "pixel",
+            "sha256": "3d4c41dfdd914b700f2b6dea77948e324fc826ac180a3299ac826a1d3a30154c",
+            "protected_sha256": "7ed2b487c15846e850e06cfb8db32d4b21084e5d14b12d588eba3cc785dc9e21"
+          },
+          {
+            "observed_ns": 1010000000,
+            "presented_ns": 1007000000,
+            "session": "run-wall",
+            "channel": "pixel",
+            "sha256": "d75458ec526f75784cf28b74ec336fc5329d3e404819518d3447ebd50f0ba54d",
+            "protected_sha256": "7ed2b487c15846e850e06cfb8db32d4b21084e5d14b12d588eba3cc785dc9e21"
+          },
+          {
+            "observed_ns": 2010000000,
+            "presented_ns": null,
+            "session": "run-wall",
+            "channel": "pixel",
+            "sha256": "d75458ec526f75784cf28b74ec336fc5329d3e404819518d3447ebd50f0ba54d",
+            "protected_sha256": "7ed2b487c15846e850e06cfb8db32d4b21084e5d14b12d588eba3cc785dc9e21"
+          }
+        ],
+        "triggered_ns": null
+      },
+      "visible_ack_ns": null,
+      "metrics": {
+        "stalls": 0,
+        "dropped_inputs": 0,
+        "bytes_read": 384,
+        "bytes_returned": 1024,
+        "tool_calls": 3,
+        "peak_rss_bytes": 1048576,
+        "index_build_ns": 0,
+        "index_update_ns": 12000000,
+        "agent_elapsed_ns": 0,
+        "agent_wait_ns": 0,
+        "agent_reasoning_ns": 0
+      }
+    }
+  ]
+}
