@@ -57,6 +57,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-d785ba](.tickets/tk-d785ba.md) | open | high | task | Freeze and score intent-to-observed-effect latency before the target is known |  |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
+| [tk-b80757](.tickets/tk-b80757.md) | open | high | task | Implement managed wire 3 private host and worker transfer prerequisites |  |
 | [tk-89eb7d](.tickets/tk-89eb7d.md) | open | medium | task | Compare binary I/O and text processing across languages on a shared corpus |  |
 | [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
 | [tk-37f6ce](.tickets/tk-37f6ce.md) | open | medium | task | Port AWFY CD macro-benchmark (aircraft collision detector with red-black tree) |  |
@@ -90,7 +91,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-5ea4eb](.tickets/tk-5ea4eb.md) | open | medium | bug | Explicitly reject excess client connections in providers/sound/sound.c when CLIENTS&#95;MAX is reached |  |
 | [tk-9361ca](.tickets/tk-9361ca.md) | open | medium | bug | Propagate ASan builds to providers and perf.sh under make asan and guard redundant rebuilds in E2E scripts |  |
 | [tk-2c3eb8](.tickets/tk-2c3eb8.md) | open | medium | bug | Fix suite-level skip diagnostics in tests/e2e/run.sh and add sound-playback preflight checks to release.sh |  |
-| [tk-3f6413](.tickets/tk-3f6413.md) | open | medium | improvement | Upgrade bench/linux&#95;application.py CLI corpus, sample counts (p95 &#33;= max), and startup wait polling |  |
 | [tk-bdebb2](.tickets/tk-bdebb2.md) | open | medium | task | Measure high-resolution frame pacing, copies and stalls during a live edit |  |
 | [tk-3d5448](.tickets/tk-3d5448.md) | open | medium | task | Qualify large-source managed edits across two UIDs, restart and exhausted quotas |  |
 | [tk-68368f](.tickets/tk-68368f.md) | open | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change |  |
@@ -368,6 +368,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-195677](.tickets/tk-195677.md) | done | medium | task | Port AWFY Havlak macro-benchmark (CFG loop recognition) across languages |  |
 | [tk-3f13e8](.tickets/tk-3f13e8.md) | done | medium | task | Port AWFY Permute benchmark across agentlang and reference languages |  |
 | [tk-70baf6](.tickets/tk-70baf6.md) | done | medium | task | Port AWFY DeltaBlue macro-benchmark (incremental constraint solver) across languages |  |
+| [tk-3f6413](.tickets/tk-3f6413.md) | done | medium | improvement | Upgrade bench/linux&#95;application.py CLI corpus, sample counts (p95 &#33;= max), and startup wait polling |  |
 | [tk-9c7165](.tickets/tk-9c7165.md) | done | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
 | [tk-4d8092](.tickets/tk-4d8092.md) | done | medium | bug | Correct inherited RSS high-water mark in the existing Java benchmark |  |
 | [tk-63436d](.tickets/tk-63436d.md) | done | medium | task | Run cross-language benchmark verification in a shared Docker image without skips |  |
