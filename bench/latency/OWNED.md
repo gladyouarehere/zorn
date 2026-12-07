@@ -47,7 +47,8 @@ samples are necessary for meaningful percentiles. The `agentlang.owned_state` ro
   publication of state and grants, and history insertion. The observer calls add a small fixed
   overhead. Snapshot-budget cleanup and the request/reply are outside this interval. Between
   samples, a snapshot rollback restores the old program and state outside the timer.
-- `live_patch.patches`: verification, C generation and C compilation/build separately, plus the
+- `live_patch.patches`: cold verification (without the CLI's optional reuse), C generation and C
+  compilation/build separately, plus the
   full request-to-commit round trip. Compilation is the builder's elapsed time less the separately
   measured generation time, and also includes compiler profile detection, stack qualification,
   symbol checks and bundle writes. The code-only `no_snapshot_commit_roundtrip_ms` has neither a

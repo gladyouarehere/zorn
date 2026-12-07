@@ -1,6 +1,6 @@
-//! The in-process compiler pipeline, split into the phases the benchmark times: verify (parse +
-//! `al_check::verify_patch`), C generation (`PatchBuild::new` + `generate_patch`) and C compile
-//! (`build_patch_bundle` minus its generation share), exactly as `agentlang patch` runs them.
+//! The in-process compiler pipeline, split into the phases the benchmark times: cold verification
+//! (parse + `al_check::verify_patch`), C generation (`PatchBuild::new` + `generate_patch`) and C
+//! compilation (`build_patch_bundle` minus its generation share). The CLI may reuse verified work.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;

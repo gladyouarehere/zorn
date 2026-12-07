@@ -21,14 +21,42 @@ pub(crate) fn slots(ast: &Program) -> Vec<Option<String>> {
 pub(crate) fn encode(ir: &ProgramIr) -> Result<Value, String> {
     let mut tree = ir.ast.serialize(serde_stacker::Serializer::new(serde_json::value::Serializer))
         .map_err(|e| e.to_string())?;
-    let mut types = ir.expression_types.iter();
-    walk_wire(&mut tree, &mut |node, negated| {
+    annotate(&mut tree, &ir.expression_types, &ir.types)?;
+    validate_types(&ir.ast, &ir.expression_types)?;
+    Ok(tagged(DOMAIN, "tree", tree))
+}
+
+/// The wire form of one top-level item of a program whose expression slots start at `slots`.
+/// Concatenating the items of a program in order reproduces its `encode` (see `reuse`).
+pub(crate) fn encode_item(item: &al_syntax::Item, slots: &[Option<String>], types: &TypeTable) -> Result<Value, String> {
+    let mut tree = item.serialize(serde_stacker::Serializer::new(serde_json::value::Serializer))
+        .map_err(|e| e.to_string())?;
+    annotate(&mut tree, slots, types)?;
+    Ok(tree)
+}
+
+/// The wire form of the program node without its items: `(prefix, suffix)` around the
+/// comma-separated canonical items of `{"agentlang":"ir/v1","tree":…}`.
+pub(crate) fn frame(ast: &Program) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let empty = al_syntax::Node { kind: al_syntax::FileKind::Program(Vec::new()), span: ast.span.clone(), focus: None,
+        cap_locations: None, parts: None, trivia: ast.trivia.clone() };
+    let tree = serde_json::to_value(&empty).map_err(|e| e.to_string())?;
+    let bytes = crate::canonical(&tagged(DOMAIN, "tree", tree));
+    // Object keys are sorted, so the item list precedes the program's trivia.
+    let marker = br#""program":["#;
+    let at = bytes.windows(marker.len()).position(|w| w == marker).ok_or("no program item list")? + marker.len();
+    Ok((bytes[..at].to_vec(), bytes[at..].to_vec()))
+}
+
+fn annotate(tree: &mut Value, slots: &[Option<String>], table: &TypeTable) -> Result<(), String> {
+    let mut types = slots.iter();
+    walk_wire(tree, &mut |node, negated| {
         if node.contains_key("expr") {
             let ty = types
                 .next()
                 .and_then(Option::as_deref)
                 .ok_or("missing expression type")?;
-            if !matches!(ty, "void" | "str") && !ir.types.contains_key(ty) {
+            if !matches!(ty, "void" | "str") && !table.contains_key(ty) {
                 return Err(format!("unknown expression type {ty}"));
             }
             literal(node, ty, negated, false)?;
@@ -42,8 +70,7 @@ pub(crate) fn encode(ir: &ProgramIr) -> Result<Value, String> {
     if types.next().is_some() {
         return Err("extra expression types".into());
     }
-    validate_types(&ir.ast, &ir.expression_types)?;
-    Ok(tagged(DOMAIN, "tree", tree))
+    Ok(())
 }
 
 pub(crate) fn decode(value: &Value) -> Result<(Program, Vec<Option<String>>), String> {
@@ -467,6 +494,31 @@ pub(crate) fn body_hashes_from_wire(
         }
     }
     Ok(hashes)
+}
+
+/// The body hashes contributed by one encoded item; `invariants` numbers the cell's invariants.
+pub(crate) fn item_body_hashes(item: &Value, invariants: &mut usize, types: &TypeTable,
+    hashes: &mut BTreeMap<String, String>) -> Result<(), String>
+{
+    let kind = &item["kind"];
+    if let Some(function) = kind.get("function") {
+        let mut function = function.clone();
+        add_function(hashes, &mut function, types)?;
+    } else if let Some(cell) = kind.get("cell") {
+        for member in cell["members"].as_array().ok_or("invalid cell members")? {
+            add_invariant(hashes, invariants, &mut member["kind"].clone(), types)?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_program_types(ir: &ProgramIr) -> Result<(), String> {
+    for ty in ir.expression_types.iter().flatten() {
+        if !matches!(ty.as_str(), "void" | "str") && !ir.types.contains_key(ty) {
+            return Err(format!("unknown expression type {ty}"));
+        }
+    }
+    validate_types(&ir.ast, &ir.expression_types)
 }
 
 fn add_function(hashes: &mut BTreeMap<String, String>, function: &mut Value, types: &TypeTable) -> Result<(), String> {

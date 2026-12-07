@@ -6,9 +6,11 @@ pub mod managed_ledger;
 pub mod managed_service;
 pub mod managed_wire;
 pub mod navigation_index;
+pub mod navigation_workspace;
 pub mod output;
 pub mod package;
 pub mod pipeline;
 pub mod project_input;
+pub mod reuse_store;
 #[cfg(target_os = "linux")]
 pub mod window_scene;

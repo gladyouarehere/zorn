@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sys/mman.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -19,15 +22,42 @@
 #include <SDL.h>
 #include <SDL_syswm.h>
 
+#define AL_WINDOW_RECEIVER
+#include "frame.h"
+
 #define CLIENTS_MAX 16
 #define OPEN_DIM_MAX 8192
+/* Scene sources (scene.inc) remain single packets of at most 128×128 pixels. */
 #define FRAME_DIM_MAX 128
 #define FRAME_BYTES_MAX (FRAME_DIM_MAX * FRAME_DIM_MAX * 4)
 #define EVENT_ARG_MAX 0xffffffu
 
-enum { WINDOW_OPEN, WINDOW_PRESS, WINDOW_RELEASE, WINDOW_RESIZE, WINDOW_CLOSE, WINDOW_ERROR, WINDOW_FRAME };
+enum {
+    WINDOW_OPEN = AL_WINDOW_OPEN, WINDOW_PRESS = AL_WINDOW_PRESS, WINDOW_RELEASE = AL_WINDOW_RELEASE,
+    WINDOW_RESIZE = AL_WINDOW_RESIZE, WINDOW_CLOSE = AL_WINDOW_CLOSE, WINDOW_ERROR = AL_WINDOW_ERROR
+};
 typedef uint32_t packet_t[3];
 typedef struct { int fd; bool scene; SDL_atomic_t redraw; } window_peer_t;
+
+/* In-flight arena capacity reserved by each window process, shared with the
+ * supervisor, which clears a slot when it reaps its process. */
+static _Atomic uint64_t *arena_reserved;
+static uint64_t provider_budget = AL_WINDOW_PROVIDER_BUDGET_DEFAULT;
+
+/* Reserves this window's arena capacity against the provider-wide budget.
+ * Concurrent reservations can refuse each other but never exceed it together. */
+static bool reserve_arena(size_t slot, uint64_t capacity)
+{
+    atomic_store(&arena_reserved[slot], capacity);
+    uint64_t total = 0;
+    for (size_t i = 0; i < CLIENTS_MAX; ++i) {
+        uint64_t v = atomic_load(&arena_reserved[i]);
+        total = v > UINT64_MAX - total ? UINT64_MAX : total + v;
+    }
+    if (total <= provider_budget) return true;
+    atomic_store(&arena_reserved[slot], 0);
+    return false;
+}
 
 static bool send_event(int fd, uint32_t type, uint32_t a, uint32_t b)
 {
@@ -113,13 +143,37 @@ static int x11_display_fd(SDL_Window *window)
     return -1;
 }
 
-static void serve(int fd)
+/* Replaces the streaming texture when the frame size changes. Returns 0 or the
+ * errno of the terminal event. */
+static int frame_texture(SDL_Renderer *renderer, SDL_Texture **texture, uint32_t *width, uint32_t *height,
+                         const al_window_frame_msg_t *frame)
 {
-    struct pollfd fds[] = {{fd, POLLIN, 0}, {-1, POLLIN, 0}};
-    if (poll(fds, 1, -1) <= 0 || fds[0].revents != POLLIN) return;
+    if (*texture && frame->width == *width && frame->height == *height) return 0;
+    SDL_RendererInfo info;
+    if (frame->width > INT_MAX || frame->height > INT_MAX || frame->stride > INT_MAX ||
+        (SDL_GetRendererInfo(renderer, &info) == 0 &&
+         ((info.max_texture_width && frame->width > (uint32_t)info.max_texture_width) ||
+          (info.max_texture_height && frame->height > (uint32_t)info.max_texture_height))))
+        return ENOTSUP;
+    SDL_Texture *next = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                                          (int)frame->width, (int)frame->height);
+    if (!next) return ENOMEM;
+    if (SDL_SetTextureBlendMode(next, SDL_BLENDMODE_NONE) < 0) {
+        SDL_DestroyTexture(next);
+        return EIO;
+    }
+    SDL_DestroyTexture(*texture);
+    *texture = next;
+    *width = frame->width;
+    *height = frame->height;
+    return 0;
+}
+
+static void serve_scene_open(int fd)
+{
     packet_t request;
     int view_fd = -1;
-    if (!receive_open(fd, request, &view_fd)) {
+    if (!receive_open(fd, request, &view_fd) || request[0] != SCENE_OPEN) {
         if (view_fd >= 0) close(view_fd);
         (void)send_event(fd, WINDOW_ERROR, EPROTO, 0);
         return;
@@ -129,10 +183,8 @@ static void serve(int fd)
         (void)send_event(fd, WINDOW_ERROR, EINVAL, 0);
         return;
     }
-
-    bool scene = request[0] == SCENE_OPEN;
-    SDL_Window *window = open_window(fd, request[1], request[2], scene);
-    if (window && scene) {
+    SDL_Window *window = open_window(fd, request[1], request[2], true);
+    if (window) {
         window_peer_t peer = {.fd = fd, .scene = true};
         SDL_SetEventFilter(forward_event, &peer);
         SDL_ShowWindow(window);
@@ -140,7 +192,35 @@ static void serve(int fd)
         serve_scene(fd, x11_display_fd(window), view_fd, window, &peer);
         SDL_SetEventFilter(NULL, NULL);
         SDL_DestroyWindow(window);
-    } else if (window) {
+    }
+    if (view_fd >= 0) close(view_fd);
+    SDL_Quit();
+}
+
+static void serve(int fd, size_t slot)
+{
+    struct pollfd fds[] = {{fd, POLLIN, 0}, {-1, POLLIN, 0}};
+    if (poll(fds, 1, -1) <= 0 || fds[0].revents != POLLIN) return;
+    /* A scene open (scene.inc, its own single-packet protocol) is told apart by
+     * its first word without taking any descriptor it carries. Every other
+     * first message must be a protocol 2 window open. */
+    uint32_t first = 0;
+    if (recv(fd, &first, sizeof first, MSG_PEEK | MSG_TRUNC) >= (ssize_t)sizeof first && first == SCENE_OPEN) {
+        serve_scene_open(fd);
+        return;
+    }
+    al_window_rx_t rx = {0};
+    int refused = al_window_rx_open(fd, provider_budget, &rx);
+    if (!refused && (rx.width > OPEN_DIM_MAX || rx.height > OPEN_DIM_MAX)) refused = EINVAL;
+    if (!refused && !reserve_arena(slot, rx.capacity)) refused = ENOSPC;
+    if (refused) {
+        al_window_rx_close(&rx);
+        (void)send_event(fd, WINDOW_ERROR, (uint32_t)refused, 0);
+        return;
+    }
+
+    SDL_Window *window = open_window(fd, rx.width, rx.height, false);
+    if (window) {
         SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
         if (!renderer || !draw_frame(renderer, NULL)) {
             fprintf(stderr, "window SDL renderer: %s\n", SDL_GetError());
@@ -149,7 +229,6 @@ static void serve(int fd)
             window_peer_t peer = {.fd = fd};
             SDL_Texture *texture = NULL;
             uint32_t width = 0, height = 0;
-            struct { packet_t header; uint8_t pixels[FRAME_BYTES_MAX]; } frame;
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
             SDL_SetEventFilter(forward_event, &peer);
             SDL_ShowWindow(window);
@@ -164,29 +243,24 @@ static void serve(int fd)
                 SDL_PumpEvents();
                 if (fds[0].revents) {
                     if (!(fds[0].revents & POLLIN)) break;
-                    ssize_t received = recv(fd, &frame, sizeof frame, MSG_TRUNC);
-                    if (received < 0 && (errno == EAGAIN || errno == EINTR)) continue;
-                    if (received < (ssize_t)sizeof frame.header) break;
-                    uint32_t w = frame.header[1], h = frame.header[2];
-                    if (frame.header[0] != WINDOW_FRAME || !w || w > FRAME_DIM_MAX ||
-                        !h || h > FRAME_DIM_MAX ||
-                        received != (ssize_t)(sizeof frame.header + w * h * 4u)) break;
-                    if (!texture || w != width || h != height) {
-                        SDL_Texture *next = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                                              SDL_TEXTUREACCESS_STREAMING, (int)w, (int)h);
-                        if (!next) break;
-                        if (SDL_SetTextureBlendMode(next, SDL_BLENDMODE_NONE) < 0) {
-                            SDL_DestroyTexture(next);
-                            break;
-                        }
-                        SDL_DestroyTexture(texture);
-                        texture = next;
-                        width = w;
-                        height = h;
+                    al_window_frame_msg_t frame;
+                    const unsigned char *pixels;
+                    int got = al_window_rx_frame(fd, &rx, &frame, &pixels);
+                    if (got == 0) continue;
+                    if (got < 0) {
+                        if (got == -EPROTO) (void)send_event(fd, WINDOW_ERROR, EPROTO, 0);
+                        break;
                     }
+                    int failed = frame_texture(renderer, &texture, &width, &height, &frame);
+                    if (!failed && SDL_UpdateTexture(texture, NULL, pixels, (int)frame.stride) < 0) failed = EIO;
+                    /* The texture holds its own copy: the ring space goes back to the host. */
+                    if (!failed) al_window_rx_release(&rx, frame.seq);
                     (void)SDL_AtomicSet(&peer.redraw, 0);
-                    if (SDL_UpdateTexture(texture, NULL, frame.pixels, (int)(w * 4u)) < 0 ||
-                        !draw_frame(renderer, texture)) break;
+                    if (!failed && !draw_frame(renderer, texture)) failed = EIO;
+                    if (failed) {
+                        (void)send_event(fd, WINDOW_ERROR, (uint32_t)failed, 0);
+                        break;
+                    }
                 } else if (SDL_AtomicSet(&peer.redraw, 0) && !draw_frame(renderer, texture)) {
                     break;
                 }
@@ -197,8 +271,8 @@ static void serve(int fd)
         if (renderer) SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
     }
-    if (view_fd >= 0) close(view_fd);
     SDL_Quit();
+    al_window_rx_close(&rx);
 }
 
 static bool socket_address(struct sockaddr_un *addr, socklen_t *len)
@@ -244,7 +318,10 @@ static int serve_clients(int server, int signals, const sigset_t *child_mask)
             }
             if (info.ssi_signo != SIGCHLD) break;
             for (size_t i = 0; i < CLIENTS_MAX; ++i)
-                if (children[i] && waitpid(children[i], NULL, WNOHANG) == children[i]) children[i] = 0;
+                if (children[i] && waitpid(children[i], NULL, WNOHANG) == children[i]) {
+                    children[i] = 0;
+                    atomic_store(&arena_reserved[i], 0);
+                }
         }
         if (!(fds[1].revents & POLLIN)) continue;
         int client = accept4(server, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
@@ -269,7 +346,7 @@ static int serve_clients(int server, int signals, const sigset_t *child_mask)
                 close(signals);
                 signal(SIGTERM, SIG_DFL);
                 if (sigprocmask(SIG_SETMASK, child_mask, NULL) < 0) _exit(1);
-                serve(client);
+                serve(client, slot);
                 _exit(0);
             }
             if (child < 0) (void)send_event(client, WINDOW_ERROR, (uint32_t)errno, 0);
@@ -291,6 +368,11 @@ int main(void)
         fprintf(stderr, "window socket needs an absolute path in a private, owned directory\n");
         return EXIT_FAILURE;
     }
+    provider_budget = al_window_parse_budget(getenv("AGENTLANG_WINDOW_PROVIDER_BUDGET"),
+                                             AL_WINDOW_PROVIDER_BUDGET_DEFAULT);
+    arena_reserved = mmap(NULL, CLIENTS_MAX * sizeof *arena_reserved, PROT_READ | PROT_WRITE,
+                          MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (arena_reserved == MAP_FAILED) { perror("map window budget"); return EXIT_FAILURE; }
     sigset_t mask, child_mask;
     sigemptyset(&mask);
     sigaddset(&mask, SIGINT);

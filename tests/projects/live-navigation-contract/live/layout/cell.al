@@ -1,0 +1,3 @@
+cell world {
+    state: World;
+}

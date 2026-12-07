@@ -23,6 +23,7 @@ typedef struct {
     unsigned kind; /* zero is free; generation survives release */
     uint32_t gen;
     int fd;
+    int aux_fd; /* provider-private storage beside fd, or -1 */
     int accept_error, saved_accept_error;
     int process_fds[3], process_status;
     bool process_ready;
@@ -69,6 +70,11 @@ typedef struct al_resources {
  * Lookup borrows the fd until close; providers may not cache or export it. */
 al_handle_t al_resource_adopt(al_ctx_t *ctx, unsigned kind, int fd);
 int al_resource_fd(al_ctx_t *ctx, unsigned kind, al_handle_t h);
+/* Like adopt, and also transfers aux, a second provider-private descriptor
+ * (aux < 0 for none). The slot closes both exactly once, whenever it releases
+ * fd: close, commit of a trial close, rollback of a trial adopt or teardown. */
+al_handle_t al_resource_adopt_aux(al_ctx_t *ctx, unsigned kind, int fd, int aux);
+int al_resource_aux_fd(al_ctx_t *ctx, unsigned kind, al_handle_t h);
 bool al_resource_close(al_ctx_t *ctx, unsigned kind, al_handle_t h);
 
 /* One serialized probation or exec at a time. */
