@@ -23,6 +23,33 @@ class ScriptDetectionTests(unittest.TestCase):
             self.assertEqual(len(runner.script_labels(tools)), 4)
             tools.update(bun="/bun", deno="/deno")
             self.assertEqual(len(runner.script_labels(tools)), 12)
+            self.assertEqual(len(runner.script_labels(tools, sweep_mode=True)), 6)
+            self.assertTrue(all(label.endswith("(matched)") for label in runner.script_labels(tools, True)))
+
+    def test_sweep_commands_and_iteration_counts_use_each_runtime_size(self):
+        tools = {"node": "/node", "bun": "/bun", "deno": "/deno", "tsc": "/tsc"}
+        case = runner.Case(50_000, 5133, 1, 1, 1, 1, 1, 1, 200)
+        warmup, samples = runner.script_iterations(100, case.work_units, 200, 20)
+        self.assertEqual((warmup, samples), (100, 10))
+        self.assertEqual(runner.script_iterations(100, 10_000, 2, 1), (1, 1))
+        commands = runner.script_commands(Path('/tmp/example'), tools, Path('/tmp/upstream'),
+                                          "sieve", case, True, warmup, samples)
+        self.assertEqual(set(commands), set(runner.script_labels(tools, True)))
+        for command in commands.values():
+            self.assertEqual(command[-4:], ["50000", "5133", "100", "10"])
+
+    def test_sweep_report_checks_script_samples(self):
+        case = runner.Case(50_000, 5133, 1, 1, 1, 1, 1, 1, 200)
+        label = "Node.js JavaScript (matched)"
+        sample = {"result": 5133, "result_final": 5133, "ns_per_step": [10],
+                  "steady_ns": [10, 11], "cold_process_ns": 100, "peak_rss_kib": 20,
+                  "warmup_stable": False}
+        with mock.patch.object(runner, "script_sample", return_value=sample):
+            report = runner.measure("sieve", case, {label: ["rss", "node"]}, [label], 1, [], None, [label], 2)
+        self.assertEqual(report["scripts"][label]["runs"], [sample])
+        self.assertEqual(report["median_ns"][label], 10)
+        with mock.patch.object(runner, "script_sample", return_value=sample), self.assertRaisesRegex(ValueError, "sample count"):
+            runner.measure("sieve", case, {label: ["rss", "node"]}, [label], 1, [], None, [label], 1)
 
 
 @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT"), "requires the pinned AWFY checkout")
@@ -88,6 +115,25 @@ class ScriptBenchmarkTests(unittest.TestCase):
                             probe = last["probe"]
                             expected_sink = (((probe["previous_sink"] ^ probe["checksum"]) * 16777619) ^ alt_size) & 0xffffffff
                             self.assertEqual(probe["sink"], expected_sink)
+
+    def test_matched_sweep_sizes_on_every_runtime(self):
+        for tool in self.runtimes:
+            for source in self.sources:
+                for name, size, expected in (("sieve", 50_000, 5133), ("queens", 12, 1),
+                                             ("mandelbrot", 220, 639352)):
+                    with self.subTest(runtime=tool, source=source.suffix, name=name):
+                        sample = runner.script_sample(self.command(tool, source, name, "matched", size, expected, 1, 1))
+                        self.assertEqual((sample["result"], sample["result_final"]), (expected, expected))
+
+    def test_largest_sieve_sweep_size_against_independent_oracle(self):
+        size = 32 * 1024**2
+        expected, _ = runner.sweep.sieve_oracle(size)
+        for tool in self.runtimes:
+            for source in self.sources:
+                with self.subTest(runtime=tool, source=source.suffix):
+                    command = self.command(tool, source, "sieve", "matched", size, expected, 1, 1)
+                    result = subprocess.run([*command, "--verify-only"], capture_output=True, text=True, check=True)
+                    self.assertEqual(json.loads(result.stdout)["result"], expected)
 
     def test_node_optimized_code_still_uses_a_new_runtime_input(self):
         command = self.command("node", self.sources[0], "sieve", "matched", 5000, 669, 500, 1)

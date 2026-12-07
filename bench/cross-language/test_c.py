@@ -76,8 +76,8 @@ class NativeBenchmarkTests(unittest.TestCase):
                                         "--samples", "1", "--warmup", "2", "--validate", "1"))
 
     def test_matched_variants_validate_runtime_sizes_before_and_after_batches(self):
-        cases = {"sieve": ((1, 0), (30, 10), (5000, 669)),
-                 "queens": ((1, 1), (2, 0), (4, 1), (8, 1)),
+        cases = {"sieve": ((1, 0), (30, 10), (5000, 669), (50_000, 5133)),
+                 "queens": ((1, 1), (2, 0), (4, 1), (8, 1), (12, 1)),
                  "mandelbrot": ((1, 128), (130, 232154))}
         for name, inputs in cases.items():
             for label, (mode, so) in self.variants[name].items():
@@ -87,11 +87,9 @@ class NativeBenchmarkTests(unittest.TestCase):
                         self.assertEqual((sample["result"], sample["result_final"]), (expected, expected))
                         self.assertEqual((sample["validate_steps"], sample["steps"], sample["samples"]), (1, 3, 1))
 
-    def test_size_outside_fixed_reference_capacity_is_rejected(self):
-        for name, size in (("sieve", 5001), ("queens", 9)):
+    def test_size_outside_native_capacity_is_rejected(self):
+        for name, size in (("sieve", 32 * 1024**2 + 1), ("queens", 13)):
             for label, (mode, so) in self.variants[name].items():
-                if mode != "ref":
-                    continue
                 with self.subTest(workload=name, variant=label):
                     with self.assertRaises(subprocess.CalledProcessError):
                         self.sample(mode, so, size)
@@ -204,6 +202,16 @@ class RunnerReportTests(unittest.TestCase):
                     self.assertAlmostEqual(workload["agentlang_c_ratio"][key],
                                            workload["median_ns"][f"agentlang ({cc})"] /
                                            workload["median_ns"][f"C ({cc} -O{level})"])
+
+    def test_sweep_rejects_mismatches_before_and_after_measurement(self):
+        case = runner.measurement_cases("sieve", True, 2, 2)[1]
+        self.assertEqual((case.size, case.expected), (50_000, 5133))
+        for before, after in ((669, 5133), (5133, 669)):
+            sample = {"result": before, "result_final": after, "ns_per_step": [1]}
+            with self.subTest(before=before, after=after), \
+                    mock.patch.object(runner, "output", return_value=json.dumps(sample)), \
+                    self.assertRaisesRegex(ValueError, "sieve 50000 Python: expected 5133"):
+                runner.measure("sieve", case, {"Python": ["python"]}, ["Python"], 1, [], None)
 
 
 if __name__ == "__main__":

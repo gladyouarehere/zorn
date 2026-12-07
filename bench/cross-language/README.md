@@ -42,6 +42,54 @@ The JSON records the Zig version, target and compiler flags, source digests, and
 
 The JSON reports `agentlang_c_ratio` for each workload: agentlang built with GCC or Clang at `-O2` divided by its same-compiler C baseline at `-O2` and separately at `-O3`. Ratios greater than one mean agentlang took longer. `-O3` is an optimization reference, not the backend's shipping optimization level.
 
+### Multi-size scaling
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --sweep > sweep.json
+```
+
+The sweep uses runtime sizes with one build per workload and implementation. Every
+size runs the same balanced rotation, including agentlang, C, C++, Rust, Zig, Go,
+Java, JavaScript, TypeScript, and Python. It uses matched C++, Java, JavaScript and TypeScript because their upstream Sieve and Queens
+entry points have fixed sizes. Python calls the upstream Sieve kernel with a
+bytearray, uses a size-aware Queens port, and calls the upstream Mandelbrot kernel.
+The single-size command still runs the original upstream entries.
+
+| Workload | Sizes | Unit of work | Independent oracle |
+|---|---|---|---|
+| Sieve | 5,000, 50,000, 500,000, 5,000,000, 33,554,432 flags | Flag fills, reads, and marking stores | Odd-only prime sieve that starts marking at each prime's square |
+| Queens | 4, 8, 10, 12 rows and columns | Candidate row checks over ten first-solution searches | Bit-mask search with projected diagonals, counting the row checks of the timed traversal |
+| Mandelbrot | 130, 220, 500, 1,000 pixels per side | Escape-loop iterations | AWFY recurrence with a direct sum of escaped bit weights and an iteration count |
+
+The runner computes each oracle checksum and work count outside the timers. It
+compares the checksums collected before warmup and after timing against the
+oracle for that size and aborts on a mismatch. Native Sieve resets exactly the active
+prefix on each call. Java and Python allocate a new flag buffer per call. Native,
+Python, and Java iteration budgets shrink in proportion to work above the
+historical input, with a minimum of one. The Java stability fields remain
+important at larger sizes, where the warmup cap can be too short to establish
+stability. Script warmup and sample counts scale by the same work ratio. The
+runner reports the required multiple when `--rounds` cannot form a full rotation.
+
+The sweep's JSON schema is identified by `sweep.schema_version: 1`. The top-level
+`sweep.cpu_caches` records the selected Linux CPU's data and unified caches,
+including `level`, `type`, and `capacity_bytes` when sysfs exposes those values.
+Each `workloads.<name>` contains:
+
+| Field | Contents |
+|---|---|
+| `work_unit` | `flag_operations`, `candidate_row_checks`, or `escape_iterations` |
+| `points` | Ordered by size. Each point has the single-size report fields (including `expected`, `order`, raw `ns_per_invocation`, `median_ns`, ratios, and Go, Java and script telemetry), plus `work_units` and `working_set_bytes`. The latter is the native Sieve flag footprint and is `null` for Queens and Mandelbrot; JavaScript array storage can be larger. Per-point batch budgets include Java and scripts in sweep mode. |
+| `fits` | Per-implementation ordinary least squares fit of median nanoseconds against work units. Reports `intercept_ns`, `ns_per_work_unit`, and `r_squared` (`null` for constant timing). |
+| `intervals` | Each adjacent pair's `from_size`, `to_size`, and per-implementation `ns_per_work_unit` (change in median time divided by change in work). `crossed_cache_levels` lists capacities at least as large as the starting footprint and smaller than the ending footprint. It is `null` when there is no footprint estimate or cache data. |
+
+Compare the fitted intercepts for fixed per-call cost, including cell entry and
+guard dispatch, and the slopes for incremental loop cost. The intercept is an
+extrapolation that includes all fixed work in the invocation. Examine the
+interval slopes around the selected CPU's L1, L2, and L3 capacities for changes
+that a single global fit can hide. The cache annotations describe nominal
+capacity crossings. Timing and JVM effects can also change the slopes.
+
 ### Java
 
 Each Java sample is a fresh JVM. The report keeps three views separate in each workload's `java` object:
@@ -255,9 +303,9 @@ batches across implementations.
   invocation timers for Java and Storage. It compares round 0 with the median
   of subsequent rounds and flags spikes above 25%.
 
-- **C baseline:** ISO C17 references use the same inline array/board layouts and checksum outputs as the native ports, built by GCC and, when available, Clang. `-O2` uses the full generated-C flags (`-std=c17 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off` and warning flags); `-O3` changes only the optimization level. The host supplies the input size after initialization, before validation and timing, to both cell and reference state. Sieve supports sizes 1–5,000 and Queens 1–8. Upstream C++ Sieve and Queens remain fixed at 5,000 and eight.
+- **C baseline:** ISO C17 references use the same inline array/board layouts and checksum outputs as the native ports, built by GCC and, when available, Clang. `-O2` uses the full generated-C flags (`-std=c17 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off` and warning flags); `-O3` changes only the optimization level. The host supplies the input size after initialization, before validation and timing, to both cell and reference state. Matched native Sieve supports sizes 1–33,554,432 and Queens 1–12. Upstream C++ Sieve and Queens remain fixed at 5,000 and eight.
 - **Repeated work:** The C Queens kernel reads a C17 volatile local size for each solve, so all ten board resets and solutions remain observable to the optimizer without nonstandard assembly. All ports consume the result, and all matched Queens ports check the written board.
 - **Visibility and linkage parity:** C++ shared objects (`C++ (upstream)` and `C++ (matched)`) compile with `-O2 -ffp-contract=off -fPIC -shared -fvisibility=hidden` (matching agentlang's hidden visibility so recursive C++ calls do not pay `@plt` overhead). Rust compiles with `-C opt-level=2 -C relocation-model=pic --crate-type=staticlib` and links statically into its reference DSO. Zig compiles with `-target native -mcpu baseline -fPIC -fcompiler-rt` in both ReleaseSafe and ReleaseFast, then links statically into the same hidden-visibility adapter; its archive symbols are hidden with `--exclude-libs,ALL`.
-- **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, and per-solve `new[]`/`delete[]` in Queens). `C++ (matched)`, Rust and Zig use the same inline stack structures and direct `uint64_t` checksum return as agentlang.
-- **Dead-store prevention:** The Queens ports and `C++ (matched)` verify every written `queen_rows[0..8]` entry (`>= 0` and column sum `== 28`) on every solve; Rust, Zig and `C++ (matched)` additionally use optimization barriers around the board reset and solve.
+- **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, and per-solve `new[]`/`delete[]` in Queens). Matched native implementations keep Sieve flags in benchmark state and Queens boards on the stack, and report a direct `uint64_t` checksum.
+- **Dead-store prevention:** The matched Queens ports observe every active `queen_rows` entry (`>= 0` and column sum `== size * (size - 1) / 2`) on every solve. Rust, Zig, and `C++ (matched)` also use optimization barriers around the board reset and solve.
 - **Safety:** Both agentlang variants run through guarded cell entry with bounds checks, integer overflow checks, stack checks, and safepoints enabled. Zig ReleaseSafe enables runtime safety checks; ReleaseFast disables them. Differences between these modes also include compiler optimization effects, so they do not isolate an exact cost of agentlang's checks or guard. The separate [steady-state ablation](../steady/NOTES.md#variants-attributing-the-overhead) measures individual agentlang check variants.

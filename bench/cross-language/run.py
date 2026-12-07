@@ -13,13 +13,14 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(ROOT / "bench/steady"))
+sys.path[:0] = [str(HERE), str(ROOT / "bench/steady")]
 import go_bench
 import steady
+import sweep
 
 UPSTREAM = "715573ac44d59a449eea593ceb3709fcb6b0cbf1"
 # Size, upstream verification result, native steps, native warmup, python steps, python warmup.
@@ -41,6 +42,18 @@ TYPESCRIPT_FLAGS = ["--target", "es2022", "--module", "nodenext", "--lib", "es20
                     "--skipLibCheck", "--noEmitOnError"]
 
 
+class Case(NamedTuple):
+    size: int
+    expected: int
+    native_steps: int
+    native_warmup: int
+    python_steps: int
+    python_warmup: int
+    java_warmup: int
+    java_samples: int
+    work_units: int | None = None
+
+
 def java_tools():
     return {name: shutil.which(name) for name in ("java", "javac")}
 
@@ -49,10 +62,11 @@ def script_tools():
     return {name: shutil.which(name) for name in ("node", "bun", "deno", "tsc")}
 
 
-def script_labels(tools):
+def script_labels(tools, sweep_mode=False):
     return [f"{runtime} {language} ({variant})"
             for tool, runtime in (("node", "Node.js"), ("bun", "Bun"), ("deno", "Deno")) if tools[tool]
-            for language in ("JavaScript", "TypeScript") for variant in ("upstream", "matched")]
+            for language in ("JavaScript", "TypeScript")
+            for variant in (("matched",) if sweep_mode else ("upstream", "matched"))]
 
 
 def script_command(launcher, tools, tool, source, upstream, name, variant, size, expected, warmup, samples):
@@ -60,6 +74,24 @@ def script_command(launcher, tools, tool, source, upstream, name, variant, size,
              if tool == "deno" else [])
     return [launcher, tools[tool], *flags, source, upstream / "benchmarks/JavaScript",
             name, variant, str(size), str(expected), str(warmup), str(samples)]
+
+
+def script_commands(out, tools, upstream, name, case, sweep_mode, warmup, samples):
+    commands = {}
+    for tool, runtime in (("node", "Node.js"), ("bun", "Bun"), ("deno", "Deno")):
+        if not tools[tool]:
+            continue
+        for language, source in (("JavaScript", out / "CrossLanguageScript.cjs"),
+                                 ("TypeScript", HERE / "CrossLanguageScript.cts")):
+            for variant in (("matched",) if sweep_mode else ("upstream", "matched")):
+                label = f"{runtime} {language} ({variant})"
+                commands[label] = script_command(out / "storage_rss", tools, tool, source, upstream,
+                                                  name, variant, case.size, case.expected, warmup, samples)
+    return commands
+
+
+def script_iterations(base_work, case_work, warmup, samples):
+    return tuple(max(1, count * min(base_work, case_work) // case_work) for count in (warmup, samples))
 
 
 def script_sample(command):
@@ -139,14 +171,46 @@ def rotation(languages, round_number):
     return order[offset:] + order[:offset]
 
 
-def python_sample(upstream, name, size=None):
+def python_queens(size):
+    def solve():
+        rows = [True] * size
+        maxs = [True] * (2 * size)
+        mins = [True] * (2 * size)
+        columns = [-1] * size
+
+        def place(column):
+            for row in range(size):
+                maximum, minimum = column + row, column + size - 1 - row
+                if rows[row] and maxs[maximum] and mins[minimum]:
+                    columns[row] = column
+                    rows[row] = maxs[maximum] = mins[minimum] = False
+                    if column + 1 == size or place(column + 1):
+                        return True
+                    rows[row] = maxs[maximum] = mins[minimum] = True
+            return False
+
+        return place(0) and all(column >= 0 for column in columns) and sum(columns) == size * (size - 1) // 2
+
+    return all(solve() for _ in range(10))
+
+
+def python_sample(upstream, name, size=None, steps=None, warmup=None, sweep_mode=False):
     from importlib import import_module
     sys.path.insert(0, str(upstream / "benchmarks/Python"))
-    default_size, _, _, _, steps, warmup = CASES[name]
+    default_size, _, _, _, default_steps, default_warmup = CASES[name]
     size = default_size if size is None else size
+    steps = default_steps if steps is None else steps
+    warmup = default_warmup if warmup is None else warmup
     obj = getattr(import_module(name), name.title())()
     # Mandelbrot's generic benchmark() is a stub. This is the kernel its own verifier calls.
-    kernel = (lambda: obj._mandelbrot(size)) if name == "mandelbrot" else obj.benchmark
+    if name == "mandelbrot":
+        kernel = lambda: obj._mandelbrot(size)
+    elif sweep_mode and name == "sieve":
+        kernel = lambda: obj._sieve(bytearray(b"\1") * size, size)
+    elif sweep_mode and name == "queens":
+        kernel = lambda: python_queens(size)
+    else:
+        kernel = obj.benchmark
     before = kernel()
     for _ in range(warmup):
         kernel()
@@ -157,8 +221,7 @@ def python_sample(upstream, name, size=None):
     return {"result": int(before), "result_final": int(after), "ns_per_step": [elapsed / steps]}
 
 
-def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, workloads=None,
-          scripts=None, script_warmup=1000, script_samples=100):
+def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=None):
     include = ROOT / "runtime/include"
     host = out / "bench_host"
     sources = [ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
@@ -167,30 +230,31 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, worklo
            ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
     output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", out / "storage_rss")
     go, go_build = go_bench.build(out)
-    commands, artifacts = {}, {}
-    if scripts is not None:
-        output(scripts["tsc"], *TYPESCRIPT_FLAGS, "--outDir", out, HERE / "CrossLanguageScript.cts")
-        launcher = out / "storage_rss"
+    binaries, artifacts = {}, {}
+    classes = None
     if all(java.values()):
         classes = out / "java"
         classes.mkdir()
         source = upstream / "benchmarks/Java/src"
         output(java["javac"], "-d", classes, *(source / f"{name}.java"
                for name in ("Benchmark", "Sieve", "Queens", "Mandelbrot")), HERE / "CrossLanguageJava.java")
-    for name, (size, expected, native_steps, native_warmup, _, _) in CASES.items():
+    for name, (size, expected, *_) in CASES.items():
         if workloads is not None and name not in workloads:
             continue
-        native = {}
+        native = binaries[name] = {}
         artifacts[name] = {}
-        for cc in (("gcc", "clang") if has_clang else ("gcc",)):
+        for cc in compilers:
             label = f"agentlang ({cc})"
             bundle = out / f"{name}-{cc}.albundle"
-            output(cli, "--json", "build", HERE / (name + ".al"), "-o", bundle, env={**os.environ, "CC": cc})
+            try:
+                output(cli, "--json", "build", HERE / (name + ".al"), "-o", bundle, env={**os.environ, "CC": cc})
+            except subprocess.CalledProcessError as error:
+                raise RuntimeError(f"{name} {label}: {error.output}") from error
             manifest = json.loads((bundle / "manifest.json").read_text())
             artifacts[name][cc] = {k: manifest[k] for k in ("ir_hash", "bundle_hash", "compiler_version", "build")}
             native[label] = ("step", bundle / manifest["binary"])
 
-        for cc in (("gcc", "clang") if has_clang else ("gcc",)):
+        for cc in compilers:
             for level in (2, 3):
                 label = f"C ({cc} -O{level})"
                 so = out / f"{name}-{cc}-O{level}-c.so"
@@ -202,10 +266,11 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, worklo
         output("rustc", *RUST_FLAGS, HERE / (name + ".rs"), "-o", rust_lib)
 
         cpp_variants = [
-            ("C++ (upstream)", f"{name}-cpp-upstream.so", [f"-DAWFY_{name.upper()}"]),
             ("C++ (matched)", f"{name}-cpp-matched.so", [f"-DAWFY_MATCHED_{name.upper()}"]),
             ("Rust", f"{name}-rust.so", ["-DAWFY_KERNEL", str(rust_lib)]),
         ]
+        if not sweep_mode:
+            cpp_variants.append(("C++ (upstream)", f"{name}-cpp-upstream.so", [f"-DAWFY_{name.upper()}"]))
         for mode in ZIG_MODES:
             zig_lib = out / f"lib{name}_zig_{mode}.a"
             output("zig", "build-lib", *ZIG_FLAGS, "-O", mode, "--cache-dir", out / "zig-cache",
@@ -221,31 +286,133 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, worklo
                    HERE / "reference.cpp", *extra, "-o", so)
             native[label] = ("ref", so)
 
-        commands[name] = {
-            label: [host, mode, so, "--steps", str(native_steps), "--samples", "1",
-                    "--warmup", str(native_warmup), "--validate", "1", "--size", str(size)]
-            for label, (mode, so) in native.items()
-        }
-        commands[name]["Python"] = [sys.executable, "-IB", __file__, "--python-sample", str(upstream), name]
-        commands[name]["Go"] = [go, name, str(size), str(expected), str(native_warmup), str(native_steps), "1"]
-        if all(java.values()):
-            for variant in ("upstream", "matched"):
-                commands[name][f"Java ({variant})"] = [
-                    java["java"], *JAVA_FLAGS, "-cp", classes, "CrossLanguageJava",
-                    name, variant, str(size), str(expected), str(java_warmup), str(java_samples),
-                ]
-        if scripts is not None:
-            for tool, runtime in (("node", "Node.js"), ("bun", "Bun"), ("deno", "Deno")):
-                if not scripts[tool]:
-                    continue
-                for language, source in (("JavaScript", out / "CrossLanguageScript.cjs"),
-                                         ("TypeScript", HERE / "CrossLanguageScript.cts")):
-                    for variant in ("upstream", "matched"):
-                        label = f"{runtime} {language} ({variant})"
-                        commands[name][label] = script_command(launcher, scripts, tool, source, upstream,
-                                                               name, variant, size, expected,
-                                                               script_warmup, script_samples)
+    return host, binaries, classes, go, artifacts, go_build
+
+
+def measurement_cases(name, sweep_mode, java_warmup, java_samples):
+    size, expected, *counts = CASES[name]
+    counts.extend([java_warmup, java_samples])
+    if not sweep_mode:
+        return [Case(size, expected, *counts)]
+
+    oracle = sweep.ORACLES[name]
+    points = {n: oracle(n) for n in sweep.SIZES[name]}
+    base_expected, base_work = points[size]
+    if base_expected != expected:
+        raise ValueError(f"{name} {size}: independent oracle returned {base_expected}, expected {expected}")
+    return [
+        Case(n, checksum, *(max(1, count * min(base_work, work) // work) for count in counts), work)
+        for n, (checksum, work) in points.items()
+    ]
+
+
+def case_commands(host, native, classes, go, java, upstream, name, case, sweep_mode):
+    commands = {
+        label: [host, mode, so, "--steps", str(case.native_steps), "--samples", "1",
+                "--warmup", str(case.native_warmup), "--validate", "1", "--size", str(case.size)]
+        for label, (mode, so) in native.items()
+    }
+    commands["Python"] = [sys.executable, "-IB", __file__, "--python-sample", upstream, name]
+    if sweep_mode:
+        commands["Python"].extend([str(case.size), str(case.python_steps), str(case.python_warmup)])
+    commands["Go"] = [go, name, str(case.size), str(case.expected),
+                      str(case.native_warmup), str(case.native_steps), "1"]
+    if classes is not None:
+        for variant in (("matched",) if sweep_mode else ("upstream", "matched")):
+            commands[f"Java ({variant})"] = [
+                java["java"], *JAVA_FLAGS, "-cp", classes, "CrossLanguageJava", name, variant,
+                str(case.size), str(case.expected), str(case.java_warmup), str(case.java_samples),
+            ]
+    return commands
+
+
+def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, workloads=None):
+    """Build the single-size commands used by the benchmark auditor."""
+    host, binaries, classes, go, artifacts, go_build = build_artifacts(
+        out, upstream, cli, ["gcc", "clang"] if has_clang else ["gcc"], java, False, workloads)
+    commands = {
+        name: case_commands(host, native, classes, go, java, upstream, name,
+                            Case(*CASES[name], java_warmup, java_samples), False)
+        for name, native in binaries.items()
+    }
     return commands, artifacts, go_build
+
+
+def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
+            script_languages=(), script_samples=None):
+    samples = {lang: [] for lang in languages}
+    java_runs = {lang: [] for lang in languages if lang.startswith("Java ")}
+    script_runs = {lang: [] for lang in script_languages}
+    go_runs = []
+    orders = []
+    for i in range(rounds):
+        order = rotation(languages, i)
+        orders.append(order)
+        for lang in order:
+            try:
+                if lang in java_runs:
+                    sample = java_sample(commands[lang])
+                    java_runs[lang].append(sample)
+                elif lang in script_runs:
+                    sample = script_sample(commands[lang])
+                    if len(sample["steady_ns"]) != script_samples:
+                        raise ValueError(f"{name} {case.size} {lang}: incorrect sample count")
+                    script_runs[lang].append(sample)
+                elif lang == "Go":
+                    sample = go_bench.sample(commands[lang], rss_launcher)
+                    go_runs.append(sample)
+                else:
+                    sample = json.loads(output(*commands[lang]))
+            except subprocess.CalledProcessError as error:
+                raise RuntimeError(f"{name} {case.size} {lang}: {error.output}") from error
+            if sample.get("result") != case.expected or sample.get("result_final") != case.expected:
+                raise ValueError(f"{name} {case.size} {lang}: expected {case.expected}, got {sample}")
+            samples[lang].append(sample["ns_per_step"][0])
+    medians = {lang: statistics.median(xs) for lang, xs in samples.items()}
+    report = {
+        "size": case.size,
+        "expected": case.expected,
+        "steps_per_sample": {"native": case.native_steps, "Python": case.python_steps},
+        "warmup_steps": {"native": case.native_warmup, "Python": case.python_warmup},
+        "order": orders,
+        "ns_per_invocation": samples,
+        "median_ns": medians,
+        "agentlang_c_ratio": {
+            f"agentlang ({cc}) / C ({cc} -O{level})":
+                medians[f"agentlang ({cc})"] / medians[f"C ({cc} -O{level})"]
+                if medians[f"C ({cc} -O{level})"] else None
+            for cc in compilers for level in (2, 3)
+        },
+        "java": {
+            lang: {
+                "cold_process_ns": stats([run["cold_process_ns"] for run in runs]),
+                "warm_ns": stats([ns for run in runs for ns in run["steady_ns"]]),
+                "stable_runs": sum(run["warmup_stable"] for run in runs),
+                "runs": runs,
+            }
+            for lang, runs in java_runs.items()
+        },
+    }
+    if go_runs:
+        report["go"] = {
+            "cold_startup_ns": stats([run["cold_startup_ns"] for run in go_runs]),
+            "cold_process_ns": stats([run["cold_process_ns"] for run in go_runs]),
+            "peak_rss_kib": stats([run["peak_rss_kib"] for run in go_runs]),
+            "runs": go_runs,
+        }
+    if script_runs:
+        report["scripts"] = {
+            lang: {
+                "command": [str(part) for part in commands[lang][1:]],
+                "cold_process_ns": stats([run["cold_process_ns"] for run in runs]),
+                "warm_ns": stats([ns for run in runs for ns in run["steady_ns"]]),
+                "peak_rss_kib": stats([run["peak_rss_kib"] for run in runs]),
+                "stable_runs": sum(run["warmup_stable"] for run in runs),
+                "runs": runs,
+            }
+            for lang, runs in script_runs.items()
+        }
+    return report
 
 
 def conditions(cpu):
@@ -257,35 +424,45 @@ def conditions(cpu):
 
 
 def run():
-    has_clang = shutil.which("clang") is not None
+    compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
     java = java_tools()
     scripts = script_tools()
-    languages = (["agentlang (gcc)", "agentlang (clang)"] if has_clang else ["agentlang (gcc)"]) + [
-        *[f"C ({cc} -O{level})" for cc in (("gcc", "clang") if has_clang else ("gcc",))
-          for level in (2, 3)],
-        "C++ (upstream)", "C++ (matched)", "Rust", *(f"Zig ({mode})" for mode in ZIG_MODES), "Python", "Go"
-    ]
-    if all(java.values()):
-        languages += ["Java (upstream)", "Java (matched)"]
-    script_languages = script_labels(scripts)
-    languages += script_languages
-    n_langs = len(languages)
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("upstream", type=Path, help="local Are We Fast Yet? checkout")
     p.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
     p.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
-    p.add_argument("--rounds", type=int, default=2 * n_langs)
+    p.add_argument("--sweep", action="store_true", help="measure multiple verified sizes for each workload")
+    p.add_argument("--rounds", type=int, help="balanced rounds per size (default: twice the implementation count)")
     p.add_argument("--java-warmup", type=int, default=1000, help="maximum Java warmup iterations (including the first)")
     p.add_argument("--java-samples", type=int, default=100, help="warm Java invocations per process")
     p.add_argument("--script-warmup", type=int, default=1000, help="maximum script warmup invocations, including the first")
     p.add_argument("--script-samples", type=int, default=100, help="warm script invocations per process")
     p.add_argument("--workload", choices=CASES, action="append", help="select workloads (default: all)")
     args = p.parse_args()
-    if not scripts["node"] or not scripts["tsc"]:
-        p.error("Node.js and the TypeScript compiler are required")
+    if "gcc" not in compilers:
+        p.error("gcc is required")
     if not shutil.which("go"):
         p.error("missing tool: go (use bench/docker/run.sh)")
+    if not scripts["node"] or not scripts["tsc"]:
+        p.error("Node.js and the TypeScript compiler are required")
+    if args.sweep and not all(java.values()):
+        p.error("--sweep requires both java and javac")
+    languages = [f"agentlang ({cc})" for cc in compilers] + [
+        f"C ({cc} -O{level})" for cc in compilers for level in (2, 3)
+    ]
+    if not args.sweep:
+        languages.append("C++ (upstream)")
+    languages += ["C++ (matched)", "Rust", *(f"Zig ({mode})" for mode in ZIG_MODES), "Python", "Go"]
+    if all(java.values()):
+        if not args.sweep:
+            languages.append("Java (upstream)")
+        languages.append("Java (matched)")
+    script_languages = script_labels(scripts, args.sweep)
+    languages += script_languages
+    n_langs = len(languages)
+    if args.rounds is None:
+        args.rounds = 2 * n_langs
     if args.rounds < n_langs or args.rounds % n_langs:
         p.error(f"--rounds must be a positive multiple of {n_langs} for balanced ordering")
     if args.java_warmup < 1 or args.java_samples < 1:
@@ -312,7 +489,7 @@ def run():
     for tool in ("bun", "deno"):
         if scripts[tool]:
             tools[tool] = output(scripts[tool], "--version")
-    if has_clang:
+    if "clang" in compilers:
         tools["clang"] = output("clang", "--version").splitlines()[0]
     if all(java.values()):
         tools.update({name: output(path, "-version", stderr=subprocess.STDOUT).splitlines()[0]
@@ -344,84 +521,45 @@ def run():
                     "warmup_max_iterations": args.script_warmup, "warm_invocations": args.script_samples},
         "workloads": {},
     }
+    cases = {name: measurement_cases(name, args.sweep, args.java_warmup, args.java_samples)
+             for name in CASES if not args.workload or name in args.workload}
+    if args.sweep:
+        caches = sweep.data_caches(args.cpu)
+        data["sweep"] = {"schema_version": 1, "cpu_caches": caches}
     with tempfile.TemporaryDirectory(prefix="al-awfy-") as tmp:
         os.sched_setaffinity(0, {args.cpu})
         out = Path(tmp)
-        commands, data["bundles"], data["go"] = build(out, upstream, args.agentlang.resolve(), has_clang,
-                                                      java, args.java_warmup, args.java_samples, args.workload,
-                                                      scripts, args.script_warmup, args.script_samples)
+        host, binaries, classes, go, data["bundles"], data["go"] = build_artifacts(
+            out, upstream, args.agentlang.resolve(), compilers, java, args.sweep, args.workload)
+        output(scripts["tsc"], *TYPESCRIPT_FLAGS, "--outDir", out, HERE / "CrossLanguageScript.cts")
         data["tools"]["go"] = data["go"]["version"]
         data["conditions_before"] = conditions(args.cpu)
-        for name, (size, expected, native_steps, native_warmup, python_steps, python_warmup) in CASES.items():
-            if args.workload and name not in args.workload:
-                continue
-            samples = {lang: [] for lang in languages}
-            java_runs = {lang: [] for lang in languages if lang.startswith("Java ")}
-            script_runs = {lang: [] for lang in script_languages}
-            go_runs = []
-            orders = []
-            for i in range(args.rounds):
-                order = rotation(languages, i)
-                orders.append(order)
-                for lang in order:
-                    if lang in java_runs:
-                        sample = java_sample(commands[name][lang])
-                        java_runs[lang].append(sample)
-                    elif lang in script_runs:
-                        sample = script_sample(commands[name][lang])
-                        if len(sample["steady_ns"]) != args.script_samples:
-                            raise ValueError(f"{name} {lang}: incorrect sample count")
-                        script_runs[lang].append(sample)
-                    elif lang == "Go":
-                        sample = go_bench.sample(commands[name][lang], out / "storage_rss")
-                        go_runs.append(sample)
-                    else:
-                        sample = json.loads(output(*commands[name][lang]))
-                    if sample.get("result") != expected or sample.get("result_final") != expected:
-                        raise ValueError(f"{name} {lang}: expected {expected}, got {sample}")
-                    samples[lang].append(sample["ns_per_step"][0])
-            medians = {lang: statistics.median(xs) for lang, xs in samples.items()}
-            data["workloads"][name] = {
-                "size": size,
-                "expected": expected,
-                "steps_per_sample": {"native": native_steps, "Python": python_steps},
-                "warmup_steps": {"native": native_warmup, "Python": python_warmup},
-                "order": orders,
-                "ns_per_invocation": samples,
-                "median_ns": medians,
-                "go": {
-                    "cold_startup_ns": stats([run["cold_startup_ns"] for run in go_runs]),
-                    "cold_process_ns": stats([run["cold_process_ns"] for run in go_runs]),
-                    "peak_rss_kib": stats([run["peak_rss_kib"] for run in go_runs]),
-                    "runs": go_runs,
-                },
-                "agentlang_c_ratio": {
-                    f"agentlang ({cc}) / C ({cc} -O{level})":
-                        medians[f"agentlang ({cc})"] / medians[f"C ({cc} -O{level})"]
-                        if medians[f"C ({cc} -O{level})"] else None
-                    for cc in (("gcc", "clang") if has_clang else ("gcc",)) for level in (2, 3)
-                },
-                "java": {
-                    lang: {
-                        "cold_process_ns": stats([run["cold_process_ns"] for run in runs]),
-                        "warm_ns": stats([ns for run in runs for ns in run["steady_ns"]]),
-                        "stable_runs": sum(run["warmup_stable"] for run in runs),
-                        "runs": runs,
-                    }
-                    for lang, runs in java_runs.items()
-                },
-                "scripts": {
-                    lang: {
-                        "command": [str(part) for part in commands[name][lang][1:]],
-                        "cold_process_ns": stats([run["cold_process_ns"] for run in runs]),
-                        "warm_ns": stats([ns for run in runs for ns in run["steady_ns"]]),
-                        "peak_rss_kib": stats([run["peak_rss_kib"] for run in runs]),
-                        "stable_runs": sum(run["warmup_stable"] for run in runs),
-                        "runs": runs,
-                    }
-                    for lang, runs in script_runs.items()
-                },
-            }
+        for name, workload_cases in cases.items():
+            points = []
+            base_work = next((case.work_units for case in workload_cases if case.size == CASES[name][0]), None)
+            for case in workload_cases:
+                commands = case_commands(host, binaries[name], classes, go, java, upstream, name, case, args.sweep)
+                warmup, sample_count = args.script_warmup, args.script_samples
+                if args.sweep:
+                    warmup, sample_count = script_iterations(base_work, case.work_units, warmup, sample_count)
+                commands.update(script_commands(out, scripts, upstream, name, case, args.sweep, warmup, sample_count))
+                point = measure(name, case, commands, languages, args.rounds, compilers, out / "storage_rss",
+                                script_languages, sample_count)
+                if args.sweep:
+                    point["work_units"] = case.work_units
+                    point["working_set_bytes"] = case.size if name == "sieve" else None
+                    point["steps_per_sample"]["Java"] = case.java_samples
+                    point["warmup_steps"]["Java_max_iterations"] = case.java_warmup
+                    point["steps_per_sample"]["scripts"] = sample_count
+                    point["warmup_steps"]["script_max_iterations"] = warmup
+                points.append(point)
+            if args.sweep:
+                fits, intervals = sweep.scaling_report(points, languages, caches)
+                data["workloads"][name] = {
+                    "work_unit": sweep.WORK_UNITS[name], "points": points, "fits": fits, "intervals": intervals,
+                }
+            else:
+                data["workloads"][name] = points[0]
         data["conditions_after"] = conditions(args.cpu)
         if data["conditions_before"] != data["conditions_after"]:
             raise RuntimeError("machine settings changed during the timed runs")
@@ -430,8 +568,8 @@ def run():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) in (4, 5) and sys.argv[1] == "--python-sample":
-        size = int(sys.argv[4]) if len(sys.argv) == 5 else None
-        print(json.dumps(python_sample(Path(sys.argv[2]), sys.argv[3], size)))
+    if len(sys.argv) in (4, 5, 7) and sys.argv[1] == "--python-sample":
+        upstream, name, *numbers = sys.argv[2:]
+        print(json.dumps(python_sample(Path(upstream), name, *map(int, numbers), sweep_mode=len(numbers) == 3)))
     else:
         run()

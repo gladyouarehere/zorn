@@ -11,14 +11,15 @@ const [upstream, name, variant, sizeText, expectedText, warmupText, samplesText,
 const size = Number(sizeText), expected = Number(expectedText);
 const maxWarmup = Number(warmupText), samples = Number(samplesText);
 const probeSize = Number(probeSizeText), probeExpected = Number(probeExpectedText);
+const sizeLimit = name === 'queens' ? 12 : name === 'sieve' ? 32 * 1024 ** 2 : 2800;
 if (![7, 8, 10].includes(args.length) ||
     (mode !== undefined && mode !== '--verify-only' && mode !== '--probe') ||
     (mode === '--probe' ? args.length !== 10 || !Number.isSafeInteger(probeSize) || probeSize < 1 ||
-      probeSize > (name === 'queens' ? 8 : name === 'sieve' ? 5000 : 2800) ||
+      probeSize > sizeLimit ||
       !Number.isSafeInteger(probeExpected) || (name === 'queens' && variant === 'upstream' && probeSize !== 8)
       : args.length > 8) ||
     !['sieve', 'queens', 'mandelbrot'].includes(name) || !['upstream', 'matched'].includes(variant) ||
-    !Number.isSafeInteger(size) || size < 1 || size > (name === 'queens' ? 8 : name === 'sieve' ? 5000 : 2800) ||
+    !Number.isSafeInteger(size) || size < 1 || size > sizeLimit ||
     !Number.isSafeInteger(expected) || !Number.isSafeInteger(maxWarmup) || maxWarmup < 1 ||
     !Number.isSafeInteger(samples) || samples < 1 || (name === 'queens' && variant === 'upstream' && size !== 8)) {
   throw new Error('invalid workload, size, oracle, or iteration count');
