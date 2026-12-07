@@ -15,7 +15,7 @@ use al_syntax::{Diagnostic, FileKind, Patch, Program, diag::Severity};
 use serde_json::{Value, json};
 
 use crate::output::{Ctx, EXIT_DIAGNOSTICS, EXIT_TARGET, Failure};
-use crate::project_input::Project;
+use crate::project_input::{self, InputBudget, Project};
 use crate::reuse_store::Store;
 
 /// A source file and the label its diagnostics carry.
@@ -84,10 +84,30 @@ fn parse_input(ctx: &mut Ctx, path: &str, mut inputs: Option<&mut Vec<(PathBuf, 
         let src = read_source_recorded(ctx, path, PathBuf::from(path), inputs)?;
         return parse(ctx, &src);
     }
-    let project = crate::project_input::read_project_recorded(path, |label, metadata| {
-        if let Some(inputs) = inputs.as_deref_mut() { inputs.push((PathBuf::from(label), metadata)); }
+    if ctx.project_input_budget.is_none() {
+        ctx.project_input_budget = Some(InputBudget::from_env()?);
+    }
+    let budget = ctx.project_input_budget.as_mut().expect("project budget initialized");
+    let project = project_input::read_with_budget(path, budget, |label, metadata| {
+        if let Some(inputs) = inputs.as_deref_mut() {
+            inputs.try_reserve(1).map_err(|e| project_input::allocation(label, e))?;
+            inputs.push((PathBuf::from(label), metadata));
+        }
+        Ok(())
     })?;
-    parse_project(ctx, &project)
+    let units = project.units;
+    drop(project.manifests);
+    let result = al_syntax::parse_modules(&units, 0);
+    if !ctx.json {
+        // Keep the original text for subsequent diagnostics without cloning valid UTF-8 members.
+        for (label, bytes) in units.into_iter().flat_map(|unit| unit.members) {
+            ctx.sources.try_reserve(1).map_err(|e| project_input::allocation(&label, e))?;
+            let source = String::from_utf8(bytes)
+                .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+            ctx.sources.insert(label, source);
+        }
+    }
+    parsed(ctx, result)
 }
 
 /// The program and every library it imports compose into one program (DESIGN.md §10.6.6); unit 0

@@ -13,10 +13,13 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::output::{EXIT_TARGET, Failure};
-use crate::project_input::{self as input, Project, MAX_LIBRARIES, MAX_MANIFEST_BYTES, MAX_SOURCE_BYTES};
+use crate::project_input::{self as input, Project};
 
 const FORMAT_V1: &str = "agentlang.package/v1";
 pub const FORMAT: &str = "agentlang.package/v2";
+const MAX_MANIFEST_BYTES: usize = 65_536;
+const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
+const MAX_LIBRARIES: usize = 64;
 
 /// The `package.json` of a package directory.
 #[derive(Serialize, Deserialize)]
