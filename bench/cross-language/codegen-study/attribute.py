@@ -23,7 +23,11 @@ from audit import require_checksum
 from rotation import balanced_order
 
 COMPILERS = ("gcc", "clang")
-SIZES = {**sweep.SIZES, "sieve": (5000, 50_000, 500_000, 1_000_000)}
+SIZES = {
+    "sieve": (5000, 50_000, 500_000, 1_000_000),
+    "queens": sweep.SIZES["queens"],
+    "mandelbrot": sweep.SIZES["mandelbrot"],
+}
 POLL = r"^ *al_safepoint\(ctx, \d+u\);\n"
 STACK = r"^ *al_stack_check\(ctx, \d+u\);\n"
 ENTRY = rf"({STACK})({POLL})"
