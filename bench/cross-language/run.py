@@ -38,6 +38,8 @@ ZIG_FLAGS = ["-target", "native", "-mcpu", "baseline", "-fPIC", "-fcompiler-rt"]
 ZIG_MODES = ("ReleaseSafe", "ReleaseFast")
 ZIG_LINK_FLAGS = ["-Wl,--exclude-libs,ALL", "-Wl,-z,defs"]
 JAVA_FLAGS = ["-XX:+TieredCompilation", "-Xlog:gc:stderr:uptimemillis,level,tags"]
+TYPESCRIPT_FLAGS = ["--target", "es2022", "--module", "nodenext", "--lib", "es2022",
+                    "--skipLibCheck", "--noEmitOnError"]
 
 
 class Case(NamedTuple):
@@ -54,6 +56,80 @@ class Case(NamedTuple):
 
 def java_tools():
     return {name: shutil.which(name) for name in ("java", "javac")}
+
+
+def script_tools():
+    return {name: shutil.which(name) for name in ("node", "bun", "deno", "tsc")}
+
+
+def script_labels(tools, sweep_mode=False):
+    return [f"{runtime} {language} ({variant})"
+            for tool, runtime in (("node", "Node.js"), ("bun", "Bun"), ("deno", "Deno")) if tools[tool]
+            for language in ("JavaScript", "TypeScript")
+            for variant in (("matched",) if sweep_mode else ("upstream", "matched"))]
+
+
+def script_command(launcher, tools, tool, source, upstream, name, variant, size, expected, warmup, samples):
+    flags = (["run", f"--allow-read={HERE},{launcher.parent},{upstream}", "--allow-env=NODE_OPTIONS"]
+             if tool == "deno" else [])
+    return [launcher, tools[tool], *flags, source, upstream / "benchmarks/JavaScript",
+            name, variant, str(size), str(expected), str(warmup), str(samples)]
+
+
+def script_commands(out, tools, upstream, name, case, sweep_mode, warmup, samples):
+    commands = {}
+    for tool, runtime in (("node", "Node.js"), ("bun", "Bun"), ("deno", "Deno")):
+        if not tools[tool]:
+            continue
+        for language, source in (("JavaScript", out / "CrossLanguageScript.cjs"),
+                                 ("TypeScript", HERE / "CrossLanguageScript.cts")):
+            for variant in (("matched",) if sweep_mode else ("upstream", "matched")):
+                label = f"{runtime} {language} ({variant})"
+                commands[label] = script_command(out / "storage_rss", tools, tool, source, upstream,
+                                                  name, variant, case.size, case.expected, warmup, samples)
+    return commands
+
+
+def script_iterations(base_work, case_work, warmup, samples):
+    return tuple(max(1, count * min(base_work, case_work) // case_work) for count in (warmup, samples))
+
+
+def script_sample(command):
+    # Verify a separate process first, preserving the measured process's cold JIT.
+    preflight = subprocess.run([*command, "--verify-only"], capture_output=True, text=True)
+    if preflight.returncode:
+        raise RuntimeError(f"JavaScript preflight failed (exit {preflight.returncode}):\n{preflight.stderr}")
+    before = json.loads(preflight.stdout)
+    with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as stderr:
+        start = time.perf_counter_ns()
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=stderr, text=True)
+        first = process.stdout.readline()
+        cold_ns = time.perf_counter_ns() - start
+        rest = process.stdout.read()
+        process.stdout.close()
+        process.wait()
+        stderr.seek(0)
+        log = stderr.read().splitlines()
+    if process.returncode:
+        raise RuntimeError(f"JavaScript benchmark failed (exit {process.returncode}):\n" + "\n".join(log))
+    marker = "__AL_PEAK_RSS_KIB__="
+    if not log or not log[-1].startswith(marker):
+        raise RuntimeError("JavaScript benchmark did not report peak RSS")
+    sample = json.loads(first)
+    sample.update(json.loads(rest))
+    if before["result"] != sample["result"] or sample["result"] != sample["result_final"]:
+        raise ValueError("JavaScript oracle mismatch between preflight and timed process")
+    if (not sample["warmup_ns"] or not sample["steady_ns"] or
+            sample["first_ns"] != sample["warmup_ns"][0] or
+            any(not isinstance(ns, (int, float)) or ns <= 0
+                for ns in [*sample["warmup_ns"], *sample["steady_ns"]])):
+        raise ValueError("invalid JavaScript timing samples")
+    sample["cold_process_ns"] = cold_ns
+    sample["peak_rss_kib"] = int(log.pop()[len(marker):])
+    sample["stderr"] = log
+    sample["preflight_sink"] = before["sink"]
+    sample["ns_per_step"] = [statistics.median(sample["steady_ns"])]
+    return sample
 
 
 def java_sample(command):
@@ -262,9 +338,11 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, worklo
     return commands, artifacts, go_build
 
 
-def measure(name, case, commands, languages, rounds, compilers, rss_launcher):
+def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
+            script_languages=(), script_samples=None):
     samples = {lang: [] for lang in languages}
     java_runs = {lang: [] for lang in languages if lang.startswith("Java ")}
+    script_runs = {lang: [] for lang in script_languages}
     go_runs = []
     orders = []
     for i in range(rounds):
@@ -275,6 +353,11 @@ def measure(name, case, commands, languages, rounds, compilers, rss_launcher):
                 if lang in java_runs:
                     sample = java_sample(commands[lang])
                     java_runs[lang].append(sample)
+                elif lang in script_runs:
+                    sample = script_sample(commands[lang])
+                    if len(sample["steady_ns"]) != script_samples:
+                        raise ValueError(f"{name} {case.size} {lang}: incorrect sample count")
+                    script_runs[lang].append(sample)
                 elif lang == "Go":
                     sample = go_bench.sample(commands[lang], rss_launcher)
                     go_runs.append(sample)
@@ -317,6 +400,18 @@ def measure(name, case, commands, languages, rounds, compilers, rss_launcher):
             "peak_rss_kib": stats([run["peak_rss_kib"] for run in go_runs]),
             "runs": go_runs,
         }
+    if script_runs:
+        report["scripts"] = {
+            lang: {
+                "command": [str(part) for part in commands[lang][1:]],
+                "cold_process_ns": stats([run["cold_process_ns"] for run in runs]),
+                "warm_ns": stats([ns for run in runs for ns in run["steady_ns"]]),
+                "peak_rss_kib": stats([run["peak_rss_kib"] for run in runs]),
+                "stable_runs": sum(run["warmup_stable"] for run in runs),
+                "runs": runs,
+            }
+            for lang, runs in script_runs.items()
+        }
     return report
 
 
@@ -331,6 +426,7 @@ def conditions(cpu):
 def run():
     compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
     java = java_tools()
+    scripts = script_tools()
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("upstream", type=Path, help="local Are We Fast Yet? checkout")
@@ -340,11 +436,16 @@ def run():
     p.add_argument("--rounds", type=int, help="balanced rounds per size (default: twice the implementation count)")
     p.add_argument("--java-warmup", type=int, default=1000, help="maximum Java warmup iterations (including the first)")
     p.add_argument("--java-samples", type=int, default=100, help="warm Java invocations per process")
+    p.add_argument("--script-warmup", type=int, default=1000, help="maximum script warmup invocations, including the first")
+    p.add_argument("--script-samples", type=int, default=100, help="warm script invocations per process")
+    p.add_argument("--workload", choices=CASES, action="append", help="select workloads (default: all)")
     args = p.parse_args()
     if "gcc" not in compilers:
         p.error("gcc is required")
     if not shutil.which("go"):
         p.error("missing tool: go (use bench/docker/run.sh)")
+    if not scripts["node"] or not scripts["tsc"]:
+        p.error("Node.js and the TypeScript compiler are required")
     if args.sweep and not all(java.values()):
         p.error("--sweep requires both java and javac")
     languages = [f"agentlang ({cc})" for cc in compilers] + [
@@ -357,6 +458,8 @@ def run():
         if not args.sweep:
             languages.append("Java (upstream)")
         languages.append("Java (matched)")
+    script_languages = script_labels(scripts, args.sweep)
+    languages += script_languages
     n_langs = len(languages)
     if args.rounds is None:
         args.rounds = 2 * n_langs
@@ -364,13 +467,15 @@ def run():
         p.error(f"--rounds must be a positive multiple of {n_langs} for balanced ordering")
     if args.java_warmup < 1 or args.java_samples < 1:
         p.error("--java-warmup and --java-samples must be positive")
+    if args.script_warmup < 1 or args.script_samples < 1:
+        p.error("--script-warmup and --script-samples must be positive")
     affinity = sorted(os.sched_getaffinity(0))
     if args.cpu not in affinity:
         p.error(f"CPU {args.cpu} is outside the available set {affinity}")
     upstream = args.upstream.resolve()
     if output("git", "-C", upstream, "rev-parse", "HEAD") != UPSTREAM:
         p.error("checkout must be at " + UPSTREAM)
-    source_dirs = ["benchmarks/C++/src", "benchmarks/Python"]
+    source_dirs = ["benchmarks/C++/src", "benchmarks/Python", "benchmarks/JavaScript"]
     if all(java.values()):
         source_dirs.append("benchmarks/Java/src")
     if output("git", "-C", upstream, "status", "--porcelain", "--", *source_dirs):
@@ -378,6 +483,12 @@ def run():
 
     tools = {name: output(name, "--version").splitlines()[0] for name in ("gcc", "g++", "rustc")}
     tools["zig"] = output("zig", "version")
+    tools["node"] = output(scripts["node"], "-v")
+    tools["v8"] = output(scripts["node"], "-p", "process.versions.v8")
+    tools["typescript"] = output(scripts["tsc"], "--version")
+    for tool in ("bun", "deno"):
+        if scripts[tool]:
+            tools[tool] = output(scripts[tool], "--version")
     if "clang" in compilers:
         tools["clang"] = output("clang", "--version").splitlines()[0]
     if all(java.values()):
@@ -399,15 +510,19 @@ def run():
         "flags": {"c": {f"-O{level}": " ".join(flags) for level, flags in C_FLAGS.items()},
                   "cpp": " ".join(CPP_FLAGS), "rust": " ".join(RUST_FLAGS), "java": JAVA_FLAGS,
                   "zig": {mode: " ".join([*ZIG_FLAGS, "-O", mode]) for mode in ZIG_MODES},
-                  "zig_link": " ".join(ZIG_LINK_FLAGS)},
+                  "zig_link": " ".join(ZIG_LINK_FLAGS), "typescript": TYPESCRIPT_FLAGS},
         "python": platform.python_implementation() + " " + platform.python_version(),
         "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".go", ".py", ".java")},
+                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".go", ".py", ".java", ".cts")},
         "java": {"available": all(java.values()), "missing": [name for name, path in java.items() if not path],
                  "warmup_max_iterations": args.java_warmup, "warm_invocations": args.java_samples},
+        "scripts": {"available": [tool for tool in ("node", "bun", "deno") if scripts[tool]],
+                    "missing_optional": [tool for tool in ("bun", "deno") if not scripts[tool]],
+                    "warmup_max_iterations": args.script_warmup, "warm_invocations": args.script_samples},
         "workloads": {},
     }
-    cases = {name: measurement_cases(name, args.sweep, args.java_warmup, args.java_samples) for name in CASES}
+    cases = {name: measurement_cases(name, args.sweep, args.java_warmup, args.java_samples)
+             for name in CASES if not args.workload or name in args.workload}
     if args.sweep:
         caches = sweep.data_caches(args.cpu)
         data["sweep"] = {"schema_version": 1, "cpu_caches": caches}
@@ -415,19 +530,28 @@ def run():
         os.sched_setaffinity(0, {args.cpu})
         out = Path(tmp)
         host, binaries, classes, go, data["bundles"], data["go"] = build_artifacts(
-            out, upstream, args.agentlang.resolve(), compilers, java, args.sweep)
+            out, upstream, args.agentlang.resolve(), compilers, java, args.sweep, args.workload)
+        output(scripts["tsc"], *TYPESCRIPT_FLAGS, "--outDir", out, HERE / "CrossLanguageScript.cts")
         data["tools"]["go"] = data["go"]["version"]
         data["conditions_before"] = conditions(args.cpu)
         for name, workload_cases in cases.items():
             points = []
+            base_work = next((case.work_units for case in workload_cases if case.size == CASES[name][0]), None)
             for case in workload_cases:
                 commands = case_commands(host, binaries[name], classes, go, java, upstream, name, case, args.sweep)
-                point = measure(name, case, commands, languages, args.rounds, compilers, out / "storage_rss")
+                warmup, sample_count = args.script_warmup, args.script_samples
+                if args.sweep:
+                    warmup, sample_count = script_iterations(base_work, case.work_units, warmup, sample_count)
+                commands.update(script_commands(out, scripts, upstream, name, case, args.sweep, warmup, sample_count))
+                point = measure(name, case, commands, languages, args.rounds, compilers, out / "storage_rss",
+                                script_languages, sample_count)
                 if args.sweep:
                     point["work_units"] = case.work_units
                     point["working_set_bytes"] = case.size if name == "sieve" else None
                     point["steps_per_sample"]["Java"] = case.java_samples
                     point["warmup_steps"]["Java_max_iterations"] = case.java_warmup
+                    point["steps_per_sample"]["scripts"] = sample_count
+                    point["warmup_steps"]["script_max_iterations"] = warmup
                 points.append(point)
             if args.sweep:
                 fits, intervals = sweep.scaling_report(points, languages, caches)
