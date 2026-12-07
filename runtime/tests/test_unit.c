@@ -381,6 +381,9 @@ static void gates(test_host_t *t)
         {"unit_missing", NULL, UNIT_IR2, "", "E_LOAD_FAILED"},
         {"unit_eval_badtype", NULL, UNIT_IR2, "", "E_LOAD_FAILED"}, /* inconsistent type table */
         {"unit_repair", NULL, UNIT_IR2, ",\"deadline_ms\":4294967296", "E_BAD_REQUEST"},
+        /* The running generation is 2: a pinned base from another generation (A92). */
+        {"unit_repair", NULL, UNIT_IR2, ",\"base_generation\":7", "E_UNIT_STALE_BASE"},
+        {"unit_repair", NULL, UNIT_IR2, ",\"base_generation\":\"2\"", "E_BAD_REQUEST"},
     };
     static const char *const methods[] = {"exec", "eval"};
     state_copy_t before = save(t);
@@ -427,7 +430,7 @@ static void test_units(void)
     step(&t, 12);
     CHECK(t.logs == 3 && t.exec_entries == 0);
 
-    reply_t r = unit(&t, "exec", "unit_exec", UNIT_IR2, "");
+    reply_t r = unit(&t, "exec", "unit_exec", UNIT_IR2, ",\"base_generation\":2");
     EXPECT(&r, flag(&r, "ok") && unum(&r, "result.value") == 9 && !flag(&r, "result.truncated"));
     EXPECT(&r, text_is(&r, "result.type", "usize") && text_is(&r, "result.type_hash", H64("bd000019")));
     drop(&r);

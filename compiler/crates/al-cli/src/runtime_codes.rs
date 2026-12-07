@@ -622,6 +622,27 @@ pub const RUNTIME_CODES: &[RuntimeCode] = &[
         "Obtain a current frame, select the intended object and property again, and prepare a \
          new guarded edit.",
     ),
+    // ---------------------------------------------------------------- observation edits (§8.8.2)
+    error(
+        "E_EDIT_SCOPE_MISMATCH",
+        "Edit scope differs from the located owner",
+        "An observation-guided edit names a scope (`details.requested`) other than the kind of \
+         the owner the selection resolved to (`details.resolved`), or a producer patch changes \
+         more than the located function (`details.changed`, `added`, `removed`). Nothing ran.",
+        "An instance-only color request selects a sprite whose fill comes from a shared material.",
+        "Locate again and edit with the reported scope, or select the intended instance; keep a \
+         producer patch to the one located function plus new helper functions.",
+    ),
+    error(
+        "E_EDIT_UNSUPPORTED",
+        "Owner cannot take an observation-guided edit",
+        "The located owner has no state binding, an edited value is not a boolean or integer, or \
+         the base belongs to a managed host. `details.reason` names the case; a managed producer \
+         edit carries `details.proposal` for the managed proposal path. Nothing ran.",
+        "A renderer reports an owner in an object space the frontend did not bind to state.",
+        "Declare a space or material binding in the frontend, edit the value through `exec`, or \
+         submit the proposal through the managed path.",
+    ),
     // ---------------------------------------------------------------- traps (§4.8, §7.1, §7.4)
     trap(
         "TRAP_INT_OVERFLOW",

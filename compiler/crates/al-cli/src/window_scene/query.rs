@@ -7,7 +7,10 @@ use crate::navigation_index::{
     fields, opaque_id, page, page_bound, parse_base,
 };
 
-use super::{Binding, Bounds, EVIDENCE_MAX, Evidence, FrameId, FrameView, ObjectId, Owner, Point};
+use super::{
+    Binding, Bounds, EVIDENCE_MAX, Evidence, FrameId, FrameSource, FrameView, Lookup, ObjectId,
+    Owner, Point,
+};
 
 fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
@@ -141,7 +144,7 @@ impl FrameView {
         ))
     }
 
-    fn frame_evidence(&mut self, frame: &FrameId, base: &Base) -> Option<([u32; 2], Evidence)> {
+    pub(super) fn frame_evidence(&mut self, frame: &FrameId, base: &Base) -> Option<([u32; 2], Evidence)> {
         if frame.window != self.window || frame.present == 0 {
             return None;
         }
@@ -159,6 +162,17 @@ impl FrameView {
         current: &Base,
         authorized: impl FnOnce(&str) -> bool,
     ) -> Result<Value, Refusal> {
+        serve(self, request, current, authorized)
+    }
+}
+
+/// Serve one read-only §8.8 visual request from any retained frame source.
+pub(super) fn serve(
+    source: &mut dyn FrameSource,
+    request: &[u8],
+    current: &Base,
+    authorized: impl FnOnce(&str) -> bool,
+) -> Result<Value, Refusal> {
         if request.len() > REQUEST_LIMIT {
             return Err(bad_request());
         }
@@ -202,11 +216,10 @@ impl FrameView {
             });
         }
         let empty = |status| page(&base, status, Vec::new(), offset, limit);
-        if frame.window == self.window && !self.opted_in && self.app.strong_count() > 0 {
-            return empty("unsupported_renderer");
-        }
-        let Some((size, evidence)) = self.frame_evidence(&frame, &base) else {
-            return empty("frame_missed");
+        let (size, evidence) = match source.lookup(&frame, &base) {
+            Lookup::Unsupported => return empty("unsupported_renderer"),
+            Lookup::Missed => return empty("frame_missed"),
+            Lookup::Found(observed) => (observed.size, observed.evidence),
         };
         if at.is_some_and(|p| p.x >= size[0] || p.y >= size[1]) {
             return empty("no_match");
@@ -268,5 +281,4 @@ impl FrameView {
             return Err(bad_reason("result_limit"));
         }
         Ok(result)
-    }
 }
