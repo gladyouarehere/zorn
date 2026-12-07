@@ -92,4 +92,3 @@ class OracleTests(unittest.TestCase):
         self.assertIn("effect_missing", judge()["reasons"])
         sample["visible_ack_ns"] = 10
         self.assertIn("false_visible_ack", judge()["reasons"])
-

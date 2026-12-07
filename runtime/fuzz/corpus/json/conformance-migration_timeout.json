@@ -1,0 +1,12 @@
+{
+  "ticks_before": 2,
+  "request": {
+    "deadline_ms": 50,
+    "probation_ticks": 0
+  },
+  "verify": "ok",
+  "apply": {
+    "error": "E_MIGRATION_TIMEOUT",
+    "rolled_back": false
+  }
+}

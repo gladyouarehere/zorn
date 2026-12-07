@@ -468,7 +468,8 @@ def prepare(work, output, cases, requests):
              HERE / "score.py", CASES / "editor.py", CASES / "grader.py",
              CASES / "oracle.json", CASES / "requests.json"]
     components = {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in files}
-    write(output / "inputs.json", {"components": components, "oracle": cases, "requests": requests})
+    write(output / "inputs.json", {"components": components, "oracle": cases, "requests": requests,
+                                     "game_revision": BASE_REVISION, "game_sha256": settings["base_sha256"]})
     row = dict(id="grid-smoke", mode="structured", index="none", implementation="agentlang",
                revision=checked(["git", "rev-parse", "HEAD"]).decode().strip(),
                workload_sha256=digest((output / "inputs.json").read_bytes()),

@@ -154,5 +154,3 @@ class Grader:
             protected = False
         self.shown |= effect == EDITED
         return effect, protected
-
-

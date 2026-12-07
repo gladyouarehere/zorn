@@ -1,0 +1,2 @@
+code_only
+struct S { a: i64 }
