@@ -406,3 +406,439 @@ fn launch_refuses_unsafe_or_inconsistent_stores_and_flags() {
     assert_eq!(again.inspect()["granted"], json!(["log"]));
     again.stop();
 }
+
+/// Public wire 3 (DESIGN.md §8.5.1 A87) on an in-process supervisor around a real host that
+/// negotiated private wire 3. The seed and candidates are built by the worker binary directly, as
+/// in the host tests; the confined build path is not under test here.
+mod wire3 {
+    use super::*;
+    use std::io::{self, BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+    use std::sync::Arc;
+
+    use al_cli::managed_build::Profile;
+    use al_cli::managed_host::{ManagedHost, NativeSeed};
+    use al_cli::managed_ledger::{Identity, Publication};
+    use al_cli::managed_service::Daemon;
+    use al_cli::managed_transfer::{Artifact, CHUNK_MAX, Call, Chunk, Client, REQUEST_LIMIT};
+    use al_cli::managed_transfer_store::Budgets;
+    use al_cli::managed_wire::{Endpoint, Hash, RESPONSE_FRAME_LIMIT, Receipt, RpcError, SourceResult, SubmitParams, VerifyResult};
+    use serde_json::Value;
+
+    const CELL: &str = "counter";
+
+    fn host_binary() -> PathBuf {
+        let host = std::env::var_os("AGENTLANG_HOST").filter(|p| !p.is_empty()).map(PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/build/agentlang-host"));
+        host.canonicalize().unwrap_or_else(|e| panic!("{}: {e}; run make -C runtime all first", host.display()))
+    }
+
+    /// Another test thread that forks may briefly hold a copy of a fresh root lock (tk-7bac92).
+    fn settled<T>(open: impl Fn() -> io::Result<T>) -> io::Result<T> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match open() {
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock && e.get_ref().is_none() && Instant::now() < deadline =>
+                    thread::sleep(Duration::from_millis(1)),
+                result => return result,
+            }
+        }
+    }
+
+    fn worker(f: &Fixture, name: &str, job: Value) -> (Value, PathBuf) {
+        let dir = f.path(name);
+        DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_agentlang-build-worker")).current_dir(&dir)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        serde_json::to_writer(child.stdin.take().unwrap(), &job).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(reply["ok"], true, "{reply}");
+        let bundle = dir.join("candidate.albundle");
+        let manifest: Value = serde_json::from_slice(&fs::read(bundle.join("manifest.json")).unwrap()).unwrap();
+        (reply["result"].clone(), bundle.join(manifest["binary"].as_str().unwrap()))
+    }
+
+    /// A supervisor on a freshly bootstrapped wire 3 store `name` (scratch under `name-run`).
+    fn service(f: &Fixture, name: &str, seed: &str, budgets: Budgets, worker_negotiated: bool) -> Arc<Daemon> {
+        let (facts, binary) = worker(f, &format!("{name}-seed"), json!({"kind":"seed", "granted":[], "source":seed, "build":true}));
+        let text = Artifact::of(seed.as_bytes());
+        let seed = NativeSeed {
+            identity: Identity {
+                cell: facts["cell"].as_str().unwrap().into(),
+                seed_hash: facts["ir_hash"].as_str().unwrap().parse().unwrap(),
+                seed_grants: vec![],
+                seed_source_length: Some(text.length),
+                seed_source_hash: Some(text.sha256),
+            },
+            artifact: Artifact::of_file(&fs::File::open(&binary).unwrap()).unwrap(),
+            native: Arc::new(fs::File::open(&binary).unwrap()),
+        };
+        let (store, run) = (f.path(name), f.path(&format!("{name}-run")));
+        DirBuilder::new().mode(0o700).create(&store).unwrap();
+        let host = settled(|| ManagedHost::open_wire3(&host_binary(), &store, &run, CELL, Some(seed.clone()), Instant::now)).unwrap();
+        let profile = Profile::system("/usr/bin/bwrap", "/nonexistent/runner", "/nonexistent/worker");
+        Daemon::in_process(CELL, host, &run, profile, budgets, worker_negotiated).unwrap()
+    }
+
+    fn stream(d: &Arc<Daemon>, endpoint: Endpoint) -> UnixStream {
+        let (client, server) = UnixStream::pair().unwrap();
+        let d = Arc::clone(d);
+        thread::spawn(move || d.serve(endpoint, server));
+        client.set_read_timeout(Some(Duration::from_secs(120))).unwrap();
+        client
+    }
+
+    fn negotiate(d: &Arc<Daemon>, endpoint: Endpoint) -> Client<UnixStream> {
+        Client::negotiate(stream(d, endpoint), RESPONSE_FRAME_LIMIT).unwrap()
+    }
+
+    fn ok(c: &mut impl Call, method: &str, params: Value) -> Value {
+        c.call_value(method, params).unwrap().unwrap_or_else(|e| panic!("{method}: {e:?}"))
+    }
+
+    fn refused(c: &mut impl Call, method: &str, params: Value) -> RpcError {
+        match c.call_value(method, params).unwrap() {
+            Ok(v) => panic!("{method} succeeded: {v}"),
+            Err(e) => e,
+        }
+    }
+
+    fn reason(e: &RpcError) -> (&str, &str) {
+        (e.code.as_str(), e.details.get("reason").or(e.details.get("resource")).and_then(Value::as_str).unwrap_or(""))
+    }
+
+    fn read_range(c: &mut impl Call, id: &Value, from: u64, to: u64, out: &mut Vec<u8>) {
+        let mut offset = from;
+        while offset < to {
+            let n = (to - offset).min(CHUNK_MAX);
+            let chunk: Chunk = serde_json::from_value(ok(c, "get_chunk", json!({"transfer_id": id, "offset": offset, "length": n}))).unwrap();
+            assert_eq!((chunk.offset, chunk.length), (offset, n));
+            out.extend_from_slice(&chunk.decode().unwrap());
+            offset += n;
+        }
+    }
+
+    fn put(c: &mut impl Call, id: &Value, offset: u64, bytes: &[u8]) -> Result<u64, RpcError> {
+        c.call_value("put_chunk", json!({"transfer_id": id, "chunk": Chunk::new(offset, bytes)})).unwrap()
+            .map(|v| v["next_offset"].as_u64().unwrap())
+    }
+
+    /// Commit `template` on the current head directly through the host, as the lifecycle does.
+    fn commit(f: &Fixture, d: &Daemon, base: &SourceResult, template: &str, nonce: &str) -> SourceResult {
+        let patch = template.replace("{{ir_hash}}", base.ir_hash.as_str());
+        let (built, binary) = worker(f, &format!("patch-{nonce}"), json!({"kind":"patch", "base_source":base.text,
+            "base_ir_hash":base.ir_hash, "granted":[], "source":patch, "build":true}));
+        let artifact = Artifact::of_file(&fs::File::open(&binary).unwrap()).unwrap();
+        let checked = VerifyResult { ir_hash: built["ir_hash"].as_str().unwrap().parse().unwrap(), added_caps: vec![] };
+        let proposal = SubmitParams { base_commit: base.commit_id, base_ir_hash: base.ir_hash.clone(), source: patch,
+            nonce: nonce.repeat(32).parse().unwrap() };
+        let id = proposal.proposal_id(CELL);
+        d.with_host(|h| {
+            let code = h.prepare_code(&fs::File::open(&binary).unwrap(), &artifact).unwrap().unwrap();
+            assert!(matches!(h.ledger().submit(&proposal, checked.clone()).unwrap(), Publication::Recorded(Receipt::Dispatching { .. })));
+            let done = h.patch_prepared(&code, &id, base.commit_id, &base.ir_hash, &checked.ir_hash, &[]).unwrap().unwrap();
+            h.ledger().finish(Receipt::Committed { proposal_id: id.clone(), commit_id: done.commit_id, generation: done.new_gen }).unwrap();
+            h.source().unwrap()
+        }).unwrap()
+    }
+
+    fn head(d: &Daemon) -> SourceResult {
+        d.with_host(|h| h.source().unwrap()).unwrap()
+    }
+
+    /// The counter seed with a long doc comment whose multibyte scalars the canonical text keeps.
+    fn commented_seed() -> String {
+        let note = "/// Zähler 𐐷 — café\n".repeat(6000);
+        COUNTER.replacen("/// Persistent state", &format!("{note}/// Persistent state"), 1)
+    }
+
+    #[test]
+    fn source_handle_serves_its_pinned_generation_across_a_commit() {
+        let f = Fixture::new();
+        let d = service(&f, "store", &commented_seed(), Budgets::default(), true);
+        assert!(d.wire3());
+        let base = head(&d);
+        let mut agent = negotiate(&d, Endpoint::Agent);
+        let opened = ok(&mut agent, "source_open", json!({}));
+        let id = opened["transfer_id"].clone();
+        let artifact: Artifact = serde_json::from_value(opened["artifact"].clone()).unwrap();
+        assert_eq!((opened["commit_id"].as_u64(), opened["ir_hash"].as_str()), (Some(base.commit_id), Some(base.ir_hash.as_str())));
+        assert_eq!(artifact, Artifact::of(base.text.as_bytes()));
+        assert!(artifact.length > 2 * CHUNK_MAX, "{}", artifact.length);
+
+        // Stop the first read inside a four-byte scalar, then publish a new generation.
+        let split = (base.text.find('𐐷').expect("canonical text keeps the doc comment") + 2) as u64;
+        let mut bytes = Vec::new();
+        read_range(&mut agent, &id, 0, split, &mut bytes);
+        let next = commit(&f, &d, &base, STEP3, "a");
+        assert!(next.commit_id > base.commit_id && next.ir_hash != base.ir_hash);
+        read_range(&mut agent, &id, split, artifact.length, &mut bytes);
+        assert_eq!(bytes, base.text.as_bytes(), "the handle serves the generation it pinned");
+        let mut again = Vec::new();
+        read_range(&mut agent, &id, split - 2, split + 2, &mut again);
+        assert_eq!(again, &bytes[split as usize - 2..split as usize + 2], "chunks repeat in any order");
+
+        for (offset, length) in [(artifact.length, 1), (artifact.length - 1, 2), (0, 0), (0, CHUNK_MAX + 1), (u64::MAX, 2)] {
+            let e = refused(&mut agent, "get_chunk", json!({"transfer_id": id, "offset": offset, "length": length}));
+            assert_eq!(reason(&e), ("E_TRANSFER_STATE", "range"), "{offset} {length}");
+        }
+        assert_eq!(reason(&refused(&mut agent, "put_chunk", json!({"transfer_id": id, "chunk": Chunk::new(0, b"x")}))),
+            ("E_TRANSFER_STATE", "wrong_direction"));
+        assert_eq!(refused(&mut agent, "get_chunk", json!({"transfer_id": id, "offset": -1, "length": 1})).code, "E_BAD_REQUEST");
+        assert_eq!(refused(&mut agent, "get_chunk", json!({"transfer_id": id, "offset": 1.0, "length": 1})).code, "E_BAD_REQUEST");
+
+        // A fresh open pins the new head; the operator cannot use an agent handle.
+        let fresh = ok(&mut agent, "source_open", json!({}));
+        assert_eq!((fresh["commit_id"].as_u64(), fresh["ir_hash"].as_str()), (Some(next.commit_id), Some(next.ir_hash.as_str())));
+        assert_eq!(serde_json::from_value::<Artifact>(fresh["artifact"].clone()).unwrap(), Artifact::of(next.text.as_bytes()));
+        let mut operator = negotiate(&d, Endpoint::Operator);
+        let foreign = refused(&mut operator, "get_chunk", json!({"transfer_id": id, "offset": 0, "length": 1}));
+        assert_eq!(reason(&foreign), ("E_TRANSFER_STATE", "unknown_transfer"));
+        ok(&mut operator, "transfer_close", json!({"transfer_id": id}));
+        for _ in 0..2 {
+            assert_eq!(ok(&mut agent, "transfer_close", json!({"transfer_id": id})), json!({}));
+        }
+        assert_eq!(reason(&refused(&mut agent, "get_chunk", json!({"transfer_id": id, "offset": 0, "length": 1}))),
+            ("E_TRANSFER_STATE", "unknown_transfer"));
+        ok(&mut agent, "transfer_close", json!({"transfer_id": fresh["transfer_id"]}));
+        assert_eq!(d.transfers().usage(), (0, 0));
+        assert_eq!(fs::read_dir(f.path("store-run/transfers")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_large_patch_uploads_in_bounded_frames_and_sealing_publishes_nothing() {
+        let f = Fixture::new();
+        let d = service(&f, "store", COUNTER, Budgets { storage: 20 << 20, in_flight: 3, ..Budgets::default() }, true);
+        let base = head(&d);
+        let mut text = format!("patch counter base #{} {{\n", base.ir_hash);
+        while text.len() <= (16 << 20) + 4096 {
+            text.push_str("    // Zähler 𐐷 café\n");
+        }
+        text.push_str("}\n");
+        let bytes = text.as_bytes();
+        let artifact = Artifact::of(bytes);
+        let len = artifact.length;
+        let mut agent = negotiate(&d, Endpoint::Agent);
+        let opened = ok(&mut agent, "patch_open", json!({"base_commit": base.commit_id, "base_ir_hash": base.ir_hash, "patch": artifact}));
+        let id = opened["transfer_id"].clone();
+        let other = Artifact::of(&vec![b'a'; 4 << 20]);
+        let full = refused(&mut agent, "patch_open", json!({"base_commit": 1, "base_ir_hash": base.ir_hash, "patch": other}));
+        assert_eq!((reason(&full), &full.details["limit"]), (("E_TRANSFER_LIMIT", "storage"), &json!(20 << 20)));
+
+        // Every frame stays far below the managed request ceiling.
+        let frame = serde_json::to_vec(&json!({"v":3, "id":"r1", "method":"put_chunk",
+            "params": {"transfer_id": id, "chunk": Chunk::new(0, &bytes[..CHUNK_MAX as usize])}})).unwrap();
+        assert!(frame.len() < REQUEST_LIMIT / 8, "{}", frame.len());
+        let gap = put(&mut agent, &id, CHUNK_MAX, &bytes[CHUNK_MAX as usize..2 * CHUNK_MAX as usize]).unwrap_err();
+        assert_eq!((reason(&gap), &gap.details["next_offset"]), (("E_TRANSFER_STATE", "range"), &json!(0)));
+
+        let half = len / 2;
+        let mut offset = 0u64;
+        while offset < half {
+            let n = (half - offset).min(CHUNK_MAX);
+            // Odd chunk sizes split multibyte scalars at most boundaries.
+            let n = if n == CHUNK_MAX { n - 1 } else { n };
+            assert_eq!(put(&mut agent, &id, offset, &bytes[offset as usize..(offset + n) as usize]).unwrap(), offset + n);
+            offset += n;
+        }
+        let at = offset as usize;
+        assert_eq!(put(&mut agent, &id, offset - 5, &bytes[at - 5..at]).unwrap(), offset, "identical duplicate");
+        let conflict = put(&mut agent, &id, offset - 5, b"xxxxx").unwrap_err();
+        assert_eq!((reason(&conflict), &conflict.details["next_offset"]), (("E_TRANSFER_STATE", "conflict"), &json!(offset)));
+        let overlap = put(&mut agent, &id, offset - 1, &bytes[at - 1..at + 9]).unwrap_err();
+        assert_eq!(reason(&overlap), ("E_TRANSFER_STATE", "range"));
+        let early = refused(&mut agent, "put_seal", json!({"transfer_id": id}));
+        assert_eq!((reason(&early), &early.details["next_offset"]), (("E_TRANSFER_STATE", "incomplete"), &json!(offset)));
+        let mut bad = Chunk::new(offset, &bytes[at..at + 3]);
+        bad.data.insert(0, ' ');
+        assert_eq!(reason(&refused(&mut agent, "put_chunk", json!({"transfer_id": id, "chunk": bad}))).0, "E_TRANSFER_INVALID");
+
+        // A dropped connection resumes at the accepted prefix on a new stream of the same role.
+        drop(agent);
+        let mut agent = negotiate(&d, Endpoint::Agent);
+        assert_eq!(ok(&mut agent, "put_status", json!({"transfer_id": id})), json!({"next_offset": offset, "sealed": false}));
+        let mut operator = negotiate(&d, Endpoint::Operator);
+        assert_eq!(reason(&refused(&mut operator, "put_status", json!({"transfer_id": id}))), ("E_TRANSFER_STATE", "unknown_transfer"));
+        while offset < len {
+            let n = (len - offset).min(CHUNK_MAX);
+            offset = put(&mut agent, &id, offset, &bytes[offset as usize..(offset + n) as usize]).unwrap();
+        }
+        let sealed = ok(&mut agent, "put_seal", json!({"transfer_id": id}));
+        assert_eq!(sealed, json!({"artifact": artifact}));
+        assert_eq!(ok(&mut agent, "put_seal", json!({"transfer_id": id})), sealed);
+        assert_eq!(reason(&put(&mut agent, &id, 0, &bytes[..1]).unwrap_err()), ("E_TRANSFER_STATE", "sealed"));
+        assert_eq!(reason(&refused(&mut agent, "get_chunk", json!({"transfer_id": id, "offset": 0, "length": 1}))),
+            ("E_TRANSFER_STATE", "wrong_direction"));
+        let staged: Vec<_> = fs::read_dir(f.path("store-run/transfers")).unwrap().map(|e| e.unwrap().path()).collect();
+        assert_eq!(staged.len(), 1);
+        assert_eq!(fs::read(&staged[0]).unwrap(), bytes, "exact staged bytes");
+
+        // Sealing is not a submission: no intent, decision, dispatch or new generation.
+        let (now, pending, dispatching) = d.with_host(|h| {
+            (h.source().unwrap(), h.ledger().pending().unwrap().cloned(), h.ledger().dispatching().unwrap().cloned())
+        }).unwrap();
+        assert_eq!((now, pending, dispatching), (base, None, None));
+        ok(&mut agent, "transfer_close", json!({"transfer_id": id}));
+        assert_eq!(d.transfers().usage(), (0, 0));
+        assert_eq!(fs::read_dir(f.path("store-run/transfers")).unwrap().count(), 0, "staging removed");
+    }
+
+    #[test]
+    fn abandoned_transfers_expire_and_return_their_budget() {
+        let f = Fixture::new();
+        let budgets = Budgets { storage: 1 << 20, in_flight: 2, idle: Duration::from_millis(400), lifetime: Duration::from_secs(60) };
+        let d = service(&f, "store", COUNTER, budgets, true);
+        let base = head(&d);
+        let text = b"patch body that is never finished\n";
+        let mut agent = negotiate(&d, Endpoint::Agent);
+        let up = ok(&mut agent, "patch_open", json!({"base_commit": base.commit_id, "base_ir_hash": base.ir_hash, "patch": Artifact::of(text)}));
+        put(&mut agent, &up["transfer_id"], 0, &text[..7]).unwrap();
+        drop(agent);
+        let mut agent = negotiate(&d, Endpoint::Agent);
+        let read = ok(&mut agent, "source_open", json!({}));
+        let busy = refused(&mut agent, "source_open", json!({}));
+        assert_eq!((reason(&busy), &busy.details["limit"]), (("E_TRANSFER_LIMIT", "in_flight"), &json!(2)));
+        assert_eq!(d.transfers().usage().0, 2);
+        thread::sleep(Duration::from_millis(600));
+        d.transfers().sweep();
+        assert_eq!(d.transfers().usage(), (0, 0));
+        assert_eq!(fs::read_dir(f.path("store-run/transfers")).unwrap().count(), 0);
+        for id in [&up["transfer_id"], &read["transfer_id"]] {
+            assert_eq!(reason(&refused(&mut agent, "put_status", json!({"transfer_id": id}))).1, "unknown_transfer");
+        }
+        // The released budget admits new work; the head never moved.
+        ok(&mut agent, "source_open", json!({}));
+        assert_eq!(head(&d), base);
+    }
+
+    #[test]
+    fn review_open_binds_the_persisted_patch_and_reading_decides_nothing() {
+        let f = Fixture::new();
+        let d = service(&f, "store", COUNTER, Budgets::default(), true);
+        let base = head(&d);
+        let source = format!("{}// Zähler 𐐷\n", LOG_PATCH.replace("{{ir_hash}}", base.ir_hash.as_str()));
+        let proposal = SubmitParams { base_commit: base.commit_id, base_ir_hash: base.ir_hash.clone(), source: source.clone(),
+            nonce: "c".repeat(32).parse().unwrap() };
+        let id = proposal.proposal_id(CELL);
+        let candidate: Hash = "e".repeat(64).parse().unwrap();
+        let checked = VerifyResult { ir_hash: candidate.clone(), added_caps: vec!["log".into()] };
+        let published = d.with_host(|h| h.ledger().submit(&proposal, checked).unwrap()).unwrap();
+        assert_eq!(published, Publication::Recorded(Receipt::Pending { proposal_id: id.clone() }));
+
+        let mut operator = negotiate(&d, Endpoint::Operator);
+        let review = ok(&mut operator, "review_open", json!({"proposal_id": id}));
+        let artifact = Artifact::of(source.as_bytes());
+        assert_eq!(review["cell"], CELL);
+        assert_eq!(review["decision"], "pending");
+        assert_eq!(review["receipt"], json!({"status": "pending", "proposal_id": id}));
+        assert_eq!(review["approval"], json!({"proposal_id": id, "base_commit": base.commit_id, "base_ir_hash": base.ir_hash,
+            "patch": artifact, "candidate_ir_hash": candidate, "added_caps": ["log"]}));
+        let mut bytes = Vec::new();
+        let split = (source.find('𐐷').unwrap() + 1) as u64;
+        read_range(&mut operator, &review["transfer_id"], 0, split, &mut bytes);
+        read_range(&mut operator, &review["transfer_id"], split, artifact.length, &mut bytes);
+        assert_eq!(bytes, source.as_bytes());
+
+        let unknown = refused(&mut operator, "review_open", json!({"proposal_id": "0".repeat(64)}));
+        assert_eq!(reason(&unknown), ("E_BAD_REQUEST", "unknown_proposal"));
+        let brief = ok(&mut operator, "checkpoint", json!({}));
+        assert_eq!(brief.as_object().unwrap().keys().collect::<Vec<_>>(), ["bytes", "tick"]);
+
+        // The agent has no review table entry and cannot read the operator's handle.
+        let mut agent = negotiate(&d, Endpoint::Agent);
+        assert_eq!(refused(&mut agent, "review_open", json!({"proposal_id": id})).code, "E_UNKNOWN_METHOD");
+        let foreign = refused(&mut agent, "get_chunk", json!({"transfer_id": review["transfer_id"], "offset": 0, "length": 1}));
+        assert_eq!(reason(&foreign), ("E_TRANSFER_STATE", "unknown_transfer"));
+        assert_eq!(ok(&mut agent, "proposal", json!({"proposal_id": id})), json!({"status": "pending", "proposal_id": id}));
+        assert_eq!(head(&d), base, "reading a review approves nothing");
+        let denied = ok(&mut operator, "deny", json!({"proposal_id": id}));
+        assert_eq!(denied["status"], "denied");
+        ok(&mut operator, "transfer_close", json!({"transfer_id": review["transfer_id"]}));
+        assert_eq!(d.transfers().usage(), (0, 0));
+    }
+
+    fn send(io: &mut BufReader<UnixStream>, frame: Value) -> Option<Value> {
+        let mut bytes = serde_json::to_vec(&frame).unwrap();
+        bytes.push(b'\n');
+        io.get_mut().write_all(&bytes).ok()?;
+        let mut line = String::new();
+        (io.read_line(&mut line).unwrap() > 0).then(|| serde_json::from_str(&line).unwrap())
+    }
+
+    fn closed(io: &mut BufReader<UnixStream>) -> bool {
+        let mut line = String::new();
+        io.read_line(&mut line).unwrap() == 0
+    }
+
+    fn supported(reply: &Value) -> &Value {
+        assert_eq!(reply["error"]["code"], "E_PROTOCOL_VERSION", "{reply}");
+        &reply["error"]["details"]["supported"]
+    }
+
+    #[test]
+    fn each_public_stream_selects_one_version() {
+        let f = Fixture::new();
+        let d = service(&f, "store", COUNTER, Budgets::default(), true);
+        let raw = |endpoint| BufReader::new(stream(&d, endpoint));
+        let negotiate_v = |versions: Value| json!({"v":2, "id":"n", "method":"negotiate", "params": {"versions": versions}});
+        let inspect = |v: u64| json!({"v": v, "id": "i", "method": "inspect", "params": {}});
+
+        let mut s = raw(Endpoint::Agent);
+        assert_eq!(send(&mut s, negotiate_v(json!([2, 3]))).unwrap(), json!({"v":2, "id":"n", "ok":true, "result":{"version":2}}));
+        assert_eq!(send(&mut s, inspect(2)).unwrap()["result"]["status"], "ready");
+        let late = send(&mut s, inspect(3)).unwrap();
+        assert_eq!(supported(&late), &json!([2]));
+        assert!(closed(&mut s));
+
+        let mut s = raw(Endpoint::Agent);
+        assert_eq!(send(&mut s, inspect(2)).unwrap()["ok"], true, "an ordinary first request selects wire 2");
+        assert_eq!(supported(&send(&mut s, negotiate_v(json!([3]))).unwrap()), &json!([2]));
+        assert!(closed(&mut s));
+
+        let mut s = raw(Endpoint::Operator);
+        assert_eq!(supported(&send(&mut s, negotiate_v(json!([1, 4]))).unwrap()), &json!([3, 2]));
+        assert!(closed(&mut s));
+        let mut s = raw(Endpoint::Agent);
+        assert_eq!(send(&mut s, inspect(3)).unwrap()["error"]["code"], "E_PROTOCOL_VERSION", "wire 3 before negotiation");
+        assert!(closed(&mut s));
+        let mut s = raw(Endpoint::Agent);
+        assert_eq!(send(&mut s, negotiate_v(json!([3, 3]))).unwrap()["error"]["code"], "E_BAD_REQUEST");
+        assert!(closed(&mut s));
+
+        let mut s = raw(Endpoint::Agent);
+        assert_eq!(send(&mut s, negotiate_v(json!([4, 3, 2]))).unwrap()["result"], json!({"version": 3}));
+        let reply = send(&mut s, inspect(3)).unwrap();
+        assert_eq!((&reply["v"], &reply["result"]["status"]), (&json!(3), &json!("ready")));
+        for (method, params, code) in [
+            ("source", json!({}), "E_UNKNOWN_METHOD"),
+            ("review_open", json!({"proposal_id": "0".repeat(64)}), "E_UNKNOWN_METHOD"),
+            ("verify", json!({"base_commit": 1, "base_ir_hash": "0".repeat(64), "source": "x"}), "E_BAD_REQUEST"),
+            ("patch_open", json!({"base_commit": 1, "base_ir_hash": "0".repeat(64), "patch": {"length": 1, "sha256": "0".repeat(64), "x": 1}}), "E_BAD_REQUEST"),
+            ("get_chunk", json!({"transfer_id": "ABC", "offset": 0, "length": 1}), "E_BAD_REQUEST"),
+            ("put_status", json!({"transfer_id": "0".repeat(32)}), "E_TRANSFER_STATE"),
+        ] {
+            let reply = send(&mut s, json!({"v":3, "id":"m.1", "method": method, "params": params})).unwrap();
+            assert_eq!((reply["id"].as_str(), reply["error"]["code"].as_str()), (Some("m.1"), Some(code)), "{method}: {reply}");
+        }
+        assert_eq!(supported(&send(&mut s, inspect(2)).unwrap()), &json!([3]));
+        assert!(closed(&mut s));
+
+        // An oversized wire 3 line has no trustworthy ID: the stream closes without a reply.
+        let mut s = raw(Endpoint::Agent);
+        send(&mut s, negotiate_v(json!([3]))).unwrap();
+        let mut huge = format!(r#"{{"v":3,"id":"x","method":"inspect","params":{{"pad":"{}"}}}}"#, "a".repeat(REQUEST_LIMIT));
+        huge.push('\n');
+        let _ = s.get_mut().write_all(huge.as_bytes());
+        assert!(closed(&mut s));
+
+        // Without a negotiated startup worker the deployment stays legacy.
+        let legacy = service(&f, "legacy", COUNTER, Budgets::default(), false);
+        assert!(!legacy.wire3());
+        let mut s = BufReader::new(stream(&legacy, Endpoint::Agent));
+        assert_eq!(send(&mut s, negotiate_v(json!([3, 2]))).unwrap()["error"]["code"], "E_UNKNOWN_METHOD");
+    }
+}
