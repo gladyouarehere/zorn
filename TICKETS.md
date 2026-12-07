@@ -45,7 +45,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
 | [tk-b80757](.tickets/tk-b80757.md) | open | high | task | Implement managed wire 3 private host and worker transfer prerequisites |  |
 | [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
-| [tk-37f6ce](.tickets/tk-37f6ce.md) | open | medium | task | Port AWFY CD macro-benchmark (aircraft collision detector with red-black tree) |  |
 | [tk-46066e](.tickets/tk-46066e.md) | open | medium | task | Add LuaJIT, Lua, PyPy, and Ruby (YJIT) runners to cross-language benchmarks |  |
 | [tk-9710d2](.tickets/tk-9710d2.md) | open | medium | task | Add cross-language cold startup, binary size, and compile-time benchmark suite |  |
 | [tk-a8f435](.tickets/tk-a8f435.md) | open | medium | task | Port AWFY Bounce benchmark (100 bouncing balls) across languages |  |
@@ -84,6 +83,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | al-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
 | [tk-54fc62](.tickets/tk-54fc62.md) | open | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
+| [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-7f848c](.tickets/tk-7f848c.md) | open | low | bug | Replace hardcoded clang 23.1.3 patch version check in bench/steady/steady.py |  |
 | [tk-15a252](.tickets/tk-15a252.md) | open | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
@@ -367,6 +367,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-3cf5ae](.tickets/tk-3cf5ae.md) | cancelled | medium | idea | Explain generated declarations at their source before a live edit |  |
 | [tk-b8d307](.tickets/tk-b8d307.md) | done | medium | task | Attribute the gaps in the Sieve, Queens and Mandelbrot comparisons |  |
 | [tk-195677](.tickets/tk-195677.md) | done | medium | task | Port AWFY Havlak macro-benchmark (CFG loop recognition) across languages |  |
+| [tk-37f6ce](.tickets/tk-37f6ce.md) | done | medium | task | Port AWFY CD macro-benchmark (aircraft collision detector with red-black tree) |  |
 | [tk-3f13e8](.tickets/tk-3f13e8.md) | done | medium | task | Port AWFY Permute benchmark across agentlang and reference languages |  |
 | [tk-70baf6](.tickets/tk-70baf6.md) | done | medium | task | Port AWFY DeltaBlue macro-benchmark (incremental constraint solver) across languages |  |
 | [tk-025c77](.tickets/tk-025c77.md) | done | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
