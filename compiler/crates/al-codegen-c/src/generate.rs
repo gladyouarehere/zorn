@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use al_check::{Options, Platform, check_program};
 use al_ir::{DropPlan, FinalIr, Lineage, Manifest, ManifestImport, ManifestTarget, ProgramIr, qname};
-use al_syntax::{CellMemberKind, Expr, FileKind, Item, ItemKind, Signature, diag::Severity};
+use al_syntax::{CellMemberKind, Expr, ExprKind, FileKind, Function, Item, ItemKind, Mode, Signature, StmtKind, diag::Severity};
 use serde_json::json;
 
 use crate::lower::{Callee, FnLower, Param, Program, TrapSite};
@@ -133,6 +133,7 @@ pub(crate) fn generate_unit(ir: &ProgramIr, opts: &GenOptions, patch: Option<&Pa
         sites: Vec::new(), error: None };
     let empty = DropPlan::default();
     let mut prototypes = String::new();
+    let mut leaf_bodies = String::new();
     let mut bodies = String::new();
     let mut checked = Vec::new();
     let mut entry_sites = BTreeMap::new();
@@ -145,12 +146,15 @@ pub(crate) fn generate_unit(ir: &ProgramIr, opts: &GenOptions, patch: Option<&Pa
         let entry = prog.site(&name, &item.span, format!("fn {name}"));
         entry_sites.insert(name.clone(), entry);
         let c_name = names::fn_name(&name);
-        let header = format!("static {} {c_name}({})", FnLower::c_return(&ct, ret.as_deref()),
+        let inline = inline_leaf(f, &ct);
+        let storage = if inline { "static inline __attribute__((always_inline))" } else { "static" };
+        let header = format!("{storage} {} {c_name}({})", FnLower::c_return(&ct, ret.as_deref()),
             FnLower::c_params(&ct, &params, ret.as_deref()));
         writeln!(prototypes, "{header};").unwrap();
         let drops = canon.drops.get(&name).unwrap_or(&empty);
         let body = FnLower::new(&mut prog, &name, drops).function(&params, ret.as_deref(), &f.body, entry);
-        writeln!(bodies, "/* {} */\n{header}\n{{\n{body}}}\n", comment(&al_ir::signature(&f.signature))).unwrap();
+        let output = if inline { &mut leaf_bodies } else { &mut bodies };
+        writeln!(output, "/* {} */\n{header}\n{{\n{body}}}\n", comment(&al_ir::signature(&f.signature))).unwrap();
         checked.push(c_name);
     }
 
@@ -256,6 +260,7 @@ pub(crate) fn generate_unit(ir: &ProgramIr, opts: &GenOptions, patch: Option<&Pa
     if let Some(m) = &migration { c.push_str(&m.prototypes); }
     c.push('\n');
     c.push_str(&drop_helpers);
+    c.push_str(&leaf_bodies);
     c.push_str(&bodies);
     if let Some(m) = &migration { c.push_str(&m.code); }
     c.push_str(&hooks);
@@ -292,6 +297,33 @@ pub(crate) fn generate_unit(ir: &ProgramIr, opts: &GenOptions, patch: Option<&Pa
 
     Ok(Generated { c_source: c, manifest, ir_json: fin.ir_json, ir_hash: fin.ir_hash, source, trap_sites: sites,
         checked_functions: checked, cell_name: cell })
+}
+
+/// Keep every language entry check, but make small, non-recursive scalar helpers available to the
+/// C optimizer in their caller. This allows checks on the same physical frame to be coalesced
+/// without making assumptions about polls, native calls, or an unchecked out-of-line frame.
+fn inline_leaf(f: &Function, ct: &CTypes) -> bool {
+    if f.signature.name.member.is_some() || f.body.kind.is_empty() || f.body.kind.len() > 4 {
+        return false;
+    }
+    if f.signature.params.iter().any(|p| {
+        let ty = al_ir::type_name(&p.ty);
+        !ct.is_copy(&ty) || (p.mode == Mode::Value && ct.is_aggregate(&ty))
+    }) || f.signature.ret.as_ref().is_some_and(|r| ct.is_aggregate(&al_ir::type_name(r))) {
+        return false;
+    }
+    if f.body.kind.iter().any(|s| !matches!(s.kind, StmtKind::Assign { .. } | StmtKind::Return(_))) {
+        return false;
+    }
+    let mut count = 0;
+    let mut simple = true;
+    al_ir::visit_block_exprs(&f.body, |e| {
+        count += 1;
+        simple &= matches!(e.kind, ExprKind::Integer(_) | ExprKind::Float(_) | ExprKind::Bool(_)
+            | ExprKind::Name(_) | ExprKind::Field(..) | ExprKind::Index(..)
+            | ExprKind::Unary(..) | ExprKind::Binary(..) | ExprKind::Cast { .. });
+    });
+    simple && count <= 48
 }
 
 /// IR slots include invariants, even when the code being lowered is only a subset of the IR.

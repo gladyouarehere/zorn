@@ -175,6 +175,9 @@ pub struct FnLower<'p, 'a> {
     slot_scopes: Vec<HashMap<(String, String), String>>,
     mutation: usize,
     range_bounds: Vec<(String, u32)>,
+    /// The first loop/repeat can share the entry poll only when nothing observable precedes it.
+    entry_loop: Option<usize>,
+    entry_repeat: Option<usize>,
 }
 
 /// A parameter of a lowered body, with its C declaration.
@@ -188,7 +191,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
     pub fn new(prog: &'p mut Program<'a>, func: &str, drops: &'p DropPlan) -> Self {
         FnLower { prog, func: func.into(), drops, out: String::new(), indent: 1, next_temp: 1, next_label: 1,
             scopes: vec![Vec::new()], loops: Vec::new(), ret: Ret::Void, migration: None,
-            slot_scopes: vec![HashMap::new()], mutation: 0, range_bounds: Vec::new() }
+            slot_scopes: vec![HashMap::new()], mutation: 0, range_bounds: Vec::new(),
+            entry_loop: None, entry_repeat: None }
     }
 
     /// The body of a user conversion `void al_m_<n>(al_ctx_t *ctx, const Old *v_<old>, New *al_ret)`:
@@ -201,6 +205,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         self.bind(binding, format!("(*{})", names::local(binding)), old_ty);
         self.line(&format!("al_stack_check(ctx, {entry_site}u);"));
         self.line(&format!("al_safepoint(ctx, {entry_site}u);"));
+        self.mark_entry_poll(body);
         self.block_body(body);
         self.out
     }
@@ -241,6 +246,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         }
         self.line(&format!("al_stack_check(ctx, {entry_site}u);"));
         self.line(&format!("al_safepoint(ctx, {entry_site}u);"));
+        self.mark_entry_poll(body);
         self.block_body(body);
         if matches!(self.ret, Ret::Scalar) {
             // Unreachable for a verified program (every path returns); keeps C's flow analysis exact.
@@ -254,6 +260,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         self.ret = Ret::Status;
         self.line(&format!("al_stack_check(ctx, {entry_site}u);"));
         self.line(&format!("al_safepoint(ctx, {entry_site}u);"));
+        self.mark_entry_poll(body);
         self.block_body(body);
         self.line("return 0;");
         self.out
@@ -273,6 +280,23 @@ impl<'p, 'a> FnLower<'p, 'a> {
     pub fn close_block(&mut self) { self.scopes.pop(); self.close("}"); }
 
     pub fn into_code(self) -> String { self.out }
+
+    /// Only literal/name bounds and the very first literal aggregate member can use the entry
+    /// poll: no call, trap, store, or control flow may occur between the two checks.
+    fn mark_entry_poll(&mut self, body: &Block) {
+        if let Some(first) = body.kind.first() {
+            match &first.kind {
+                StmtKind::For { iter: ForIter::Range(lo, hi), .. }
+                    if entry_bound(lo) && entry_bound(hi) => {
+                        self.entry_loop = Some(first as *const Stmt as usize);
+                    }
+                StmtKind::Let { value, .. } | StmtKind::Return(Some(value)) => {
+                    self.entry_repeat = first_literal_repeat(value);
+                }
+                _ => {}
+            }
+        }
+    }
 
     // ----- output ------------------------------------------------------------------------------
 
@@ -498,13 +522,21 @@ impl<'p, 'a> FnLower<'p, 'a> {
         label
     }
 
+    /// An entry poll may cover the first chunk. Only later back-edges visit this loop's poll.
+    fn chunk_open(&mut self, site: u32, entry_poll: bool) -> usize {
+        if entry_poll { self.line(&format!("goto al_g_first{};", self.next_label)); }
+        let label = self.loop_open(site);
+        if entry_poll { self.line(&format!("al_g_first{label}: ;")); }
+        label
+    }
+
     /// Opens a strip-mined counted loop over `i` (a temporary of type `ty`) up to the fixed bound
     /// `h` (DESIGN.md §7.4): the outer loop polls once per chunk of at most `STRIP_ITERS`
     /// iterations, the inner loop runs the chunk without a poll. The body starts by advancing `i`
     /// (as in every counted loop), so `continue` returns to the chunk test; `break` leaves both
     /// loops through the break label of the outer one.
-    fn strip_open(&mut self, site: u32, ty: &str, tag: &str, i: &str, h: &str) -> (usize, bool) {
-        let label = self.loop_open(site);
+    fn strip_open(&mut self, site: u32, ty: &str, tag: &str, i: &str, h: &str, entry_poll: bool) -> (usize, bool) {
+        let label = self.chunk_open(site, entry_poll);
         self.line(&format!("if (!({i} < {h})) break;"));
         let e = self.let_temp(ty, &format!("al_strip_end_{tag}({i}, {h}, {STRIP_ITERS}u)"));
         self.open("for (;;) {");
@@ -515,10 +547,14 @@ impl<'p, 'a> FnLower<'p, 'a> {
     /// Opens a counted loop whose constant trip count is at most `STRIP_ITERS`: one poll before
     /// the loop and none on its back-edge (DESIGN.md §7.4). An enclosing loop therefore still
     /// polls at least once per iteration of its own.
-    fn short_open(&mut self, site: u32, i: &str, h: &str) -> (usize, bool) {
+    fn short_open(&mut self, site: u32, i: &str, h: &str, entry_poll: bool) -> (usize, bool) {
         // As in `loop_open`: a write later in the body can invalidate a preheader fact.
         self.forget_slots();
-        self.line(&format!("al_safepoint(ctx, {site}u);"));
+        if entry_poll {
+            self.line("/* al_entry_safepoint_for_counted_loop */");
+        } else {
+            self.line(&format!("al_safepoint(ctx, {site}u);"));
+        }
         let label = self.next_label;
         self.next_label += 1;
         self.loops.push((format!("al_g_brk{label}"), false));
@@ -567,6 +603,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
     }
 
     fn for_stmt(&mut self, s: &Stmt, name: &str, iter: &ForIter, body: &Block) {
+        let entry_poll = self.entry_loop.take() == Some(s as *const Stmt as usize);
         let site = self.site_what(&s.span, self.header(s, body.span.start));
         self.open("{");
         match iter {
@@ -581,7 +618,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 let short = matches!((const_int(lo), const_int(hi)),
                     (Some(a), Some(b)) if b - a <= i128::from(STRIP_ITERS));
                 if ty == "usize" && !short && let Some((call, target, byte)) = byte_fill(body) {
-                    let label = self.loop_open(site);
+                    let label = self.chunk_open(site, entry_poll);
                     self.line(&format!("if (!({i} < {h})) break;"));
                     let end = self.let_temp("usize", &format!("al_strip_end_usize({i}, {h}, {STRIP_ITERS}u)"));
                     let lv = self.lookup(target).lv;
@@ -592,8 +629,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
                     self.line(&format!("{i} = {end};"));
                     self.loop_close(label);
                 } else {
-                    let label = if short { self.short_open(site, &i, &h) }
-                        else { self.strip_open(site, &ty, tag, &i, &h) };
+                    let label = if short { self.short_open(site, &i, &h, entry_poll) }
+                        else { self.strip_open(site, &ty, tag, &i, &h, entry_poll) };
                     let c = self.c_ty(&ty);
                     self.line(&format!("{c} {} = {i};", names::local(name)));
                     // Cannot overflow: i < h.
@@ -623,7 +660,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                     self.let_temp("u32", &format!("{a}->high"))
                 };
                 let i = self.let_temp("u32", "0u");
-                let label = self.strip_open(site, "u32", "u32", &i, &n);
+                let label = self.strip_open(site, "u32", "u32", &i, &n, false);
                 // A sequence containing the arena may move between iterations. Retain the
                 // evaluated indices and watermark, then resolve the current element at each visit.
                 if relocatable {
@@ -1077,11 +1114,29 @@ impl<'p, 'a> FnLower<'p, 'a> {
 
     fn repeat_into(&mut self, dest: &str, value: &str, ty: &str, e: &Expr) {
         let count = self.ct().layout(ty).count.unwrap();
+        let literal = match &e.kind {
+            ExprKind::Repeat(item, _) | ExprKind::ContextRepeat(item) => scalar_literal(item),
+            _ => false,
+        };
+        if literal && count <= 32 && count != 0 {
+            // A small literal has no effects or traps and can be copied as one constant C value.
+            // Its chunk still polls, unless the immediately preceding function entry already did.
+            let entry_poll = self.entry_repeat.take() == Some(e as *const Expr as usize);
+            if !entry_poll {
+                let site = self.site(&e.span);
+                self.line(&format!("al_safepoint(ctx, {site}u);"));
+                self.line("/* al_constant_repeat_chunk */");
+            }
+            let c = self.c_ty(ty);
+            let values = std::iter::repeat_n(value, count as usize).collect::<Vec<_>>().join(", ");
+            self.line(&format!("{dest} = ({c}){{ .e = {{ {values} }} }};"));
+            return;
+        }
         let i = self.let_temp("usize", "0u");
         let h = format!("{count}u");
         let site = self.site(&e.span);
-        let label = if count <= STRIP_ITERS { self.short_open(site, &i, &h) }
-            else { self.strip_open(site, "usize", "usize", &i, &h) };
+        let label = if count <= STRIP_ITERS { self.short_open(site, &i, &h, false) }
+            else { self.strip_open(site, "usize", "usize", &i, &h, false) };
         self.line(&format!("{dest}.e[{i}] = {value};"));
         self.line(&format!("{i} = al_wrapping_add_usize({i}, 1u);"));
         self.counted_close(label);
@@ -1532,6 +1587,31 @@ pub fn mutates(e: &Expr) -> bool {
         _ => {}
     });
     found
+}
+
+fn entry_bound(e: &Expr) -> bool {
+    const_int(e).is_some() || matches!(e.kind, ExprKind::Name(_))
+}
+
+fn scalar_literal(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Integer(_) | ExprKind::Float(_) | ExprKind::Bool(_) => true,
+        ExprKind::Unary(UnaryOp::Neg, inner) => matches!(inner.kind, ExprKind::Integer(_) | ExprKind::Float(_)),
+        _ => false,
+    }
+}
+
+/// A fresh aggregate is built left to right. Only its first member can immediately follow the
+/// entry poll; later members follow stores, and therefore retain their own poll.
+fn first_literal_repeat(e: &Expr) -> Option<usize> {
+    match &e.kind {
+        ExprKind::Repeat(item, _) | ExprKind::ContextRepeat(item) if scalar_literal(item) => {
+            Some(e as *const Expr as usize)
+        }
+        ExprKind::Struct { fields, .. } => fields.first().and_then(|(_, value)| first_literal_repeat(value)),
+        ExprKind::Array(items) => items.first().and_then(first_literal_repeat),
+        _ => None,
+    }
 }
 
 fn byte_fill(body: &Block) -> Option<(&Expr, &str, &Expr)> {

@@ -762,8 +762,8 @@ fn counter.step(inout s: State, dt: f64) -> void {
     let body = &c[def + c[def..].find("\n{\n").unwrap()..];
     let body = &body[..body.find("\n}\n").unwrap()];
     let lines: Vec<&str> = body.lines().map(str::trim).collect();
-    // Every poll is the function entry, the poll before a short loop, or the first line of a
-    // `for (;;)` (a chunk or a `while` back-edge); never inside a chunk.
+    // The first short loop shares the entry poll. Other polls are at the top of a `for (;;)`
+    // (a chunk or a `while` back-edge), never inside a chunk.
     let mut entry = 0;
     let mut before = 0;
     let mut top = 0;
@@ -776,7 +776,8 @@ fn counter.step(inout s: State, dt: f64) -> void {
             p => panic!("unexpected poll after `{p}`:\n{body}"),
         }
     }
-    assert_eq!((entry, before, top), (1, 1, 4), "{body}");
+    assert_eq!((entry, before, top), (1, 0, 4), "{body}");
+    assert_eq!(lines.iter().filter(|l| **l == "/* al_entry_safepoint_for_counted_loop */").count(), 1, "{body}");
     let chunks: Vec<&&str> = lines.iter().filter(|l| l.contains("al_strip_end_")).collect();
     assert_eq!(chunks.len(), 3, "{body}");
     assert!(chunks.iter().all(|l| l.ends_with(", 4096u);")), "{chunks:?}");

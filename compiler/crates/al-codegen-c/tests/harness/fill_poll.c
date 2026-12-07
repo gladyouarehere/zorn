@@ -9,14 +9,16 @@
 
 static jmp_buf guard;
 static const al_cell_descriptor_t *descriptor;
-static unsigned loop_polls;
+static unsigned entry_polls, loop_polls;
 static uint8_t storage[8192];
 
 static void poll(al_ctx_t *ctx, uint32_t site)
 {
     (void)ctx;
     assert(site < descriptor->trap_site_count);
-    if (strncmp(descriptor->trap_sites[site].what, "for ", 4) == 0 && ++loop_polls == 2)
+    if (strcmp(descriptor->trap_sites[site].what, "fn fill") == 0)
+        ++entry_polls;
+    if (strncmp(descriptor->trap_sites[site].what, "for ", 4) == 0 && ++loop_polls == 1)
         longjmp(guard, 1);
 }
 
@@ -51,7 +53,7 @@ int main(int argc, char **argv)
         descriptor->step(&ctx, &state, 0.0);
         abort();
     }
-    assert(loop_polls == 2 && state.len == 4096);
+    assert(entry_polls == 1 && loop_polls == 1 && state.len == 4096);
     for (size_t i = 0; i < state.len; ++i) assert(state.data[i] == 0xa5);
     dlclose(lib);
     return 0;

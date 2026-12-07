@@ -95,7 +95,10 @@ poll (it directly follows an `al_stack_check` line) or a loop poll, attributed a
 it directly follows `for (;;) {` (a `while` back-edge or the chunk loop of a strip-mined counted
 loop) or directly precedes it (a counted loop with a short constant trip count, DESIGN.md §7.4).
 The only `for (;;) {` without a poll is the inner loop of a chunk, right after its
-`al_strip_end_` line. If any poll, loop or stack check fits none of these shapes, the run fails.
+`al_strip_end_` line, or a short loop marked as sharing its function-entry poll. Shared polls are
+attributed to entry: deleting the entry check removes both roles, while the back-edge-only variant
+leaves the shared entry poll intact. Small literal array repeats built directly have a marked chunk
+poll attributed to back-edge. If any poll, loop or stack check fits none of these shapes, the run fails.
 
 `overhead_share.X = (checked - variant_without_X) / (checked - c_reference)` and
 `unattributed = 1 - sum`. The checks are not independent: a check that blocks an optimisation

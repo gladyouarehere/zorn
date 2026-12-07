@@ -226,9 +226,11 @@ def classify_polls(lines, name):
     `for (;;) {` followed by `al_safepoint(ctx, M);` (a `while` back-edge, or the chunk loop of
     a strip-mined counted loop); a counted loop with a short constant trip count is
     `al_safepoint(ctx, M);` followed by `for (;;) {`; and the unpolled inner loop of a chunk is
-    `for (;;) {` right after the `al_strip_end_` line. Loop polls are attributed as
-    `backedge`. Anything else is an error, so a change of the generator cannot silently
-    mis-attribute a check."""
+    `for (;;) {` right after the `al_strip_end_` line. A short loop can share its immediately
+    preceding function-entry poll, marked `al_entry_safepoint_for_counted_loop`; that poll is
+    attributed to entry. A directly constructed literal repeat has a poll marked
+    `al_constant_repeat_chunk`, attributed to backedge. Anything else is an error, so a change
+    of the generator cannot silently mis-attribute a check."""
     entries, backedges, owned = [], [], set()
     for i, line in enumerate(lines):
         s = line.strip()
@@ -240,6 +242,9 @@ def classify_polls(lines, name):
                 raise BenchError(f"{name}: stack check at line {i + 1} is not followed by its entry poll")
             entries.append(i)
             owned.add(i + 1)
+        elif is_poll(s) and nxt == "/* al_constant_repeat_chunk */":
+            backedges.append(i)
+            owned.add(i)
         elif s == "for (;;) {":
             if is_poll(nxt):
                 backedges.append(i + 1)
@@ -247,6 +252,8 @@ def classify_polls(lines, name):
             elif is_poll(prev) and (i - 1) not in owned:
                 backedges.append(i - 1)
                 owned.add(i - 1)
+            elif prev == "/* al_entry_safepoint_for_counted_loop */":
+                pass  # The entry poll is shared; it is attributed to the entry check.
             elif "= al_strip_end_" not in prev:
                 raise BenchError(f"{name}: loop at line {i + 1} has neither a loop poll nor a chunk bound")
     for i, line in enumerate(lines):
