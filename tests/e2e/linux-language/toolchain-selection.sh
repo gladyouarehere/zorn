@@ -35,6 +35,11 @@ export AGENTLANG AGENTLANG_HOST
 PATH=$fake:$PATH e2e_build_toolchain
 [ ! -s "$TEST_BUILD_LOG" ] || e2e_fail 'installed toolchain caused a rebuild'
 
+# Without a supplied host, an existing CLI may be a stale default build: rebuild the toolchain.
+: >"$TEST_BUILD_LOG"
+(unset AGENTLANG_HOST; PATH=$fake:$PATH e2e_build_toolchain) || e2e_fail 'standalone toolchain build'
+grep -q 'build-compiler' "$TEST_BUILD_LOG" || e2e_fail 'standalone run reused existing binaries without building'
+
 PATH=$fake:$PATH AGENTLANG_E2E_SANITIZE=0 e2e_build_provider window >/dev/null
 [ "$E2E_PROVIDER" = "$root/providers/window/build/agentlang-window" ] || e2e_fail 'normal provider selection'
 PATH=$fake:$PATH AGENTLANG_E2E_SANITIZE=1 e2e_build_provider sound >/dev/null

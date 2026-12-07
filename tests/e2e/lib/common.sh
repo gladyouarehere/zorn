@@ -43,10 +43,12 @@ e2e_build_provider() {
     esac
 }
 
-# An installed CLI and host are already a complete toolchain for application tests.
+# A caller that supplies the host (release.sh with an installed prefix, make asan) supplies a
+# complete toolchain. Otherwise build the checkout's debug toolchain: AGENTLANG defaults to the
+# debug CLI above, which may be stale in a standalone run.
 e2e_build_toolchain() {
     toolchain_root=$(cd "$E2E_LIB/../../.." && pwd)
-    if [ ! -x "$AGENTLANG" ] || [ ! -x "${AGENTLANG_HOST:-$toolchain_root/runtime/build/agentlang-host}" ]; then
+    if [ ! -x "$AGENTLANG" ] || [ -z "${AGENTLANG_HOST:-}" ] || [ ! -x "$AGENTLANG_HOST" ]; then
         make -C "$toolchain_root" build-compiler || e2e_fail 'build compiler and runtime'
     fi
 }
