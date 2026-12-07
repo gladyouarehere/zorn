@@ -89,6 +89,15 @@ func main() {
 		return
 	}
 	maxInt := int(^uint(0) >> 1)
+	if name == "list-memory" && len(args) == 0 {
+		runtime.GC()
+		var before, peak runtime.MemStats
+		runtime.ReadMemStats(&before)
+		result := listKernelWithProbe(func() { runtime.ReadMemStats(&peak) })
+		report(map[string]any{"result": result, "baseline_heap_bytes": before.HeapAlloc,
+			"peak_heap_bytes": peak.HeapAlloc})
+		return
+	}
 	if name == "nbody" && len(args) == 5 {
 		measureNBody(args, maxInt)
 		return
@@ -122,13 +131,15 @@ func main() {
 		kernel, maxSize = mandelbrot, maxInt
 	case "storage":
 		kernel, maxSize = func(int) int { return storage() }, 7
+	case "list":
+		kernel, maxSize = func(int) int { return listKernel() }, 15
 	case "towers":
 		kernel, maxSize = func(int) int { return towersKernel() }, 13
 	default:
 		panic(fmt.Sprintf("unknown Go workload %q", name))
 	}
 	minSize := 1
-	if name == "storage" || name == "towers" {
+	if name == "storage" || name == "towers" || name == "list" {
 		minSize = maxSize
 	}
 	size := integer(args[0], minSize, maxSize)
