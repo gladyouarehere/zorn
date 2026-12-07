@@ -205,7 +205,7 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/application_benc
 
 The kernel, Storage, Towers, NBody and application runners build the same pure-Go executable with `go build` and standard bounds checks. Their reports record the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation. Json and Richards use their own standalone Go drivers, described in their sections.
 
-Each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
+In the shared runners, each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
 
 ### Towers linked piles and arena reclamation
 
@@ -296,6 +296,28 @@ isolated kernel counters, especially for managed runtimes. Increase the
 number of samples when startup dominates. The option fails if counters are
 unavailable; run the container with `--pmu` where required. Omit the option for
 the ordinary functional suite, which does not require hardware access.
+
+The following measurement used CPU 5 of an Intel Core Ultra 7 255H on
+7 December 2026, with AC power and the `performance` energy preference. It used
+14 balanced rounds of 100 timed calls per implementation, 150 warmup calls
+outside Java, and a Java warmup cap of 1,000. The JVM stability heuristic passed
+in all 14 rounds. Both hardware counters ran for their full enabled time. The
+test suite was pinned separately to CPU 0 during this run. The complete sample,
+source digests and tool versions are in [the recorded run](richards-reference-run.json).
+
+| Implementation | Median time (µs) | Estimated process branch misses per call | Median peak RSS (MiB) |
+|---|---:|---:|---:|
+| agentlang (arena) | 361.89 | 607 | 2.93 |
+| C++ (upstream) | 71.29 | 859 | 4.57 |
+| Rust | 62.86 | 486 | 4.80 |
+| Go | 66.91 | 750 | 3.19 |
+| Java (upstream) | 74.55 | 12,780 | 50.23 |
+| Node.js (upstream) | 112.55 | 7,066 | 54.96 |
+| Python (upstream) | 3,995.89 | 19,518 | 24.23 |
+
+The branch estimates include process startup and runtime activity and should not
+be interpreted as counts from the scheduler alone. Peak RSS includes each
+runtime and its harness. The table describes this machine and run only.
 
 ## Fairness and anti-cheating controls
 
