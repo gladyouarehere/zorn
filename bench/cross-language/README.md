@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage, Towers and NBody have dedicated runners described below.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage, Towers, NBody and Richards have dedicated runners described below.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -129,6 +129,47 @@ The report includes raw times and latency summaries per step count, the run
 order, both reported energies, and the toolchain versions. Each round starts
 fresh processes. Use `--warmup`, `--samples` and `--rounds` to adjust the
 measurement. JVM and V8 warmup depends on the selected counts.
+
+### Richards scheduler
+
+`richards_bench.py` runs the six-task Richards scheduler with its linked packet
+queues, four handler kinds and priority-based task switching. At 1,000 idle
+iterations the queue and hold counts are **2,322 and 928**. The pinned AWFY
+sources instead use 10,000 iterations and produce **23,246 and 9,297**. The test
+suite exercises both inputs across all seven implementations.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 --pmu -- python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters > richards-run.json
+```
+
+The runner copies the pinned upstream C++, Java, JavaScript and Python sources
+to a temporary directory, changes the idle count, and returns both actual
+counters instead of a boolean. It checks each edit against the expected source
+text. No scheduler operation is replaced. Rust uses indexed vectors, Go uses
+heap objects and interface dispatch, and agentlang uses task and packet arenas,
+generational handles and an exhaustive payload-enum dispatch. Their layouts,
+allocation strategies and safety checks differ. The native timer includes
+guarded cell entry for agentlang and the upstream C++ allocation tracker;
+managed runtimes control their own reclamation.
+
+All implementations return `queue_count * 2^32 + hold_count`. The runner
+checks the independently specified result before and after each batch, and
+the Java, JavaScript and Python adapters also check every measured invocation.
+It records per-invocation times, peak process RSS, versions, source digests and
+balanced process order. The JVM reports its warmup-stability heuristic; a
+run that has not stabilized is not proof of steady state. RSS includes the
+runtime and measurement harness, not only scheduler allocations.
+
+With `--branch-counters`, Linux hardware branch and branch-miss counts cover
+the **whole user-mode process**, including startup, warmup, timers and its
+threads; kernel and hypervisor events are excluded. Raw counts and each
+event's enabled/running times are recorded. The per-invocation and miss-rate
+estimates scale for multiplexing and include that overhead, so they are not
+isolated kernel counters, especially for managed runtimes. Increase the
+number of samples when startup dominates. The option fails if counters are
+unavailable; run the container with `--pmu` where required. Omit the option for
+the ordinary functional suite, which does not require hardware access.
 
 ## Fairness and anti-cheating controls
 
