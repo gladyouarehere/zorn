@@ -247,3 +247,51 @@ batches across implementations.
 - **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, and per-solve `new[]`/`delete[]` in Queens). `C++ (matched)`, Rust and Zig use the same inline stack structures and direct `uint64_t` checksum return as agentlang.
 - **Dead-store prevention:** The Queens ports and `C++ (matched)` verify every written `queen_rows[0..8]` entry (`>= 0` and column sum `== 28`) on every solve; Rust, Zig and `C++ (matched)` additionally use optimization barriers around the board reset and solve.
 - **Safety:** Both agentlang variants run through guarded cell entry with bounds checks, integer overflow checks, stack checks, and safepoints enabled. Zig ReleaseSafe enables runtime safety checks; ReleaseFast disables them. Differences between these modes also include compiler optimization effects, so they do not isolate an exact cost of agentlang's checks or guard. The separate [steady-state ablation](../steady/NOTES.md#variants-attributing-the-overhead) measures individual agentlang check variants.
+
+### List linked-list recursion
+
+`list_bench.py` runs AWFY's Takeuchi recursion on three newly built singly linked
+lists of lengths 15, 10 and 6. Every invocation traverses the returned tail and
+checks that its length is **10**. Agentlang stores each node in an `Arena<Node>`
+and follows `Handle<Node>` links; it frees all 31 nodes and checks that the
+arena is empty before dropping it. The comparison uses the unmodified upstream
+C++, Java, Node.js and Python kernels, a Rust heap port, a Go heap port, and a
+C++ port using checked generational arena handles. The matched C++ arena uses
+separate slot and generation vectors, though vector growth and agentlang arena
+growth have different temporary allocation lifetimes.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/list_bench.py /opt/awfy --cpu 5 > list-run.json
+```
+
+The runner builds all eight variants in the same container, rotates the order
+across forward and reverse rounds, and records individual invocation latencies,
+summary percentiles, process peak RSS and machine conditions. Agentlang timing
+includes a fresh domain, state initialization, guarded invocation and domain
+destruction. C++ and Rust tear down their allocations inside the invocation;
+managed runtimes can reclaim later. The JVM and V8 warmup depends on the chosen
+counts. RSS includes each runtime and harness.
+
+A separate, untimed run reports memory in bytes; these measurements have
+different scopes and must not be interpreted as directly comparable allocator
+overhead:
+
+- Agentlang records the peak live domain payload, including the state and both
+  old and replacement arena buffers during growth, by wrapping domain allocation.
+- C++ and Rust count peak requested live heap bytes in their kernels, including
+  temporary vector growth but excluding allocator headers and fragmentation.
+- Java uses the JDK instrumentation API to sum the shallow sizes of the 31 live
+  upstream node objects at the point all three lists have been constructed. The
+  nodes' small integer values use cached boxed integers; the probe excludes JVM,
+  reflection, and unrelated heap objects.
+- Go samples runtime `HeapAlloc` after construction while all three lists remain
+  live; Node samples `heapUsed` after each list construction and after the call.
+  Both include runtime and probe allocations and report their pre-call baselines.
+  These are sampled heap high-water values, not allocator-level peaks.
+- Python's `tracemalloc` reports peak traced allocations during a separate
+  invocation, excluding allocations made before tracing began.
+
+The memory probes validate the same tail-length oracle and run separately from
+the latency measurements. The recorded values expose their individual scopes in
+`memory`, alongside the process RSS retained in each timed run.

@@ -122,6 +122,10 @@ static unsigned long read_khz(const char *path)
     return khz;
 }
 
+#ifdef AL_BENCH_DOMAIN_PEAK
+extern size_t al_bench_peak_domain_bytes(void);
+#endif
+
 static al_domain_t *ctx_domain(al_ctx_t *ctx) { return ((al_ctx_host_t *)ctx->host)->domain; }
 
 static void api_arena_init(al_ctx_t *ctx, al_arena_t *a, uint32_t size, uint32_t align)
@@ -679,6 +683,9 @@ int main(int argc, char **argv)
                "\"ns_per_step\":", b.steps, b.samples, b.validate, b.result, b.result_final);
         print_ns(b.ns, n_ns);
     }
+#ifdef AL_BENCH_DOMAIN_PEAK
+    printf(",\"peak_domain_bytes\":%zu", al_bench_peak_domain_bytes());
+#endif
     printf("}\n");
     al_resources_destroy(&b.resources);
     if (b.domain) al_domain_destroy(b.domain);

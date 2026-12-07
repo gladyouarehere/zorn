@@ -66,6 +66,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/towers_bench.py /opt/awfy --cpu 5
 
+# Run AWFY List linked-list recursion and memory probes on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/list_bench.py /opt/awfy --cpu 5
+
 # Open an interactive shell inside the container
 ./bench/docker/run.sh shell
 ```
