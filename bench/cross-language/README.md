@@ -125,6 +125,24 @@ ratio to parsing alone. The checked-in agentlang fixture is split into bounded
 string literals and checked against the pinned upstream input before building;
 it is not read from disk inside a measured invocation.
 
+A recorded run on 7 December 2026 pinned CPU 1 of an Intel Core Ultra 7 255H
+in the shared container. AC was online, the governor was `powersave` and the
+energy preference was `performance`. Fourteen balanced rounds used ten warmups
+and ten timed invocations per process. Latency is the median of 140 samples;
+RSS is the largest process high-water mark across the 14 runs. See the
+[raw measurements](json-reference-run.json) for conditions, source hashes and
+individual samples. The core was pinned, not isolated from other workloads.
+
+| Implementation | Median latency (ms) | MiB/s | Maximum process RSS (MiB) |
+|---|---:|---:|---:|
+| agentlang (fresh domain) | 9.634 | 2.56 | 16.08 |
+| C++ (upstream) | 0.277 | 88.82 | 4.45 |
+| Rust | 0.128 | 193.00 | 2.63 |
+| Go | 0.266 | 92.49 | 7.96 |
+| Java (upstream) | 2.971 | 8.29 | 65.29 |
+| Node.js (upstream) | 0.501 | 49.16 | 59.11 |
+| Python (upstream) | 5.292 | 4.65 | 24.35 |
+
 ### Word count and loopback HTTP
 
 `application_bench.py` compares the Go ports with the shipped agentlang examples. It uses the same UTF-8 input and sorted count output as [the Linux application benchmarks](../LINUX-APPLICATIONS.md). The word-count port uses 4 KiB input buffering, UTF-8 decoding, FNV-1a hashing with linear probing, and heapsort. It compares all output bytes on every invocation. Agentlang timings include each run-once process launch. Go reports a fresh process through its first verified result, then in-process timings using the same input bytes.
