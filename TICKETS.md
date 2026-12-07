@@ -40,7 +40,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-8484f2](.tickets/tk-8484f2.md) | open | high | task | Build and live-apply projects larger than 8 MiB across many members and libraries |  |
 | [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-f54f67](.tickets/tk-f54f67.md) | open | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
-| [tk-5575b0](.tickets/tk-5575b0.md) | open | high | task | Reuse unaffected type and verifier results without weakening whole-program checks |  |
 | [tk-a7f6cc](.tickets/tk-a7f6cc.md) | open | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
 | [tk-b770bc](.tickets/tk-b770bc.md) | done | high | task | Query running definitions and reference slices without transferring the full program |  |
 | [tk-db70de](.tickets/tk-db70de.md) | open | high | task | Expose authorized navigation on a delegated managed stream without host access |  |
@@ -88,6 +87,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | al-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
 | [tk-54fc62](.tickets/tk-54fc62.md) | open | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
+| [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-7f848c](.tickets/tk-7f848c.md) | open | low | bug | Replace hardcoded clang 23.1.3 patch version check in bench/steady/steady.py |  |
 | [tk-15a252](.tickets/tk-15a252.md) | open | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
@@ -242,6 +242,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-84c7e8](.tickets/tk-84c7e8.md) | done | high | task | Admit native frame and window sizes determined by resources, not 128 or 8192 |  |
 | [tk-c257c8](.tickets/tk-c257c8.md) | done | high | task | Specify streaming large managed programs without unbounded control messages |  |
 | [tk-390235](.tickets/tk-390235.md) | done | high | task | Build a deterministic artifact index of symbols, property owners and reverse references |  |
+| [tk-5575b0](.tickets/tk-5575b0.md) | done | high | task | Reuse unaffected type and verifier results without weakening whole-program checks |  |
 | [tk-7b7659](.tickets/tk-7b7659.md) | done | high | task | Admit generation-scoped source slices and frame-to-property lookup for agents |  |
 | [tk-8cef43](.tickets/tk-8cef43.md) | done | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
 | [tk-bab7e5](.tickets/tk-bab7e5.md) | done | high | task | Specify sound reuse of verified work for small edits to large live programs |  |
