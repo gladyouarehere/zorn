@@ -4,7 +4,7 @@
 # same container so compiler versions, libc, and OS environment match fairly
 # without polluting the host machine with extra language toolchains.
 #
-# To add a new benchmark language (for example GraalVM, .NET, PyPy, Bun, Deno,
+# To add a new benchmark language (for example .NET, PyPy, Bun, Deno,
 # OCaml, SBCL, or Erlang/BEAM), add it in a cached layer below and rebuild via:
 #   ./bench/docker/run.sh build
 FROM archlinux:base-devel@sha256:25f10772416c8021a1a6bbdc2598c76b71645cc405335b52c02d13bdf37059a3
@@ -64,6 +64,33 @@ RUN curl -fsSL https://repo.maven.apache.org/maven2/io/netty/netty-all/4.1.68.Fi
 
 # .NET SDK with both reference packs for offline restore, and GNU time for peak RSS.
 RUN pacman -S --noconfirm --needed dotnet-sdk aspnet-targeting-pack time && pacman -Scc --noconfirm
+
+# CE supplies the Graal JIT and Serial Native Image. The Oracle distribution
+# supplies the G1 Native Image builder.
+RUN set -eu; \
+    case "$(uname -m)" in \
+      x86_64) arch=x64; \
+        ce=e0be791c8fda4d03b6b0a0cb824fef3149736170057b3a515252b44419606af0; \
+        oracle=af545b1bc12ecd24a5ba95e2370da2163e87c4cf13991a482d5b176bf4165c12 ;; \
+      aarch64) arch=aarch64; \
+        ce=b4580d9f223d0a4b3a1757e58b18ff4c1db950e67e105fc5cb741457d2384a71; \
+        oracle=e0e18106fa1d8628d8ba21f548865211d7c8608a3423f7b25cb2aa4eef9abf10 ;; \
+      *) echo "Unsupported GraalVM architecture" >&2; exit 1 ;; \
+    esac; \
+    version=25.0.2; \
+    install_graalvm() { \
+      mkdir -p "$1"; \
+      curl -fsSL --retry 3 "$2" -o /tmp/graalvm.tar.gz; \
+      echo "$3  /tmp/graalvm.tar.gz" | sha256sum -c -; \
+      tar -xzf /tmp/graalvm.tar.gz -C "$1" --strip-components=1; \
+      rm /tmp/graalvm.tar.gz; \
+    }; \
+    install_graalvm /opt/graalvm-ce "https://github.com/graalvm/graalvm-ce-builds/releases/download/jdk-${version}/graalvm-community-jdk-${version}_linux-${arch}_bin.tar.gz" "$ce"; \
+    install_graalvm /opt/graalvm-oracle "https://download.oracle.com/graalvm/25/archive/graalvm-jdk-${version}_linux-${arch}_bin.tar.gz" "$oracle"
+
+ENV GRAALVM_HOME=/opt/graalvm-ce \
+    GRAALVM_G1_HOME=/opt/graalvm-oracle
+
 # Erlang's compiler and BEAM runtime for the live-code loading comparison.
 RUN pacman -S --noconfirm --needed erlang-core && pacman -Scc --noconfirm
 

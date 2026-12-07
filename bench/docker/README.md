@@ -32,11 +32,13 @@ The wrapper tags the image by Dockerfile hash and builds it on first use. Instal
 - Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
 - Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `luajit`, `lua`, `ruby`
 - Live-code comparison: Erlang/BEAM (`erl`/`erlc`)
+- Java Native Image: checksum-pinned GraalVM CE 25.0.2 (`GRAALVM_HOME`) and
+  Oracle GraalVM 25.0.2 (`GRAALVM_G1_HOME`)
 - Java HTTP comparison: checksum-pinned Netty 4.1.68.Final at `/opt/netty-all.jar`
 - Pinned *Are We Fast Yet?* checkout pre-cloned at `/opt/awfy` (`AWFY_CHECKOUT=/opt/awfy`)
 
 When implementing a ticket that requires an additional runtime or SDK (such as
-GraalVM, .NET, PyPy, OCaml, SBCL, or Erlang/BEAM), add it to
+.NET, PyPy, OCaml, SBCL, or Erlang/BEAM), add it to
 `bench/docker/Dockerfile` rather than installing it on the host or skipping
 tests.
 
@@ -122,4 +124,10 @@ taskset -pc $$
 # Hashing, checksums and LZ4-style roundtrips across all ten languages
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/bytes_bench.py --cpu 5
+```
+
+```sh
+# Cold startup, artifact/bundle size, and clean/incremental compile times (50 & 2,000 LOC)
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/startup_size_compile_bench.py --cpu 5 > startup-size-compile.json
 ```
