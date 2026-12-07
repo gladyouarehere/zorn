@@ -301,13 +301,19 @@ fn split(path: &str) -> (&str, &str) { path.split_at(path.rfind('/').map_or(0, |
 /// read once; two different manifests with the same name are a conflict. Every declared
 /// requirement is checked against the library it names.
 pub fn read_project_recorded(
-    path: &str, mut record: impl FnMut(&str, Metadata),
+    path: &str, record: impl FnMut(&str, Metadata),
+) -> Result<Project, Failure> {
+    read_project_budgeted(path, record, MAX_SOURCE_BYTES)
+}
+
+pub fn read_project_budgeted(
+    path: &str, mut record: impl FnMut(&str, Metadata), source_budget: usize,
 ) -> Result<Project, Failure> {
     let (parent, leaf) = split(path);
     let root = File::options().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY)
         .open(if parent.is_empty() { "." } else { parent }).map_err(|e| Failure::io(path, "read", &e))?;
     let mut reader = Reader { units: Vec::new(), manifests: Vec::new(), versions: Vec::new(),
-        requires: Vec::new(), files: Vec::new(), remaining: MAX_SOURCE_BYTES, record: &mut record };
+        requires: Vec::new(), files: Vec::new(), remaining: source_budget, source_budget, record: &mut record };
     let (descriptor, _) = reader.unit(&root, parent, leaf, path)?;
     if descriptor.name.is_some() {
         return Err(invalid(path, "library", "a library is not a complete program; import it from a program project"));
@@ -369,6 +375,7 @@ struct Reader<'r, R> {
     requires: Vec<Vec<Requirement>>,
     files: Vec<(u64, u64)>,
     remaining: usize,
+    source_budget: usize,
     record: &'r mut R,
 }
 
@@ -396,7 +403,7 @@ impl<R: FnMut(&str, Metadata)> Reader<'_, R> {
             let label = format!("{parent}{name}");
             let (bytes, metadata) = result.map_err(|e| Failure::io(label.as_str(), "read", &e))?;
             if bytes.len() > self.remaining {
-                return Err(limit(path, "source_bytes", format_args!("sources exceed {MAX_SOURCE_BYTES} bytes at index {index}"))
+                return Err(limit(path, "source_bytes", format_args!("sources exceed {} bytes at index {index}", self.source_budget))
                     .with_detail("index", index.into()));
             }
             self.remaining -= bytes.len();
