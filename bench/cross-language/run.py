@@ -42,6 +42,8 @@ ZIG_LINK_FLAGS = ["-Wl,--exclude-libs,ALL", "-Wl,-z,defs"]
 JAVA_FLAGS = ["-XX:+TieredCompilation", "-Xlog:gc:stderr:uptimemillis,level,tags"]
 TYPESCRIPT_FLAGS = ["--target", "es2022", "--module", "nodenext", "--lib", "es2022",
                     "--skipLibCheck", "--noEmitOnError"]
+PMU_METRICS = ("instructions", "cycles", "ipc", "conditional_branches", "branch_misses",
+               "l1d_loads", "l1d_load_misses", "llc_load_misses")
 
 
 class Case(NamedTuple):
@@ -349,12 +351,15 @@ def measurement_cases(name, sweep_mode, java_warmup, java_samples):
     ]
 
 
-def case_commands(host, native, classes, go, java, upstream, name, case, sweep_mode):
+def case_commands(host, native, classes, go, java, upstream, name, case, sweep_mode, pmu=False):
     commands = {
         label: [host, mode, so, "--steps", str(case.native_steps), "--samples", "1",
                 "--warmup", str(case.native_warmup), "--validate", "1", "--size", str(case.size)]
         for label, (mode, so) in native.items()
     }
+    if pmu:
+        for command in commands.values():
+            command.append("--pmu")
     commands["Python"] = [sys.executable, "-IB", __file__, "--python-sample", upstream, name]
     if sweep_mode:
         commands["Python"].extend([str(case.size), str(case.python_steps), str(case.python_warmup)])
@@ -383,8 +388,9 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, worklo
 
 def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
             script_languages=(), script_samples=None,
-            dynamic_languages=(), dynamic_budgets=None, dynamic_versions=None):
+            dynamic_languages=(), dynamic_budgets=None, dynamic_versions=None, pmu=False):
     samples = {lang: [] for lang in languages}
+    pmu_batches = {lang: [] for lang in languages if pmu and "--pmu" in commands[lang]}
     java_runs = {lang: [] for lang in languages if lang.startswith("Java ")}
     script_runs = {lang: [] for lang in script_languages}
     dynamic_runs = {lang: [] for lang in dynamic_languages}
@@ -420,6 +426,11 @@ def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
             if sample.get("result") != case.expected or sample.get("result_final") != case.expected:
                 raise ValueError(f"{name} {case.size} {lang}: expected {case.expected}, got {sample}")
             samples[lang].append(sample["ns_per_step"][0])
+            if lang in pmu_batches:
+                batches = sample.get("pmu", [])
+                if len(batches) != 1 or set(batches[0]) != set(PMU_METRICS):
+                    raise ValueError(f"{name} {case.size} {lang}: invalid PMU sample")
+                pmu_batches[lang].append(batches[0])
     medians = {lang: statistics.median(xs) for lang, xs in samples.items()}
     report = {
         "size": case.size,
@@ -445,6 +456,14 @@ def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
             for lang, runs in java_runs.items()
         },
     }
+    if pmu:
+        report["pmu"] = dict.fromkeys(languages)
+        for lang, batches in pmu_batches.items():
+            report["pmu"][lang] = {
+                "batches": batches,
+                "available_batches": {metric: sum(batch[metric] is not None for batch in batches)
+                                      for metric in PMU_METRICS},
+            }
     if go_runs:
         report["go"] = {
             "cold_startup_ns": stats([run["cold_startup_ns"] for run in go_runs]),
@@ -500,6 +519,7 @@ def run():
     p.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
     p.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     p.add_argument("--sweep", action="store_true", help="measure multiple verified sizes for each workload")
+    p.add_argument("--pmu", action="store_true", help="collect Linux hardware counters for native step/ref batches")
     p.add_argument("--rounds", type=int, help="balanced rounds per size (default: twice the implementation count)")
     p.add_argument("--java-warmup", type=int, default=1000, help="maximum Java warmup iterations (including the first)")
     p.add_argument("--java-samples", type=int, default=100, help="warm Java invocations per process")
@@ -628,7 +648,8 @@ def run():
             points = []
             base_work = next((case.work_units for case in workload_cases if case.size == CASES[name][0]), None)
             for case in workload_cases:
-                commands = case_commands(host, binaries[name], classes, go, java, upstream, name, case, args.sweep)
+                commands = case_commands(host, binaries[name], classes, go, java, upstream, name, case, args.sweep,
+                                         pmu=args.pmu)
                 warmup, sample_count = args.script_warmup, args.script_samples
                 if args.sweep:
                     warmup, sample_count = script_iterations(base_work, case.work_units, warmup, sample_count)
@@ -641,7 +662,7 @@ def run():
                 commands.update(dyn_cmds)
                 point = measure(name, case, commands, languages, args.rounds, compilers, out / "storage_rss",
                                 script_languages, sample_count,
-                                dynamic_languages, dyn_budgets, dynamic_versions)
+                                dynamic_languages, dyn_budgets, dynamic_versions, pmu=args.pmu)
                 if args.sweep:
                     point["work_units"] = case.work_units
                     point["working_set_bytes"] = case.size if name == "sieve" else None

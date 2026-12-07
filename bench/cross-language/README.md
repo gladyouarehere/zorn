@@ -52,6 +52,33 @@ The JSON records the Zig version, target and compiler flags, source digests, and
 
 The JSON reports `agentlang_c_ratio` for each workload: agentlang built with GCC or Clang at `-O2` divided by its same-compiler C baseline at `-O2` and separately at `-O3`. Ratios greater than one mean agentlang took longer. `-O3` is an optimization reference, not the backend's shipping optimization level.
 
+### Hardware counters
+
+```sh
+bench/docker/run.sh --cpu 5 --pmu -- \
+  python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --pmu --workload sieve > sieve-pmu.json
+```
+
+The runner's `--pmu` opts into Linux hardware counters for agentlang and the C,
+C++, Rust and Zig variants run through `bench_host step` or `ref`. Counters
+count user-space activity on the benchmark thread. The host reads each open
+counter once before the start timestamp and once after the end timestamp of
+each batch. Warmup and the checksum checks fall outside the snapshots.
+
+Each measured point includes a `pmu` entry for every variant. For instrumented
+variants, `batches` tracks the timing samples in round order, and
+`available_batches` counts usable samples for each metric. Each event reports a
+raw batch delta, enabled and running nanoseconds, and a `scaled` estimate
+equal to `raw * enabled_ns / running_ns`. IPC divides scaled instructions by
+scaled cycles when both counts are available and cycles are nonzero.
+`conditional_branches` uses a model-specific retired conditional branch event
+on supported Intel and AMD Zen CPUs with single-CPU affinity. `branch_misses`
+uses Linux's generic retired branch misprediction counter. `l1d_loads`,
+`l1d_load_misses` and `llc_load_misses` use the PMU's read-side cache events.
+An event can be `null` due to kernel permissions, missing PMU support, or no
+counter runtime during the batch. Go, Python, Java and script variants have a
+`null` PMU entry because their timing adapters run separately.
+
 ### Multi-size scaling
 
 ```sh
