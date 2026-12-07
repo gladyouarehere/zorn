@@ -38,6 +38,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "al-fuzz"
+version = "0.6.0"
+dependencies = [
+ "al-check",
+ "al-ir",
+ "al-syntax",
+ "serde_json",
+]
+
+[[package]]
 name = "al-ir"
 version = "0.6.0"
 dependencies = [
