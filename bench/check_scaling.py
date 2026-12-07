@@ -12,6 +12,19 @@ import tempfile
 import time
 
 
+def write_project_manifest(path, sources, libraries=(), *, name=None):
+    """Write an ordered v2 project descriptor for a generated source graph."""
+    manifest = {"format": "agentlang.project/v2", "sources": list(sources)}
+    if libraries:
+        manifest["libraries"] = list(libraries)
+    if name is not None:
+        manifest["name"] = name
+    data = (json.dumps(manifest, separators=(",", ":")) + "\n").encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return data
+
+
 def historical(argv):
     parser = argparse.ArgumentParser(description="Compare two compiler builds on the original audit cases")
     parser.add_argument("before", type=Path)
