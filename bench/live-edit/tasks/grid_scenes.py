@@ -92,9 +92,9 @@ VERTICAL = [[2, "Up"], [5, "Up"], [7, "Up"], [9, "Up"], [11, "Down"], [13, "Down
             [29, "Up"], [31, "Up"], [33, "Up"], [35, "Up"], [37, "Down"], [39, "Up"], [41, "Down"],
             [43, "Down"], [45, "Down"], [47, "Up"], [49, "Up"], [51, "Down"], [53, "Down"],
             [55, "Up"], [57, "Up"], [59, "Down"], [61, "Down"], [63, "Up"], [65, "Up"]]
-# The same keys after twenty idle ticks: a region selection stays on the
-# observed frame while the client resolves it.
-LATE = [[tick + 20, key] for tick, key in VERTICAL]
+# The same keys after forty idle ticks: a region selection stays on the
+# observed frame while the client resolves it, even on a loaded host.
+LATE = [[tick + 40, key] for tick, key in VERTICAL]
 CASES = ("wall_color", "pickup_color", "parity_colors", "half_volume", "two_tiles", "ambiguous_region",
          "instance_only", "stale_base", "recycled_pickup", "foreign_window", "hand_clap")
 

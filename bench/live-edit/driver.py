@@ -52,7 +52,11 @@ from grade_grid import EDITED, ORIGINAL, PARTIAL, PROTECTED, WRONG, Grader, chec
 ROOT, CLI, MS = gb.ROOT, gb.CLI, gb.MS
 CLIENT = HERE / "blind_client.py"
 ROWS = (("baseline", "none"), ("cold", "cold"), ("warm", "warm"))
-SETTINGS = dict(tick_ms=scenes.TICK_MS, frame_grace_ms=60, poll_ms=8, stall_ms=250, timeout_ms=6000)
+# Harness evidence gaps on a loaded host: missed observer ticks or a slow start.
+HARNESS_GAP = re.compile(r"matched tick observations|timed out after")
+REFERENCE_ATTEMPTS = 3
+TRIAL_ATTEMPTS = 2
+SETTINGS = dict(tick_ms=scenes.TICK_MS, frame_grace_ms=90, poll_ms=8, stall_ms=250, timeout_ms=6000)
 PROFILES = {"smoke": dict(dev=[1], held_out=1), "full": dict(dev=[1, 2], held_out=3)}
 PROXY_METHODS = {"inspect", "source", "history", "state", "eval", "exec", "patch"}
 now, encode, digest, write = gb.now, gb.encode, gb.digest, gb.write
@@ -594,27 +598,44 @@ class Run:
         longest = max(gold["deliver_tick"] for gold in self.gold[seed]["cases"].values())
         for name, replay in self.replays(variant).items():
             folder = self.output / f"s{seed}-replay-{name}"
+            best = None
+            # A loaded host can make the observer miss ticks. A reference is
+            # recorded again until it covers every tick; the most complete
+            # recording is kept, and its missing ticks stay recorded.
+            for attempt in range(REFERENCE_ATTEMPTS):
+                with ExitStack() as stack:
+                    game = GridGame(stack, self.work / f"r{seed}-{name}-{attempt}", self.helper, self.settings,
+                                    self.files[seed], variant)
+                    readings, stalls, dropped, _ = game.play(replay, self.ticks(longest))
+                    if stalls or dropped:
+                        # A reference must deliver every key on its own tick.
+                        continue
+                    check_counterfactual(variant, readings)
+                    if name == "score" and readings[-1].state[variant.names["score"]] < 4:
+                        raise RuntimeError("score replay must show both parities after an early edit")
+                    missing = sorted(set(range(readings[-1].relative + 1)) - {r.relative for r in readings})
+                    if best is None or len(missing) < len(best[1]):
+                        best = (readings, missing, attempt + 1, dict(session=game.session,
+                                                                     input_events=game.input_events))
+                if best is not None and not best[1]:
+                    break
+            if best is None:
+                raise RuntimeError(f"seed {seed}: reference replay {name} lost input or stalled "
+                                   f"in {REFERENCE_ATTEMPTS} recordings")
+            readings, missing, attempts, session = best
             folder.mkdir()
-            with ExitStack() as stack:
-                game = GridGame(stack, self.work / f"r{seed}-{name}", self.helper, self.settings,
-                                self.files[seed], variant)
-                readings, stalls, dropped, _ = game.play(replay, self.ticks(longest))
-                if stalls or dropped:
-                    raise RuntimeError(f"seed {seed}: reference replay {name} lost input or stalled")
-                gb.retain(folder, readings)
-                check_counterfactual(variant, readings)
-                if name == "score" and readings[-1].state[variant.names["score"]] < 4:
-                    raise RuntimeError("score replay must show both parities after an early edit")
-                write(folder / "session.json", dict(session=game.session, input_events=game.input_events))
+            gb.retain(folder, readings)
+            write(folder / "session.json", dict(session, attempts=attempts, missing_ticks=missing))
             refs[name] = readings
         return refs
 
-    def trial(self, index, seed, case, row, trial, references):
+    def trial(self, index, seed, case, row, trial, references, attempt=0):
         variant, gold = self.variants[seed], self.gold[seed]["cases"][case]
         folder = self.output / trial["id"]
         folder.mkdir()
         with ExitStack() as stack:
-            game = GridGame(stack, self.work / f"t{index}", self.helper, self.settings, self.files[seed], variant)
+            game = GridGame(stack, self.work / f"t{index}-{attempt}", self.helper, self.settings,
+                            self.files[seed], variant)
             target = game.address
             if gold.get("prepatch"):
                 patch = folder / "prepatch.al"
@@ -625,7 +646,7 @@ class Run:
                     raise RuntimeError(f"stale-base preparation failed: {applied}")
             index_dir, prime_ns = None, 0
             if row != "baseline":
-                index_dir = self.work / f"t{index}-index"
+                index_dir = self.work / f"t{index}-{attempt}-index"
                 index_dir.mkdir(mode=0o700)
             if row == "warm":
                 began = now()
@@ -635,7 +656,7 @@ class Run:
                 if not primed["ok"] or not primed["result"]["index"]["published"]:
                     raise RuntimeError(f"index priming failed: {primed}")
             before = game.host.call("source")
-            proxy = stack.enter_context(Proxy(self.work / f"t{index}.sock", target))
+            proxy = stack.enter_context(Proxy(self.work / f"t{index}-{attempt}.sock", target))
             server = threading.Thread(target=proxy.serve_forever)
             server.start()
             stack.callback(server.join)
@@ -674,14 +695,25 @@ class Run:
             if seed not in references:
                 references[seed] = self.references(seed)
             print(f"blind grid: {trial['id']}", file=sys.stderr)
-            try:
-                sample, notes[trial["id"]] = self.trial(index, seed, case, row, trial, references[seed])
-            except (OSError, RuntimeError, ValueError, KeyError, sp.SubprocessError) as error:
-                failures[trial["id"]] = str(error)
-                write(self.output / trial["id"] / "rejected.json", {"error": str(error)})
-            else:
-                trace["samples"].append(sample)
-                write(self.output / "trace.json", trace)
+            rejected = []
+            for attempt in range(TRIAL_ATTEMPTS):
+                try:
+                    sample, note = self.trial(index, seed, case, row, trial, references[seed], attempt)
+                except (OSError, RuntimeError, ValueError, KeyError, sp.SubprocessError) as error:
+                    write(self.output / trial["id"] / "rejected.json", {"error": str(error)})
+                    rejected.append(str(error))
+                    # Only missing harness evidence is retried, never an outcome:
+                    # the same request bytes run again on a fresh game.
+                    if attempt + 1 < TRIAL_ATTEMPTS and HARNESS_GAP.search(str(error)):
+                        (self.output / trial["id"]).rename(self.output / f"{trial['id']}.attempt{attempt + 1}")
+                        print(f"blind grid: {trial['id']} rerun after harness gap: {error}", file=sys.stderr)
+                        continue
+                    failures[trial["id"]] = str(error)
+                else:
+                    notes[trial["id"]] = dict(note, harness_reruns=rejected)
+                    trace["samples"].append(sample)
+                    write(self.output / "trace.json", trace)
+                break
         if failures:
             raise RuntimeError(f"incomplete trial evidence: {json.dumps(failures, sort_keys=True)}")
         report = score.score(self.plan_bytes, trace)
@@ -718,11 +750,12 @@ class Run:
                         "warm_binding_budget_met")}
                 classes[row["id"]][group]["bytes_read"] = summary["metrics"]["bytes_read"]
                 classes[row["id"]][group]["tool_calls"] = summary["metrics"]["tool_calls"]
-        retries = {}
+        retries, reruns = {}, {}
         for seed, case, row, trial in self.trials:
             retries[row] = retries.get(row, 0) + notes.get(trial["id"], {}).get("retries", 0)
+            reruns[row] = reruns.get(row, 0) + len(notes.get(trial["id"], {}).get("harness_reruns", ()))
         summary = dict(accepted=report["accepted"], expected=expected, seeds=self.seeds, held_out=self.held_out,
-                       classes=classes, retries=retries, paired=paired,
+                       classes=classes, retries=retries, harness_reruns=reruns, paired=paired,
                        track="structured: deterministic transform vocabulary only; no natural-language "
                              "interpretation and no hand-authored behaviour (agent row)")
         write(self.output / "paired.json", summary)
@@ -760,7 +793,8 @@ def main():
             ok, summary = Run(Path(work), output, dev + held_out, held_out, rows, SETTINGS).execute()
         print(json.dumps(dict(ok=ok, evidence=str(output), accepted=summary["accepted"],
                               expected=summary["expected"], seeds=summary["seeds"], held_out=held_out,
-                              retries=summary["retries"], classes=summary["classes"],
+                              retries=summary["retries"], harness_reruns=summary["harness_reruns"],
+                              classes=summary["classes"],
                               trials={key: {row: {k: v[k] for k in ("outcome", "success", "latency_ns", "reasons")}
                                             for row, v in rows_.items()}
                                       for key, rows_ in summary["paired"].items()}), sort_keys=True))

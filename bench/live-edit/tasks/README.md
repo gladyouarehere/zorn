@@ -14,7 +14,7 @@ python3 bench/live-edit/score.py /tmp/blind-run/plan.json /tmp/blind-run/trace.j
 ```
 
 The smoke profile runs one development seed and one held-out seed in three paired
-rows, with eleven requests each, giving 66 trials. It takes about 15 minutes. The `full`
+rows, with eleven requests each, giving 66 trials. It takes about 15 minutes on an idle host and 25 minutes on a loaded one. The `full`
 profile adds a development seed and two held-out seeds. `--seeds` replaces the
 development seeds, `--held-out N` sets the number of fresh seeds, and `--rows` selects
 rows. Requirements match the [Grid Runner smoke workload](../PROTOCOL.md#grid-runner-unindexed-smoke-workload).
@@ -49,7 +49,7 @@ The tests check this for many seeds. Each row of the plan gets the same request 
 | `parity_colors` | point on a wall, `alternate_color` by the counter shown at a HUD point, `rule` | changed appearance producer (`code`); both parities are seen on later ticks, and the live appearance value is unchanged |
 | `half_volume` | audio output, `scale_volume` 2, `shared` | halved shared PCM buffer (`state`); later pickups are heard at half amplitude |
 | `two_tiles` | arrow keys, `step_multiplier` 2 with per-tile collision, `rule` | changed movement bound (`code`); positions follow the two-tile rule |
-| `ambiguous_region` | region covering the player and the pickup | `ambiguous`, no change |
+| `ambiguous_region` | region covering the player and the pickup; the replay waits four seconds before its first key | `ambiguous`, no change |
 | `instance_only` | point on a wall, `set_color`, `instance` | `refused`: every wall draws one shared member |
 | `stale_base` | wall request after an invisible published patch | `refused`: pinned base changed |
 | `recycled_pickup` | the pickup from presentation 1, delivered after the player collected it and walked on | `refused`: the pixel now shows the floor |
@@ -110,9 +110,41 @@ packets. It switches once and never back, and every later pickup is halved.
 | `grid-blind-cold` | `cold` | navigation queries; the first one builds the index inside the request window |
 | `grid-blind-warm` | `warm` | navigation queries against an index of the exact base, published before the request; `index_build_ns` keeps that cost |
 
+On a loaded host the X11 observer can miss ticks. A reference replay with a missing
+tick is recorded again, up to three times, and the most complete recording is kept
+with its missing ticks noted in `session.json`. A trial whose own evidence falls
+below the matched-tick threshold, or whose game does not start in time, runs once
+more on a fresh game with the same request bytes. The first attempt stays in
+`<trial>.attempt1/`, and `paired.json` counts these `harness_reruns` per row. A
+trial is never rerun because of its outcome.
+
 The output directory contains the frozen plan, freeze receipt, gold, trace, score,
 readings, raw PCM and per-trial runner telemetry, including tool journals, wire
 events and retries. `paired.json` places the three rows of each request side by
 side. It records outcome, success, latency, bytes read and returned, tool calls,
 index build cost and retries. It also contains the scorer's per-class summary for
 each row.
+
+## Recorded smoke result
+
+The smoke ran on 2026-12-07 on a shared 16-CPU host with a load average of 23 to 33,
+using development seed 1 and one held-out seed. Every trial had complete evidence,
+and one cold trial ran a second time after a harness gap.
+
+| Row | Code edits | State edits | Controls | Median latency | Median binding | Median bytes read | Median tool calls |
+|---|---|---|---|---|---|---|---|
+| `grid-blind-baseline` | 4/4 | 6/8 | 8/10 | 2.35 s | 1.03 s | 10 KB | 3 |
+| `grid-blind-cold` | 4/4 | 6/8 | 8/10 | 3.16 s | 1.66 s | 230 KB | 7 |
+| `grid-blind-warm` | 4/4 | 6/8 | 10/10 | 2.32 s | 1.32 s | 220 KB | 7 |
+
+The two missing state edits in each row are `hand_clap`, which the client correctly
+reports as `unsupported`. Three of the four failed controls were outcome-correct
+refusals or ambiguities. They failed because the loaded host dropped a key or
+presented a frame late. The fourth refused a region whose frame advanced while a
+`tiles` call took 2.4 s, so the late replay now waits four seconds. Under that load,
+other runs also produced deadline timeouts in the cold row.
+
+Every indexed tool call starts a new CLI process that loads the index, so the indexed
+rows read about twenty times as many bytes as the baseline. They are not faster on a
+program of this size. Indexed discovery depends on queries pinned to the observed IR
+hash and not on the canonical source, and that matters for programs too large to scan.
