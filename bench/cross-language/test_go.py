@@ -24,7 +24,7 @@ class GoTests(unittest.TestCase):
                       common.HERE / "storage_rss.c", "-o", cls.launcher)
 
     def test_numeric_input_and_shared_oracle(self):
-        for name, size, expected in (("sieve", 30, 10), ("queens", 4, 1),
+        for name, size, expected in (("sieve", 50_000, 5133), ("queens", 12, 1),
                                      ("mandelbrot", 130, 232154)):
             with self.subTest(workload=name):
                 sample = go_bench.sample([self.go, name, str(size), str(expected), "1", "3", "2"], self.launcher)

@@ -115,9 +115,9 @@ func main() {
 	var maxSize int
 	switch name {
 	case "sieve":
-		kernel, maxSize = sieve, 5000
+		maxSize = sieveCapacity
 	case "queens":
-		kernel, maxSize = queens, 8
+		kernel, maxSize = queens, queenCapacity
 	case "mandelbrot":
 		kernel, maxSize = mandelbrot, maxInt
 	case "storage":
@@ -132,6 +132,10 @@ func main() {
 		minSize = maxSize
 	}
 	size := integer(args[0], minSize, maxSize)
+	if name == "sieve" {
+		flags := make([]bool, size)
+		kernel = func(int) int { return sieve(flags) }
+	}
 	expected := integer(args[1], 0, maxInt)
 	measure(func() int {
 		result := kernel(size)

@@ -1,8 +1,11 @@
 // Ports of the Are We Fast Yet kernels (see AWFY-LICENSE.md).
 package main
 
-func sieve(size int) int {
-	var flags [5000]bool
+const sieveCapacity = 32 * 1024 * 1024
+const queenCapacity = 12
+
+func sieve(flags []bool) int {
+	size := len(flags)
 	for i := range flags {
 		flags[i] = true
 	}
@@ -20,10 +23,10 @@ func sieve(size int) int {
 }
 
 type queenBoard struct {
-	freeRows  [8]bool
-	freeMaxs  [16]bool
-	freeMins  [16]bool
-	queenRows [8]int32
+	freeRows  [queenCapacity]bool
+	freeMaxs  [2 * queenCapacity]bool
+	freeMins  [2 * queenCapacity]bool
+	queenRows [queenCapacity]int32
 }
 
 func (b *queenBoard) set(row, max, min int, free bool) {
