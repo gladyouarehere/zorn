@@ -21,7 +21,7 @@ import go_bench
 import run as common
 
 LANGUAGES = ["agentlang", "Go"]
-# Same fixtures as bench/linux_application.py.
+# Preserve the original small-text fixture for this cross-language comparison.
 TEXT = "alpha café β delta café\n" * 256
 REQUEST = b"GET / HTTP/1.1\r\nHost: perf\r\n\r\n"
 RESPONSE = b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nok\n"
