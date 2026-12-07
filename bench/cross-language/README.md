@@ -21,6 +21,8 @@ This historical run predates the Zig ports, runtime-sized native ports and C bas
 
 A later [GCC/Clang codegen study](codegen-study/README.md) examines Sieve, Mandelbrot and `bench/steady`, including the effects of non-unit-stride safepoint strip-mining and checked-integer helper choices.
 
+A follow-up measures Sieve, Queens and Mandelbrot over four input sizes with per-check ablations and hardware counters on the historical CPU core. [Native gap attribution](codegen-study/ATTRIBUTION.md)
+
 | Workload | agentlang (gcc) | agentlang (clang) | C++ (upstream) | C++ (matched) | Rust | Python | agentlang (gcc) / C++ (matched) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Sieve | 6.55 | 7.54 | 4.53 | 4.47 | 5.76 | 419.45 | 1.46× |

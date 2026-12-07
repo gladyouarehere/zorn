@@ -30,12 +30,7 @@ class NativeBenchmarkTests(unittest.TestCase):
         cls.addClassCleanup(cls.directory.cleanup)
         out = Path(cls.directory.name)
         root = runner.ROOT
-        cls.host = out / "bench_host"
-        sources = [root / "runtime/src" / (src + ".c") for src in runner.steady.HOST_SOURCES]
-        providers = [root / "providers" / src for src in runner.steady.PROVIDER_SOURCES]
-        runner.output("gcc", *runner.steady.HOST_FLAGS, "-I", root / "runtime/include", "-I", root / "bench/ref",
-                      root / "bench/harness/bench_host.c", *sources, *providers,
-                      "-o", cls.host, "-pthread", "-ldl", "-lm")
+        cls.host = runner.build_host(out)
         cls.legacy = out / "arith.so"
         runner.output("gcc", *runner.C_FLAGS[2], "-I", root / "bench/ref",
                       root / "bench/ref/arith.c", "-o", cls.legacy)
@@ -109,6 +104,22 @@ class NativeBenchmarkTests(unittest.TestCase):
     def test_o3_changes_only_optimization_flag(self):
         self.assertEqual(runner.C_FLAGS[3], ["-O3" if flag == "-O2" else flag for flag in runner.C_FLAGS[2]])
         self.assertEqual(runner.C_FLAGS[2], runner.steady.SHIPPED_FLAGS)
+
+    def test_batch_counters_allow_unavailable_hardware(self):
+        mode, so = self.variants["sieve"]["C (gcc -O2)"]
+        sample = json.loads(runner.output(self.host, mode, so, "--size", "5000", "--steps", "3",
+                                          "--samples", "2", "--validate", "1", "--counters"))
+        audit.require_checksum(sample, 669)
+        self.assertEqual(len(sample["hardware_counters"]), 2)
+        events = {"cycles", "instructions", "branches", "branch_misses", "cache_misses"}
+        self.assertEqual(set(sample["counter_open_errno"]), events)
+        for batch in sample["hardware_counters"]:
+            self.assertEqual(set(batch), events)
+            for name, count in batch.items():
+                if count is not None:
+                    self.assertEqual(sample["counter_open_errno"][name], 0)
+                    self.assertGreaterEqual(count["enabled_ns"], count["running_ns"])
+                    self.assertGreater(count["running_ns"], 0)
 
     def test_audit_observes_optimized_queens_board_stores(self):
         for label, (mode, so) in self.variants["queens"].items():
