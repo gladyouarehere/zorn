@@ -586,17 +586,18 @@ mod wire3 {
         assert_eq!(stale.details["commit_id"], json!(head.commit_id));
         assert_eq!(h.source().unwrap(), head);
 
-        // A replacement host negotiates again and restores the durable head.
+        // A fresh daemon reopens the marked store; a replacement host negotiates again.
+        let pid = h.pid().unwrap();
+        drop(h);
+        reaped(pid);
+        let mut h = open3(&f, "store", None, now).unwrap();
+        assert!(h.wire3_ready(true));
+        assert_eq!(h.source().unwrap(), head);
+        assert_eq!(ledger_ops(&f, "store").iter().filter(|op| *op == "transfer_contract").count(), 1);
         crash(&mut h, now);
         retry(&mut h, now, FIRST);
         assert!(h.wire3_ready(true));
         assert_eq!(h.source().unwrap(), head);
-        let pid = h.pid().unwrap();
-        drop(h);
-        reaped(pid);
-        let mut reopened = open3(&f, "store", None, now).unwrap();
-        assert_eq!(reopened.source().unwrap(), head);
-        assert_eq!(ledger_ops(&f, "store").iter().filter(|op| *op == "transfer_contract").count(), 1);
     }
 
     #[test]
@@ -637,5 +638,78 @@ mod wire3 {
             .err().expect("an incompatible host was accepted");
         assert_eq!(e.kind(), io::ErrorKind::Unsupported, "{e}");
         assert!(!f.path("store/cell/journal.ndjson").exists(), "a root was published without wire 3");
+    }
+
+    /// The release sandbox, or `None` only when its absence is explicitly acknowledged.
+    fn sandbox() -> Option<al_cli::managed_build::Profile> {
+        let p = al_cli::managed_build::Profile::system("/usr/bin/bwrap", env!("CARGO_BIN_EXE_agentlang-build-job"),
+            env!("CARGO_BIN_EXE_agentlang-build-worker"));
+        match al_cli::managed_build::probe_wire3(&p, &[]) {
+            Ok(()) => Some(p),
+            Err(r) if std::env::var("AGENTLANG_MANAGED_SANDBOX_UNAVAILABLE").as_deref() == Ok("acknowledged") => {
+                eprintln!("UNAVAILABLE (deployment prerequisite, not an isolation pass): {}", r.failure.message);
+                None
+            }
+            Err(r) => panic!("managed build sandbox unavailable: {} {}", r.failure.message, r.failure.details),
+        }
+    }
+
+    #[test]
+    fn seeds_and_patches_only_through_negotiated_private_peers() {
+        use al_cli::managed_build::{JobInput, run_wire3};
+        use al_cli::managed_transfer::stage_local;
+        let Some(profile) = sandbox() else { return };
+        let f = Fixture::new();
+        f.private_dir("store");
+        let staging = f.private_dir("staging");
+        // Large retained trivia: the seed's bytes exceed the former 1 MiB inline ceiling.
+        let large = format!("{COUNTER}\n// {}\n", "trivia ".repeat(160_000));
+        assert!(large.len() > al_cli::managed_wire::SOURCE_LIMIT);
+        fs::write(f.path("initial.al"), &large).unwrap();
+        let (seed_file, seed_artifact) = stage_local(&f.path("initial.al"), &staging.join("seed"), 64 << 20).unwrap();
+        let built = run_wire3(&profile, JobInput::Seed { seed: (&seed_file, &seed_artifact) }, &[], Some(&staging), &[])
+            .unwrap_or_else(|r| panic!("{:?}", r.failure));
+        assert_eq!(built.checked.cell, CELL);
+        assert!(built.checked.added_caps.is_empty());
+        let (native, artifact) = built.native.expect("built seed");
+        let seed = NativeSeed {
+            identity: Identity { cell: CELL.into(), seed_hash: built.checked.ir_hash.clone(), seed_grants: vec![],
+                seed_source_length: Some(seed_artifact.length), seed_source_hash: Some(seed_artifact.sha256.clone()) },
+            native: std::sync::Arc::new(native),
+            artifact,
+        };
+        let now = Instant::now();
+        let mut h = open3(&f, "store", Some(seed), now).unwrap();
+        assert!(h.wire3_ready(true));
+
+        // Wire 2 inline source refuses the large program; the pinned stream serves it whole.
+        assert_eq!(h.source().unwrap_err().kind(), io::ErrorKind::FileTooLarge);
+        let pin = h.source_open().unwrap().unwrap();
+        assert!(pin.artifact.length > al_cli::managed_wire::SOURCE_LIMIT as u64);
+        let base = scratch_file(&f, "base.al");
+        h.receive(&pin.transfer_id, &pin.artifact, Kind::Text, &base).unwrap().unwrap();
+        h.transfer_close(&pin.transfer_id).unwrap();
+
+        let patch = include_str!("fixtures/patch_step3.al").replace("{{ir_hash}}", pin.ir_hash.as_str());
+        fs::write(f.path("patch.al"), &patch).unwrap();
+        let (patch_file, patch_artifact) = stage_local(&f.path("patch.al"), &staging.join("patch"), 1 << 20).unwrap();
+        let built = run_wire3(&profile, JobInput::Patch { base: (&base, &pin.artifact), base_commit: pin.commit_id,
+            base_ir_hash: &pin.ir_hash, patch: (&patch_file, &patch_artifact) }, &pin.granted, Some(&staging), &[])
+            .unwrap_or_else(|r| panic!("{:?}", r.failure));
+        let (native, artifact) = built.native.expect("built candidate");
+        let code = h.prepare_code(&native, &artifact).unwrap().unwrap();
+        let proposal = SubmitParams { base_commit: pin.commit_id, base_ir_hash: pin.ir_hash.clone(), source: patch,
+            nonce: "d".repeat(32).parse().unwrap() };
+        let id = proposal.proposal_id(CELL);
+        let checked = VerifyResult { ir_hash: built.checked.ir_hash.clone(), added_caps: built.checked.added_caps.clone() };
+        h.ledger().submit(&proposal, checked.clone()).unwrap();
+        let done = h.patch_prepared(&code, &id, pin.commit_id, &pin.ir_hash, &checked.ir_hash, &[]).unwrap().unwrap();
+        h.ledger().finish(Receipt::Committed { proposal_id: id, commit_id: done.commit_id, generation: done.new_gen }).unwrap();
+        let after = h.source_open().unwrap().unwrap();
+        assert_eq!((after.commit_id, &after.ir_hash), (done.commit_id, &checked.ir_hash));
+        h.transfer_close(&after.transfer_id).unwrap();
+        // The intent recorded after the marker carries its exact source length.
+        let ledger = fs::read_to_string(f.path("store/control/ledger.ndjson")).unwrap();
+        assert!(ledger.contains(&format!("\"source_length\":{}", patch_artifact.length)));
     }
 }
