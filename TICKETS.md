@@ -36,7 +36,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-f54f67](.tickets/tk-f54f67.md) | done | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-2fc934](.tickets/tk-2fc934.md) | open | medium | improvement | Poll the X11 display file descriptor alongside the host socket in providers/window/window.c |  |
-| [tk-e5d941](.tickets/tk-e5d941.md) | open | medium | task | Add process spawn, pipe streaming, poll fan-in, and Unix RPC throughput benchmark |  |
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
 | [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Build a Language Server Protocol (LSP) prototype reusing al-syntax and al-check |  |
@@ -67,6 +66,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-dabdbc](.tickets/tk-dabdbc.md) | open | medium | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
 | [tk-888264](.tickets/tk-888264.md) | open | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-329396](.tickets/tk-329396.md) | open | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
+| [tk-98f75a](.tickets/tk-98f75a.md) | open | medium | bug | process broker refuses starts and loses child exit statuses (-EBUSY/-ECONNRESET/-EPIPE) under rapid start/reap |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-76484b](.tickets/tk-76484b.md) | open | low | bug | Wire 3 managed build test can miss its 10 s build-job wall deadline on a loaded host |  |
@@ -322,6 +322,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6094ee](.tickets/tk-6094ee.md) | done | medium | task | Coordinate package and CLI version bump from 0.6.0 to 1.0.0 |  |
 | [tk-915e6c](.tickets/tk-915e6c.md) | done | medium | improvement | Add per-stage monotonic timestamps to the interactive game and render pipeline benchmark |  |
 | [tk-d3cabe](.tickets/tk-d3cabe.md) | done | medium | improvement | Extend byte&#95;fill codegen optimization in al-codegen-c to cover short constant-range loops (&#60;= 4096) |  |
+| [tk-e5d941](.tickets/tk-e5d941.md) | done | medium | task | Add process spawn, pipe streaming, poll fan-in, and Unix RPC throughput benchmark |  |
 | [tk-51f6c4](.tickets/tk-51f6c4.md) | cancelled | medium | bug | Refresh bench/latency/Cargo.lock after al-ir gained serde&#95;stacker |  |
 | [tk-b73f7a](.tickets/tk-b73f7a.md) | done | medium | bug | Honor the CLI end-of-options marker for global flags |  |
 | [tk-a3a566](.tickets/tk-a3a566.md) | done | medium | bug | Resolve an explicit socket path without scanning the runtime directory |  |
