@@ -122,12 +122,14 @@ func main() {
 		kernel, maxSize = mandelbrot, maxInt
 	case "storage":
 		kernel, maxSize = func(int) int { return storage() }, 7
+	case "towers":
+		kernel, maxSize = func(int) int { return towersKernel() }, 13
 	default:
 		panic(fmt.Sprintf("unknown Go workload %q", name))
 	}
 	minSize := 1
-	if name == "storage" {
-		minSize = 7
+	if name == "storage" || name == "towers" {
+		minSize = maxSize
 	}
 	size := integer(args[0], minSize, maxSize)
 	expected := integer(args[1], 0, maxInt)

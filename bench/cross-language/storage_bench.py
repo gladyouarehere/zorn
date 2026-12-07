@@ -56,7 +56,7 @@ def python_sample(upstream, warmup, samples):
     return {"result": first, "result_final": last, "ns_per_step": times}
 
 
-def sample(command, launcher, java=False):
+def sample(command, launcher, java=False, *, expected=EXPECTED, workload="Storage"):
     command = [launcher, *command]
     if java:
         result = common.java_sample(command)
@@ -71,14 +71,14 @@ def sample(command, launcher, java=False):
             stderr.seek(0)
             log = stderr.read().splitlines()
             if process.returncode:
-                raise RuntimeError(f"Storage benchmark failed (exit {process.returncode}):\n" + "\n".join(log))
+                raise RuntimeError(f"{workload} benchmark failed (exit {process.returncode}):\n" + "\n".join(log))
             result = json.load(stdout)
     marker = go_bench.RSS_MARKER
     if not log or not log[-1].startswith(marker):
-        raise RuntimeError("Storage benchmark did not report peak RSS")
+        raise RuntimeError(f"{workload} benchmark did not report peak RSS")
     result["peak_rss_kib"] = int(log.pop()[len(marker):])
-    if result.get("result") != EXPECTED or result.get("result_final") != EXPECTED:
-        raise ValueError(f"Storage oracle mismatch: {result}")
+    if result.get("result") != expected or result.get("result_final") != expected:
+        raise ValueError(f"{workload} oracle mismatch: {result}")
     return result
 
 
