@@ -563,3 +563,13 @@ are Zig. The runner performs warmup within each language process and rotates the
 language order across rounds. Runtime and GC behavior still differ by language;
 use multiple rounds and enough warmup for the question being measured, and do
 not treat a single sample as a stable performance claim.
+
+## UTF-8 text, CSV, and access logs
+
+The [text suite](text/README.md) compares strict UTF-8 validation, substring
+search, boundary-aware slicing, code-point iteration, RFC 4180 CSV and
+structured access-log parsing across agentlang, C++, Rust, Go, Zig, Python,
+Node.js and both Java string and UTF-8 byte views. It generates 1, 16 and
+64 MiB ASCII and multilingual corpora and rejects malformed UTF-8. Its report
+includes throughput, peak RSS and allocation counts with their measurement
+scopes.
