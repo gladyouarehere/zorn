@@ -269,8 +269,14 @@ fn check_result_shape(r: &Value) {
     check_base(&r["response"]["base"]);
 
     let index = &r["index"];
-    let index_keys: Vec<&String> = index.as_object().unwrap().keys().collect();
-    assert_eq!(index_keys.len(), 7, "index members: {index}");
+    let mut index_keys: Vec<&str> = index.as_object().unwrap().keys().map(String::as_str).collect();
+    index_keys.sort_unstable();
+    assert_eq!(index_keys, ["accesses", "calls", "definitions", "disk_bytes", "elapsed_us", "ir_hash", "outcome", "previous",
+        "publish_error", "published", "recomputed", "rejected", "reused", "units"], "index members: {index}");
+    for count in ["accesses", "calls", "definitions", "disk_bytes", "elapsed_us", "reused", "units"] {
+        assert!(index[count].is_u64(), "{count}: {index}");
+    }
+    assert!(index["publish_error"].is_null() || index["publish_error"].is_string(), "{index}");
     assert!(matches!(index["outcome"].as_str(), Some("loaded" | "built" | "updated")), "{index}");
     assert_eq!(index["ir_hash"], r["response"]["base"]["ir_hash"], "{index}");
     assert!(index["rejected"].is_null() || index["rejected"].is_string(), "{index}");
@@ -280,7 +286,8 @@ fn check_result_shape(r: &Value) {
         assert!(def["kind"].is_string() && def["name"].is_string() && def.as_object().unwrap().len() == 2, "{index}");
     }
     match index["outcome"].as_str().unwrap() {
-        "loaded" => assert!(index["rejected"].is_null() && index["previous"].is_null() && index["recomputed"] == json!([]), "{index}"),
+        // `rejected` is set when the index needed the IR to be accepted, e.g. its source was damaged.
+        "loaded" => assert!(index["previous"].is_null() && index["recomputed"] == json!([]), "{index}"),
         "built" => assert!(index["rejected"].is_string() && index["previous"].is_null(), "{index}"),
         _ => assert!(index["rejected"].is_string() && is_hash(&index["previous"]), "{index}"),
     }
@@ -301,8 +308,8 @@ fn check_result_shape(r: &Value) {
     assert_eq!(transfer["sent_bytes"].as_u64(), Some(sent), "{transfer}");
     assert_eq!(transfer["received_bytes"].as_u64(), Some(received), "{transfer}");
     assert!(transfer["index_bytes_read"].is_u64() && transfer["source_bytes_read"].is_u64(), "{transfer}");
-    if index["outcome"] == "loaded" {
-        assert_eq!(methods(r), ["inspect"], "a loaded index needs no source: {transfer}");
+    if index["outcome"] == "loaded" && index["rejected"].is_null() {
+        assert_eq!(methods(r), ["inspect"], "a published index needs no source: {transfer}");
     } else {
         assert_eq!(requests.iter().filter(|q| q["method"] == "source").count(), 1, "a rebuild fetches the IR once: {transfer}");
     }
@@ -802,7 +809,7 @@ fn revisions_update_rollback_and_recovery() {
     assert_eq!(t.ask(id, &["symbols", "retreat"])["response"]["status"], "no_match");
 
     // Recovery: a flipped byte, the other revision's index, and a damaged canonical source are
-    // each rejected, rebuilt from one source request, answered correctly and republished.
+    // each rejected, repaired from one source request, answered correctly and republished.
     let alnav = t.store().join(format!("{V1_HASH}.alnav"));
     let al = t.store().join(format!("{V1_HASH}.al"));
     let mut flipped = v1_alnav.clone();
@@ -820,7 +827,10 @@ fn revisions_update_rollback_and_recovery() {
     for (case, path, bytes) in cases {
         if case == "removed source" { std::fs::remove_file(path).unwrap(); } else { std::fs::write(path, &bytes).unwrap(); }
         let rebuilt = t.ask(id, &["calls", "clamp", "--incoming"]);
-        assert!(matches!(rebuilt["index"]["outcome"].as_str(), Some("built" | "updated")), "{case}: {rebuilt}");
+        // A damaged source alone leaves the index file valid against the fetched IR: it is
+        // accepted (`loaded`) and only the source is republished.
+        let expected: &[&str] = if case.ends_with("source") { &["loaded"] } else { &["built", "updated"] };
+        assert!(expected.contains(&rebuilt["index"]["outcome"].as_str().unwrap()), "{case}: {rebuilt}");
         assert!(rebuilt["index"]["rejected"].is_string(), "{case}: {rebuilt}");
         assert_eq!(rebuilt["index"]["published"], true, "{case}");
         assert!(methods(&rebuilt).contains(&"source".to_string()), "{case}: {rebuilt}");
