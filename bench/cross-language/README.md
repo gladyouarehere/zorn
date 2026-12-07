@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. The Storage allocation benchmark uses a separate runner below.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage and NBody have dedicated runners described below.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -80,6 +80,42 @@ Each sample is forked by a small native launcher before `wait4`, so the child's 
 The agentlang tree is rooted in state and uses one arena for nodes and a sequence of owned sequences for leaf storage. A **fresh domain** is created and initialized for each invocation, and destroyed inside the timer after reading the checksum. This also times domain/state creation, initialization, invariant checks and guarded dispatch. The upstream C++ tree is released with `delete[]`, Rust drops owned vectors, and Python's reference counting releases the tree before the call returns. Java, Go and Node leave reclamation to their runtimes; a timed invocation need not include a collection. Layouts and allocation counts differ: in particular, agentlang sequences grow to at least 16 slots, and its arena batches nodes. The results compare these implementations, not identical allocation layouts or isolated GC pause times.
 
 Node and Python invoke the upstream tree builder directly to retain the root until construction completes and check the RNG. Java uses the unmodified upstream benchmark and may be optimized by the JVM. The Go and Rust ports retain their trees until the end of each invocation. Cross-runtime timer and validation overhead are included; do not infer a universal language ratio from this microkernel.
+
+### NBody
+
+`nbody_bench.py` compares the AWFY symplectic integrator for the Sun, Jupiter,
+Saturn, Uranus and Neptune at 1,000, 25,000 and 250,000 steps. Each batch builds
+a fresh system, balances its initial momentum, advances it with a fixed step
+of 0.01 and reads its total kinetic and potential energy. The step count enters
+agentlang and the native references through the benchmark host's runtime state.
+The Go, Java, Node.js and Python drivers take it from their command lines.
+
+| Steps | Expected final energy |
+|---:|---:|
+| 1,000 | −0.169087605234606 |
+| 25,000 | −0.16907126522770957 |
+| 250,000 | −0.1690859889909308 |
+
+The pinned upstream Python kernel supplies the first two oracles. AWFY
+publishes the third. The drivers validate an untimed simulation before
+measurement and validate every warmup and timed batch within an absolute
+tolerance of `1e-12`. Timing includes system initialization, integration
+and energy calculation. Oracle comparisons occur outside the timer.
+
+The agentlang and C builds use GCC and Clang with `-ffp-contract=off`. Rust
+uses ordinary binary64 operators, Zig uses strict float mode in both ReleaseSafe
+and ReleaseFast, and Go uses explicit rounding at multiply-add boundaries.
+Java, Node.js and Python run the pinned upstream arithmetic.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/nbody_bench.py /opt/awfy > nbody-run.json
+```
+
+The report includes raw times and latency summaries per step count, the run
+order, both reported energies, and the toolchain versions. Each round starts
+fresh processes. Use `--warmup`, `--samples` and `--rounds` to adjust the
+measurement. JVM and V8 warmup depends on the selected counts.
 
 ## Fairness and anti-cheating controls
 
