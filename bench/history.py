@@ -152,7 +152,9 @@ def architecture(doc):
     machine = doc.get("machine")
     if isinstance(machine, str):
         return machine
-    for info in (machine, doc.get("conditions_before"), doc.get("conditions_after")):
+    guards = doc.get("guard", [])
+    for info in (doc, machine, doc.get("conditions_before"), doc.get("conditions_after"),
+                 *(row.get("conditions") for row in guards)):
         if isinstance(info, dict):
             if info.get("arch"):
                 return info["arch"]
@@ -164,6 +166,8 @@ def architecture(doc):
 
 
 def normalize(suite, doc, revision, run_id, captured_at, environment):
+    if not isinstance(doc, dict) or not isinstance(environment, dict):
+        raise ValueError("benchmark and environment must be JSON objects")
     if doc.get("error"):
         raise ValueError("benchmark reported an error")
     if doc.get("instrumentation", "none") != "none":
@@ -335,7 +339,8 @@ def markdown(report):
              f"Alert threshold {report['minimum_worsening']:.1%}, Holm-adjusted p ≤ {ALPHA}.",
              "", "| Architecture | Suite | Series | Unit | Baseline | Current | Worsening | Status |",
              "|---|---|---|---|---:|---:|---:|---|"]
-    for row in sorted(rows, key=lambda row: row["status"] != "regression"):
+    for row in sorted(rows, key=lambda row: (row["status"] != "regression", row["suite"],
+                                            canonical(row["case"]), row["arch"])):
         label = " / ".join(map(str, row["case"])).replace("|", "&#124;").replace("\n", " ")
         old = "—" if row["baseline"] is None else f"{row['baseline']:.5g} ({row['baseline_runs']})"
         new = f"{row['current']:.5g} ({row['current_runs']})"

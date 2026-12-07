@@ -38,9 +38,27 @@
 long syscall(long number, ...);
 #define AL_SYS_READ(fd, buf, len) syscall(SYS_read, (fd), (buf), (len))
 #define AL_SYS_WRITE(fd, buf, len) syscall(SYS_write, (fd), (buf), (len))
+#ifdef SYS_poll
+#define AL_SYS_POLL(fds, count, timeout) syscall(SYS_poll, (fds), (count), (timeout))
+#else
+#include <poll.h>
+#include <time.h>
+
+/* Linux architectures such as AArch64 only expose ppoll. A null signal
+ * mask preserves poll's signal semantics and ppoll updates only this copy. */
+static inline long AL_SYS_POLL(struct pollfd *fds, nfds_t count, int timeout_ms)
+{
+    struct timespec timeout = {
+        .tv_sec = timeout_ms / 1000,
+        .tv_nsec = (timeout_ms % 1000) * 1000000L,
+    };
+    return syscall(SYS_ppoll, fds, count, timeout_ms < 0 ? NULL : &timeout, NULL, 0UL);
+}
+#endif
 #else
 #define AL_SYS_READ read
 #define AL_SYS_WRITE write
+#define AL_SYS_POLL poll
 #endif
 
 #if defined(__SANITIZE_ADDRESS__)
