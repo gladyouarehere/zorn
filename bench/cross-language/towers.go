@@ -1,13 +1,6 @@
 // Port of Are We Fast Yet's Towers benchmark (MIT, see AWFY-LICENSE.md).
 package main
 
-import (
-	"encoding/json"
-	"os"
-	"strconv"
-	"time"
-)
-
 type disk struct {
 	size int
 	next *disk
@@ -53,7 +46,7 @@ func (t *towers) moveDisks(count, from, to int) {
 	}
 }
 
-func kernel() int {
+func towersKernel() int {
 	var t towers
 	for size := 13; size >= 0; size-- {
 		t.push(&disk{size: size}, 0)
@@ -63,31 +56,4 @@ func kernel() int {
 		panic("Towers oracle mismatch")
 	}
 	return t.moves
-}
-
-func main() {
-	warmup, err := strconv.Atoi(os.Args[1])
-	if err != nil || warmup < 0 {
-		panic("invalid warmup")
-	}
-	samples, err := strconv.Atoi(os.Args[2])
-	if err != nil || samples < 1 {
-		panic("invalid samples")
-	}
-	first := kernel()
-	for range warmup {
-		kernel()
-	}
-	times := make([]int64, samples)
-	last := 0
-	for i := range times {
-		start := time.Now()
-		last = kernel()
-		times[i] = time.Since(start).Nanoseconds()
-	}
-	if err := json.NewEncoder(os.Stdout).Encode(map[string]any{
-		"result": first, "result_final": last, "ns_per_step": times,
-	}); err != nil {
-		panic(err)
-	}
 }

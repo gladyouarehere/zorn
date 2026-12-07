@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage, Towers, NBody and Richards have dedicated runners described below.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust, Zig and Go ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Towers, NBody, Richards, word count and loopback HTTP.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -81,6 +81,21 @@ The agentlang tree is rooted in state and uses one arena for nodes and a sequenc
 
 Node and Python invoke the upstream tree builder directly to retain the root until construction completes and check the RNG. Java uses the unmodified upstream benchmark and may be optimized by the JVM. The Go and Rust ports retain their trees until the end of each invocation. Cross-runtime timer and validation overhead are included; do not infer a universal language ratio from this microkernel.
 
+### Word count and loopback HTTP
+
+`application_bench.py` compares the Go ports with the shipped agentlang examples. It uses the same UTF-8 input and sorted count output as [the Linux application benchmarks](../LINUX-APPLICATIONS.md). The word-count port uses 4 KiB input buffering, UTF-8 decoding, FNV-1a hashing with linear probing, and heapsort. It compares all output bytes on every invocation. Agentlang timings include each run-once process launch. Go reports a fresh process through its first verified result, then in-process timings using the same input bytes.
+
+The HTTP port runs the same incremental state machine with an 8 KiB request buffer. Two Go workers use TCP on an ephemeral IPv4 loopback port and close each connection after one response. Both servers run the same two-client workload, with eight requests per client per batch and byte validation on every response. Request latency includes connection and response transfer through EOF. The cold measurement ends when the parent receives the listening port.
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/application_bench.py > applications-run.json
+```
+
+### Go measurements
+
+The kernel, Storage, Towers, NBody and application runners build the same pure-Go executable with `go build` and standard bounds checks. Its report records the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation. Richards builds its own Go driver, described below.
+
+Each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
 ### Towers linked piles and arena reclamation
 
 `towers_bench.py` moves 13 disks between three linked piles and checks **8,191 moves on every invocation**. It follows AWFY's setup with sizes 0 through 13, where the size-13 disk remains on the source pile. The comparison uses the upstream C++ heap, Java, Node.js and Python kernels, a Go heap port, a Rust heap port, and three arena implementations in agentlang, C++ and Rust.
@@ -113,7 +128,7 @@ The pinned upstream Python kernel supplies the first two oracles. AWFY
 publishes the third. The drivers validate an untimed simulation before
 measurement and validate every warmup and timed batch within an absolute
 tolerance of `1e-12`. Timing includes system initialization, integration
-and energy calculation. Oracle comparisons occur outside the timer.
+and energy calculation. The Go timer also includes the oracle comparison.
 
 The agentlang and C builds use GCC and Clang with `-ffp-contract=off`. Rust
 uses ordinary binary64 operators, Zig uses strict float mode in both ReleaseSafe

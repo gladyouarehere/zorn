@@ -16,7 +16,7 @@ class NBodyTests(unittest.TestCase):
         cls.out = Path(directory.name)
         upstream = Path(os.environ["AWFY_CHECKOUT"])
         runner.verify_upstream(upstream)
-        cls.native, cls.managed, _ = runner.build(cls.out, upstream, Path(os.environ["AGENTLANG"]))
+        cls.native, cls.managed, _, cls.go_build = runner.build(cls.out, upstream, Path(os.environ["AGENTLANG"]))
 
     def test_all_implementations_validate_each_runtime_step_count(self):
         self.assertEqual(set(self.native), {
@@ -24,12 +24,19 @@ class NBodyTests(unittest.TestCase):
             "Rust", "Zig (ReleaseSafe)", "Zig (ReleaseFast)",
         })
         self.assertEqual(set(self.managed), {"Go", "Java (upstream)", "Node.js (upstream)", "Python (upstream)"})
+        self.assertGreater(self.go_build["binary_bytes"], 0)
         for steps, expected in runner.ENERGIES.items():
             for label, command in (self.native | self.managed).items():
                 with self.subTest(steps=steps, implementation=label):
-                    result = runner.measure(command, label in self.native, steps, expected, warmup=0, samples=2)
+                    launcher = self.out / "storage_rss" if label == "Go" else None
+                    result = runner.measure(command, label in self.native, steps, expected,
+                                            warmup=0, samples=2, go_launcher=launcher)
                     self.assertAlmostEqual(result["result"], expected, delta=runner.TOLERANCE)
                     self.assertAlmostEqual(result["result_final"], expected, delta=runner.TOLERANCE)
+                    if label == "Go":
+                        self.assertGreater(result["cold_startup_ns"], 0)
+                        self.assertGreater(result["peak_rss_kib"], 0)
+                        self.assertIn("total_alloc_bytes", result["memstats"])
 
     def test_bad_validation_oracle_prevents_timing(self):
         command = runner.command_for(self.native["C (gcc)"], True, 1000, 0.0, warmup=0, samples=1)

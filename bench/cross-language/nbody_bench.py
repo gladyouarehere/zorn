@@ -15,6 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import go_bench
 import run as common
 
 ROOT = HERE.parents[1]
@@ -28,8 +29,8 @@ ENERGIES = {
 TOLERANCE = 1e-12
 COMPILERS = ("gcc", "clang")
 TOOLS = (*COMPILERS, "rustc", "zig", "go", "java", "javac", "node")
-PORT_FILES = ("nbody.al", "nbody_ref.c", "nbody.rs", "nbody.zig", "nbody.go",
-              "NBodyJava.java", "nbody.js", "nbody_bench.py")
+PORT_FILES = ("nbody.al", "nbody_ref.c", "nbody.rs", "nbody.zig", "NBodyJava.java", "nbody.js", "nbody_bench.py",
+              "go_bench.py", "storage_rss.c", *go_bench.SOURCES)
 
 
 def verify_upstream(upstream):
@@ -106,9 +107,9 @@ def build(out, upstream, cli):
                       adapter, library, *common.ZIG_LINK_FLAGS, "-o", so, "-lm")
         native[label] = [host, "ref", so]
 
-    go = out / "nbody-go"
-    common.output("go", "build", "-o", go, HERE / "nbody.go")
-    managed["Go"] = [go]
+    go, go_build = go_bench.build(out)
+    common.output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", out / "storage_rss")
+    managed["Go"] = [go, "nbody"]
 
     classes = out / "java"
     classes.mkdir()
@@ -118,7 +119,7 @@ def build(out, upstream, cli):
     managed["Java (upstream)"] = ["java", "-cp", classes, "NBodyJava"]
     managed["Node.js (upstream)"] = ["node", HERE / "nbody.js", upstream / "benchmarks/JavaScript"]
     managed["Python (upstream)"] = [sys.executable, "-IB", __file__, "--python-sample", upstream]
-    return native, managed, bundles
+    return native, managed, bundles, go_build
 
 
 def command_for(command, native, steps, expected, warmup, samples):
@@ -129,12 +130,14 @@ def command_for(command, native, steps, expected, warmup, samples):
     return [*command, str(steps), str(expected), str(TOLERANCE), str(warmup), str(samples)]
 
 
-def measure(command, native, steps, expected, warmup, samples):
+def measure(command, native, steps, expected, warmup, samples, go_launcher=None):
+    args = command_for(command, native, steps, expected, warmup, samples)
     try:
-        result = json.loads(common.output(*command_for(command, native, steps, expected, warmup, samples)))
+        result = (go_bench.sample(args, go_launcher) if go_launcher is not None
+                  else json.loads(common.output(*args)))
     except subprocess.CalledProcessError as error:
         raise RuntimeError(f"NBody command failed: {error.cmd}\n{error.output}") from error
-    if native:
+    if native or go_launcher is not None:
         result["ns_per_batch"] = result.pop("ns_per_step")
     check_energy(result["result"], expected)
     check_energy(result["result_final"], expected)
@@ -166,7 +169,6 @@ def main():
     versions = {tool: common.output(tool, "--version").splitlines()[0]
                 for tool in (*COMPILERS, "rustc", "node")}
     versions["zig"] = common.output("zig", "version")
-    versions["go"] = common.output("go", "version")
     versions.update({tool: common.output(tool, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                      for tool in ("java", "javac")})
     versions["python"] = platform.python_implementation() + " " + platform.python_version()
@@ -184,8 +186,10 @@ def main():
         "cases": {},
     }
     with tempfile.TemporaryDirectory(prefix="al-nbody-") as temporary:
-        native, managed, report["bundles"] = build(Path(temporary), upstream, args.agentlang.resolve())
         os.sched_setaffinity(0, {args.cpu})
+        out = Path(temporary)
+        native, managed, report["bundles"], report["go"] = build(out, upstream, args.agentlang.resolve())
+        versions["go"] = report["go"]["version"]
         report["conditions_before"] = common.conditions(args.cpu)
         commands = {**native, **managed}
         for steps, expected in ENERGIES.items():
@@ -199,8 +203,9 @@ def main():
                     labels.reverse()
                 order.append(labels)
                 for label in labels:
+                    launcher = out / "storage_rss" if label == "Go" else None
                     runs[label].append(measure(commands[label], label in native, steps,
-                                               expected, args.warmup, args.samples))
+                                               expected, args.warmup, args.samples, launcher))
             report["cases"][steps] = {
                 "expected": expected,
                 "order": order,
@@ -210,6 +215,9 @@ def main():
                     for label, samples in runs.items()
                 },
             }
+            for metric in ("cold_startup_ns", "cold_process_ns", "peak_rss_kib"):
+                report["cases"][steps]["implementations"]["Go"][metric] = common.stats(
+                    [run[metric] for run in runs["Go"]])
         report["conditions_after"] = common.conditions(args.cpu)
         if report["conditions_before"] != report["conditions_after"]:
             raise RuntimeError("machine settings changed during the timed runs")

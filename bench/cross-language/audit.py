@@ -17,6 +17,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import go_bench
 import run as kernels
 import storage_bench as storage
 
@@ -88,6 +89,8 @@ def probe_command(command, label, size, expected):
     command = list(command)
     if label.startswith("Java "):
         command[-4:] = [str(size), str(expected), "1", "1"]
+    elif label == "Go":
+        command[-5:] = [str(size), str(expected), "0", "1", "1"]
     elif is_shared_library(command):
         option(command, "--steps", 1)
         option(command, "--samples", 1)
@@ -113,13 +116,16 @@ def require_checksum(measurement, expected):
         raise ValueError(f"expected checksum {expected} before and after timing, got {values}")
 
 
-def runtime_check(command, label, size, expected, alternate, alternate_expected):
+def runtime_check(command, label, size, expected, alternate, alternate_expected, directory=None):
     probes = []
     for requested, checksum in ((size, expected), (alternate, alternate_expected)):
         probe = {"size": requested, "expected": checksum}
         try:
             args = probe_command(command, label, requested, checksum)
-            measured = sample(args, label.startswith("Java "))
+            if label == "Go":
+                measured = go_bench.sample(args, directory / "storage_rss")
+            else:
+                measured = sample(args, label.startswith("Java "))
             values = [measured.get(key) for key in ("result", "result_final")]
             probe["actual"] = [value if type(value) is int else None for value in values]
             require_checksum(measured, checksum)
@@ -321,6 +327,8 @@ def output_check(workload, command, label, path, code, size, expected, directory
         return verdict(False, reason="the reported node count does not observe stored child/leaf contents")
     if path:
         return native_output_check(workload, path, code, command, label, size, expected, directory)
+    if label == "Go":
+        return not_applicable("output-store controls require a shared library or JVM bytecode")
     if label.startswith("Java "):
         classes = command[command.index("-cp") + 1]
         if workload == "queens" and label == "Java (upstream)":
@@ -359,6 +367,8 @@ def batch_ns(command, label, workload, measurement):
         if is_shared_library(command):
             count = int(command[command.index("--samples") + 1])
             steps = int(command[command.index("--steps") + 1])
+        elif label == "Go":
+            steps, count = map(int, command[-2:])
         elif workload == "storage":
             count = int(command[-1])
             steps = 1
@@ -395,12 +405,12 @@ def implementations(workload, commands, directory, rounds):
         rounds = 2 * len(labels)
     before = kernels.conditions(min(os.sched_getaffinity(0)))
     for i in range(rounds):
-        order = labels if (i // len(labels)) % 2 == 0 else labels[::-1]
-        offset = i % len(labels)
-        for label in order[offset:] + order[:offset]:
+        for label in kernels.rotation(labels, i):
             command = commands[label]
             try:
-                if workload == "storage":
+                if label == "Go":
+                    measured = go_bench.sample(command, directory / "storage_rss")
+                elif workload == "storage":
                     measured = sample([directory / "storage_rss", *command], label.startswith("Java "))
                 else:
                     measured = sample(command, label.startswith("Java "))
@@ -414,7 +424,7 @@ def implementations(workload, commands, directory, rounds):
         cell = label.startswith("agentlang ")
         result = results[label] = {
             "runtime_parameterization": runtime_check(command, label, size, expected,
-                                                      alternate, alternate_expected),
+                                                      alternate, alternate_expected, directory),
             "timing": timing_check(timings[label], rounds),
         }
         if errors[label]:
@@ -478,9 +488,9 @@ def main(argv=None):
         if args.cpu not in os.sched_getaffinity(0):
             raise ValueError(f"CPU {args.cpu} is outside the available affinity mask")
         workloads = list(dict.fromkeys(args.workload or [*kernels.CASES, "storage"]))
-        tools = ["gcc", "g++", "clang", "rustc", "zig", "java", "javac", "javap", "nm", "objdump", "git"]
+        tools = ["gcc", "g++", "clang", "rustc", "zig", "go", "java", "javac", "javap", "nm", "objdump", "git"]
         if "storage" in workloads:
-            tools.extend(("go", "node"))
+            tools.append("node")
         missing = [tool for tool in tools if not shutil.which(tool)]
         if missing:
             raise ValueError("missing required tools: " + ", ".join(missing))
@@ -501,8 +511,8 @@ def main(argv=None):
                 kernel_dir = out / "kernels"
                 kernel_dir.mkdir()
                 try:
-                    commands, _ = kernels.build(kernel_dir, upstream, args.agentlang.resolve(),
-                                                True, kernels.java_tools(), 1000, 100, workloads)
+                    commands, _, _ = kernels.build(kernel_dir, upstream, args.agentlang.resolve(),
+                                                   True, kernels.java_tools(), 1000, 100, workloads)
                 except AUDIT_ERRORS as error:
                     for workload in workloads:
                         if workload != "storage":
@@ -516,7 +526,7 @@ def main(argv=None):
                 storage_dir = out / "storage"
                 storage_dir.mkdir()
                 try:
-                    commands, _ = storage.build(storage_dir, upstream, args.agentlang.resolve(), 150, 100)
+                    commands, _, _ = storage.build(storage_dir, upstream, args.agentlang.resolve(), 150, 100)
                 except AUDIT_ERRORS as error:
                     report["workloads"]["storage"] = {"status": "fail", "build_error": str(error)}
                 else:

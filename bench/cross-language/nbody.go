@@ -2,12 +2,9 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
-	"os"
 	"strconv"
-	"time"
 )
 
 type body struct {
@@ -92,49 +89,20 @@ func nbodyEnergy(steps int) float64 {
 	return energy
 }
 
-func parseCount(arg string, minimum int) int {
-	value, err := strconv.Atoi(arg)
-	if err != nil || value < minimum {
-		panic("invalid count: " + arg)
-	}
-	return value
-}
-
-func main() {
-	if len(os.Args) != 6 {
-		panic("usage: nbody-go STEPS EXPECTED TOLERANCE WARMUP SAMPLES")
-	}
-	steps := parseCount(os.Args[1], 1)
-	expected, errExpected := strconv.ParseFloat(os.Args[2], 64)
-	tolerance, errTolerance := strconv.ParseFloat(os.Args[3], 64)
-	if errExpected != nil || errTolerance != nil || math.IsInf(expected, 0) || math.IsInf(tolerance, 0) || !(tolerance >= 0) {
+func measureNBody(args []string, maxInt int) {
+	steps := integer(args[0], 1, maxInt)
+	expected, errExpected := strconv.ParseFloat(args[1], 64)
+	tolerance, errTolerance := strconv.ParseFloat(args[2], 64)
+	if errExpected != nil || errTolerance != nil || math.IsInf(expected, 0) || math.IsNaN(expected) ||
+		math.IsInf(tolerance, 0) || !(tolerance >= 0) {
 		panic("invalid oracle")
 	}
-	check := func(energy float64) {
+	warmup, samples := integer(args[3], 0, maxInt), integer(args[4], 1, maxInt)
+	measure(func() float64 {
+		energy := nbodyEnergy(steps)
 		if !(math.Abs(energy-expected) <= tolerance) {
 			panic(fmt.Sprintf("NBody energy at %d steps: %.17g, expected %.17g", steps, energy, expected))
 		}
-	}
-	warmup, samples := parseCount(os.Args[4], 0), parseCount(os.Args[5], 1)
-	first := nbodyEnergy(steps)
-	check(first)
-	for i := 0; i < warmup; i++ {
-		check(nbodyEnergy(steps))
-	}
-	last := first
-	times := make([]int64, samples)
-	for i := range times {
-		start := time.Now()
-		last = nbodyEnergy(steps)
-		times[i] = time.Since(start).Nanoseconds()
-		check(last)
-	}
-	report := struct {
-		Result      float64 `json:"result"`
-		ResultFinal float64 `json:"result_final"`
-		Times       []int64 `json:"ns_per_batch"`
-	}{first, last, times}
-	if err := json.NewEncoder(os.Stdout).Encode(report); err != nil {
-		panic(err)
-	}
+		return energy
+	}, warmup, 1, samples)
 }
