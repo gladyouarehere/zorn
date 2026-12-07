@@ -59,6 +59,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/storage_bench.py /opt/awfy --cpu 5
 
+# Measure multi-module compiler and patch scaling with all five reference compilers
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/check_scaling.py --cpu 5 > compiler-scaling.json
+
 # Run the AWFY Json parser comparison on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/json_bench.py /opt/awfy --cpu 5
