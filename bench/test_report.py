@@ -71,6 +71,44 @@ class ReportValidation(unittest.TestCase):
         self.assertIs(row["within_budget"], False)
         self.assertAlmostEqual(row["effective_mhz_estimate"][0], 400000 / 60)
 
+    def test_guard_reference_toolchain(self):
+        for compiler, expected in (
+            ("gcc 16.2.1", True), ("gcc 16.2.2", True),
+            ("clang 23.1.3", True), ("clang 23.1.5", True),
+            ("gcc 16.3.1", False), ("gcc 17.2.1", False),
+            ("clang 23.2.5", False), ("clang 24.1.5", False),
+            ("clang 23.1", False), ("clang 23.1.5git", False), ("other 23.1.5", False),
+        ):
+            with self.subTest(compiler=compiler):
+                row = guard_row(compiler, self.batch, self.conditions)
+                self.assertEqual(row["compiler"], compiler)
+                self.assertIs(row["reference"], expected)
+                self.assertEqual(row["budget_ns"], 50 if expected else None)
+                self.assertIs(row["within_budget"], False if expected else None)
+
+    def test_guard_reference_requires_conditions_and_full_batch(self):
+        conditions = (
+            dict(operator_confirmed=False), dict(cpu=6), dict(model="other"),
+            dict(arch="aarch64"), dict(os="other"), dict(ac_online="0"),
+            dict(driver="other"), dict(governor="other"), dict(epp="other"),
+        )
+        for changes in conditions:
+            with self.subTest(changes=changes):
+                row = guard_row("clang 23.1.5", self.batch, dict(self.conditions, **changes))
+                self.assertIs(row["reference"], False)
+                self.assertIsNone(row["within_budget"])
+        batches = (
+            dict(abi_version=2), dict(calls=200000), dict(ns_per_call=[60] * 8),
+        )
+        for changes in batches:
+            with self.subTest(changes=changes):
+                row = guard_row("clang 23.1.5", dict(self.batch, **changes), self.conditions)
+                self.assertIs(row["reference"], False)
+                self.assertIsNone(row["within_budget"])
+        row = guard_row("clang 23.1.5", self.batch,
+                        dict(self.conditions, driver=None, governor=None, epp=None))
+        self.assertIs(row["reference"], True)
+
     def test_nonfinite_samples_do_not_count_as_measurements(self):
         for value in (float("nan"), float("inf"), -float("inf")):
             with self.subTest(value=value), self.assertRaisesRegex(Invalid, "finite"):
