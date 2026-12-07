@@ -159,3 +159,51 @@ broker's extra process per child, its Unix socket and descriptor passing are par
 of the measured cost; the comparison programs fork and exec directly. agentlang's
 RPC server is the host control plane; the comparison servers implement the same
 two replies.
+
+## Reference run
+
+The [raw run](../sysio-reference-run.json) was recorded on 7 December 2026 from
+revision `84a0404` with the default tiers, on CPU 15 of an Intel Core Ultra 7
+255H (`powersave` governor). The load average was 2.5 at the start and 3.6 at the
+end; other agents' work was active on the other CPUs. Each implementation ran
+once, in the order shown in the JSON, so the table is one sample per tier: median of five timed
+rounds after one warmup round for spawn and pipes, and 100,000 fan-in messages or
+20,000 requests after warmup for fan-in and RPC.
+
+| Tier | agentlang | C | Rust | Go | Java | Python |
+|---|---:|---:|---:|---:|---:|---:|
+| spawn, 1 in flight (children/s) | 279 | 1,023 | 967 | 730 | 255 | 623 |
+| spawn, 8 in flight | 364 | 1,104 | 923 | 838 | 297 | 687 |
+| spawn, 16 in flight | 381 | 1,109 | 1,011 | 825 | 297 | 607 |
+| pipe-read 1 MiB (MiB/s) | 99 | 286 | 425 | 338 | 34 | 11 |
+| pipe-read 8 MiB | 267 | 512 | 548 | 711 | 146 | 23 |
+| pipe-read 64 MiB | 325 | 574 | 624 | 853 | 547 | 20 |
+| pipe-write 1 MiB (MiB/s) | 104 | 254 | 386 | 380 | 50 | 216 |
+| pipe-write 8 MiB | 285 | 506 | 513 | 447 | 204 | 454 |
+| pipe-write 64 MiB | 436 | 1,188 | 572 | 528 | 648 | 549 |
+| fan-in 16 connections (msg/s / p99 µs) | 61,442 / 551 | 118,360 / 291 | 169,017 / 163 | 67,853 / 1,248 | 68,111 / 2,857 | 42,536 / 705 |
+| fan-in 64 connections | 57,851 / 2,398 | 112,865 / 1,106 | 124,351 / 1,173 | 71,561 / 4,204 | 78,937 / 4,467 | 54,547 / 2,833 |
+| fan-in 256 connections | unsupported | 39,564 / 15,409 | 18,035 / 29,268 | 30,972 / 50,038 | 26,777 / 38,820 | 31,410 / 11,206 |
+| RPC `ping`, 1 client (req/s / p99 µs) | 39,081 / 35 | 54,069 / 26 | 53,596 / 26 | 25,308 / 89 | 33,824 / 64 | 21,965 / 96 |
+| RPC `ping`, 8 clients | 61,579 / 227 | 115,478 / 132 | 123,770 / 110 | 39,881 / 1,980 | 25,965 / 2,538 | 28,017 / 683 |
+| RPC `state`, 1 client | 18,177 / 88 | 54,111 / 26 | 52,904 / 27 | 24,656 / 77 | 36,603 / 56 | 24,572 / 85 |
+| RPC `state`, 8 clients | 36,407 / 405 | 119,101 / 118 | 120,417 / 118 | 40,451 / 1,990 | 34,333 / 2,394 | 21,318 / 715 |
+
+Every round passed the exit-status, byte-count and checksum oracles, and every
+tier passed the descriptor, child-process and session checks. Only Go's netpoller
+appears under `runtime_fds` (one epoll and one eventfd, in the process modes). In
+the agentlang spawn tiers the broker refused 85, 9 and 2 of the 6,000 starts at
+1, 8 and 16 in flight. One 8 MiB `pipe-read` round was started again after the
+broker closed its connection without an exit status. Those refusals and the lost
+status are tracked in `tk-98f75a`.
+
+Reading the results:
+
+- agentlang's spawn rate is its broker path plus a cell that steps continuously
+  while children are pending, on the same CPU as the children.
+- Pipe throughput includes checksumming every received byte in the receiving
+  language. CPython's per-byte checksum dominates its `pipe-read`.
+- At 256 connections the poll-based servers (C, Rust, Python) rescan every
+  descriptor on each wakeup, and every server shares the CPU with the epoll driver.
+- The agentlang `state` row crosses from the host's RPC thread to the cell thread
+  and back for every request; `ping` stays on the RPC thread.

@@ -1266,6 +1266,17 @@ fixed order. The pinned CPU was not isolated, other host work was active, and
 the clients shared the CPU with the server; interpret the results accordingly.
 The recorded revision and source hashes identify the measured code.
 
+### Process, pipe, poll and Unix RPC primitives
+
+The [sysio suite](sysio/README.md) compares agentlang (its process broker, a
+poll-driven TCP cell and the host's Unix control socket) with C, Rust, Go, Java
+and Python. It covers process spawn and reap at 1, 8 and 16 children in flight,
+1–64 MiB pipe streams in both directions, loopback TCP echo fan-in across 16, 64
+and 256 connections, and Unix NDJSON RPC throughput with tail latency. Every
+round is checked against exit-status and checksum oracles, and every tier against
+leaked descriptors, unreaped children and surviving processes. A
+[reference run](sysio-reference-run.json) on one pinned CPU records all tiers.
+
 ## Binary trees and DNA
 
 The [binary-trees, FASTA, and reverse-complement suite](benchgame_dna/README.md)
