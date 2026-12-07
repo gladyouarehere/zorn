@@ -49,6 +49,10 @@ RUN git clone --filter=blob:none --no-checkout https://github.com/smarr/are-we-f
     git config --system --add safe.directory /opt/awfy && \
     mkdir -p /cache/cargo /cache/target /io-work && chmod 1777 /cache/cargo /cache/target
 
+# AWFY runs its .cts adapter directly, which requires Node's type stripping.
+COPY --from=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 \
+     /usr/local/bin/node /usr/local/bin/node
+
 ENV AWFY_CHECKOUT=/opt/awfy \
     CARGO_HOME=/cache/cargo \
     RUSTUP_HOME=/usr/local/rustup \
