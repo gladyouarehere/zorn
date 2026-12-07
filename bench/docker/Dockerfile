@@ -64,3 +64,6 @@ RUN curl -fsSL https://repo.maven.apache.org/maven2/io/netty/netty-all/4.1.68.Fi
 
 # .NET SDK with both reference packs for offline restore, and GNU time for peak RSS.
 RUN pacman -S --noconfirm --needed dotnet-sdk aspnet-targeting-pack time && pacman -Scc --noconfirm
+# Erlang's compiler and BEAM runtime for the live-code loading comparison.
+RUN pacman -S --noconfirm --needed erlang-core && pacman -Scc --noconfirm
+

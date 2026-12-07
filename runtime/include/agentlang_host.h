@@ -266,6 +266,10 @@ bool al_host_param_bool(const al_host_req_t *req, al_host_reply_t *reply, const 
                         bool fallback, bool *out);
 bool al_host_param_string(const al_host_req_t *req, al_host_reply_t *reply, const char *key,
                           const char *fallback, const char **out);
+/* Optional `base_generation` precondition (DESIGN.md §8.2, A92): true when the parameter is absent
+ * or names the active generation; otherwise replies `code` with both generations and returns false. */
+bool al_host_check_base_generation(const al_host_t *host, const al_host_req_t *req,
+                                   al_host_reply_t *reply, const char *code);
 
 /* ---- Building blocks for units and the store ------------------------------ */
 
