@@ -32,14 +32,7 @@ func report(value any) {
 	}
 }
 
-func measure(kernel func() int, expected, warmup, steps, samples int) {
-	invoke := func() int {
-		result := kernel()
-		if result != expected {
-			panic(fmt.Sprintf("oracle mismatch: expected %d, got %d", expected, result))
-		}
-		return result
-	}
+func measure[T int | float64](invoke func() T, warmup, steps, samples int) {
 	start := time.Now()
 	first := invoke()
 	firstNS := time.Since(start).Nanoseconds()
@@ -96,6 +89,10 @@ func main() {
 		return
 	}
 	maxInt := int(^uint(0) >> 1)
+	if name == "nbody" && len(args) == 5 {
+		measureNBody(args, maxInt)
+		return
+	}
 	if name == "word-count" && len(args) == 4 {
 		data, expected := readFile(args[0]), readFile(args[1])
 		measure(func() int {
@@ -107,7 +104,7 @@ func main() {
 				panic(fmt.Sprintf("word-count byte oracle mismatch: %q", out.Bytes()))
 			}
 			return out.Len()
-		}, len(expected), integer(args[2], 0, maxInt), 1, integer(args[3], 1, maxInt))
+		}, integer(args[2], 0, maxInt), 1, integer(args[3], 1, maxInt))
 		return
 	}
 	if len(args) != 5 {
@@ -133,6 +130,13 @@ func main() {
 		minSize = 7
 	}
 	size := integer(args[0], minSize, maxSize)
-	measure(func() int { return kernel(size) }, integer(args[1], 0, maxInt),
+	expected := integer(args[1], 0, maxInt)
+	measure(func() int {
+		result := kernel(size)
+		if result != expected {
+			panic(fmt.Sprintf("oracle mismatch: expected %d, got %d", expected, result))
+		}
+		return result
+	},
 		integer(args[2], 0, maxInt), integer(args[3], 1, maxInt), integer(args[4], 1, maxInt))
 }

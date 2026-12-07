@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust, Zig and Go ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, word count and loopback HTTP.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust, Zig and Go ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, NBody, word count and loopback HTTP.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -96,6 +96,42 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/application_benc
 Each runner builds the same pure-Go executable with `go build` and standard bounds checks. Its report records the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation.
 
 Each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
+
+### NBody
+
+`nbody_bench.py` compares the AWFY symplectic integrator for the Sun, Jupiter,
+Saturn, Uranus and Neptune at 1,000, 25,000 and 250,000 steps. Each batch builds
+a fresh system, balances its initial momentum, advances it with a fixed step
+of 0.01 and reads its total kinetic and potential energy. The step count enters
+agentlang and the native references through the benchmark host's runtime state.
+The Go, Java, Node.js and Python drivers take it from their command lines.
+
+| Steps | Expected final energy |
+|---:|---:|
+| 1,000 | −0.169087605234606 |
+| 25,000 | −0.16907126522770957 |
+| 250,000 | −0.1690859889909308 |
+
+The pinned upstream Python kernel supplies the first two oracles. AWFY
+publishes the third. The drivers validate an untimed simulation before
+measurement and validate every warmup and timed batch within an absolute
+tolerance of `1e-12`. Timing includes system initialization, integration
+and energy calculation. The Go timer also includes the oracle comparison.
+
+The agentlang and C builds use GCC and Clang with `-ffp-contract=off`. Rust
+uses ordinary binary64 operators, Zig uses strict float mode in both ReleaseSafe
+and ReleaseFast, and Go uses explicit rounding at multiply-add boundaries.
+Java, Node.js and Python run the pinned upstream arithmetic.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/nbody_bench.py /opt/awfy > nbody-run.json
+```
+
+The report includes raw times and latency summaries per step count, the run
+order, both reported energies, and the toolchain versions. Each round starts
+fresh processes. Use `--warmup`, `--samples` and `--rounds` to adjust the
+measurement. JVM and V8 warmup depends on the selected counts.
 
 ## Fairness and anti-cheating controls
 
