@@ -1,0 +1,1652 @@
+{
+  "conditions": {
+    "date_utc": "2026-12-07",
+    "baseline_revision": "367c308e88fc90959afe10d9807059b4de1bb206",
+    "cpu": 6,
+    "cpu_model": "Intel Core Ultra 7 255H",
+    "architecture": "x86_64 Linux",
+    "gcc": "16.2.1",
+    "clang": "23.1.5",
+    "isolation": "One CPU pinned via the Docker wrapper; shared host, CPU not isolated.",
+    "candidate_generated_c_sha256": {
+      "sieve": "59dc83b8b06d510f24078caccd522950698a5c179a6cf87cc1f80458c2e1a252",
+      "mandelbrot": "43c1301db3e24f03c63daa735b41e907f05b1a5a74d4baa13d44fd0a018aa6ea"
+    }
+  },
+  "interleaved_kernels": {
+    "sieve": {
+      "size": 5000,
+      "expected": 669,
+      "steps": 2048,
+      "warmup": 128,
+      "samples_ns": {
+        "before gcc": [
+          10412.126465,
+          10594.61084,
+          12848.72168,
+          12857.4375,
+          12804.145508,
+          12852.625977,
+          12818.89502,
+          12793.103027,
+          12818.758301,
+          12810.436035,
+          12394.583008,
+          12412.733887,
+          12439.487305,
+          12409.648926,
+          12453.433105,
+          12430.260254,
+          12363.760742,
+          12404.245605,
+          12371.95459,
+          12432.05127,
+          12415.76416,
+          12439.098633,
+          12435.165527,
+          12411.912598
+        ],
+        "before clang": [
+          10433.876953,
+          11663.064941,
+          12940.193359,
+          12959.651367,
+          12981.515137,
+          12947.433594,
+          12958.050293,
+          12935.622559,
+          12917.484375,
+          12502.505371,
+          12449.978516,
+          12532.768555,
+          12509.804199,
+          12459.617676,
+          12465.29248,
+          12498.991699,
+          12543.005859,
+          12489.946289,
+          12495.438965,
+          12479.634277,
+          12450.646484,
+          12470.619141,
+          12460.694336,
+          12522.733887
+        ],
+        "after gcc": [
+          11446.483887,
+          11904.965332,
+          14412.047852,
+          14250.208496,
+          14223.05957,
+          14265.411621,
+          14391.651367,
+          14437.441895,
+          14306.026855,
+          13853.35791,
+          13954.383789,
+          13890.999512,
+          13791.133301,
+          14021.387207,
+          13811.245605,
+          13854.583984,
+          13752.915039,
+          13698.988281,
+          13757.719727,
+          13713.787109,
+          13739.830078,
+          13904.994629,
+          14029.730469,
+          13941.809082
+        ],
+        "after clang": [
+          9829.861328,
+          10120.085938,
+          12312.466797,
+          12252.007324,
+          12214.208008,
+          12205.306152,
+          12257.996094,
+          12207.539062,
+          12244.04248,
+          11865.999512,
+          11799.284668,
+          11822.924805,
+          11817.240234,
+          11833.369141,
+          11795.585938,
+          11819.734375,
+          11806.691895,
+          11891.324219,
+          11821.010742,
+          11811.450684,
+          11834.769043,
+          11772.657715,
+          11814.732422,
+          11881.897949
+        ]
+      },
+      "median_ns": {
+        "before gcc": 12433.6083985,
+        "before clang": 12500.748534999999,
+        "after gcc": 13897.997070500001,
+        "after clang": 11828.146972999999
+      }
+    },
+    "mandelbrot": {
+      "size": 130,
+      "expected": 232154,
+      "steps": 8,
+      "warmup": 4,
+      "samples_ns": {
+        "before gcc": [
+          2392297.375,
+          2421738.375,
+          2385968.875,
+          2389779.125,
+          2389099.5,
+          2391150.625,
+          2383157.375,
+          2383837.375,
+          2391045.875,
+          2384868.375,
+          2387771.125,
+          2388579.25,
+          2392354.75,
+          2387710.0,
+          2391069.5,
+          2384650.0,
+          2392899.0,
+          2386578.25,
+          2391857.375,
+          2384628.625,
+          2389579.5,
+          2389852.75,
+          2387836.625,
+          2382578.0
+        ],
+        "before clang": [
+          2412887.125,
+          2415346.25,
+          2411333.375,
+          2413094.375,
+          2412115.5,
+          2415191.875,
+          2412336.0,
+          2410466.625,
+          2410503.0,
+          2410766.25,
+          2410389.875,
+          2423484.75,
+          2417237.625,
+          2411614.125,
+          2421748.375,
+          2419448.75,
+          2413516.5,
+          2411821.625,
+          2410211.25,
+          2411671.5,
+          2409184.375,
+          2409072.625,
+          2412973.875,
+          2414914.125
+        ],
+        "after gcc": [
+          2421657.75,
+          2392735.75,
+          2387401.375,
+          2392398.125,
+          2385998.875,
+          2390262.125,
+          2389069.25,
+          2385260.625,
+          2387064.5,
+          2386464.125,
+          2383600.375,
+          2384734.75,
+          2389448.75,
+          2384335.125,
+          2383422.625,
+          2384392.125,
+          2389385.0,
+          2388900.375,
+          2385192.125,
+          2385495.0,
+          2395724.875,
+          2382859.625,
+          2387252.625,
+          2381078.75
+        ],
+        "after clang": [
+          2427717.25,
+          2409902.375,
+          2412275.875,
+          2411147.375,
+          2414284.75,
+          2412216.5,
+          2418555.0,
+          2413337.375,
+          2412950.5,
+          2415360.125,
+          2410074.375,
+          2414543.75,
+          2414257.875,
+          2411204.375,
+          2410066.875,
+          2417646.375,
+          2415383.0,
+          2416083.5,
+          2411245.5,
+          2415212.875,
+          2414615.75,
+          2412098.0,
+          2415416.875,
+          2415323.0
+        ]
+      },
+      "median_ns": {
+        "before gcc": 2388839.375,
+        "before clang": 2412225.75,
+        "after gcc": 2386764.3125,
+        "after clang": 2414271.3125
+      }
+    }
+  },
+  "baseline_hint_study": {
+    "sieve": {
+      "size": 5000,
+      "expected": 669,
+      "steps": 1024,
+      "warmup": 64,
+      "samples_ns": {
+        "gcc shipped": [
+          11696.327148,
+          11636.208984,
+          11366.691406,
+          11368.945312,
+          11374.164062,
+          11775.256836,
+          11799.835938,
+          11686.435547,
+          11806.047852,
+          11390.916992,
+          11296.073242,
+          11330.588867
+        ],
+        "clang shipped": [
+          11841.262695,
+          11426.31543,
+          11450.253906,
+          11444.707031,
+          11342.116211,
+          11736.645508,
+          11718.822266,
+          11798.070312,
+          11746.782227,
+          11844.800781,
+          11459.347656,
+          11440.477539
+        ],
+        "gcc neutral_hints": [
+          12695.856445,
+          12268.995117,
+          12250.529297,
+          12276.331055,
+          12285.677734,
+          12642.483398,
+          12671.431641,
+          13017.288086,
+          12652.191406,
+          12714.100586,
+          12266.986328,
+          12683.128906
+        ],
+        "clang neutral_hints": [
+          12473.582031,
+          12044.779297,
+          12092.65918,
+          12157.952148,
+          12055.402344,
+          12108.317383,
+          12452.750977,
+          12418.338867,
+          12431.236328,
+          12048.290039,
+          12087.882812,
+          12066.599609
+        ],
+        "gcc portable_overflow": [
+          9033.092773,
+          8781.085938,
+          8722.682617,
+          8802.144531,
+          8783.509766,
+          8741.430664,
+          9076.806641,
+          8996.666016,
+          8994.612305,
+          8762.114258,
+          8757.466797,
+          8740.746094
+        ],
+        "clang portable_overflow": [
+          8420.777344,
+          8225.989258,
+          8127.193359,
+          8178.28125,
+          8217.299805,
+          8446.624023,
+          8453.852539,
+          8456.71582,
+          8513.402344,
+          8104.895508,
+          8140.709961,
+          8163.234375
+        ]
+      },
+      "median_ns": {
+        "gcc shipped": 11513.562988000001,
+        "clang shipped": 11589.084961,
+        "gcc neutral_hints": 12647.337402000001,
+        "clang neutral_hints": 12100.4882815,
+        "gcc portable_overflow": 8782.297852,
+        "clang portable_overflow": 8221.6445315
+      }
+    },
+    "mandelbrot": {
+      "size": 130,
+      "expected": 232154,
+      "steps": 8,
+      "warmup": 4,
+      "samples_ns": {
+        "gcc shipped": [
+          2178424.0,
+          2176183.125,
+          2187182.0,
+          2179617.875,
+          2183884.5,
+          2326043.25,
+          2314272.0,
+          2410756.25,
+          2314605.375,
+          2258174.25,
+          2275531.875,
+          2386118.375
+        ],
+        "clang shipped": [
+          2205398.75,
+          2205279.25,
+          2206871.875,
+          2208850.25,
+          2204793.75,
+          2287186.125,
+          2851205.625,
+          2397761.75,
+          2318368.875,
+          2302756.5,
+          2285498.875,
+          2319274.5
+        ],
+        "gcc neutral_hints": [
+          2191796.125,
+          2193915.375,
+          2194174.375,
+          2198974.25,
+          2194230.25,
+          2274667.625,
+          2401915.125,
+          2375854.25,
+          2382155.375,
+          2284336.75,
+          2348828.375,
+          2425411.625
+        ],
+        "clang neutral_hints": [
+          2293183.0,
+          2291209.25,
+          2298909.75,
+          2335238.25,
+          2362306.75,
+          2401881.375,
+          2474537.75,
+          2440985.25,
+          2499560.5,
+          2462550.125,
+          2390260.0,
+          2526034.375
+        ],
+        "gcc portable_overflow": [
+          2176285.375,
+          2181440.125,
+          2184856.0,
+          2187418.25,
+          2184568.375,
+          2533133.25,
+          2254369.125,
+          2359096.75,
+          2363095.5,
+          2328188.25,
+          2278193.375,
+          2342764.125
+        ],
+        "clang portable_overflow": [
+          2190188.875,
+          2200582.5,
+          2201653.125,
+          2193332.5,
+          2220199.875,
+          2293120.0,
+          2409701.125,
+          2384777.75,
+          2770166.25,
+          2270924.375,
+          2262566.125,
+          2283699.625
+        ]
+      },
+      "median_ns": {
+        "gcc shipped": 2266853.0625,
+        "clang shipped": 2286342.5,
+        "gcc neutral_hints": 2279502.1875,
+        "clang neutral_hints": 2396070.6875,
+        "gcc portable_overflow": 2266281.25,
+        "clang portable_overflow": 2266745.25
+      }
+    }
+  },
+  "baseline_signed_helper_study": {
+    "sieve": {
+      "size": 5000,
+      "expected": 669,
+      "steps": 1024,
+      "warmup": 64,
+      "samples_ns": {
+        "gcc shipped": [
+          13734.53125,
+          13747.174805,
+          10046.047852,
+          11691.713867,
+          9694.551758,
+          10045.397461,
+          10046.327148,
+          10061.004883,
+          10120.109375,
+          10031.094727,
+          10101.427734,
+          9949.880859
+        ],
+        "clang shipped": [
+          12084.930664,
+          16066.978516,
+          12088.21875,
+          11626.581055,
+          10512.575195,
+          9841.871094,
+          10217.126953,
+          10198.379883,
+          10311.358398,
+          10247.865234,
+          9871.619141,
+          9862.043945
+        ],
+        "gcc direct_signed_add": [
+          10865.735352,
+          16522.072266,
+          14301.263672,
+          10278.925781,
+          9743.384766,
+          9799.179688,
+          9863.96875,
+          10343.197266,
+          9925.799805,
+          9898.733398,
+          9866.780273,
+          9661.525391
+        ],
+        "clang direct_signed_add": [
+          18774.324219,
+          14137.998047,
+          13530.780273,
+          11076.490234,
+          9664.384766,
+          9737.09375,
+          9967.422852,
+          9989.166992,
+          10111.192383,
+          9687.749023,
+          10098.886719,
+          9599.578125
+        ],
+        "gcc direct_signed_sub": [
+          16769.958984,
+          14055.100586,
+          12499.09375,
+          15333.201172,
+          14419.540039,
+          12502.853516,
+          12664.152344,
+          12970.003906,
+          12798.78418,
+          12727.624023,
+          13072.668945,
+          12314.496094
+        ],
+        "clang direct_signed_sub": [
+          11166.920898,
+          8386.167969,
+          8269.951172,
+          9940.84082,
+          9190.668945,
+          7088.592773,
+          7261.850586,
+          7271.813477,
+          7314.894531,
+          7257.801758,
+          7177.595703,
+          7072.380859
+        ],
+        "gcc direct_signed_both": [
+          13116.208984,
+          11795.714844,
+          9708.142578,
+          9085.604492,
+          8359.171875,
+          7617.96875,
+          7759.78418,
+          8222.197266,
+          7783.753906,
+          7769.831055,
+          7630.535156,
+          7750.170898
+        ],
+        "clang direct_signed_both": [
+          7854.692383,
+          13650.625977,
+          9162.694336,
+          6798.328125,
+          7595.865234,
+          7149.077148,
+          7187.148438,
+          7241.53125,
+          7272.790039,
+          7493.753906,
+          7277.427734,
+          7173.051758
+        ],
+        "gcc portable_overflow": [
+          11298.503906,
+          9932.712891,
+          8513.835938,
+          8742.420898,
+          8629.974609,
+          7853.754883,
+          7570.095703,
+          7773.59082,
+          7758.897461,
+          7896.037109,
+          7906.331055,
+          7548.338867
+        ],
+        "clang portable_overflow": [
+          8915.100586,
+          12981.477539,
+          7212.699219,
+          8532.358398,
+          7218.828125,
+          7041.774414,
+          7231.693359,
+          7237.991211,
+          7247.77832,
+          7242.106445,
+          7264.835938,
+          7116.291016
+        ]
+      },
+      "median_ns": {
+        "gcc shipped": 10053.666015499999,
+        "clang shipped": 10279.611816,
+        "gcc direct_signed_add": 9912.2666015,
+        "clang direct_signed_add": 10044.0268555,
+        "gcc direct_signed_sub": 12884.394043,
+        "clang direct_signed_sub": 7293.354004,
+        "gcc direct_signed_both": 8002.975586,
+        "clang direct_signed_both": 7275.1088865,
+        "gcc portable_overflow": 7901.184082,
+        "clang portable_overflow": 7240.048828
+      }
+    },
+    "mandelbrot": {
+      "size": 130,
+      "expected": 232154,
+      "steps": 8,
+      "warmup": 4,
+      "samples_ns": {
+        "gcc shipped": [
+          1895763.0,
+          1934836.75,
+          1940003.0,
+          1980398.625,
+          1989152.75,
+          2006397.0,
+          2018012.875,
+          2032178.375,
+          2029756.375,
+          2008266.5,
+          2060509.75,
+          2176643.625
+        ],
+        "clang shipped": [
+          1945659.0,
+          2002232.75,
+          1961994.375,
+          1963848.875,
+          1964107.375,
+          2011194.0,
+          2009784.5,
+          2024645.75,
+          2032632.25,
+          2142144.5,
+          2058301.75,
+          2019353.625
+        ],
+        "gcc direct_signed_add": [
+          1897299.0,
+          2023310.875,
+          1946974.125,
+          1942505.5,
+          1942575.25,
+          2003977.125,
+          1996168.125,
+          2003415.125,
+          1989786.375,
+          1955215.0,
+          2091101.5,
+          1983607.875
+        ],
+        "clang direct_signed_add": [
+          1903426.0,
+          2011365.375,
+          1988949.625,
+          1967518.125,
+          2005180.875,
+          2028180.75,
+          2020263.875,
+          2023926.625,
+          2033375.125,
+          2067436.0,
+          1991607.375,
+          2008450.25
+        ],
+        "gcc direct_signed_sub": [
+          1917379.625,
+          1954547.25,
+          2017515.5,
+          2015061.375,
+          1956817.875,
+          1964522.75,
+          2014583.5,
+          1991176.875,
+          1992400.5,
+          2173595.375,
+          2033065.125,
+          2142484.875
+        ],
+        "clang direct_signed_sub": [
+          1956459.5,
+          1985281.125,
+          2187343.0,
+          1986174.625,
+          1954986.625,
+          2021283.375,
+          2059470.0,
+          2054578.75,
+          2030571.0,
+          2059414.75,
+          1961151.875,
+          2179599.75
+        ],
+        "gcc direct_signed_both": [
+          1970542.5,
+          1938173.625,
+          2243169.375,
+          1961765.0,
+          1976014.5,
+          2016812.125,
+          1993767.125,
+          2007720.375,
+          1995291.375,
+          1996528.5,
+          2125968.5,
+          2241913.625
+        ],
+        "clang direct_signed_both": [
+          1970430.375,
+          1960110.625,
+          2141563.0,
+          2002732.25,
+          1990080.625,
+          2021270.875,
+          2023986.25,
+          2014377.125,
+          2011146.125,
+          2010144.875,
+          2086554.625,
+          2242034.875
+        ],
+        "gcc portable_overflow": [
+          1962622.125,
+          1955700.5,
+          1945993.375,
+          1935148.0,
+          2014147.75,
+          2007446.875,
+          2006348.75,
+          2012522.625,
+          2006527.25,
+          2023525.625,
+          1921480.375,
+          2196247.5
+        ],
+        "clang portable_overflow": [
+          1951600.0,
+          1979776.25,
+          1958813.25,
+          1959967.625,
+          2008026.0,
+          2024916.375,
+          2027571.625,
+          2007687.5,
+          2028678.125,
+          2334165.625,
+          2121233.375,
+          2170340.25
+        ]
+      },
+      "median_ns": {
+        "gcc shipped": 2007331.75,
+        "clang shipped": 2010489.25,
+        "gcc direct_signed_add": 1986697.125,
+        "clang direct_signed_add": 2009907.8125,
+        "gcc direct_signed_sub": 2003492.0,
+        "clang direct_signed_sub": 2025927.1875,
+        "gcc direct_signed_both": 1995909.9375,
+        "clang direct_signed_both": 2012761.625,
+        "gcc portable_overflow": 2006438.0,
+        "clang portable_overflow": 2016471.1875
+      }
+    }
+  },
+  "steady_before": {
+    "steady_state": [
+      {
+        "workload": "arith",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 6708802629025,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 1002203.65,
+          "no_overflow": 1013181.175,
+          "no_bounds": 1001472.325,
+          "no_backedge_safepoint": 985677.375,
+          "no_entry_check": 1001556.1,
+          "unchecked": 1012336.375,
+          "c_reference": 1021978.025
+        },
+        "ratio_vs_c": 0.9807,
+        "overhead_share": {
+          "overflow": 0.5551,
+          "bounds": -0.037,
+          "backedge_safepoint": -0.8357,
+          "entry_check": -0.0327,
+          "unattributed": 1.3503
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      },
+      {
+        "workload": "arith",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 6708802629025,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 892689.9,
+          "no_overflow": 457888.5,
+          "no_bounds": 892730.85,
+          "no_backedge_safepoint": 892368.425,
+          "no_entry_check": 892907.45,
+          "unchecked": 506674.2,
+          "c_reference": 383826.95
+        },
+        "ratio_vs_c": 2.3258,
+        "overhead_share": {
+          "overflow": 0.8545,
+          "bounds": -0.0001,
+          "backedge_safepoint": 0.0006,
+          "entry_check": -0.0004,
+          "unattributed": 0.1454
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "particles",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 378888.96088156773,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 462058.925,
+          "no_overflow": 456330.3,
+          "no_bounds": 397330.725,
+          "no_backedge_safepoint": 452180.7,
+          "no_entry_check": 425038.375,
+          "unchecked": 370519.6,
+          "c_reference": 314430.8
+        },
+        "ratio_vs_c": 1.4695,
+        "overhead_share": {
+          "overflow": 0.0388,
+          "bounds": 0.4385,
+          "backedge_safepoint": 0.0669,
+          "entry_check": 0.2508,
+          "unattributed": 0.205
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      },
+      {
+        "workload": "particles",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 378888.96088156773,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 338791.075,
+          "no_overflow": 338449.825,
+          "no_bounds": 280389.625,
+          "no_backedge_safepoint": 331425.725,
+          "no_entry_check": 338575.8,
+          "unchecked": 281972.125,
+          "c_reference": 225318.0
+        },
+        "ratio_vs_c": 1.5036,
+        "overhead_share": {
+          "overflow": 0.003,
+          "bounds": 0.5147,
+          "backedge_safepoint": 0.0649,
+          "entry_check": 0.0019,
+          "unattributed": 0.4155
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "calls",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 77025,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 363875.025,
+          "no_overflow": 340731.25,
+          "no_bounds": 363990.5,
+          "no_backedge_safepoint": 363805.05,
+          "no_entry_check": 341342.35,
+          "unchecked": 113635.125,
+          "c_reference": 113901.675
+        },
+        "ratio_vs_c": 3.1946,
+        "overhead_share": {
+          "overflow": 0.0926,
+          "bounds": -0.0005,
+          "backedge_safepoint": 0.0003,
+          "entry_check": 0.0901,
+          "unattributed": 0.8175
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "calls",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 77025,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 434575.275,
+          "no_overflow": 271690.0,
+          "no_bounds": 434508.475,
+          "no_backedge_safepoint": 435351.05,
+          "no_entry_check": 335233.85,
+          "unchecked": 189725.4,
+          "c_reference": 187243.9
+        },
+        "ratio_vs_c": 2.3209,
+        "overhead_share": {
+          "overflow": 0.6586,
+          "bounds": 0.0003,
+          "backedge_safepoint": -0.0031,
+          "entry_check": 0.4017,
+          "unattributed": -0.0575
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "arrays",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 8946429921157,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 446614.25,
+          "no_overflow": 445941.0,
+          "no_bounds": 448747.15,
+          "no_backedge_safepoint": 450175.2,
+          "no_entry_check": 461236.275,
+          "unchecked": 446412.175,
+          "c_reference": 444178.075
+        },
+        "ratio_vs_c": 1.0055,
+        "overhead_share": {
+          "overflow": 0.2764,
+          "bounds": -0.8755,
+          "backedge_safepoint": -1.4617,
+          "entry_check": -6.002,
+          "unattributed": 9.0628
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      },
+      {
+        "workload": "arrays",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 8946429921157,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 449518.725,
+          "no_overflow": 385018.65,
+          "no_bounds": 449213.525,
+          "no_backedge_safepoint": 447595.6,
+          "no_entry_check": 447601.925,
+          "unchecked": 383772.9,
+          "c_reference": 378032.7
+        },
+        "ratio_vs_c": 1.1891,
+        "overhead_share": {
+          "overflow": 0.9023,
+          "bounds": 0.0043,
+          "backedge_safepoint": 0.0269,
+          "entry_check": 0.0268,
+          "unattributed": 0.0397
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      },
+      {
+        "workload": "matrix",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 163721.875,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 346657.975,
+          "no_overflow": 347295.65,
+          "no_bounds": 347749.975,
+          "no_backedge_safepoint": 202228.85,
+          "no_entry_check": 347799.15,
+          "unchecked": 200187.4,
+          "c_reference": 199451.725
+        },
+        "ratio_vs_c": 1.7381,
+        "overhead_share": {
+          "overflow": -0.0043,
+          "bounds": -0.0074,
+          "backedge_safepoint": 0.9811,
+          "entry_check": -0.0078,
+          "unattributed": 0.0384
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "matrix",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 163721.875,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 267799.9,
+          "no_overflow": 266390.4,
+          "no_bounds": 266125.525,
+          "no_backedge_safepoint": 264853.225,
+          "no_entry_check": 266034.275,
+          "unchecked": 267200.925,
+          "c_reference": 265227.45
+        },
+        "ratio_vs_c": 1.0097,
+        "overhead_share": {
+          "overflow": 0.5479,
+          "bounds": 0.6509,
+          "backedge_safepoint": 1.1455,
+          "entry_check": 0.6864,
+          "unattributed": -2.0307
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      }
+    ],
+    "guard": [
+      {
+        "compiler": "gcc 16.2.1",
+        "abi_version": 1,
+        "conditions": {
+          "cpu": 6,
+          "arch": "x86_64",
+          "os": "Linux",
+          "model": "Intel(R) Core(TM) Ultra 7 255H",
+          "ac_online": "0",
+          "driver": "intel_pstate",
+          "governor": "powersave",
+          "epp": "performance",
+          "operator_confirmed": false
+        },
+        "reference": false,
+        "calls_per_sample": 1000000,
+        "samples": 9,
+        "budget_basis": "thread_cpu",
+        "budget_ns": null,
+        "within_budget": null,
+        "endpoint_khz": [
+          3300604,
+          3300503,
+          3300436,
+          3300664,
+          3300495,
+          3300434,
+          3300527,
+          3300418,
+          3901241
+        ],
+        "user_cycles": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "ns_per_call": {
+          "median": 61.680717,
+          "p95": 66.584176,
+          "min": 61.608808,
+          "max": 66.584176
+        },
+        "wall_ns_per_call": {
+          "median": 61.898764,
+          "p95": 66.824883,
+          "min": 61.76578,
+          "max": 66.824883
+        },
+        "effective_mhz_estimate": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "compiler": "clang 23.1.5",
+        "abi_version": 1,
+        "conditions": {
+          "cpu": 6,
+          "arch": "x86_64",
+          "os": "Linux",
+          "model": "Intel(R) Core(TM) Ultra 7 255H",
+          "ac_online": "0",
+          "driver": "intel_pstate",
+          "governor": "powersave",
+          "epp": "performance",
+          "operator_confirmed": false
+        },
+        "reference": false,
+        "calls_per_sample": 1000000,
+        "samples": 9,
+        "budget_basis": "thread_cpu",
+        "budget_ns": null,
+        "within_budget": null,
+        "endpoint_khz": [
+          3300440,
+          3300451,
+          3300588,
+          3300535,
+          3268881,
+          3300508,
+          3300585,
+          3300469,
+          3300522
+        ],
+        "user_cycles": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "ns_per_call": {
+          "median": 59.597151,
+          "p95": 59.725561,
+          "min": 59.513247,
+          "max": 59.725561
+        },
+        "wall_ns_per_call": {
+          "median": 59.757928,
+          "p95": 59.92609,
+          "min": 59.659963,
+          "max": 59.92609
+        },
+        "effective_mhz_estimate": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "snapshot_clone": [
+      {
+        "state": "1KiB",
+        "state_bytes_nominal": 1024,
+        "elements": 32,
+        "runs": 2000,
+        "clone_ns_median": 2604.0,
+        "clone_ns_p95": 3725.0,
+        "clone_bytes": 1216
+      },
+      {
+        "state": "1MiB",
+        "state_bytes_nominal": 1048576,
+        "elements": 32768,
+        "runs": 200,
+        "clone_ns_median": 301300.0,
+        "clone_ns_p95": 325051.0,
+        "clone_bytes": 1179712
+      },
+      {
+        "state": "100MiB",
+        "state_bytes_nominal": 104857600,
+        "elements": 3276800,
+        "runs": 10,
+        "clone_ns_median": 44811113.0,
+        "clone_ns_p95": 46142419.0,
+        "clone_bytes": 150995008
+      }
+    ]
+  },
+  "steady_after": {
+    "steady_state": [
+      {
+        "workload": "arith",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 6708802629025,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 688209.725,
+          "no_overflow": 688497.425,
+          "no_bounds": 672863.175,
+          "no_backedge_safepoint": 670587.775,
+          "no_entry_check": 674584.625,
+          "unchecked": 680264.3,
+          "c_reference": 685170.575
+        },
+        "ratio_vs_c": 1.0044,
+        "overhead_share": {
+          "overflow": -0.0947,
+          "bounds": 5.0496,
+          "backedge_safepoint": 5.7983,
+          "entry_check": 4.4832,
+          "unattributed": -14.2364
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      },
+      {
+        "workload": "arith",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 6708802629025,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 621061.925,
+          "no_overflow": 318189.525,
+          "no_bounds": 630906.35,
+          "no_backedge_safepoint": 643267.275,
+          "no_entry_check": 628923.95,
+          "unchecked": 342386.8,
+          "c_reference": 267129.25
+        },
+        "ratio_vs_c": 2.3249,
+        "overhead_share": {
+          "overflow": 0.8557,
+          "bounds": -0.0278,
+          "backedge_safepoint": -0.0627,
+          "entry_check": -0.0222,
+          "unattributed": 0.257
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "particles",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 378888.96088156773,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 382942.025,
+          "no_overflow": 385979.2,
+          "no_bounds": 347980.525,
+          "no_backedge_safepoint": 398850.85,
+          "no_entry_check": 391243.6,
+          "unchecked": 357583.475,
+          "c_reference": 293433.575
+        },
+        "ratio_vs_c": 1.305,
+        "overhead_share": {
+          "overflow": -0.0339,
+          "bounds": 0.3906,
+          "backedge_safepoint": -0.1777,
+          "entry_check": -0.0927,
+          "unattributed": 0.9137
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      },
+      {
+        "workload": "particles",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 378888.96088156773,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 326208.275,
+          "no_overflow": 326636.025,
+          "no_bounds": 271101.825,
+          "no_backedge_safepoint": 320686.025,
+          "no_entry_check": 326731.275,
+          "unchecked": 271618.9,
+          "c_reference": 217455.325
+        },
+        "ratio_vs_c": 1.5001,
+        "overhead_share": {
+          "overflow": -0.0039,
+          "bounds": 0.5067,
+          "backedge_safepoint": 0.0508,
+          "entry_check": -0.0048,
+          "unattributed": 0.4512
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "calls",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 77025,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 331832.9,
+          "no_overflow": 311118.7,
+          "no_bounds": 316877.775,
+          "no_backedge_safepoint": 331173.8,
+          "no_entry_check": 296496.9,
+          "unchecked": 104810.175,
+          "c_reference": 100787.725
+        },
+        "ratio_vs_c": 3.2924,
+        "overhead_share": {
+          "overflow": 0.0897,
+          "bounds": 0.0647,
+          "backedge_safepoint": 0.0029,
+          "entry_check": 0.1529,
+          "unattributed": 0.6898
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "calls",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 77025,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 394467.25,
+          "no_overflow": 249754.075,
+          "no_bounds": 394099.575,
+          "no_backedge_safepoint": 395612.65,
+          "no_entry_check": 306969.6,
+          "unchecked": 167380.7,
+          "c_reference": 166885.275
+        },
+        "ratio_vs_c": 2.3637,
+        "overhead_share": {
+          "overflow": 0.6359,
+          "bounds": 0.0016,
+          "backedge_safepoint": -0.005,
+          "entry_check": 0.3845,
+          "unattributed": -0.017
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "arrays",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 8946429921157,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 372097.75,
+          "no_overflow": 368126.15,
+          "no_bounds": 363404.125,
+          "no_backedge_safepoint": 368359.875,
+          "no_entry_check": 371379.0,
+          "unchecked": 372917.25,
+          "c_reference": 370275.15
+        },
+        "ratio_vs_c": 1.0049,
+        "overhead_share": {
+          "overflow": 2.1791,
+          "bounds": 4.7699,
+          "backedge_safepoint": 2.0508,
+          "entry_check": 0.3944,
+          "unattributed": -8.3942
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      },
+      {
+        "workload": "arrays",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 8946429921157,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 372138.85,
+          "no_overflow": 316088.275,
+          "no_bounds": 372952.975,
+          "no_backedge_safepoint": 368499.025,
+          "no_entry_check": 366607.55,
+          "unchecked": 317324.075,
+          "c_reference": 319172.375
+        },
+        "ratio_vs_c": 1.1659,
+        "overhead_share": {
+          "overflow": 1.0582,
+          "bounds": -0.0154,
+          "backedge_safepoint": 0.0687,
+          "entry_check": 0.1044,
+          "unattributed": -0.2159
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      },
+      {
+        "workload": "matrix",
+        "compiler": "gcc 16.2.1",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 163721.875,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 326601.0,
+          "no_overflow": 335382.375,
+          "no_bounds": 335813.35,
+          "no_backedge_safepoint": 194144.325,
+          "no_entry_check": 336821.3,
+          "unchecked": 194310.275,
+          "c_reference": 193393.5
+        },
+        "ratio_vs_c": 1.6888,
+        "overhead_share": {
+          "overflow": -0.0659,
+          "bounds": -0.0692,
+          "backedge_safepoint": 0.9944,
+          "entry_check": -0.0767,
+          "unattributed": 0.2174
+        },
+        "budget_ratio": 1.5,
+        "within_budget": false
+      },
+      {
+        "workload": "matrix",
+        "compiler": "clang 23.1.5",
+        "steps_per_sample": 40,
+        "samples": 21,
+        "result": 163721.875,
+        "result_matches_reference": true,
+        "ns_per_step": {
+          "checked": 275221.775,
+          "no_overflow": 274721.5,
+          "no_bounds": 273889.425,
+          "no_backedge_safepoint": 272970.875,
+          "no_entry_check": 273999.75,
+          "unchecked": 278336.175,
+          "c_reference": 278492.675
+        },
+        "ratio_vs_c": 0.9883,
+        "overhead_share": {
+          "overflow": -0.1529,
+          "bounds": -0.4073,
+          "backedge_safepoint": -0.6882,
+          "entry_check": -0.3736,
+          "unattributed": 2.622
+        },
+        "budget_ratio": 1.5,
+        "within_budget": true
+      }
+    ],
+    "guard": [
+      {
+        "compiler": "gcc 16.2.1",
+        "abi_version": 1,
+        "conditions": {
+          "cpu": 6,
+          "arch": "x86_64",
+          "os": "Linux",
+          "model": "Intel(R) Core(TM) Ultra 7 255H",
+          "ac_online": "0",
+          "driver": "intel_pstate",
+          "governor": "powersave",
+          "epp": "performance",
+          "operator_confirmed": false
+        },
+        "reference": false,
+        "calls_per_sample": 1000000,
+        "samples": 9,
+        "budget_basis": "thread_cpu",
+        "budget_ns": null,
+        "within_budget": null,
+        "endpoint_khz": [
+          3200658,
+          2904282,
+          3031262,
+          3000578,
+          2941515,
+          3200612,
+          3200741,
+          3200698,
+          3200503
+        ],
+        "user_cycles": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "ns_per_call": {
+          "median": 64.11462,
+          "p95": 65.017605,
+          "min": 63.569474,
+          "max": 65.017605
+        },
+        "wall_ns_per_call": {
+          "median": 64.409947,
+          "p95": 65.378684,
+          "min": 63.875982,
+          "max": 65.378684
+        },
+        "effective_mhz_estimate": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "compiler": "clang 23.1.5",
+        "abi_version": 1,
+        "conditions": {
+          "cpu": 6,
+          "arch": "x86_64",
+          "os": "Linux",
+          "model": "Intel(R) Core(TM) Ultra 7 255H",
+          "ac_online": "0",
+          "driver": "intel_pstate",
+          "governor": "powersave",
+          "epp": "performance",
+          "operator_confirmed": false
+        },
+        "reference": false,
+        "calls_per_sample": 1000000,
+        "samples": 9,
+        "budget_basis": "thread_cpu",
+        "budget_ns": null,
+        "within_budget": null,
+        "endpoint_khz": [
+          3200576,
+          3177419,
+          3200514,
+          3200612,
+          3200405,
+          3801252,
+          3801267,
+          3701308,
+          3701124
+        ],
+        "user_cycles": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "ns_per_call": {
+          "median": 61.263547,
+          "p95": 61.853875,
+          "min": 51.629754,
+          "max": 61.853875
+        },
+        "wall_ns_per_call": {
+          "median": 61.479696,
+          "p95": 62.128722,
+          "min": 51.815589,
+          "max": 62.128722
+        },
+        "effective_mhz_estimate": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "snapshot_clone": [
+      {
+        "state": "1KiB",
+        "state_bytes_nominal": 1024,
+        "elements": 32,
+        "runs": 2000,
+        "clone_ns_median": 2330.5,
+        "clone_ns_p95": 3346.0,
+        "clone_bytes": 1216
+      },
+      {
+        "state": "1MiB",
+        "state_bytes_nominal": 1048576,
+        "elements": 32768,
+        "runs": 200,
+        "clone_ns_median": 314816.5,
+        "clone_ns_p95": 330482.0,
+        "clone_bytes": 1179712
+      },
+      {
+        "state": "100MiB",
+        "state_bytes_nominal": 104857600,
+        "elements": 3276800,
+        "runs": 10,
+        "clone_ns_median": 47405459.0,
+        "clone_ns_p95": 48976599.0,
+        "clone_bytes": 150995008
+      }
+    ]
+  }
+}
