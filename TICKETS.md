@@ -32,8 +32,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-8d7f96](.tickets/tk-8d7f96.md) | open | high | task | Add continuous fuzzing and property-based testing harness for compiler frontend, verifier, reflection, and checkpoints |  |
 | [tk-d35040](.tickets/tk-d35040.md) | open | high | improvement | Optimize stdlib/textmap remove() from O(cap + n) full-table rehash to amortized O(1) |  |
 | [tk-d9c714](.tickets/tk-d9c714.md) | open | high | task | Add live hot-reload and state-migration latency benchmark for Linux 1.0 owned types |  |
-| [tk-79dbee](.tickets/tk-79dbee.md) | open | high | task | Add real-time audio DSP synthesis and biquad/FIR filtering jitter benchmark across languages |  |
-| [tk-ec9f9c](.tickets/tk-ec9f9c.md) | open | high | task | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
 | [tk-061460](.tickets/tk-061460.md) | open | high | bug | Verify rebuilt ir&#95;hash and bundle&#95;hash against package.json on package rebuild and agentlang run |  |
 | [tk-84c7e8](.tickets/tk-84c7e8.md) | open | high | task | Admit native frame and window sizes determined by resources, not 128 or 8192 |  |
 | [tk-996a5a](.tickets/tk-996a5a.md) | open | high | task | Move full-size frames across the provider boundary without giant socket packets |  |
@@ -75,7 +73,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-d3cabe](.tickets/tk-d3cabe.md) | open | medium | improvement | Extend byte&#95;fill codegen optimization in al-codegen-c to cover short constant-range loops (&#60;= 4096) |  |
 | [tk-e5d941](.tickets/tk-e5d941.md) | open | medium | task | Add process spawn, pipe streaming, poll fan-in, and Unix RPC throughput benchmark |  |
 | [tk-ebd23a](.tickets/tk-ebd23a.md) | open | medium | task | Add benchmark history tracker, regression alert dashboard, and Linux aarch64 portability benchmark target |  |
-| [tk-025c77](.tickets/tk-025c77.md) | open | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
 | [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Build a Language Server Protocol (LSP) prototype reusing al-syntax and al-check |  |
@@ -243,6 +240,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-23674d](.tickets/tk-23674d.md) | done | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
 | [tk-3ea687](.tickets/tk-3ea687.md) | done | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
 | [tk-436a5b](.tickets/tk-436a5b.md) | done | high | improvement | Eliminate redundant safepoint polls on array-repeat initializers and coalesce safe leaf-helper checks |  |
+| [tk-79dbee](.tickets/tk-79dbee.md) | done | high | task | Add real-time audio DSP synthesis and biquad/FIR filtering jitter benchmark across languages |  |
+| [tk-ec9f9c](.tickets/tk-ec9f9c.md) | done | high | task | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
 | [tk-2c8ebf](.tickets/tk-2c8ebf.md) | done | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
 | [tk-79ec9f](.tickets/tk-79ec9f.md) | done | high | bug | Fix GCC-optimized nested counted loop that never terminates |  |
 | [tk-c257c8](.tickets/tk-c257c8.md) | done | high | task | Specify streaming large managed programs without unbounded control messages |  |
@@ -368,6 +367,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-195677](.tickets/tk-195677.md) | done | medium | task | Port AWFY Havlak macro-benchmark (CFG loop recognition) across languages |  |
 | [tk-3f13e8](.tickets/tk-3f13e8.md) | done | medium | task | Port AWFY Permute benchmark across agentlang and reference languages |  |
 | [tk-70baf6](.tickets/tk-70baf6.md) | done | medium | task | Port AWFY DeltaBlue macro-benchmark (incremental constraint solver) across languages |  |
+| [tk-025c77](.tickets/tk-025c77.md) | done | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
 | [tk-3f6413](.tickets/tk-3f6413.md) | done | medium | improvement | Upgrade bench/linux&#95;application.py CLI corpus, sample counts (p95 &#33;= max), and startup wait polling |  |
 | [tk-9c7165](.tickets/tk-9c7165.md) | done | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
 | [tk-4d8092](.tickets/tk-4d8092.md) | done | medium | bug | Correct inherited RSS high-water mark in the existing Java benchmark |  |

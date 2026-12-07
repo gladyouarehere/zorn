@@ -29,5 +29,7 @@ make bench BENCH_ARGS=--quick
 
 ## Log
 - 2026-12-05T21:31:37Z [claude] created
+- 2026-12-06T01:52:56Z [omp] claimed (ttl=1h)
+- 2026-12-06T01:56:13Z [omp] done: Fixed in 2e4ad12 on branch agent/tk-4aec06-bench-host: bench/harness/bench_host.c passes allow_run_once=false. Verified: gcc 16.2.1 and clang 23.1.5 compile bench_host.c under -Werror, and make bench BENCH_ARGS=--quick builds bench_host and runs the steady-state phase. The latency phase still fails on this machine because the production host is unqualified with the installed glibc build; filed as tk-f7efe2.
 - 2026-12-06T18:43:31Z [agent] claimed (ttl=15m)
 - 2026-12-06T18:43:31Z [agent] done: Already fixed on origin/main; bench_host.c further updated for full ABI 1 Bytes/String/Seq/PayloadEnum support in ad091f9 (GCC/Clang clean, step+clone verified).
