@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, word count and loopback HTTP.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -217,9 +217,9 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/application_benc
 
 ### Go measurements
 
-The kernel, Storage, Towers, NBody and application runners build the same pure-Go executable with `go build` and standard bounds checks. Json uses its own standalone Go parser and timing adapter. Its report records the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation.
+The kernel, Storage, Towers, NBody and application runners build the same pure-Go executable with `go build` and standard bounds checks. Their reports record the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation. Json and Richards use their own standalone Go drivers, described in their sections.
 
-Each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
+In the shared runners, each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
 
 ### Towers linked piles and arena reclamation
 
@@ -269,6 +269,69 @@ The report includes raw times and latency summaries per step count, the run
 order, both reported energies, and the toolchain versions. Each round starts
 fresh processes. Use `--warmup`, `--samples` and `--rounds` to adjust the
 measurement. JVM and V8 warmup depends on the selected counts.
+
+### Richards scheduler
+
+`richards_bench.py` runs the six-task Richards scheduler with its linked packet
+queues, four handler kinds and priority-based task switching. At 1,000 idle
+iterations the queue and hold counts are **2,322 and 928**. The pinned AWFY
+sources instead use 10,000 iterations and produce **23,246 and 9,297**. The test
+suite exercises both inputs across all seven implementations.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 --pmu -- python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters > richards-run.json
+```
+
+The runner copies the pinned upstream C++, Java, JavaScript and Python sources
+to a temporary directory, changes the idle count, and returns both actual
+counters instead of a boolean. It checks each edit against the expected source
+text. No scheduler operation is replaced. Rust uses indexed vectors, Go uses
+heap objects and interface dispatch, and agentlang uses task and packet arenas,
+generational handles and an exhaustive payload-enum dispatch. Their layouts,
+allocation strategies and safety checks differ. The native timer includes
+guarded cell entry for agentlang and the upstream C++ allocation tracker;
+managed runtimes control their own reclamation.
+
+All implementations return `queue_count * 2^32 + hold_count`. The runner
+checks the independently specified result before and after each batch, and
+the Java, JavaScript and Python adapters also check every measured invocation.
+It records per-invocation times, peak process RSS, versions, source digests and
+balanced process order. The JVM reports its warmup-stability heuristic; a
+run that has not stabilized is not proof of steady state. RSS includes the
+runtime and measurement harness, not only scheduler allocations.
+
+With `--branch-counters`, Linux hardware branch and branch-miss counts cover
+the **whole user-mode process**, including startup, warmup, timers and its
+threads; kernel and hypervisor events are excluded. Raw counts and each
+event's enabled/running times are recorded. The per-invocation and miss-rate
+estimates scale for multiplexing and include that overhead, so they are not
+isolated kernel counters, especially for managed runtimes. Increase the
+number of samples when startup dominates. The option fails if counters are
+unavailable; run the container with `--pmu` where required. Omit the option for
+the ordinary functional suite, which does not require hardware access.
+
+The following measurement used CPU 5 of an Intel Core Ultra 7 255H on
+7 December 2026, with AC power and the `performance` energy preference. It used
+14 balanced rounds of 100 timed calls per implementation, 150 warmup calls
+outside Java, and a Java warmup cap of 1,000. The JVM stability heuristic passed
+in all 14 rounds. Both hardware counters ran for their full enabled time. The
+test suite was pinned separately to CPU 0 during this run. The complete sample,
+source digests and tool versions are in [the recorded run](richards-reference-run.json).
+
+| Implementation | Median time (µs) | Estimated process branch misses per call | Median peak RSS (MiB) |
+|---|---:|---:|---:|
+| agentlang (arena) | 361.89 | 607 | 2.93 |
+| C++ (upstream) | 71.29 | 859 | 4.57 |
+| Rust | 62.86 | 486 | 4.80 |
+| Go | 66.91 | 750 | 3.19 |
+| Java (upstream) | 74.55 | 12,780 | 50.23 |
+| Node.js (upstream) | 112.55 | 7,066 | 54.96 |
+| Python (upstream) | 3,995.89 | 19,518 | 24.23 |
+
+The branch estimates include process startup and runtime activity and should not
+be interpreted as counts from the scheduler alone. Peak RSS includes each
+runtime and its harness. The table describes this machine and run only.
 
 ## Fairness and anti-cheating controls
 

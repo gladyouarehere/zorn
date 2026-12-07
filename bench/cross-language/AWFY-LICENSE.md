@@ -2,6 +2,14 @@
 
 The Agentlang, C, C++, Go, Rust and Zig ports in this directory follow revision `715573ac44d59a449eea593ceb3709fcb6b0cbf1` of [Are We Fast Yet?](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1).
 
+## Richards
+
+AWFY's Richards sources describe their derivation from Mario Wolczko's Java and
+Smalltalk benchmarks, via the SOM version. The pinned Python source also
+identifies an earlier source as licensed CC BY-NC-SA 1.0 and notes uncertainty
+about its continuing relevance to that version. Its original license reference
+is <http://web.archive.org/web/20050825101121/http://www.sunlabs.com/people/mario/java_benchmarking/index.html>.
+
 ## Sieve, Queens, Storage and Towers
 
 This code is based on the SOM class library.
