@@ -10,8 +10,18 @@ extern "C" {
 #include "bench_ref.h"
 }
 
+#if defined(AWFY_INPUT_SIEVE) && !defined(AWFY_SIEVE)
+constexpr uint32_t flag_capacity = 33554432;
+#elif defined(AWFY_INPUT_QUEENS) && !defined(AWFY_QUEENS)
+constexpr uint32_t board_capacity = 12;
+#endif
+
 #if defined(AWFY_KERNEL)
+#if defined(AWFY_INPUT_SIEVE)
+extern "C" __attribute__((visibility("hidden"))) uint64_t awfy_kernel(uint32_t size, bool *flags);
+#else
 extern "C" __attribute__((visibility("hidden"))) uint64_t awfy_kernel(uint32_t size);
+#endif
 #elif defined(AWFY_SIEVE)
 #include "sieve.h"
 using Workload = Sieve;
@@ -36,9 +46,8 @@ using Workload = Storage;
 #include <cstdlib>
 #include "towers_arena.hpp"
 #elif defined(AWFY_MATCHED_SIEVE)
-static uint64_t matched_kernel(uint32_t size) {
-    bool flags[5000];
-    std::fill_n(flags, 5000, true);
+static uint64_t matched_kernel(uint32_t size, bool *flags) {
+    std::fill_n(flags, size, true);
     int32_t prime_count = 0;
     int32_t limit = static_cast<int32_t>(size);
     for (int32_t i = 2; i <= limit; i += 1) {
@@ -55,10 +64,10 @@ static uint64_t matched_kernel(uint32_t size) {
 }
 #elif defined(AWFY_MATCHED_QUEENS)
 struct MatchedBoard {
-    bool free_rows[8];
-    bool free_maxs[16];
-    bool free_mins[16];
-    int32_t queen_rows[8];
+    bool free_rows[board_capacity];
+    bool free_maxs[2 * board_capacity];
+    bool free_mins[2 * board_capacity];
+    int32_t queen_rows[board_capacity];
 };
 
 static bool matched_get_rc(const MatchedBoard &b, size_t r, size_t c, size_t size) {
@@ -90,10 +99,10 @@ static bool matched_place_queen(MatchedBoard &b, size_t c, size_t size) {
 
 static bool matched_solve_queen(size_t size) {
     MatchedBoard b;
-    std::fill_n(b.free_rows, 8, true);
-    std::fill_n(b.free_maxs, 16, true);
-    std::fill_n(b.free_mins, 16, true);
-    std::fill_n(b.queen_rows, 8, -1);
+    std::fill_n(b.free_rows, board_capacity, true);
+    std::fill_n(b.free_maxs, 2 * board_capacity, true);
+    std::fill_n(b.free_mins, 2 * board_capacity, true);
+    std::fill_n(b.queen_rows, board_capacity, -1);
     __asm__ __volatile__("" : "+m"(b) : : "memory");
     bool ok = matched_place_queen(b, 0, size);
     __asm__ __volatile__("" : "+m"(b) : : "memory");
@@ -170,6 +179,8 @@ struct State {
     uint32_t size;
 #if defined(AWFY_SIEVE) || defined(AWFY_QUEENS) || defined(AWFY_MANDELBROT) || defined(AWFY_STORAGE)
     Workload workload;
+#elif defined(AWFY_INPUT_SIEVE)
+    bool flags[flag_capacity];
 #endif
 };
 
@@ -180,13 +191,12 @@ static void init(void *memory) {
 
 extern "C" int bench_ref_set_size(void *memory, uint32_t size) {
     if (!size) return 0;
-#if defined(AWFY_INPUT_SIEVE)
-    if (size > 5000) return 0;
-#elif defined(AWFY_INPUT_QUEENS)
-    if (size > 8) return 0;
-#endif
 #if defined(AWFY_SIEVE) || defined(AWFY_QUEENS)
     if (size != AWFY_SIZE) return 0;
+#elif defined(AWFY_INPUT_SIEVE)
+    if (size > flag_capacity) return 0;
+#elif defined(AWFY_INPUT_QUEENS)
+    if (size > board_capacity) return 0;
 #endif
     static_cast<State *>(memory)->size = size;
     return 1;
@@ -195,8 +205,14 @@ extern "C" int bench_ref_set_size(void *memory, uint32_t size) {
 static void step(void *memory, double) {
     State *s = static_cast<State *>(memory);
 #if defined(AWFY_KERNEL)
+#if defined(AWFY_INPUT_SIEVE)
+    s->checksum = awfy_kernel(s->size, s->flags);
+#else
     s->checksum = awfy_kernel(s->size);
-#elif defined(AWFY_MATCHED_SIEVE) || defined(AWFY_MATCHED_QUEENS) || defined(AWFY_MATCHED_MANDELBROT)
+#endif
+#elif defined(AWFY_MATCHED_SIEVE)
+    s->checksum = matched_kernel(s->size, s->flags);
+#elif defined(AWFY_MATCHED_QUEENS) || defined(AWFY_MATCHED_MANDELBROT)
     s->checksum = matched_kernel(s->size);
 #elif defined(AWFY_SIEVE)
     s->checksum = std::any_cast<int32_t>(s->workload.benchmark());

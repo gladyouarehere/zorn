@@ -1,9 +1,9 @@
 // Port of Are We Fast Yet's Queens benchmark (MIT, see AWFY-LICENSE.md).
 struct Board {
-    free_rows: [bool; 8],
-    free_maxs: [bool; 16],
-    free_mins: [bool; 16],
-    queen_rows: [i32; 8],
+    free_rows: [bool; 12],
+    free_maxs: [bool; 24],
+    free_mins: [bool; 24],
+    queen_rows: [i32; 12],
 }
 
 struct State {
@@ -14,6 +14,7 @@ struct State {
 cell queens {
     state: State;
     caps: [];
+    invariant: state.size > 0 && state.size <= 12;
 }
 
 fn get_row_column(in board: Board, row: usize, column: usize, size: usize) -> bool {
@@ -45,10 +46,10 @@ fn place_queen(inout board: Board, column: usize, size: usize) -> bool {
 
 fn solve(size: usize) -> bool {
     let mut board: Board = Board {
-        free_rows: [true; 8],
-        free_maxs: [true; 16],
-        free_mins: [true; 16],
-        queen_rows: [-1; 8],
+        free_rows: [true; _],
+        free_maxs: [true; _],
+        free_mins: [true; _],
+        queen_rows: [-1; _],
     };
     if !place_queen(inout board, 0, size) {
         return false;
