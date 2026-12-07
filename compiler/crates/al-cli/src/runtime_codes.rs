@@ -552,6 +552,76 @@ pub const RUNTIME_CODES: &[RuntimeCode] = &[
         "agentlang check missing.al",
         "Fix the path or permissions named in `error.message` and rerun.",
     ),
+    // ---------------------------------------------------------------- managed transfers (§8.5.1)
+    error(
+        "E_PROTOCOL_VERSION",
+        "Managed protocol version unavailable",
+        "The offered protocol versions have no supported match, or the operation requires a \
+         different version. `details.supported` lists the versions allowed for the current \
+         negotiation phase; a negotiation version error closes the stream.",
+        "A client offers wire 3 to a peer that supports only wire 2.",
+        "Use a fresh channel with a version in `details.supported`, if it supports the needed \
+         operation; otherwise upgrade the peer.",
+    ),
+    error(
+        "E_TRANSFER_STATE",
+        "Transfer cannot be used",
+        "The transfer is unknown, expired, foreign, used in the wrong direction, sealed, \
+         incomplete, or addressed with an invalid range or a conflicting duplicate. \
+         `details.reason` identifies the condition; upload errors for incomplete, range and \
+         conflict include `details.next_offset`. No transfer error changes cell state.",
+        "A put_chunk request starts beyond the accepted upload prefix.",
+        "For an active upload, inspect put_status and continue at next_offset. Reopen an \
+         expired or unknown transfer; use the same authorized role and exact bytes.",
+    ),
+    error(
+        "E_TRANSFER_INVALID",
+        "Transfer bytes failed validation",
+        "A chunk or complete object failed validation: `details.reason` is encoding, length, \
+         digest or utf8. A failed whole-object check discards the upload; no transfer error \
+         starts a build or changes cell state.",
+        "A put_chunk request supplies a digest that does not match its decoded bytes.",
+        "Check the encoding, byte length, SHA-256 and UTF-8 as applicable. Reopen a discarded \
+         upload and transfer the exact intended bytes.",
+    ),
+    error(
+        "E_TRANSFER_LIMIT",
+        "Transfer resource limit reached",
+        "A deployment or local transfer budget was exhausted. `details.resource` identifies \
+         storage, memory, time_ms or in_flight, and `details.limit` gives its configured \
+         bound. No transfer error changes cell state or grants.",
+        "Opening an upload would exceed the available staging storage budget.",
+        "Release unused transfers or ask the operator to adjust the named budget before \
+         retrying.",
+    ),
+    // ---------------------------------------------------------------- navigation (§8.8)
+    error(
+        "E_NAVIGATION_DENIED",
+        "Navigation outside the authorized scope",
+        "The requested view or edit guard is outside the authority granted to this client. \
+         The request is refused before resolving identities or reporting a live base.",
+        "A delegated view requests a window it was not authorized to inspect.",
+        "Use an authorized view or ask the operator to explicitly authorize the needed scope.",
+    ),
+    error(
+        "E_NAVIGATION_STALE_BASE",
+        "Navigation base has changed",
+        "The requested generation-scoped base no longer matches the published base. \
+         `details.expected` and `details.actual` contain the requested and current bases. \
+         A guarded edit is refused before it runs.",
+        "A navigation request uses a base from before another committed edit.",
+        "Obtain a fresh authorized observation, inspect the changes and repeat the query or \
+         prepare a new guarded edit against that base.",
+    ),
+    error(
+        "E_NAVIGATION_STALE_SELECTION",
+        "Visual selection can no longer be validated",
+        "A guarded edit's retained frame, object lifetime or property owner no longer \
+         validates. `details.reason` is frame, object or owner. The edit was not executed.",
+        "A selected object was removed before a guarded edit reached the mutation gate.",
+        "Obtain a current frame, select the intended object and property again, and prepare a \
+         new guarded edit.",
+    ),
     // ---------------------------------------------------------------- traps (§4.8, §7.1, §7.4)
     trap(
         "TRAP_INT_OVERFLOW",
