@@ -495,7 +495,7 @@ mod wire3 {
         let text = Artifact::of(source.as_bytes());
         NativeSeed {
             identity: Identity { seed_source_length: Some(text.length), seed_source_hash: Some(text.sha256), ..seed.identity },
-            native: seed.binary,
+            native: std::sync::Arc::new(fs::File::open(&seed.binary).unwrap()),
             artifact,
         }
     }

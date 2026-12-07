@@ -54,27 +54,26 @@ impl Seed {
     }
 }
 
-/// Operator-side result of a successful wire 3 seed job: the qualified native object received
-/// from the worker into private staging, and the identity that binds the exact seed bytes.
+/// Operator-side result of a successful wire 3 seed job: the qualified native object the
+/// worker returned (an unlinked private file, `managed_build::run_wire3`) and the identity that
+/// binds the exact seed bytes. No path names the object.
 #[derive(Clone, Debug)]
 pub struct NativeSeed {
     pub identity: Identity,
-    pub native: PathBuf,
+    pub native: std::sync::Arc<fs::File>,
     pub artifact: Artifact,
 }
 
 impl NativeSeed {
-    /// Open the staged object without following links and check it whole against its
-    /// descriptor before it is offered to the host.
-    fn open(&self) -> io::Result<fs::File> {
-        use std::os::unix::fs::OpenOptionsExt;
-        let file = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(&self.native)?;
+    /// Check the object whole against its descriptor before it is offered to the host.
+    fn open(&self) -> io::Result<&fs::File> {
+        let file = &*self.native;
         if !file.metadata()?.is_file() {
             return Err(invalid("seed object is not a regular file"));
         }
-        validate_file(&file, &self.artifact, Kind::Binary).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        validate_file(file, &self.artifact, Kind::Binary).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         let mut magic = [0u8; 4];
-        std::os::unix::fs::FileExt::read_exact_at(&file, &mut magic, 0)?;
+        std::os::unix::fs::FileExt::read_exact_at(file, &mut magic, 0)?;
         if &magic != b"\x7fELF" {
             return Err(invalid("seed object is not a native cell"));
         }
@@ -586,7 +585,7 @@ impl Launch {
             let mut rpc = Rpc::negotiate(control.take().expect("unused control stream"))?;
             let seed = self.native_seed.as_ref().ok_or_else(|| invalid("verified seed required"))?;
             let refused = |e: RpcError| io::Error::other(format!("{}: {}", e.code, e.message));
-            let id = rpc.upload_code(&seed.open()?, &seed.artifact)?.map_err(refused)?;
+            let id = rpc.upload_code(seed.open()?, &seed.artifact)?.map_err(refused)?;
             let root = rpc.install_seed(&id, &identity.seed_hash, &identity.seed_grants)?.map_err(refused)?;
             if root.ir_hash != identity.seed_hash || root.generation == 0 || root.commit_id == 0 {
                 return Err(invalid("host installed a different seed"));
