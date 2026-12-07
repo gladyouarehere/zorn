@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import json, os, pathlib, shutil, statistics, subprocess, sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from rotation import balanced_order
+
 root = pathlib.Path.cwd()
 store = pathlib.Path('/io-work')
 phase = sys.argv[1]
@@ -60,9 +63,7 @@ for name, (size, expected, steps, warmup) in settings.items():
     labels = list(binaries)
     samples = {f'{cc} {variant}': [] for cc, variant in labels}
     for round_no in range(12):
-        order = labels[round_no % len(labels):] + labels[:round_no % len(labels)]
-        if round_no % 2:
-            order.reverse()
+        order = balanced_order(labels, round_no)
         for cc, variant in order:
             sample = json.loads(run([host, 'step', binaries[(cc, variant)], '--steps', steps,
                                      '--samples', 1, '--warmup', warmup, '--validate', 1, '--size', size]))
