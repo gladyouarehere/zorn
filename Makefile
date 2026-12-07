@@ -17,6 +17,7 @@ test: test-runtime
 	$(MAKE) test-e2e
 	@if [ -f tests/model/patch_queue.py ]; then python3 tests/model/patch_queue.py; fi
 	python3 -B -m unittest discover -s bench -p test_report.py
+	python3 -IB bench/harness/tests/run.py
 	$(MAKE) bench BENCH_ARGS=--quick
 
 test-runtime:
@@ -55,6 +56,7 @@ ifneq ($(wildcard tests/e2e/run.sh),)
 	$(MAKE) build-compiler
 	AGENTLANG_HOST=runtime/build/asan/agentlang-host AGENTLANG_PROCESS_BROKER=$(CURDIR)/runtime/build/asan/tools/agentlang_process ./tests/e2e/run.sh
 endif
+	python3 -IB bench/harness/tests/run.py --asan
 
 bench:
 ifneq ($(wildcard bench/run.sh),)
