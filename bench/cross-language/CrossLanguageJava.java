@@ -28,7 +28,7 @@ public final class CrossLanguageJava {
                 case "sieve": return (int) upstream.benchmark();
                 case "queens": return (boolean) upstream.benchmark() ? 1 : 0;
                 case "mandelbrot": return (int) mandelbrot.invokeExact((Mandelbrot) upstream, size);
-                case "storage", "towers", "list", "permute": return (int) upstream.benchmark();
+                case "storage", "towers", "list", "permute", "bounce": return (int) upstream.benchmark();
                 case "richards": return (long) upstream.benchmark();
                 default: throw new IllegalArgumentException(name);
             }
@@ -193,6 +193,7 @@ public final class CrossLanguageJava {
             (!matched && ((name.equals("sieve") && inputSize != 5000) ||
                           (name.equals("queens") && inputSize != 8) ||
                           (name.equals("towers") && inputSize != 13) ||
+                          (name.equals("bounce") && inputSize != 100) ||
                           (name.equals("list") && inputSize != 15) ||
                           (name.equals("permute") && inputSize != 6))) ||
             (name.equals("permute") && inputSize > PERMUTE_CAPACITY)) {
@@ -211,6 +212,7 @@ public final class CrossLanguageJava {
                 break;
             case "storage": upstream = (Benchmark) Class.forName("Storage").getConstructor().newInstance(); break;
             case "towers": upstream = (Benchmark) Class.forName("Towers").getConstructor().newInstance(); break;
+            case "bounce": upstream = (Benchmark) Class.forName("Bounce").getConstructor().newInstance(); break;
             case "list": upstream = (Benchmark) Class.forName("List").getConstructor().newInstance(); break;
             case "permute": upstream = (Benchmark) Class.forName("Permute").getConstructor().newInstance(); break;
             case "richards": upstream = (Benchmark) Class.forName("Richards").getConstructor().newInstance(); break;

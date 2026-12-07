@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares four workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript, Lua, Python and Ruby kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, CD, Havlak, DeltaBlue, memory, word count and loopback HTTP.
+The main runner compares four workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript, Lua, Python and Ruby kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, Bounce, NBody, Richards, CD, Havlak, DeltaBlue, memory, word count and loopback HTTP.
 
 For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
 and 100 MiB, see the [word-count benchmark](word_count/README.md).
@@ -346,6 +346,25 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/towers_bench.py 
 Each arena starts empty, grows to hold 14 nodes, and uses checked generational handles for the pile heads and disk links. The C++ and Rust slabs use separate slot and generation buffers, growing from 8 to 16 slots. All three arena kernels drain the final piles in order, free each disk, and check that zero live slots remain before the arena is destroyed. Timings include construction, moves, validation and explicit arena teardown. The managed runtimes schedule reclamation independently. The agentlang timer also includes guarded cell dispatch.
 
 The runner builds all variants before timing, rotates the order across forward and reverse rounds, and records individual invocation latencies and process peak RSS. The default 18 rounds cover both rotations for all nine variants. Java uses the same warmup heuristic and telemetry as Storage.
+
+### Bounce
+
+`bounce_bench.py` advances 100 balls for 50 ticks. Each invocation starts the
+upstream JenkinsRandom LCG at seed 74755 and advances it with
+`(seed * 1309 + 13849) & 65535`. A ball that crosses both walls on the same
+tick counts once. The runner validates **1,331 bounces** before steady-state
+timing and after every one-invocation timed sample.
+
+The comparison uses pinned upstream C++, Java, JavaScript on Node.js and Python,
+plus agentlang, Rust, matched C++ and a Go port. Agentlang uses a local fixed array
+of signed 32-bit ball records and the standard checked build, including array
+bounds checks, checked arithmetic and safepoints. The matched C++, Rust and Go
+ports use the same fixed-array layout. Timings include ball initialization and
+all 50 ticks. Agentlang timings also include guarded dispatch.
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/bounce_bench.py /opt/awfy --cpu 5
+```
 
 ### NBody
 
