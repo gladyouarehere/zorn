@@ -44,7 +44,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-8484f2](.tickets/tk-8484f2.md) | open | high | task | Build and live-apply projects larger than 8 MiB across many members and libraries |  |
 | [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-f54f67](.tickets/tk-f54f67.md) | open | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
-| [tk-390235](.tickets/tk-390235.md) | done | high | task | Build a deterministic artifact index of symbols, property owners and reverse references |  |
 | [tk-5575b0](.tickets/tk-5575b0.md) | open | high | task | Reuse unaffected type and verifier results without weakening whole-program checks |  |
 | [tk-8cef43](.tickets/tk-8cef43.md) | open | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
 | [tk-a7f6cc](.tickets/tk-a7f6cc.md) | open | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
@@ -92,7 +91,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-9361ca](.tickets/tk-9361ca.md) | open | medium | bug | Propagate ASan builds to providers and perf.sh under make asan and guard redundant rebuilds in E2E scripts |  |
 | [tk-2c3eb8](.tickets/tk-2c3eb8.md) | open | medium | bug | Fix suite-level skip diagnostics in tests/e2e/run.sh and add sound-playback preflight checks to release.sh |  |
 | [tk-3f6413](.tickets/tk-3f6413.md) | open | medium | improvement | Upgrade bench/linux&#95;application.py CLI corpus, sample counts (p95 &#33;= max), and startup wait polling |  |
-| [tk-9c7165](.tickets/tk-9c7165.md) | open | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
 | [tk-bdebb2](.tickets/tk-bdebb2.md) | open | medium | task | Measure high-resolution frame pacing, copies and stalls during a live edit |  |
 | [tk-3d5448](.tickets/tk-3d5448.md) | open | medium | task | Qualify large-source managed edits across two UIDs, restart and exhausted quotas |  |
 | [tk-68368f](.tickets/tk-68368f.md) | open | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change |  |
@@ -114,8 +112,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-db5d5d](.tickets/tk-db5d5d.md) | done | critical | task | Bound native stack consumption before freezing the entry-check ABI |  |
 | [tk-53b022](.tickets/tk-53b022.md) | done | critical | task | Admit the first runnable, pinned native-service host profile |  |
 | [tk-d2b234](.tickets/tk-d2b234.md) | done | critical | task | Run a one-line Hello World from source |  |
-| [tk-436a5b](.tickets/tk-436a5b.md) | done | high | improvement | Eliminate redundant safepoint polls on array-repeat initializers and coalesce safe leaf-helper checks |  |
-| [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
 | [tk-2c263f](.tickets/tk-2c263f.md) | done | high | task | &#91;P1&#93; runtime: allocation domains &#38; generational Arena (domain.c, arena.c) |  |
 | [tk-8db467](.tickets/tk-8db467.md) | done | high | task | &#91;P1&#93; al-syntax: lexer, parser, AST with trivia &#38; lossless canonical formatter |  |
 | [tk-032412](.tickets/tk-032412.md) | done | high | task | &#91;P2&#93; al-ir: typed IR, canonical JSON hashing, layout engine, manifest &#38; source rendering |  |
@@ -246,10 +242,13 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-16ab53](.tickets/tk-16ab53.md) | done | high | task | Add Java (OpenJDK/HotSpot) runner to cross-language benchmark harness |  |
 | [tk-23674d](.tickets/tk-23674d.md) | done | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
 | [tk-3ea687](.tickets/tk-3ea687.md) | done | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
+| [tk-436a5b](.tickets/tk-436a5b.md) | done | high | improvement | Eliminate redundant safepoint polls on array-repeat initializers and coalesce safe leaf-helper checks |  |
 | [tk-2c8ebf](.tickets/tk-2c8ebf.md) | done | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
 | [tk-79ec9f](.tickets/tk-79ec9f.md) | done | high | bug | Fix GCC-optimized nested counted loop that never terminates |  |
 | [tk-c257c8](.tickets/tk-c257c8.md) | done | high | task | Specify streaming large managed programs without unbounded control messages |  |
+| [tk-390235](.tickets/tk-390235.md) | done | high | task | Build a deterministic artifact index of symbols, property owners and reverse references |  |
 | [tk-7b7659](.tickets/tk-7b7659.md) | done | high | task | Admit generation-scoped source slices and frame-to-property lookup for agents |  |
+| [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
@@ -369,6 +368,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-195677](.tickets/tk-195677.md) | done | medium | task | Port AWFY Havlak macro-benchmark (CFG loop recognition) across languages |  |
 | [tk-3f13e8](.tickets/tk-3f13e8.md) | done | medium | task | Port AWFY Permute benchmark across agentlang and reference languages |  |
 | [tk-70baf6](.tickets/tk-70baf6.md) | done | medium | task | Port AWFY DeltaBlue macro-benchmark (incremental constraint solver) across languages |  |
+| [tk-9c7165](.tickets/tk-9c7165.md) | done | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
 | [tk-4d8092](.tickets/tk-4d8092.md) | done | medium | bug | Correct inherited RSS high-water mark in the existing Java benchmark |  |
 | [tk-63436d](.tickets/tk-63436d.md) | done | medium | task | Run cross-language benchmark verification in a shared Docker image without skips |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
