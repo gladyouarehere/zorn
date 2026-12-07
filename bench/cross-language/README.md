@@ -427,19 +427,19 @@ in the shared container. AC was online, the governor was `powersave` and the
 energy preference was `performance`. Sixteen balanced rounds used 150 warmup
 and 100 timed invocations per process. Latencies below summarize 1,600 samples
 per implementation. The core was pinned but not isolated; the Java warmup
-heuristic reported stability in 11 of 16 processes. The [raw measurements](list-reference-run.json)
+heuristic reported stability in 7 of 16 processes. The [raw measurements](list-reference-run.json)
 include the samples, environment, toolchains and source hashes.
 
 | Implementation | Median (µs) | p95 (µs) | Peak bytes and scope |
 |---|---:|---:|---|
-| agentlang (arena) | 81.925 | 94.592 | 968 domain payload |
-| C++ (upstream) | 14.568 | 15.956 | 744 requested heap |
-| C++ (matched arena) | 69.576 | 77.747 | 832 requested heap |
-| Rust | 14.830 | 15.962 | 496 requested heap |
-| Go | 15.614 | 20.745 | 50,880 sampled heap, baseline 50,384 |
-| Java (upstream) | 16.607 | 23.993 | 496 live node objects |
-| Node.js (upstream) | 22.933 | 27.694 | 4,265,280 sampled heap, baseline 4,242,952 |
-| Python (upstream) | 574.157 | 626.834 | 6,144 traced allocations |
+| agentlang (arena) | 64.302 | 544.631 | 968 domain payload |
+| C++ (upstream) | 11.473 | 11.917 | 744 requested heap |
+| C++ (matched arena) | 55.240 | 65.772 | 832 requested heap |
+| Rust | 11.399 | 12.096 | 496 requested heap |
+| Go | 11.871 | 87.320 | 50,880 sampled heap, baseline 50,384 |
+| Java (upstream) | 13.112 | 17.510 | 496 live node objects |
+| Node.js (upstream) | 18.340 | 22.885 | 4,258,224 sampled heap, baseline 4,242,952 |
+| Python (upstream) | 460.938 | 2463.444 | 6,144 traced allocations |
 
 The memory columns have the different scopes described above and should not be
 read as equivalent whole-process heap measurements.
