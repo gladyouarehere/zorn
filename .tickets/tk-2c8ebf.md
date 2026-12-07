@@ -1,11 +1,11 @@
 ---
 id: tk-2c8ebf
 type: bug
-status: open
+status: done
 priority: high
 title: Recognize run-once .albundle and .so artifacts in agentlang run
 created_at: 2026-12-06T18:23:53Z
-updated_at: 2026-12-06T18:23:53Z
+updated_at: 2026-12-07T08:18:15Z
 created_by: agent
 tags: cli, run-once
 depends_on:
@@ -23,3 +23,6 @@ Acceptance criteria:
 
 ## Log
 - 2026-12-06T18:23:53Z [agent] created
+- 2026-12-07T08:18:14Z [omp-codex] claimed (ttl=30m)
+- 2026-12-07T08:18:15Z [omp-codex] note: DESIGN section 10.6.1 names source programs for detached refusal and the ready timeout; applying the same rules to bundles and shared objects uses their privately loaded descriptor before init.
+- 2026-12-07T08:18:15Z [omp-codex] done: Integrated as a711bd7d5c on origin/main. Focused runtime host/store tests, Clang and ASan/UBSan, CLI launcher/store tests, and hello/args/package E2E pass; ready timeout is tested at 10 ms.

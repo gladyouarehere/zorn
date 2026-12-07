@@ -36,7 +36,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-79dbee](.tickets/tk-79dbee.md) | open | high | task | Add real-time audio DSP synthesis and biquad/FIR filtering jitter benchmark across languages |  |
 | [tk-ec9f9c](.tickets/tk-ec9f9c.md) | open | high | task | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
 | [tk-061460](.tickets/tk-061460.md) | open | high | bug | Verify rebuilt ir&#95;hash and bundle&#95;hash against package.json on package rebuild and agentlang run |  |
-| [tk-2c8ebf](.tickets/tk-2c8ebf.md) | open | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
 | [tk-84c7e8](.tickets/tk-84c7e8.md) | open | high | task | Admit native frame and window sizes determined by resources, not 128 or 8192 |  |
 | [tk-996a5a](.tickets/tk-996a5a.md) | open | high | task | Move full-size frames across the provider boundary without giant socket packets |  |
 | [tk-cac451](.tickets/tk-cac451.md) | open | high | task | Present native 4K, 8K and wide frames; remove the separate window-open ceiling |  |
@@ -95,7 +94,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-2c3eb8](.tickets/tk-2c3eb8.md) | open | medium | bug | Fix suite-level skip diagnostics in tests/e2e/run.sh and add sound-playback preflight checks to release.sh |  |
 | [tk-3f6413](.tickets/tk-3f6413.md) | open | medium | improvement | Upgrade bench/linux&#95;application.py CLI corpus, sample counts (p95 &#33;= max), and startup wait polling |  |
 | [tk-9c7165](.tickets/tk-9c7165.md) | open | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
-| [tk-4d8092](.tickets/tk-4d8092.md) | open | medium | bug | Correct inherited RSS high-water mark in the existing Java benchmark |  |
 | [tk-bdebb2](.tickets/tk-bdebb2.md) | open | medium | task | Measure high-resolution frame pacing, copies and stalls during a live edit |  |
 | [tk-3d5448](.tickets/tk-3d5448.md) | open | medium | task | Qualify large-source managed edits across two UIDs, restart and exhausted quotas |  |
 | [tk-68368f](.tickets/tk-68368f.md) | open | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change |  |
@@ -247,6 +245,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-16ab53](.tickets/tk-16ab53.md) | done | high | task | Add Java (OpenJDK/HotSpot) runner to cross-language benchmark harness |  |
 | [tk-23674d](.tickets/tk-23674d.md) | done | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
 | [tk-3ea687](.tickets/tk-3ea687.md) | done | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
+| [tk-2c8ebf](.tickets/tk-2c8ebf.md) | done | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
 | [tk-c257c8](.tickets/tk-c257c8.md) | done | high | task | Specify streaming large managed programs without unbounded control messages |  |
 | [tk-7b7659](.tickets/tk-7b7659.md) | done | high | task | Admit generation-scoped source slices and frame-to-property lookup for agents |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
@@ -368,6 +367,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-195677](.tickets/tk-195677.md) | done | medium | task | Port AWFY Havlak macro-benchmark (CFG loop recognition) across languages |  |
 | [tk-3f13e8](.tickets/tk-3f13e8.md) | done | medium | task | Port AWFY Permute benchmark across agentlang and reference languages |  |
 | [tk-70baf6](.tickets/tk-70baf6.md) | done | medium | task | Port AWFY DeltaBlue macro-benchmark (incremental constraint solver) across languages |  |
+| [tk-4d8092](.tickets/tk-4d8092.md) | done | medium | bug | Correct inherited RSS high-water mark in the existing Java benchmark |  |
 | [tk-63436d](.tickets/tk-63436d.md) | done | medium | task | Run cross-language benchmark verification in a shared Docker image without skips |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
