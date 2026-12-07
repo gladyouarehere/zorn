@@ -1,0 +1,16 @@
+{
+  "ticks_before": 2,
+  "request": {
+    "probation_ticks": 1
+  },
+  "verify": "ok",
+  "apply": {
+    "ok": true,
+    "state_after": {
+      "mode": {
+        "Busy": 2
+      },
+      "count": 2
+    }
+  }
+}

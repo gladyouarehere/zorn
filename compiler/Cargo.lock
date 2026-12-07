@@ -8,6 +8,7 @@ version = "0.6.0"
 dependencies = [
  "al-ir",
  "al-syntax",
+ "libc",
  "serde",
  "serde_json",
 ]
@@ -35,6 +36,16 @@ dependencies = [
  "al-syntax",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "al-fuzz"
+version = "0.6.0"
+dependencies = [
+ "al-check",
+ "al-ir",
+ "al-syntax",
+ "serde_json",
 ]
 
 [[package]]

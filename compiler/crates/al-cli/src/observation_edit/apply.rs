@@ -41,7 +41,8 @@ fn fetch_live(client: &mut Client, base: &Base) -> Result<Live, EditError> {
     let granted = inspect["caps"]["granted"].as_array()
         .map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect())
         .unwrap_or_default();
-    Ok(Live { cell_name: local.manifest.cell_name, ir, ir_hash, granted, generation: inspect["generation"].clone() })
+    // No reuse of cached verification: a guarded edit is always verified from scratch.
+    Ok(Live { cell_name: local.manifest.cell_name, ir, ir_hash, granted, generation: inspect["generation"].clone(), base: None })
 }
 
 enum Segment<'a> {

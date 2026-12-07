@@ -1,0 +1,31 @@
+---
+id: tk-25ce0f
+type: bug
+status: open
+priority: medium
+title: al-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls
+created_at: 2026-12-07T10:11:25Z
+updated_at: 2026-12-07T10:11:31Z
+created_by: claude
+model: claude-opus-5-5
+tags: diagnostics, spans, confirmed
+depends_on: tk-8d7f96
+---
+
+Found by the al-fuzz harness (tk-8d7f96). compiler/crates/al-check/src/body.rs derives sub-spans with offset(), head() and arm_pattern() by counting characters from the start of an expression or arm (their doc comment assumes a single-line token sequence). The parser accepts whitespace, line breaks and comments around '::'. Then the reported line:col disagrees with the byte offsets, a span can end inside a UTF-8 scalar, and with plain spaces the span covers ':' or comment text instead of the name.
+
+Reproducers (compiler/crates/al-fuzz/corpus/known/):
+- variant-payload-expr-across-lines.al: return E\n::B(1); E_UNKNOWN_VARIANT reports 3:15-3:16, offsets give 4:2-4:3 (variant_payload)
+- variant-pattern-across-lines.al: E_UNKNOWN_VARIANT (pattern_variant)
+- variant-pattern-comment-utf8.al: span ends inside 'é'
+- variant-pattern-payload-across-lines.al: E_VARIANT_PAYLOAD (arm_pattern)
+- pattern-type-mismatch-across-lines.al: E_TYPE_MISMATCH (pattern_variant)
+- qualified-call-across-lines.al: E_UNKNOWN_NAME (call)
+
+Fix direction: use the token spans the parser records (Node parts/focus) instead of character arithmetic.
+
+Acceptance: each reproducer replays clean with: cd compiler && cargo run --release --locked -p al-fuzz -- check --replay crates/al-fuzz/corpus/known/<file>; remove the matching KNOWN_ISSUES entries in al-fuzz and the reproducers move to corpus/check/ as regression seeds; make test-compiler passes.
+
+## Log
+- 2026-12-07T10:11:25Z [claude] created
+- 2026-12-07T10:11:31Z [agent] updated

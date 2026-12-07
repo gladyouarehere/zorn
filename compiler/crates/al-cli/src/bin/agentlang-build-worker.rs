@@ -99,7 +99,7 @@ fn run(ctx: &mut Ctx) -> Result<Vec<u8>, Failure> {
     }
     let ast = pipeline::parse_bytes(ctx, source.as_bytes(), "<patch>")?;
     let patch = pipeline::into_patch(ctx, ast)?;
-    let live = Live { ir, cell_name: base.manifest.cell_name, ir_hash: base.ir_hash, granted, generation: Value::Null };
+    let live = Live { ir, cell_name: base.manifest.cell_name, ir_hash: base.ir_hash, granted, generation: Value::Null, base: None };
     // Only the last caps declaration replaces the base ceiling. This hypothetical extension
     // is for verification only; report the actual delta from the checked, merged manifest.
     let requested = patch.kind.items.iter().rev().find_map(|item| match &item.kind {

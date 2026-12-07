@@ -86,6 +86,7 @@ The shared ticket store is `.tickets/*.md`. **Every open ticket in `.tickets/` i
    - Rust compiler/CLI: `make test-compiler` from the repository root (builds the runtime host before running the Cargo workspace tests).
    - C17 runtime: `make -C runtime test asan check-compilers`
    - Standalone conformance and E2E: `make test` and `make asan`
+   - Parsers, verifier, reflection, checkpoints and RPC framing: `make fuzz-smoke` (`FUZZ_SECONDS` per target, default 60; needs clang with libFuzzer). It fails only on new findings; known open bugs are listed in `compiler/crates/al-fuzz/src/known.rs` and `runtime/fuzz/README.md`. `make test` already replays both seed corpora.
    - Managed production boundary: `make test-managed` with both host profiles ([commands and prerequisites](tests/e2e/managed/README.md)); `make test` does not run this gate.
    - Cross-language benchmarks and adapter tests: use [the benchmark container](bench/docker/README.md). Put `bench/docker/run.sh test` and the container command for the changed workload in each ticket. Build and measure agentlang and its peers in the same container on the same CPU. Add missing toolchains to `bench/docker/Dockerfile` in that ticket; a missing host tool or skipped test is not a pass. Native runtime and release gates remain separate.
 6. Commit cleanly (never commit `target/`, `build/`, `.so`, `.o`, `.albundle/`, or temp sockets). Integrate into the release branch before marking `done`: a pushed topic branch alone must not unblock dependent workers. Record the integrated commit and the passing checks:
