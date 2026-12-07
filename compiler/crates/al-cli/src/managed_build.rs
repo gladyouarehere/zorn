@@ -9,7 +9,8 @@
 //! - the toolchain roots, the job runner and the worker are bound read-only; the only writable
 //!   location is a private, size-limited tmpfs at `/job`, gone when the job ends; no store,
 //!   runtime directory, home or operator descriptor is ever bound or inherited;
-//! - each process inherits a 1 GiB address-space ceiling, the whole job a 10 s wall deadline.
+//! - each process inherits an address-space ceiling and the whole job a wall deadline
+//!   (1 GiB and 10 s in the legacy profile).
 //!
 //! Inside the sandbox [`job_main`] runs the worker and returns its bounded reply and the verified
 //! bundle over stdout. The supervisor publishes that bundle into private transient staging
@@ -45,7 +46,7 @@ use crate::managed_transfer::{Artifact, Call, Client, Kind, MoveError, TransferI
 use crate::managed_wire::{Hash, RESPONSE_FRAME_LIMIT, RpcError, SOURCE_LIMIT, WireError, encode_frame};
 use crate::output::{EXIT_DIAGNOSTICS, EXIT_REFUSED, EXIT_TARGET, Failure};
 
-/// Job limits; [`Limits::default`] is the §8.5.1 release profile. Tests may only lower them.
+/// Job limits. [`Limits::default`] is the legacy §8.5.1 profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     /// `RLIMIT_AS` of every process of the job.
@@ -126,6 +127,10 @@ impl Profile {
     /// Checks the profile before anything runs. `excluded` lists trees no bind may contain or lie
     /// in: the store, the runtime directory, the operator's home.
     pub fn validate(&self, excluded: &[&Path]) -> Result<(), Failure> {
+        self.validate_for_wire(excluded, false)
+    }
+
+    pub(crate) fn validate_for_wire(&self, excluded: &[&Path], wire3: bool) -> Result<(), Failure> {
         let refuse = |what: &str, path: &Path| Err(unavailable(format!("managed build profile: {what}"), json!({"path": path})));
         let absolute = |path: &Path| path.is_absolute()
             && !path.components().any(|c| matches!(c, Component::ParentDir));
@@ -135,8 +140,9 @@ impl Profile {
         let default = Limits::default();
         let l = &self.limits;
         if l.address_space == 0 || l.scratch == 0 || l.reply == 0 || l.wall.is_zero()
-            || l.address_space > default.address_space || l.scratch > default.scratch || l.reply > default.reply || l.wall > default.wall {
-            return Err(unavailable("managed build limits must be positive and within the release ceilings",
+            || l.reply > default.reply || Instant::now().checked_add(l.wall).is_none()
+            || (!wire3 && (l.address_space > default.address_space || l.scratch > default.scratch || l.wall > default.wall)) {
+            return Err(unavailable("invalid managed build budgets for the selected wire version",
                 json!({"limits": format!("{l:?}")})));
         }
         if self.roots.is_empty() { return refuse("no read-only toolchain root", Path::new("")); }
@@ -698,7 +704,7 @@ pub struct BuiltWire3 {
 pub fn run_wire3(profile: &Profile, input: JobInput<'_>, granted: &[String], native_dir: Option<&Path>, excluded: &[&Path])
     -> Result<BuiltWire3, Rejected>
 {
-    profile.validate(excluded)?;
+    profile.validate_for_wire(excluded, true)?;
     if !granted.windows(2).all(|p| p[0] < p[1]) {
         return Err(Failure::internal("managed grants are not a sorted set").into());
     }
@@ -766,7 +772,7 @@ pub fn run_wire3(profile: &Profile, input: JobInput<'_>, granted: &[String], nat
 
 /// Startup readiness: start a worker under the profile, negotiate `[3]` and close.
 pub fn probe_wire3(profile: &Profile, excluded: &[&Path]) -> Result<(), Rejected> {
-    profile.validate(excluded)?;
+    profile.validate_for_wire(excluded, true)?;
     let (job, stream) = Wire3Job::spawn(profile)?;
     match Client::negotiate(stream, profile.limits.reply) {
         Ok(mut client) => {

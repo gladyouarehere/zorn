@@ -16,7 +16,7 @@ use serde::{Deserialize, Deserializer};
 use std::fs::{self, DirBuilder};
 use std::io::{self, BufReader};
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -61,6 +61,7 @@ impl Seed {
 #[derive(Clone, Debug)]
 pub struct NativeSeed {
     pub identity: Identity,
+    pub source: std::sync::Arc<fs::File>,
     pub native: std::sync::Arc<fs::File>,
     pub artifact: Artifact,
 }
@@ -214,7 +215,8 @@ impl ManagedHost {
             Some(s) => Ledger::bootstrap(root, s.identity.clone())?,
             None => Ledger::reopen(root, cell)?,
         };
-        Self::start(host, root, runtime, ledger, seed, None, false, now)
+        let wire3 = ledger.transfer_contract();
+        Self::start(host, root, runtime, ledger, seed, None, wire3, now)
     }
 
     /// Like [`ManagedHost::open`], but every launched host must negotiate private wire 3. A
@@ -227,7 +229,7 @@ impl ManagedHost {
     {
         if let Some(s) = &seed { s.validate(cell)?; private_dir(root)?; }
         let ledger = match &seed {
-            Some(s) => Ledger::bootstrap_wire3(root, s.identity.clone())?,
+            Some(s) => Ledger::bootstrap_wire3(root, s.identity.clone(), &s.source)?,
             None => Ledger::reopen(root, cell)?,
         };
         Self::start(host, root, runtime, ledger, None, seed, true, now)
@@ -386,6 +388,8 @@ impl ManagedHost {
         }
     }
 
+    pub(crate) fn uses_wire3(&self) -> bool { self.wire3 }
+
     /// Public wire 3 may be offered only when this is true: the synced `transfer_contract`
     /// marker, a ready host that negotiated private wire 3, and a startup build worker that
     /// negotiated wire 3 (`worker_negotiated`, from the daemon's startup job).
@@ -490,6 +494,17 @@ impl ManagedHost {
     pub fn transfer_close(&mut self, transfer_id: &TransferId) -> io::Result<()> {
         let (h, _, _) = self.running()?;
         h.rpc.transfer_close(transfer_id)
+    }
+
+    /// Hold room for the host's reservation and outcome rows under the cell store quota.
+    /// Release immediately before dispatch so the host remains the only writer of its journal.
+    pub(crate) fn reserve_patch_records(&self) -> io::Result<fs::File> {
+        let file = fs::OpenOptions::new().write(true).mode(0o600)
+            .custom_flags(libc::O_TMPFILE).open(&self.store)?;
+        // SAFETY: a valid descriptor for a newly allocated file.
+        let rc = unsafe { libc::posix_fallocate(file.as_raw_fd(), 0, (2 * rpc::JOURNAL_LINE_LIMIT) as libc::off_t) };
+        if rc != 0 { return Err(io::Error::from_raw_os_error(rc)); }
+        Ok(file)
     }
 
     /// Wire 3: upload and seal a validated native candidate before the dispatch is recorded.

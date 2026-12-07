@@ -540,10 +540,19 @@ fn restart_attempts_and_latch_survive_until_explicit_reset() {
 const MARKER: &str = r#"{"op":"transfer_contract","version":3}"#;
 const ROOT: &str = r#"{"op":"supervisor_root","commit_id":1}"#;
 
+const SEED: &[u8] = &[b'x'; 42];
+
+fn bootstrap3(s: &Store, identity: Identity) -> io::Result<Ledger> {
+    let scratch = Store::new();
+    let path = scratch.0.join("seed.al");
+    fs::write(&path, SEED)?;
+    Ledger::bootstrap_wire3(&s.0, identity, &fs::File::open(path)?)
+}
+
 fn wire3_identity() -> Identity {
     Identity {
         seed_source_length: Some(42),
-        seed_source_hash: Some(hash(9)),
+        seed_source_hash: Some(al_cli::managed_transfer::Artifact::of(SEED).sha256),
         ..identity()
     }
 }
@@ -578,7 +587,7 @@ fn wire3_identity_event() -> String {
     format!(
         r#"{{"op":"operator_bootstrap","identity":{{"cell":"counter","seed_hash":"{}","seed_grants":[],"seed_source_length":42,"seed_source_hash":"{}"}}}}"#,
         hash(1),
-        hash(9)
+        al_cli::managed_transfer::Artifact::of(SEED).sha256
     )
 }
 fn rooted_legacy() -> Store {
@@ -602,7 +611,7 @@ fn fresh_wire3_store_records_the_contract_before_its_identity() {
         Identity { seed_source_hash: None, ..wire3_identity() },
         Identity { seed_source_length: None, ..wire3_identity() },
     ] {
-        let e = err(Ledger::bootstrap_wire3(&s.0, invalid));
+        let e = err(bootstrap3(&s, invalid));
         assert_eq!(e.kind(), io::ErrorKind::InvalidInput);
     }
     assert_eq!(
@@ -611,7 +620,7 @@ fn fresh_wire3_store_records_the_contract_before_its_identity() {
     );
     assert!(fs::read_dir(&s.0).unwrap().next().is_none());
 
-    let l = Ledger::bootstrap_wire3(&s.0, wire3_identity()).unwrap();
+    let l = bootstrap3(&s, wire3_identity()).unwrap();
     assert!(l.transfer_contract());
     drop(l);
     let r = rows(&s);
@@ -625,13 +634,13 @@ fn fresh_wire3_store_records_the_contract_before_its_identity() {
     assert_eq!(l.identity(), &wire3_identity());
     l.enable_transfer_contract().unwrap();
     drop(l);
-    drop(Ledger::bootstrap_wire3(&s.0, wire3_identity()).unwrap());
+    drop(bootstrap3(&s, wire3_identity()).unwrap());
     for wrong in [
         Identity { seed_source_length: Some(43), ..wire3_identity() },
         Identity { seed_source_hash: Some(hash(8)), ..wire3_identity() },
         Identity { seed_grants: vec!["log".into()], ..wire3_identity() },
     ] {
-        let e = err(Ledger::bootstrap_wire3(&s.0, wrong));
+        let e = err(bootstrap3(&s, wrong));
         assert_eq!((e.kind(), e.to_string().as_str()), (io::ErrorKind::InvalidInput, "seed identity mismatch"));
     }
     let e = err(Ledger::bootstrap(&s.0, identity()));
@@ -653,7 +662,7 @@ fn fresh_wire3_store_records_the_contract_before_its_identity() {
 fn interrupted_wire3_bootstrap_retries_only_with_its_descriptor() {
     use sha2::{Digest, Sha256};
     let s = Store::new();
-    drop(Ledger::bootstrap_wire3(&s.0, wire3_identity()).unwrap());
+    drop(bootstrap3(&s, wire3_identity()).unwrap());
     let all = fs::read(s.journal()).unwrap();
     let staging = s.0.join(format!(".bootstrap-{:x}", Sha256::digest(&all)));
     fs::rename(s.0.join("control"), &staging).unwrap();
@@ -666,13 +675,13 @@ fn interrupted_wire3_bootstrap_retries_only_with_its_descriptor() {
             Identity { seed_hash: hash(3), ..wire3_identity() },
             Identity { seed_grants: vec!["log".into()], ..wire3_identity() },
         ] {
-            assert!(Ledger::bootstrap_wire3(&s.0, wrong).is_err());
+            assert!(bootstrap3(&s, wrong).is_err());
         }
         assert!(Ledger::bootstrap(&s.0, identity()).is_err());
         assert!(s.open().is_err());
         assert_eq!(fs::read(staging.join("ledger.ndjson")).unwrap(), &all[..cut]);
     }
-    let l = Ledger::bootstrap_wire3(&s.0, wire3_identity()).unwrap();
+    let l = bootstrap3(&s, wire3_identity()).unwrap();
     assert!(l.transfer_contract());
     assert_eq!(fs::read(s.journal()).unwrap(), all);
     drop(l);
@@ -684,7 +693,7 @@ fn interrupted_wire3_bootstrap_retries_only_with_its_descriptor() {
     let staging = legacy.0.join(format!(".bootstrap-{:x}", Sha256::digest(&row)));
     fs::rename(legacy.0.join("control"), &staging).unwrap();
     fs::write(staging.join("ledger.ndjson"), &row[..12]).unwrap();
-    assert!(Ledger::bootstrap_wire3(&legacy.0, wire3_identity()).is_err());
+    assert!(bootstrap3(&legacy, wire3_identity()).is_err());
     let l = legacy.init();
     assert!(!l.transfer_contract());
     assert_eq!(fs::read(legacy.journal()).unwrap(), row);
@@ -761,7 +770,7 @@ fn legacy_upgrade_requires_root_and_reconciled_dispatch_and_is_sticky() {
     assert!(l.transfer_contract());
     assert_eq!(l.identity(), &identity());
     drop(l);
-    assert!(Ledger::bootstrap_wire3(&s.0, wire3_identity()).is_err());
+    assert!(bootstrap3(&s, wire3_identity()).is_err());
     assert_eq!(fs::read(s.journal()).unwrap(), after);
 }
 
@@ -828,7 +837,7 @@ fn intent_source_length_must_match_marker_state_and_object() {
     drop(s.open().unwrap());
 
     let w = Store::new();
-    let mut l = Ledger::bootstrap_wire3(&w.0, wire3_identity()).unwrap();
+    let mut l = bootstrap3(&w, wire3_identity()).unwrap();
     l.submit(&p, checked(true)).unwrap();
     drop(l);
     let r = rows(&w);
@@ -876,12 +885,12 @@ fn transfer_contract_rows_fail_closed_out_of_place() {
 
     // Wire 3 framing: seed source fields exactly when row 1 is the marker.
     let w = Store::new();
-    drop(Ledger::bootstrap_wire3(&w.0, wire3_identity()).unwrap());
+    drop(bootstrap3(&w, wire3_identity()).unwrap());
     let good = fs::read(w.journal()).unwrap();
     let half = format!(
         r#"{{"op":"operator_bootstrap","identity":{{"cell":"counter","seed_hash":"{}","seed_grants":[],"seed_source_hash":"{}"}}}}"#,
         hash(1),
-        hash(9)
+        al_cli::managed_transfer::Artifact::of(SEED).sha256
     );
     let null = format!(
         r#"{{"op":"operator_bootstrap","identity":{{"cell":"counter","seed_hash":"{}","seed_grants":[],"seed_source_length":null,"seed_source_hash":null}}}}"#,
@@ -902,4 +911,64 @@ fn transfer_contract_rows_fail_closed_out_of_place() {
     }
     fs::write(w.journal(), &good).unwrap();
     assert!(w.open().unwrap().transfer_contract());
+}
+
+#[test]
+fn large_referenced_patch_survives_an_uncertain_reply_and_detects_corruption() {
+    use al_cli::managed_transfer::Artifact;
+    use al_cli::managed_wire::SOURCE_LIMIT;
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+
+    let s = Store::new();
+    let scratch = Store::new();
+    let mut ledger = bootstrap3(&s, wire3_identity()).unwrap();
+    // In addition to quotes and control escapes, split a Unicode scalar at the hash reader's
+    // chunk boundary and check the resulting ID against ordinary JSON serialization.
+    let mut p = params(1);
+    p.source = format!("{}élan\t\"\\\r\n{}", "x".repeat(8191), "x".repeat(SOURCE_LIMIT));
+    let path = scratch.0.join("patch.al");
+    fs::write(&path, &p.source).unwrap();
+    let artifact = Artifact::of(p.source.as_bytes());
+    let file = fs::File::open(&path).unwrap();
+    let expected = serde_json::to_vec(&json!({"agentlang":"proposal/v1", "base_commit":p.base_commit,
+        "base_ir_hash":p.base_ir_hash, "cell":"counter", "nonce":p.nonce, "source":p.source})).unwrap();
+    let id: Hash = format!("{:x}", Sha256::digest(expected)).parse().unwrap();
+    assert_eq!(id, p.proposal_id("counter"));
+
+    ledger.set_write_hook(|b| if b == Boundary::BeforeAppend { no_space(b) } else { Ok(()) });
+    assert_eq!(ledger.submit_file(p.base_commit, &p.base_ir_hash, &p.nonce, (&file, &artifact), checked(true))
+        .unwrap_err().raw_os_error(), Some(libc::ENOSPC));
+    assert!(!s.objects().join(artifact.sha256.as_str()).exists());
+    assert_eq!(ledger.proposal(&id).unwrap_err().kind(), io::ErrorKind::NotFound);
+    ledger.set_write_hook(|b| if b == Boundary::AfterSync { Err(io::Error::other("reply lost")) } else { Ok(()) });
+    assert!(ledger.submit_file(p.base_commit, &p.base_ir_hash, &p.nonce, (&file, &artifact), checked(true)).is_err());
+    drop(ledger);
+
+    let mut ledger = s.open().unwrap();
+    assert_eq!(ledger.review(&id).unwrap_err().kind(), io::ErrorKind::FileTooLarge);
+    let (review, approved, decision) = ledger.review_file(&id).unwrap();
+    assert_eq!(approved.patch, artifact);
+    assert_eq!(decision, Decision::Pending);
+    assert_eq!(Artifact::of_file(&review).unwrap(), artifact);
+    assert_eq!(ledger.submit_file(p.base_commit, &p.base_ir_hash, &p.nonce, (&file, &artifact), checked(true)).unwrap(),
+        Publication::Existing(Receipt::Pending { proposal_id: id.clone() }));
+    ledger.deny(&id).unwrap();
+    drop(ledger);
+    assert!(rows(&s).iter().all(|row| row.len() < 1024));
+
+    let stored = s.objects().join(artifact.sha256.as_str());
+    fs::write(stored, vec![b'X'; p.source.len()]).unwrap(); // same length, wrong digest
+    assert_eq!(err(s.open()).kind(), io::ErrorKind::InvalidData);
+}
+
+#[test]
+fn wire3_bootstrap_requires_the_exact_durable_seed_object() {
+    let store = Store::new();
+    let identity = wire3_identity();
+    drop(bootstrap3(&store, identity.clone()).unwrap());
+    let path = store.objects().join(identity.seed_source_hash.unwrap().as_str());
+    assert_eq!(fs::read(&path).unwrap(), SEED);
+    fs::remove_file(path).unwrap();
+    assert_eq!(err(store.open()).kind(), io::ErrorKind::InvalidData);
 }

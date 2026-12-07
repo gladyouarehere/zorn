@@ -1179,3 +1179,14 @@ The CPU was not isolated, other work was active, and AC power was reported offli
 [The shared-corpus I/O benchmark](stream/README.md) compares strict UTF-8
 word counting and bounded HTTP/1.1 request parsing across eleven adapters.
 It reports fresh-process CLI timings and ordered in-process timings separately.
+
+## Cold startup, binary/bundle size, and compile time
+
+The [cold startup, size, and compile-time suite](startup_size_compile/README.md)
+(`startup_size_compile_bench.py`) measures clean compile time, incremental
+single-function rebuild time, stripped and unstripped artifact/bundle sizes, and
+cold process startup latency (median and p95 across 20 fresh processes) plus cold
+peak RSS (KiB) on identical 50 LOC and 2,000 LOC programs across agentlang
+(GCC, Clang, and direct `agentlang-host`), C (GCC/Clang), C++ (G++), Rust
+(`rustc`), Go, Java (`javac` + HotSpot and GraalVM `native-image`), Zig,
+Node.js, and Python inside the shared benchmark container.

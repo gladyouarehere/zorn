@@ -493,7 +493,10 @@ mod wire3 {
         let seed = f.seed(name, source, &[]);
         let artifact = Artifact::of_file(&fs::File::open(&seed.binary).unwrap()).unwrap();
         let text = Artifact::of(source.as_bytes());
+        let src = f.path(&format!("{name}.input.al"));
+        fs::write(&src, source).unwrap();
         NativeSeed {
+            source: std::sync::Arc::new(fs::File::open(src).unwrap()),
             identity: Identity { seed_source_length: Some(text.length), seed_source_hash: Some(text.sha256), ..seed.identity },
             native: std::sync::Arc::new(fs::File::open(&seed.binary).unwrap()),
             artifact,
@@ -658,7 +661,10 @@ mod wire3 {
     fn seeds_and_patches_only_through_negotiated_private_peers() {
         use al_cli::managed_build::{JobInput, run_wire3};
         use al_cli::managed_transfer::stage_local;
-        let Some(profile) = sandbox() else { return };
+        let Some(mut profile) = sandbox() else { return };
+        // Use the daemon's wire 3 job deadline for this large build. The separate
+        // managed_build tests exercise deadline enforcement with short budgets.
+        profile.limits.wall = Duration::from_secs(60);
         let f = Fixture::new();
         f.private_dir("store");
         let staging = f.private_dir("staging");
@@ -675,6 +681,7 @@ mod wire3 {
         let seed = NativeSeed {
             identity: Identity { cell: CELL.into(), seed_hash: built.checked.ir_hash.clone(), seed_grants: vec![],
                 seed_source_length: Some(seed_artifact.length), seed_source_hash: Some(seed_artifact.sha256.clone()) },
+            source: std::sync::Arc::new(seed_file),
             native: std::sync::Arc::new(native),
             artifact,
         };

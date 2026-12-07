@@ -656,7 +656,7 @@ pub struct PatchOutcome {
 }
 
 // A v0.1 journal record including LF cannot exceed AL_JSON_MAX_INPUT.
-const JOURNAL_LINE_LIMIT: u64 = 1 << 20;
+pub(super) const JOURNAL_LINE_LIMIT: u64 = 1 << 20;
 const MANIFEST_LIMIT: u64 = 64 << 20;
 
 #[derive(Deserialize)]

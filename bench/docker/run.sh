@@ -44,6 +44,7 @@ set -- "$image" sh -ec '
     for tool in gcc g++ clang rustc zig java javac go node bun deno tsc python3 pypy3 luajit lua ruby; do
         command -v "$tool" >/dev/null || { echo "missing benchmark tool: $tool" >&2; exit 1; }
     done
+    [ -x "$GRAALVM_HOME/bin/native-image" ] || { echo "missing GraalVM native-image" >&2; exit 1; }
     cargo build --manifest-path compiler/Cargo.toml --release --locked -p al-cli --bin agentlang
     exec "$@"' sh "$@"
 [ "$mode" != shell ] || set -- -it "$@"
