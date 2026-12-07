@@ -10,3 +10,5 @@ pub mod output;
 pub mod package;
 pub mod pipeline;
 pub mod project_input;
+#[cfg(target_os = "linux")]
+pub mod window_scene;
