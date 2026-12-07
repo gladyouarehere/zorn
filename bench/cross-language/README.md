@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, Havlak, memory, word count and loopback HTTP.
 
 For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
 and 100 MiB, see the [word-count benchmark](word_count/README.md).
@@ -339,6 +339,181 @@ source digests and tool versions are in [the recorded run](richards-reference-ru
 The branch estimates include process startup and runtime activity and should not
 be interpreted as counts from the scheduler alone. Peak RSS includes each
 runtime and its harness. The table describes this machine and run only.
+
+### Havlak loop recognition
+
+`havlak_bench.py` runs AWFY's Havlak macro-benchmark over a synthetic
+control-flow graph of 5,213 basic blocks. Havlak's loop-recognition algorithm
+extends Tarjan's union-find loop analysis to irreducible loops. One invocation
+is `LoopTesterApp().main(1500, 50, 10, 10, 5)`, the body of AWFY's
+`innerBenchmarkLoop`. It does three things:
+
+1. Recognizes the loops of an 11-block CFG 1,500 times.
+2. Grows the graph to 5,213 blocks: ten parallel loop trees of ten loops, each
+   containing five base loops.
+3. Runs 51 complete loop-recognition passes over the grown graph.
+
+Every implementation checks the loop and node counts on every invocation
+against the upstream oracle. `--inner` selects 1, 15, 150, 1500 or 15000; the
+AWFY default, 1500, gives **6,102 loops and 5,213 nodes**. The 51 passes over
+the large graph dominate the work, so `--inner 1` costs nearly as much as 1500.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/havlak_bench.py /opt/awfy --cpu 5 > havlak-run.json
+```
+
+The test suite checks:
+- all seven implementations against the oracle at 1, 15, 150 and 15,000 inner
+  iterations,
+- that every driver and profile rejects inner values without an oracle and
+  malformed counts,
+- that the runner rejects results breaking the reporting contract,
+- a complete short report, including every allocation counter and profile.
+
+The C++, Java, JavaScript and Python implementations are the unmodified pinned
+upstream sources. Their adapters call `LoopTesterApp().main` directly. The
+Node.js adapter compiles the upstream module with one appended export instead
+of copying it. AWFY has no Rust or Go version, so those are local ports of the
+Java sources.
+
+All ports keep the upstream graph and algorithm:
+- a CFG of basic blocks with in-edge and out-edge vectors and an edge list,
+- DFS numbering through a chained identity dictionary with AWFY's hash, resize
+  and bucket-split rules,
+- union-find nodes with AWFY's path compression, which sets collected nodes to
+  the start node's parent,
+- vector-backed sets with linear membership tests,
+- a work list with constant-time `removeFirst`,
+- a loop structure graph with nesting levels.
+
+Every pass builds a fresh finder with its own vectors, dictionary and
+union-find nodes, as upstream does. Representations differ by language:
+- agentlang stores blocks and loops in `Seq`s and refers to them by index. Each
+  finder allocates its union-find nodes and dictionary entries in an `Arena`,
+  linked by generational `Handle`s. The standard library's map
+  (`stdlib/textmap`) is keyed by `String`, so the port implements the AWFY
+  identity dictionary itself, with a `Seq` of bucket heads over the entry
+  arena.
+- Rust uses the same index-based layout over `Vec`s.
+- Go transliterates the Java pointer graph.
+
+One timed invocation constructs the app and runs `main`. agentlang, C++ and
+Rust also destroy the app inside the timer: the agentlang step's local is
+destroyed before the step returns, and upstream C++ destroys its temporary
+within `inner_benchmark_loop`. Java, Go, Node.js and Python reclaim the graph
+when their collectors run, which can be during a later invocation. For
+agentlang, the timer also includes guarded cell entry. Each process runs
+warmup invocations before its timed samples. By default there are 14 rounds,
+which rotate all seven implementations forward and backward, with five warmups
+and five timed invocations per process and two profiled invocations per
+allocation profile. `--rounds`, `--warmup`, `--samples` and `--profile-samples`
+change these. Every timed process runs under a
+small launcher, `havlak_rusage`, which reports the process's peak RSS, user and
+system CPU time, and page faults from `wait4`.
+
+#### Allocation accounting
+
+Every implementation reports allocation churn per timed invocation, but the
+counters measure different things. The report labels each scope:
+
+| Implementation | Counted inside each timed invocation | Separate untimed profile |
+|---|---|---|
+| agentlang | Allocation-domain calls (`alloc`, `realloc`, `free`) the runtime made for the cell; the bytes they requested; the `mmap`/`munmap` calls behind them; peaks of live domain bytes and mapped bytes. Counted by link-time wrappers in the agentlang host | — |
+| C++ | Calls to every replaced global `operator new`/`new[]` and `delete`/`delete[]`, and the bytes requested | — |
+| Rust | Global allocator `alloc`/`alloc_zeroed`, `realloc` and `dealloc` calls, and the bytes requested | — |
+| Go | `runtime.MemStats` deltas: `Mallocs`, `Frees`, `TotalAlloc`, GC cycles and pause time, including runtime-internal allocations | — |
+| Java | Bytes allocated by the workload thread (`ThreadMXBean`), and JVM-wide collector count and time | JFR `jdk.ObjectAllocationOutsideTLAB` events on the workload thread with `-XX:-UseTLAB`, so that every heap allocation is an event; objects removed by escape analysis do not allocate |
+| Node.js | Delta of V8's `total_allocated_bytes` | V8 heap-profiler allocation tracking: objects and bytes allocated inside the invocation, including objects collected before the snapshot. Allocation folding is disabled in this process (`--no-turbo-allocation-folding --maglev-allocation-folding=0`), because folded objects count once and the count otherwise depends on tier-up timing; escape analysis stays enabled |
+| Python | Cyclic garbage collector runs | CPython RAW, MEM and OBJ allocator calls, reported separately; nested calls can appear in more than one domain, so they must not be added |
+
+The profiles run after the timed rounds, with the same warmup, in separate
+processes. Their instrumentation therefore does not affect reported latency or
+RSS. Running without TLABs and under allocation tracking can change allocation
+behaviour. The counts describe those configurations, not identical allocators.
+The JVM's escape analysis removes more allocations once C2 has compiled the hot
+methods, so Java's counts settle only after a few invocations; the default
+warmup is five. The native counters stay enabled during timing; their cost is
+an increment per call.
+
+#### Recorded run
+
+[The recorded run](havlak-reference-run.json) used CPU 5 of an Intel Core Ultra
+7 255H on 7 December 2026, in the shared container. Settings:
+- 1,500 inner iterations,
+- 14 balanced rounds of five warmups and five timed invocations per process,
+  so 70 samples per implementation,
+- two profiled invocations per allocation profile.
+
+AC power was online, the governor was `powersave` and the energy preference was
+`performance`. Other agents' builds and benchmarks shared the host: the
+one-minute load average was 9.4 just before the run and 12.5 three minutes in.
+Two other container runs overlapped it: the full test suite on CPU 2 during
+the run's first 12 minutes, and the Havlak tests on CPU 3 for about two
+minutes. The core was pinned, not isolated, so treat the ratios as indicative
+of this machine and run only.
+
+| Implementation | Median latency (ms) | p95 latency (ms) | Median peak RSS (MiB) | Kernel share of process CPU time |
+|---|---:|---:|---:|---:|
+| agentlang | 3,061.0 | 4,955.8 | 112.7 | 85% |
+| C++ (upstream) | 77.4 | 114.5 | 8.6 | 8% |
+| Rust | 45.1 | 69.4 | 6.4 | 1% |
+| Go | 209.9 | 295.2 | 34.9 | 4% |
+| Java (upstream) | 88.0 | 176.9 | 503.8 | 11% |
+| Node.js (upstream) | 126.8 | 172.3 | 169.0 | 5% |
+| Python (upstream) | 3,377.0 | 5,696.6 | 46.2 | 1% |
+
+Allocation churn per invocation, as medians; the scopes are those in the
+accounting table above:
+
+| Implementation | Allocations | Allocated MiB |
+|---|---|---:|
+| agentlang | 701,111 domain `alloc`/`realloc` calls, behind 697,886 `mmap` calls | 258.3 requested |
+| C++ (upstream) | 2,628,188 `operator new` calls | 274.4 requested |
+| Rust | 710,078 `alloc`/`realloc` calls | 137.8 requested |
+| Go | 2,608,210 mallocs | 151.9 |
+| Java (upstream) | 4,814,103 objects (JFR profile) | 144.2 (workload thread) |
+| Node.js (upstream) | 7,349,308 objects (heap profile) | 469.4 (V8 heap) |
+| Python (upstream) | 11,650,630 OBJ, 1,484,071 MEM and 2,319 RAW allocator calls (profile) | not measured |
+
+agentlang took about 40 times as long as C++ and slightly less than CPython.
+Most of its time goes to the allocation domain, not to the algorithm: the
+process spent 85% of its CPU time in the kernel.
+
+The reason is the domain allocator. `runtime/src/domain.c` gives every block
+its own mapping, rounded up to whole 4 KiB pages. Each `Seq` buffer and each
+arena buffer therefore costs:
+- an `mmap` when it is allocated, and another `mmap` and `munmap` whenever it
+  outgrows its mapping,
+- a page fault on first touch, about 730,000 minor faults per invocation,
+- a `munmap` when it is freed.
+
+Only about 3,200 of the 701,111 domain calls were served inside an existing
+mapping.
+
+The port keeps upstream's allocation pattern. Each of the 51 passes over the
+large graph builds fresh per-block predecessor vectors, node pools, work lists
+and path-compression lists. One invocation therefore creates and destroys about
+700,000 buffers. Rust makes about as many allocation calls through the system
+allocator, and its whole invocation takes 45 ms.
+
+Live domain data peaks at 6.3 MiB, while mapped domain memory peaks at
+110.9 MiB, because every small sequence occupies at least one 4 KiB page. That
+page rounding sets agentlang's peak RSS. Even agentlang's user time, about
+0.46 s per invocation (process user time divided by its ten invocations), is
+more than six times C++'s 0.07 s.
+
+A finder that reused its storage across passes would avoid most of these
+mappings. Upstream allocates a fresh finder for every pass, and the benchmark
+keeps that pattern.
+
+Representations differ between ports. The local Rust port, which is
+index-based, made about a quarter of upstream C++'s allocation calls. Compare
+the Rust and Go ports with the upstream implementations with that in mind.
+
+Java's peak RSS reflects the JVM's default heap sizing under this allocation
+rate; one collection ran per invocation. The 95th percentiles show the shared
+host's noise.
 
 ## Benchmarks Game: fannkuch-redux and spectral-norm
 

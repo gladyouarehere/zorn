@@ -79,6 +79,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
 
+# Run AWFY Havlak loop recognition with allocation profiles on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/havlak_bench.py /opt/awfy --cpu 5 > havlak-run.json
+
 # Run graph and pathfinding comparisons with hardware cache and branch counters
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters

@@ -1,0 +1,5941 @@
+{
+  "allocation_scope": {
+    "C++ (upstream)": "Calls to the replaced global operator new/new[] and delete/delete[], and the bytes requested; direct malloc calls are outside this count",
+    "Go": "Deltas of runtime.MemStats around the invocation, including runtime-internal allocations",
+    "Java (upstream)": "Bytes allocated by the workload thread (ThreadMXBean) and JVM-wide collector deltas",
+    "Node.js (upstream)": "Delta of V8's total_allocated_bytes heap statistic; external backing stores are outside it",
+    "Python (upstream)": "Runs of the cyclic garbage collector (gc.get_stats); allocator calls come from the profile",
+    "Rust": "Calls to the global allocator (alloc and alloc_zeroed, realloc, dealloc) and the bytes requested",
+    "agentlang": "Allocation-domain calls the runtime made for the cell during the step (link-time wrappers), the bytes they requested, the mmap/munmap calls behind them, and the peaks of live domain bytes and mapped bytes above the step's start"
+  },
+  "benchmark": "Havlak",
+  "build_flags": {
+    "C++": [
+      "-std=c++17",
+      "-O2",
+      "-ffp-contract=off"
+    ],
+    "Go": [
+      "go",
+      "build"
+    ],
+    "Rust": [
+      "--edition=2024",
+      "-C",
+      "opt-level=2"
+    ],
+    "agentlang host": [
+      "-std=c17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror",
+      "-Wl,--wrap=al_domain_alloc,--wrap=al_domain_realloc,--wrap=al_domain_free,--wrap=mmap,--wrap=munmap"
+    ]
+  },
+  "bundle": {
+    "build": {
+      "cc": "gcc 16.2.1",
+      "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+    },
+    "bundle_hash": "82611c15de81971ce824ca2454433553cc462f9f01a0e2b547995142b2d942c1",
+    "compiler_version": "0.6.0",
+    "ir_hash": "392a6edc3d27b181924b857f29a1743f1f76cdce99158b20153826555ca7c218"
+  },
+  "conditions_after": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 5,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "conditions_before": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 5,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "cpu": 5,
+  "expected": {
+    "loops": 6102,
+    "nodes": 5213,
+    "result": 26207890445405
+  },
+  "implementations": {
+    "C++ (upstream)": {
+      "allocations": {
+        "delete_calls": {
+          "max": 2628188,
+          "median": 2628188.0,
+          "min": 2628188,
+          "p95": 2628188,
+          "p99": 2628188,
+          "p99_minus_median": 0.0
+        },
+        "new_calls": {
+          "max": 2628188,
+          "median": 2628188.0,
+          "min": 2628188,
+          "p95": 2628188,
+          "p99": 2628188,
+          "p99_minus_median": 0.0
+        },
+        "requested_bytes": {
+          "max": 287759820,
+          "median": 287759820.0,
+          "min": 287759820,
+          "p95": 287759820,
+          "p99": 287759820,
+          "p99_minus_median": 0.0
+        }
+      },
+      "latency_ns": {
+        "max": 130542173,
+        "median": 77442373.5,
+        "min": 66664894,
+        "p95": 114467163,
+        "p99": 130542173,
+        "p99_minus_median": 53099799.5
+      },
+      "peak_rss_kib": {
+        "max": 8948,
+        "median": 8780.0,
+        "min": 8600,
+        "p95": 8948,
+        "p99": 8948,
+        "p99_minus_median": 168.0
+      },
+      "process": {
+        "involuntary_switches": {
+          "max": 224,
+          "median": 7.5,
+          "min": 3,
+          "p95": 224,
+          "p99": 224,
+          "p99_minus_median": 216.5
+        },
+        "major_faults": {
+          "max": 0,
+          "median": 0.0,
+          "min": 0,
+          "p95": 0,
+          "p99": 0,
+          "p99_minus_median": 0.0
+        },
+        "minor_faults": {
+          "max": 46919,
+          "median": 46917.0,
+          "min": 46913,
+          "p95": 46919,
+          "p99": 46919,
+          "p99_minus_median": 2.0
+        },
+        "system_ns": {
+          "max": 93301000,
+          "median": 59262500.0,
+          "min": 39889000,
+          "p95": 93301000,
+          "p99": 93301000,
+          "p99_minus_median": 34038500.0
+        },
+        "user_ns": {
+          "max": 1069478000,
+          "median": 713558000.0,
+          "min": 621691000,
+          "p95": 1069478000,
+          "p99": 1069478000,
+          "p99_minus_median": 355920000.0
+        },
+        "voluntary_switches": {
+          "max": 0,
+          "median": 0.0,
+          "min": 0,
+          "p95": 0,
+          "p99": 0,
+          "p99_minus_median": 0.0
+        }
+      },
+      "runs": [
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            71825880,
+            73929742,
+            77105357,
+            76956651,
+            77580388
+          ],
+          "peak_rss_kib": 8808,
+          "process": {
+            "involuntary_switches": 6,
+            "major_faults": 0,
+            "minor_faults": 46917,
+            "system_ns": 40819000,
+            "user_ns": 691916000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            74498489,
+            74376969,
+            74315786,
+            74031169,
+            76017267
+          ],
+          "peak_rss_kib": 8780,
+          "process": {
+            "involuntary_switches": 4,
+            "major_faults": 0,
+            "minor_faults": 46918,
+            "system_ns": 48806000,
+            "user_ns": 702165000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            130542173,
+            114250033,
+            116290404,
+            115032206,
+            114467163
+          ],
+          "peak_rss_kib": 8608,
+          "process": {
+            "involuntary_switches": 221,
+            "major_faults": 0,
+            "minor_faults": 46915,
+            "system_ns": 74233000,
+            "user_ns": 1069478000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            72142873,
+            76956086,
+            73259443,
+            72488555,
+            75826111
+          ],
+          "peak_rss_kib": 8780,
+          "process": {
+            "involuntary_switches": 6,
+            "major_faults": 0,
+            "minor_faults": 46918,
+            "system_ns": 57752000,
+            "user_ns": 697157000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            110884318,
+            110769293,
+            111343999,
+            111805296,
+            110704595
+          ],
+          "peak_rss_kib": 8780,
+          "process": {
+            "involuntary_switches": 10,
+            "major_faults": 0,
+            "minor_faults": 46917,
+            "system_ns": 75654000,
+            "user_ns": 1038437000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            111564772,
+            111547216,
+            112492759,
+            112555856,
+            112649537
+          ],
+          "peak_rss_kib": 8776,
+          "process": {
+            "involuntary_switches": 9,
+            "major_faults": 0,
+            "minor_faults": 46916,
+            "system_ns": 84407000,
+            "user_ns": 1037583000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            66772974,
+            67204687,
+            66664894,
+            70235602,
+            72305988
+          ],
+          "peak_rss_kib": 8932,
+          "process": {
+            "involuntary_switches": 5,
+            "major_faults": 0,
+            "minor_faults": 46919,
+            "system_ns": 54717000,
+            "user_ns": 621691000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            77987888,
+            77894977,
+            77886048,
+            77684269,
+            77304359
+          ],
+          "peak_rss_kib": 8664,
+          "process": {
+            "involuntary_switches": 224,
+            "major_faults": 0,
+            "minor_faults": 46917,
+            "system_ns": 39889000,
+            "user_ns": 724951000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            70988901,
+            71517947,
+            72213980,
+            73502554,
+            72651164
+          ],
+          "peak_rss_kib": 8780,
+          "process": {
+            "involuntary_switches": 3,
+            "major_faults": 0,
+            "minor_faults": 46916,
+            "system_ns": 60773000,
+            "user_ns": 662299000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            72102559,
+            71632262,
+            72540170,
+            73206613,
+            72869477
+          ],
+          "peak_rss_kib": 8948,
+          "process": {
+            "involuntary_switches": 5,
+            "major_faults": 0,
+            "minor_faults": 46918,
+            "system_ns": 44807000,
+            "user_ns": 671805000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            84362337,
+            84989427,
+            85330307,
+            84101698,
+            84412826
+          ],
+          "peak_rss_kib": 8776,
+          "process": {
+            "involuntary_switches": 142,
+            "major_faults": 0,
+            "minor_faults": 46915,
+            "system_ns": 66713000,
+            "user_ns": 782096000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            66936032,
+            69272847,
+            72985804,
+            73932623,
+            73721852
+          ],
+          "peak_rss_kib": 8600,
+          "process": {
+            "involuntary_switches": 15,
+            "major_faults": 0,
+            "minor_faults": 46913,
+            "system_ns": 54622000,
+            "user_ns": 637649000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            101750726,
+            101721861,
+            99440238,
+            95683617,
+            93830416
+          ],
+          "peak_rss_kib": 8852,
+          "process": {
+            "involuntary_switches": 124,
+            "major_faults": 0,
+            "minor_faults": 46916,
+            "system_ns": 93301000,
+            "user_ns": 872456000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            },
+            {
+              "delete_calls": 2628188,
+              "new_calls": 2628188,
+              "requested_bytes": 287759820
+            }
+          ],
+          "ns_per_step": [
+            81949133,
+            81800700,
+            80029383,
+            80707126,
+            82700634
+          ],
+          "peak_rss_kib": 8792,
+          "process": {
+            "involuntary_switches": 4,
+            "major_faults": 0,
+            "minor_faults": 46919,
+            "system_ns": 67692000,
+            "user_ns": 737613000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        }
+      ]
+    },
+    "Go": {
+      "allocations": {
+        "frees": {
+          "max": 2676820,
+          "median": 2608491.0,
+          "min": 2467441,
+          "p95": 2659864,
+          "p99": 2676820,
+          "p99_minus_median": 68329.0
+        },
+        "gc_cycles": {
+          "max": 31,
+          "median": 29.0,
+          "min": 24,
+          "p95": 30,
+          "p99": 31,
+          "p99_minus_median": 2.0
+        },
+        "gc_pause_ns": {
+          "max": 566133,
+          "median": 374238.0,
+          "min": 282789,
+          "p95": 521372,
+          "p99": 566133,
+          "p99_minus_median": 191895.0
+        },
+        "mallocs": {
+          "max": 2608210,
+          "median": 2608210.0,
+          "min": 2608210,
+          "p95": 2608210,
+          "p99": 2608210,
+          "p99_minus_median": 0.0
+        },
+        "total_alloc_bytes": {
+          "max": 159294544,
+          "median": 159294544.0,
+          "min": 159294544,
+          "p95": 159294544,
+          "p99": 159294544,
+          "p99_minus_median": 0.0
+        }
+      },
+      "latency_ns": {
+        "max": 304973383,
+        "median": 209867581.0,
+        "min": 170296234,
+        "p95": 295243817,
+        "p99": 304973383,
+        "p99_minus_median": 95105802.0
+      },
+      "peak_rss_kib": {
+        "max": 44256,
+        "median": 35734.0,
+        "min": 27044,
+        "p95": 44256,
+        "p99": 44256,
+        "p99_minus_median": 8522.0
+      },
+      "process": {
+        "involuntary_switches": {
+          "max": 1073,
+          "median": 360.0,
+          "min": 238,
+          "p95": 1073,
+          "p99": 1073,
+          "p99_minus_median": 713.0
+        },
+        "major_faults": {
+          "max": 0,
+          "median": 0.0,
+          "min": 0,
+          "p95": 0,
+          "p99": 0,
+          "p99_minus_median": 0.0
+        },
+        "minor_faults": {
+          "max": 48724,
+          "median": 42541.5,
+          "min": 35842,
+          "p95": 48724,
+          "p99": 48724,
+          "p99_minus_median": 6182.5
+        },
+        "system_ns": {
+          "max": 104381000,
+          "median": 81600500.0,
+          "min": 47747000,
+          "p95": 104381000,
+          "p99": 104381000,
+          "p99_minus_median": 22780500.0
+        },
+        "user_ns": {
+          "max": 2778028000,
+          "median": 2010887000.0,
+          "min": 1654445000,
+          "p95": 2778028000,
+          "p99": 2778028000,
+          "p99_minus_median": 767141000.0
+        },
+        "voluntary_switches": {
+          "max": 365,
+          "median": 309.5,
+          "min": 234,
+          "p95": 365,
+          "p99": 365,
+          "p99_minus_median": 55.5
+        }
+      },
+      "runs": [
+        {
+          "allocations": [
+            {
+              "frees": 2620029,
+              "gc_cycles": 29,
+              "gc_pause_ns": 414723,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2549913,
+              "gc_cycles": 27,
+              "gc_pause_ns": 381402,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2676820,
+              "gc_cycles": 29,
+              "gc_pause_ns": 401929,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2577845,
+              "gc_cycles": 28,
+              "gc_pause_ns": 382925,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2603991,
+              "gc_cycles": 29,
+              "gc_pause_ns": 385472,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            217313692,
+            214355659,
+            213251376,
+            205505892,
+            203767534
+          ],
+          "peak_rss_kib": 35836,
+          "process": {
+            "involuntary_switches": 331,
+            "major_faults": 0,
+            "minor_faults": 42800,
+            "system_ns": 80571000,
+            "user_ns": 1955397000,
+            "voluntary_switches": 321
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2614409,
+              "gc_cycles": 29,
+              "gc_pause_ns": 341553,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2593000,
+              "gc_cycles": 25,
+              "gc_pause_ns": 310255,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2576092,
+              "gc_cycles": 24,
+              "gc_pause_ns": 289679,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2655554,
+              "gc_cycles": 29,
+              "gc_pause_ns": 334116,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2596215,
+              "gc_cycles": 29,
+              "gc_pause_ns": 374759,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            190866615,
+            188355560,
+            189462011,
+            189771043,
+            200862310
+          ],
+          "peak_rss_kib": 44256,
+          "process": {
+            "involuntary_switches": 508,
+            "major_faults": 0,
+            "minor_faults": 48724,
+            "system_ns": 83568000,
+            "user_ns": 1818721000,
+            "voluntary_switches": 365
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2583399,
+              "gc_cycles": 29,
+              "gc_pause_ns": 362840,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2613425,
+              "gc_cycles": 29,
+              "gc_pause_ns": 367612,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2621786,
+              "gc_cycles": 30,
+              "gc_pause_ns": 371101,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2566883,
+              "gc_cycles": 28,
+              "gc_pause_ns": 362412,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2609556,
+              "gc_cycles": 25,
+              "gc_pause_ns": 341690,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            209650767,
+            215645598,
+            213513442,
+            214845821,
+            207689952
+          ],
+          "peak_rss_kib": 31080,
+          "process": {
+            "involuntary_switches": 290,
+            "major_faults": 0,
+            "minor_faults": 42283,
+            "system_ns": 72693000,
+            "user_ns": 2087762000,
+            "voluntary_switches": 278
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2561952,
+              "gc_cycles": 31,
+              "gc_pause_ns": 566133,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2607110,
+              "gc_cycles": 29,
+              "gc_pause_ns": 534275,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2608214,
+              "gc_cycles": 30,
+              "gc_pause_ns": 521372,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2599444,
+              "gc_cycles": 29,
+              "gc_pause_ns": 512218,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2619348,
+              "gc_cycles": 26,
+              "gc_pause_ns": 460381,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            304973383,
+            301363867,
+            293168685,
+            295010159,
+            295243817
+          ],
+          "peak_rss_kib": 30612,
+          "process": {
+            "involuntary_switches": 1073,
+            "major_faults": 0,
+            "minor_faults": 40182,
+            "system_ns": 96782000,
+            "user_ns": 2641754000,
+            "voluntary_switches": 340
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2655546,
+              "gc_cycles": 30,
+              "gc_pause_ns": 479931,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2558194,
+              "gc_cycles": 28,
+              "gc_pause_ns": 463597,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2643634,
+              "gc_cycles": 30,
+              "gc_pause_ns": 507057,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2607917,
+              "gc_cycles": 27,
+              "gc_pause_ns": 458216,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2611314,
+              "gc_cycles": 28,
+              "gc_pause_ns": 454096,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            286108239,
+            289365856,
+            293180061,
+            291092670,
+            282351406
+          ],
+          "peak_rss_kib": 27044,
+          "process": {
+            "involuntary_switches": 366,
+            "major_faults": 0,
+            "minor_faults": 45460,
+            "system_ns": 100562000,
+            "user_ns": 2778028000,
+            "voluntary_switches": 348
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2612336,
+              "gc_cycles": 25,
+              "gc_pause_ns": 439179,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2641832,
+              "gc_cycles": 29,
+              "gc_pause_ns": 510772,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2569607,
+              "gc_cycles": 30,
+              "gc_pause_ns": 527262,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2603555,
+              "gc_cycles": 26,
+              "gc_pause_ns": 468582,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2597370,
+              "gc_cycles": 29,
+              "gc_pause_ns": 512249,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            292611687,
+            294565746,
+            301848856,
+            292212553,
+            288725425
+          ],
+          "peak_rss_kib": 34468,
+          "process": {
+            "involuntary_switches": 378,
+            "major_faults": 0,
+            "minor_faults": 44938,
+            "system_ns": 104381000,
+            "user_ns": 2731419000,
+            "voluntary_switches": 346
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2560854,
+              "gc_cycles": 28,
+              "gc_pause_ns": 327380,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2585351,
+              "gc_cycles": 30,
+              "gc_pause_ns": 345210,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2668655,
+              "gc_cycles": 29,
+              "gc_pause_ns": 328433,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2612860,
+              "gc_cycles": 27,
+              "gc_pause_ns": 320340,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2565986,
+              "gc_cycles": 24,
+              "gc_pause_ns": 282789,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            171753643,
+            175223772,
+            173329150,
+            170754747,
+            170296234
+          ],
+          "peak_rss_kib": 36416,
+          "process": {
+            "involuntary_switches": 238,
+            "major_faults": 0,
+            "minor_faults": 35842,
+            "system_ns": 47747000,
+            "user_ns": 1674589000,
+            "voluntary_switches": 234
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2564680,
+              "gc_cycles": 30,
+              "gc_pause_ns": 382577,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2664180,
+              "gc_cycles": 29,
+              "gc_pause_ns": 381693,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2594750,
+              "gc_cycles": 30,
+              "gc_pause_ns": 385790,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2604885,
+              "gc_cycles": 24,
+              "gc_pause_ns": 322293,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2624993,
+              "gc_cycles": 27,
+              "gc_pause_ns": 357514,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            201918458,
+            203077011,
+            200135872,
+            195124435,
+            193552480
+          ],
+          "peak_rss_kib": 37996,
+          "process": {
+            "involuntary_switches": 499,
+            "major_faults": 0,
+            "minor_faults": 45831,
+            "system_ns": 83558000,
+            "user_ns": 1843332000,
+            "voluntary_switches": 253
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2649597,
+              "gc_cycles": 27,
+              "gc_pause_ns": 319433,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2467441,
+              "gc_cycles": 27,
+              "gc_pause_ns": 341523,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2655504,
+              "gc_cycles": 28,
+              "gc_pause_ns": 380202,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2606988,
+              "gc_cycles": 25,
+              "gc_pause_ns": 337388,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2648814,
+              "gc_cycles": 29,
+              "gc_pause_ns": 364317,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            181946828,
+            189312301,
+            186945092,
+            186548378,
+            186731118
+          ],
+          "peak_rss_kib": 42308,
+          "process": {
+            "involuntary_switches": 323,
+            "major_faults": 0,
+            "minor_faults": 45705,
+            "system_ns": 60633000,
+            "user_ns": 1745510000,
+            "voluntary_switches": 298
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2602745,
+              "gc_cycles": 29,
+              "gc_pause_ns": 357095,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2659864,
+              "gc_cycles": 29,
+              "gc_pause_ns": 350139,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2560406,
+              "gc_cycles": 29,
+              "gc_pause_ns": 314550,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2656009,
+              "gc_cycles": 28,
+              "gc_pause_ns": 301164,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2594326,
+              "gc_cycles": 25,
+              "gc_pause_ns": 284012,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            173812379,
+            173168859,
+            173189870,
+            171506183,
+            172361359
+          ],
+          "peak_rss_kib": 41776,
+          "process": {
+            "involuntary_switches": 240,
+            "major_faults": 0,
+            "minor_faults": 41601,
+            "system_ns": 72787000,
+            "user_ns": 1654445000,
+            "voluntary_switches": 234
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2635460,
+              "gc_cycles": 30,
+              "gc_pause_ns": 388887,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2566896,
+              "gc_cycles": 24,
+              "gc_pause_ns": 337774,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2608768,
+              "gc_cycles": 29,
+              "gc_pause_ns": 358867,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2615890,
+              "gc_cycles": 30,
+              "gc_pause_ns": 373717,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2646616,
+              "gc_cycles": 29,
+              "gc_pause_ns": 355745,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            203782046,
+            210784142,
+            201623984,
+            200905835,
+            204290542
+          ],
+          "peak_rss_kib": 40644,
+          "process": {
+            "involuntary_switches": 514,
+            "major_faults": 0,
+            "minor_faults": 46636,
+            "system_ns": 82630000,
+            "user_ns": 1871951000,
+            "voluntary_switches": 256
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2616084,
+              "gc_cycles": 29,
+              "gc_pause_ns": 458000,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2647528,
+              "gc_cycles": 30,
+              "gc_pause_ns": 442492,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2569518,
+              "gc_cycles": 28,
+              "gc_pause_ns": 400552,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2654909,
+              "gc_cycles": 30,
+              "gc_pause_ns": 433161,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2552106,
+              "gc_cycles": 25,
+              "gc_pause_ns": 354625,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            289246663,
+            267522226,
+            256003532,
+            257871257,
+            232483229
+          ],
+          "peak_rss_kib": 34160,
+          "process": {
+            "involuntary_switches": 649,
+            "major_faults": 0,
+            "minor_faults": 42235,
+            "system_ns": 96501000,
+            "user_ns": 2609483000,
+            "voluntary_switches": 333
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2655045,
+              "gc_cycles": 29,
+              "gc_pause_ns": 388061,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2583207,
+              "gc_cycles": 30,
+              "gc_pause_ns": 412842,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2633016,
+              "gc_cycles": 30,
+              "gc_pause_ns": 420761,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2614243,
+              "gc_cycles": 30,
+              "gc_pause_ns": 410772,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2602161,
+              "gc_cycles": 27,
+              "gc_pause_ns": 378169,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            216697501,
+            238475197,
+            238257140,
+            232054939,
+            229358863
+          ],
+          "peak_rss_kib": 30312,
+          "process": {
+            "involuntary_switches": 354,
+            "major_faults": 0,
+            "minor_faults": 40813,
+            "system_ns": 80454000,
+            "user_ns": 2182426000,
+            "voluntary_switches": 338
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "frees": 2619546,
+              "gc_cycles": 27,
+              "gc_pause_ns": 348381,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2622139,
+              "gc_cycles": 29,
+              "gc_pause_ns": 366597,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2560870,
+              "gc_cycles": 28,
+              "gc_pause_ns": 346765,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2642910,
+              "gc_cycles": 28,
+              "gc_pause_ns": 335547,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            },
+            {
+              "frees": 2591883,
+              "gc_cycles": 30,
+              "gc_pause_ns": 349066,
+              "mallocs": 2608210,
+              "total_alloc_bytes": 159294544
+            }
+          ],
+          "ns_per_step": [
+            212072232,
+            213775562,
+            210084395,
+            200218887,
+            203546540
+          ],
+          "peak_rss_kib": 35632,
+          "process": {
+            "involuntary_switches": 283,
+            "major_faults": 0,
+            "minor_faults": 42178,
+            "system_ns": 67650000,
+            "user_ns": 2066377000,
+            "voluntary_switches": 275
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        }
+      ]
+    },
+    "Java (upstream)": {
+      "allocations": {
+        "gc_count": {
+          "max": 1,
+          "median": 1.0,
+          "min": 0,
+          "p95": 1,
+          "p99": 1,
+          "p99_minus_median": 0.0
+        },
+        "gc_time_ms": {
+          "max": 16,
+          "median": 7.0,
+          "min": 0,
+          "p95": 15,
+          "p99": 16,
+          "p99_minus_median": 9.0
+        },
+        "thread_allocated_bytes": {
+          "max": 157502096,
+          "median": 151215704.0,
+          "min": 139991960,
+          "p95": 153610896,
+          "p99": 157502096,
+          "p99_minus_median": 6286392.0
+        }
+      },
+      "latency_ns": {
+        "max": 222260075,
+        "median": 88023854.5,
+        "min": 43261761,
+        "p95": 176914017,
+        "p99": 222260075,
+        "p99_minus_median": 134236220.5
+      },
+      "peak_rss_kib": {
+        "max": 583304,
+        "median": 515840.0,
+        "min": 445956,
+        "p95": 583304,
+        "p99": 583304,
+        "p99_minus_median": 67464.0
+      },
+      "process": {
+        "involuntary_switches": {
+          "max": 3303,
+          "median": 2573.0,
+          "min": 2204,
+          "p95": 3303,
+          "p99": 3303,
+          "p99_minus_median": 730.0
+        },
+        "major_faults": {
+          "max": 0,
+          "median": 0.0,
+          "min": 0,
+          "p95": 0,
+          "p99": 0,
+          "p99_minus_median": 0.0
+        },
+        "minor_faults": {
+          "max": 140591,
+          "median": 123618.5,
+          "min": 106201,
+          "p95": 140591,
+          "p99": 140591,
+          "p99_minus_median": 16972.5
+        },
+        "system_ns": {
+          "max": 367641000,
+          "median": 228331500.0,
+          "min": 174223000,
+          "p95": 367641000,
+          "p99": 367641000,
+          "p99_minus_median": 139309500.0
+        },
+        "user_ns": {
+          "max": 2599157000,
+          "median": 1820846000.0,
+          "min": 1458054000,
+          "p95": 2599157000,
+          "p99": 2599157000,
+          "p99_minus_median": 778311000.0
+        },
+        "voluntary_switches": {
+          "max": 1531,
+          "median": 1412.0,
+          "min": 1247,
+          "p95": 1531,
+          "p99": 1531,
+          "p99_minus_median": 119.0
+        }
+      },
+      "runs": [
+        {
+          "allocations": [
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 144596160
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 3,
+              "thread_allocated_bytes": 144596160
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 6,
+              "thread_allocated_bytes": 144509768
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 144509768
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 12,
+              "thread_allocated_bytes": 144509768
+            }
+          ],
+          "ns_per_step": [
+            78066374,
+            77398769,
+            89993146,
+            54084694,
+            71425927
+          ],
+          "peak_rss_kib": 488728,
+          "process": {
+            "involuntary_switches": 2348,
+            "major_faults": 0,
+            "minor_faults": 116874,
+            "system_ns": 187676000,
+            "user_ns": 1645773000,
+            "voluntary_switches": 1463
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 144596160
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 144596160
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 7,
+              "thread_allocated_bytes": 144596160
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 144596160
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 6,
+              "thread_allocated_bytes": 144509768
+            }
+          ],
+          "ns_per_step": [
+            94578794,
+            83753466,
+            79739739,
+            67718366,
+            99379211
+          ],
+          "peak_rss_kib": 445956,
+          "process": {
+            "involuntary_switches": 2627,
+            "major_faults": 0,
+            "minor_faults": 106201,
+            "system_ns": 187435000,
+            "user_ns": 1729953000,
+            "voluntary_switches": 1279
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 1,
+              "gc_time_ms": 11,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 15,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 12,
+              "thread_allocated_bytes": 151215704
+            }
+          ],
+          "ns_per_step": [
+            87793798,
+            88253911,
+            119133371,
+            107593375,
+            183506604
+          ],
+          "peak_rss_kib": 561748,
+          "process": {
+            "involuntary_switches": 2724,
+            "major_faults": 0,
+            "minor_faults": 135192,
+            "system_ns": 298097000,
+            "user_ns": 2040558000,
+            "voluntary_switches": 1401
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 1,
+              "gc_time_ms": 9,
+              "thread_allocated_bytes": 139991960
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 139991960
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 15,
+              "thread_allocated_bytes": 139991960
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 139991960
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 13,
+              "thread_allocated_bytes": 139991960
+            }
+          ],
+          "ns_per_step": [
+            101161597,
+            64494667,
+            72437191,
+            55023896,
+            93703819
+          ],
+          "peak_rss_kib": 493860,
+          "process": {
+            "involuntary_switches": 3303,
+            "major_faults": 0,
+            "minor_faults": 118139,
+            "system_ns": 308320000,
+            "user_ns": 2202268000,
+            "voluntary_switches": 1442
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 1,
+              "gc_time_ms": 13,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 7,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 11,
+              "thread_allocated_bytes": 151215704
+            }
+          ],
+          "ns_per_step": [
+            111153110,
+            93161450,
+            98780243,
+            63353544,
+            88302626
+          ],
+          "peak_rss_kib": 540464,
+          "process": {
+            "involuntary_switches": 2541,
+            "major_faults": 0,
+            "minor_faults": 129807,
+            "system_ns": 230791000,
+            "user_ns": 1800568000,
+            "voluntary_switches": 1445
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 1,
+              "gc_time_ms": 13,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 16,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 9,
+              "thread_allocated_bytes": 151302096
+            }
+          ],
+          "ns_per_step": [
+            112275769,
+            104681405,
+            120269355,
+            100689311,
+            222260075
+          ],
+          "peak_rss_kib": 583304,
+          "process": {
+            "involuntary_switches": 2958,
+            "major_faults": 0,
+            "minor_faults": 140591,
+            "system_ns": 367641000,
+            "user_ns": 2599157000,
+            "voluntary_switches": 1247
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 2,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 8,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 8,
+              "thread_allocated_bytes": 151215704
+            }
+          ],
+          "ns_per_step": [
+            109100243,
+            76239452,
+            122315979,
+            92147975,
+            66808188
+          ],
+          "peak_rss_kib": 446080,
+          "process": {
+            "involuntary_switches": 2354,
+            "major_faults": 0,
+            "minor_faults": 106278,
+            "system_ns": 174223000,
+            "user_ns": 1621346000,
+            "voluntary_switches": 1423
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 157502096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 10,
+              "thread_allocated_bytes": 157502096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 12,
+              "thread_allocated_bytes": 157502096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 153610896
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 14,
+              "thread_allocated_bytes": 151302096
+            }
+          ],
+          "ns_per_step": [
+            121567779,
+            168460127,
+            182080571,
+            105368699,
+            157679258
+          ],
+          "peak_rss_kib": 490788,
+          "process": {
+            "involuntary_switches": 3008,
+            "major_faults": 0,
+            "minor_faults": 117399,
+            "system_ns": 215151000,
+            "user_ns": 2293876000,
+            "voluntary_switches": 1323
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 1,
+              "gc_time_ms": 14,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 11,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 10,
+              "thread_allocated_bytes": 151302096
+            }
+          ],
+          "ns_per_step": [
+            82014658,
+            64212858,
+            78872643,
+            69286785,
+            150395687
+          ],
+          "peak_rss_kib": 537536,
+          "process": {
+            "involuntary_switches": 2454,
+            "major_faults": 0,
+            "minor_faults": 129163,
+            "system_ns": 188503000,
+            "user_ns": 1714749000,
+            "voluntary_switches": 1385
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 9,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 6,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 8,
+              "thread_allocated_bytes": 151215704
+            }
+          ],
+          "ns_per_step": [
+            72770160,
+            83138319,
+            70775831,
+            43261761,
+            69160986
+          ],
+          "peak_rss_kib": 506536,
+          "process": {
+            "involuntary_switches": 2267,
+            "major_faults": 0,
+            "minor_faults": 121279,
+            "system_ns": 209028000,
+            "user_ns": 1458054000,
+            "voluntary_switches": 1428
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 1,
+              "gc_time_ms": 8,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 10,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151302096
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 11,
+              "thread_allocated_bytes": 151215704
+            }
+          ],
+          "ns_per_step": [
+            74416489,
+            63794167,
+            85859930,
+            87346669,
+            132660570
+          ],
+          "peak_rss_kib": 547340,
+          "process": {
+            "involuntary_switches": 2204,
+            "major_faults": 0,
+            "minor_faults": 131597,
+            "system_ns": 225872000,
+            "user_ns": 1612309000,
+            "voluntary_switches": 1250
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151278080
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 15,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 15,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 15,
+              "thread_allocated_bytes": 151215704
+            }
+          ],
+          "ns_per_step": [
+            176914017,
+            111079356,
+            86714301,
+            60016008,
+            104364837
+          ],
+          "peak_rss_kib": 509500,
+          "process": {
+            "involuntary_switches": 2892,
+            "major_faults": 0,
+            "minor_faults": 122046,
+            "system_ns": 251205000,
+            "user_ns": 2268577000,
+            "voluntary_switches": 1473
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 1,
+              "gc_time_ms": 11,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 13,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 14,
+              "thread_allocated_bytes": 151215704
+            }
+          ],
+          "ns_per_step": [
+            104679840,
+            58591608,
+            68965910,
+            51245205,
+            114592155
+          ],
+          "peak_rss_kib": 558528,
+          "process": {
+            "involuntary_switches": 2554,
+            "major_faults": 0,
+            "minor_faults": 134316,
+            "system_ns": 264264000,
+            "user_ns": 1841124000,
+            "voluntary_switches": 1531
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_count": 1,
+              "gc_time_ms": 14,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 11,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 0,
+              "gc_time_ms": 0,
+              "thread_allocated_bytes": 151215704
+            },
+            {
+              "gc_count": 1,
+              "gc_time_ms": 14,
+              "thread_allocated_bytes": 151215704
+            }
+          ],
+          "ns_per_step": [
+            104742077,
+            61907099,
+            64867055,
+            51612217,
+            101915831
+          ],
+          "peak_rss_kib": 522180,
+          "process": {
+            "involuntary_switches": 2592,
+            "major_faults": 0,
+            "minor_faults": 125191,
+            "system_ns": 268792000,
+            "user_ns": 1920441000,
+            "voluntary_switches": 1325
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        }
+      ]
+    },
+    "Node.js (upstream)": {
+      "allocations": {
+        "v8_allocated_bytes": {
+          "max": 500086208,
+          "median": 492191748.0,
+          "min": 443473608,
+          "p95": 499693784,
+          "p99": 500086208,
+          "p99_minus_median": 7894460.0
+        }
+      },
+      "latency_ns": {
+        "max": 189381862,
+        "median": 126788299.5,
+        "min": 101428529,
+        "p95": 172333794,
+        "p99": 189381862,
+        "p99_minus_median": 62593562.5
+      },
+      "peak_rss_kib": {
+        "max": 176924,
+        "median": 173062.0,
+        "min": 171756,
+        "p95": 176924,
+        "p99": 176924,
+        "p99_minus_median": 3862.0
+      },
+      "process": {
+        "involuntary_switches": {
+          "max": 3449,
+          "median": 2953.0,
+          "min": 2466,
+          "p95": 3449,
+          "p99": 3449,
+          "p99_minus_median": 496.0
+        },
+        "major_faults": {
+          "max": 0,
+          "median": 0.0,
+          "min": 0,
+          "p95": 0,
+          "p99": 0,
+          "p99_minus_median": 0.0
+        },
+        "minor_faults": {
+          "max": 35758,
+          "median": 34638.0,
+          "min": 33692,
+          "p95": 35758,
+          "p99": 35758,
+          "p99_minus_median": 1120.0
+        },
+        "system_ns": {
+          "max": 131868000,
+          "median": 84730000.0,
+          "min": 63482000,
+          "p95": 131868000,
+          "p99": 131868000,
+          "p99_minus_median": 47138000.0
+        },
+        "user_ns": {
+          "max": 2024155000,
+          "median": 1456937500.0,
+          "min": 1224077000,
+          "p95": 2024155000,
+          "p99": 2024155000,
+          "p99_minus_median": 567217500.0
+        },
+        "voluntary_switches": {
+          "max": 2714,
+          "median": 2642.5,
+          "min": 2207,
+          "p95": 2714,
+          "p99": 2714,
+          "p99_minus_median": 71.5
+        }
+      },
+      "runs": [
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492379776
+            },
+            {
+              "v8_allocated_bytes": 492137376
+            },
+            {
+              "v8_allocated_bytes": 492106064
+            },
+            {
+              "v8_allocated_bytes": 491990184
+            },
+            {
+              "v8_allocated_bytes": 491883424
+            }
+          ],
+          "ns_per_step": [
+            134469019,
+            123515979,
+            119388421,
+            116000740,
+            116493064
+          ],
+          "peak_rss_kib": 172828,
+          "process": {
+            "involuntary_switches": 2945,
+            "major_faults": 0,
+            "minor_faults": 34756,
+            "system_ns": 87087000,
+            "user_ns": 1412694000,
+            "voluntary_switches": 2686
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492010872
+            },
+            {
+              "v8_allocated_bytes": 492583064
+            },
+            {
+              "v8_allocated_bytes": 491953600
+            },
+            {
+              "v8_allocated_bytes": 492245616
+            },
+            {
+              "v8_allocated_bytes": 492357744
+            }
+          ],
+          "ns_per_step": [
+            128837524,
+            122541007,
+            124213264,
+            117475547,
+            123476428
+          ],
+          "peak_rss_kib": 176924,
+          "process": {
+            "involuntary_switches": 3203,
+            "major_faults": 0,
+            "minor_faults": 34632,
+            "system_ns": 83134000,
+            "user_ns": 1387928000,
+            "voluntary_switches": 2599
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 491996376
+            },
+            {
+              "v8_allocated_bytes": 492018080
+            },
+            {
+              "v8_allocated_bytes": 492079072
+            },
+            {
+              "v8_allocated_bytes": 492165136
+            },
+            {
+              "v8_allocated_bytes": 492453368
+            }
+          ],
+          "ns_per_step": [
+            128261477,
+            131345287,
+            125934760,
+            121530886,
+            123912984
+          ],
+          "peak_rss_kib": 172168,
+          "process": {
+            "involuntary_switches": 3108,
+            "major_faults": 0,
+            "minor_faults": 33782,
+            "system_ns": 81386000,
+            "user_ns": 1483209000,
+            "voluntary_switches": 2714
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492378728
+            },
+            {
+              "v8_allocated_bytes": 492901248
+            },
+            {
+              "v8_allocated_bytes": 492014576
+            },
+            {
+              "v8_allocated_bytes": 491770904
+            },
+            {
+              "v8_allocated_bytes": 492027312
+            }
+          ],
+          "ns_per_step": [
+            178574479,
+            169889852,
+            152815953,
+            154660026,
+            146946396
+          ],
+          "peak_rss_kib": 173676,
+          "process": {
+            "involuntary_switches": 3341,
+            "major_faults": 0,
+            "minor_faults": 35003,
+            "system_ns": 111943000,
+            "user_ns": 1828867000,
+            "voluntary_switches": 2660
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 499693784
+            },
+            {
+              "v8_allocated_bytes": 500086208
+            },
+            {
+              "v8_allocated_bytes": 499453824
+            },
+            {
+              "v8_allocated_bytes": 499550624
+            },
+            {
+              "v8_allocated_bytes": 499541848
+            }
+          ],
+          "ns_per_step": [
+            120206993,
+            121881715,
+            114487931,
+            115895944,
+            116227991
+          ],
+          "peak_rss_kib": 174416,
+          "process": {
+            "involuntary_switches": 2466,
+            "major_faults": 0,
+            "minor_faults": 35193,
+            "system_ns": 73416000,
+            "user_ns": 1370300000,
+            "voluntary_switches": 2207
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492292936
+            },
+            {
+              "v8_allocated_bytes": 492775152
+            },
+            {
+              "v8_allocated_bytes": 491858576
+            },
+            {
+              "v8_allocated_bytes": 491897000
+            },
+            {
+              "v8_allocated_bytes": 492255008
+            }
+          ],
+          "ns_per_step": [
+            189381862,
+            172178008,
+            170734268,
+            172333794,
+            171784899
+          ],
+          "peak_rss_kib": 173284,
+          "process": {
+            "involuntary_switches": 3145,
+            "major_faults": 0,
+            "minor_faults": 34644,
+            "system_ns": 131868000,
+            "user_ns": 2024155000,
+            "voluntary_switches": 2706
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492690624
+            },
+            {
+              "v8_allocated_bytes": 492933464
+            },
+            {
+              "v8_allocated_bytes": 492061960
+            },
+            {
+              "v8_allocated_bytes": 492173872
+            },
+            {
+              "v8_allocated_bytes": 492136848
+            }
+          ],
+          "ns_per_step": [
+            120969363,
+            116428725,
+            111666531,
+            108629673,
+            108467300
+          ],
+          "peak_rss_kib": 174932,
+          "process": {
+            "involuntary_switches": 2832,
+            "major_faults": 0,
+            "minor_faults": 35758,
+            "system_ns": 77554000,
+            "user_ns": 1303546000,
+            "voluntary_switches": 2578
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492328240
+            },
+            {
+              "v8_allocated_bytes": 492259640
+            },
+            {
+              "v8_allocated_bytes": 491981544
+            },
+            {
+              "v8_allocated_bytes": 491904808
+            },
+            {
+              "v8_allocated_bytes": 492129160
+            }
+          ],
+          "ns_per_step": [
+            177214709,
+            162192392,
+            151605525,
+            152677406,
+            154858347
+          ],
+          "peak_rss_kib": 171756,
+          "process": {
+            "involuntary_switches": 3449,
+            "major_faults": 0,
+            "minor_faults": 34703,
+            "system_ns": 94508000,
+            "user_ns": 1831939000,
+            "voluntary_switches": 2642
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 444030184
+            },
+            {
+              "v8_allocated_bytes": 443613816
+            },
+            {
+              "v8_allocated_bytes": 443600912
+            },
+            {
+              "v8_allocated_bytes": 443826920
+            },
+            {
+              "v8_allocated_bytes": 443473608
+            }
+          ],
+          "ns_per_step": [
+            107414599,
+            105263346,
+            104591006,
+            101975548,
+            101428529
+          ],
+          "peak_rss_kib": 175096,
+          "process": {
+            "involuntary_switches": 2537,
+            "major_faults": 0,
+            "minor_faults": 34879,
+            "system_ns": 63482000,
+            "user_ns": 1224077000,
+            "voluntary_switches": 2360
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492373520
+            },
+            {
+              "v8_allocated_bytes": 492279384
+            },
+            {
+              "v8_allocated_bytes": 492254248
+            },
+            {
+              "v8_allocated_bytes": 491989352
+            },
+            {
+              "v8_allocated_bytes": 491760456
+            }
+          ],
+          "ns_per_step": [
+            127641839,
+            121742392,
+            119613901,
+            120906549,
+            118789626
+          ],
+          "peak_rss_kib": 173364,
+          "process": {
+            "involuntary_switches": 2910,
+            "major_faults": 0,
+            "minor_faults": 33692,
+            "system_ns": 76333000,
+            "user_ns": 1430666000,
+            "voluntary_switches": 2678
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492601304
+            },
+            {
+              "v8_allocated_bytes": 492209624
+            },
+            {
+              "v8_allocated_bytes": 491792336
+            },
+            {
+              "v8_allocated_bytes": 492136472
+            },
+            {
+              "v8_allocated_bytes": 492243016
+            }
+          ],
+          "ns_per_step": [
+            118717146,
+            114856536,
+            111912601,
+            112215708,
+            111754722
+          ],
+          "peak_rss_kib": 172840,
+          "process": {
+            "involuntary_switches": 2866,
+            "major_faults": 0,
+            "minor_faults": 34509,
+            "system_ns": 79537000,
+            "user_ns": 1307823000,
+            "voluntary_switches": 2640
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 499860912
+            },
+            {
+              "v8_allocated_bytes": 499803904
+            },
+            {
+              "v8_allocated_bytes": 499546184
+            },
+            {
+              "v8_allocated_bytes": 499553952
+            },
+            {
+              "v8_allocated_bytes": 499535408
+            }
+          ],
+          "ns_per_step": [
+            160230374,
+            157232269,
+            146210082,
+            144585788,
+            148972971
+          ],
+          "peak_rss_kib": 172436,
+          "process": {
+            "involuntary_switches": 2639,
+            "major_faults": 0,
+            "minor_faults": 34058,
+            "system_ns": 103646000,
+            "user_ns": 1849662000,
+            "voluntary_switches": 2241
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492236608
+            },
+            {
+              "v8_allocated_bytes": 492690376
+            },
+            {
+              "v8_allocated_bytes": 492097528
+            },
+            {
+              "v8_allocated_bytes": 492124880
+            },
+            {
+              "v8_allocated_bytes": 492418416
+            }
+          ],
+          "ns_per_step": [
+            151017295,
+            143103053,
+            138285634,
+            140370346,
+            132398659
+          ],
+          "peak_rss_kib": 172820,
+          "process": {
+            "involuntary_switches": 3125,
+            "major_faults": 0,
+            "minor_faults": 34035,
+            "system_ns": 90532000,
+            "user_ns": 1597594000,
+            "voluntary_switches": 2713
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "v8_allocated_bytes": 492099648
+            },
+            {
+              "v8_allocated_bytes": 492769720
+            },
+            {
+              "v8_allocated_bytes": 492272968
+            },
+            {
+              "v8_allocated_bytes": 492061744
+            },
+            {
+              "v8_allocated_bytes": 492062368
+            }
+          ],
+          "ns_per_step": [
+            143177683,
+            136014599,
+            131378935,
+            128827088,
+            128310452
+          ],
+          "peak_rss_kib": 172496,
+          "process": {
+            "involuntary_switches": 2961,
+            "major_faults": 0,
+            "minor_faults": 33994,
+            "system_ns": 86326000,
+            "user_ns": 1547925000,
+            "voluntary_switches": 2643
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        }
+      ]
+    },
+    "Python (upstream)": {
+      "allocations": {
+        "gc_collections": {
+          "max": 1157,
+          "median": 1156.0,
+          "min": 1156,
+          "p95": 1157,
+          "p99": 1157,
+          "p99_minus_median": 1.0
+        }
+      },
+      "latency_ns": {
+        "max": 8003767434,
+        "median": 3377028492.5,
+        "min": 2760551503,
+        "p95": 5696590808,
+        "p99": 8003767434,
+        "p99_minus_median": 4626738941.5
+      },
+      "peak_rss_kib": {
+        "max": 47588,
+        "median": 47302.0,
+        "min": 46524,
+        "p95": 47588,
+        "p99": 47588,
+        "p99_minus_median": 286.0
+      },
+      "process": {
+        "involuntary_switches": {
+          "max": 7861,
+          "median": 2254.0,
+          "min": 86,
+          "p95": 7861,
+          "p99": 7861,
+          "p99_minus_median": 5607.0
+        },
+        "major_faults": {
+          "max": 0,
+          "median": 0.0,
+          "min": 0,
+          "p95": 0,
+          "p99": 0,
+          "p99_minus_median": 0.0
+        },
+        "minor_faults": {
+          "max": 221086,
+          "median": 220618.5,
+          "min": 219025,
+          "p95": 221086,
+          "p99": 221086,
+          "p99_minus_median": 467.5
+        },
+        "system_ns": {
+          "max": 700225000,
+          "median": 475853000.0,
+          "min": 410450000,
+          "p95": 700225000,
+          "p99": 700225000,
+          "p99_minus_median": 224372000.0
+        },
+        "user_ns": {
+          "max": 47942749000,
+          "median": 34464544500.0,
+          "min": 29289283000,
+          "p95": 47942749000,
+          "p99": 47942749000,
+          "p99_minus_median": 13478204500.0
+        },
+        "voluntary_switches": {
+          "max": 1,
+          "median": 0.0,
+          "min": 0,
+          "p95": 1,
+          "p99": 1,
+          "p99_minus_median": 1.0
+        }
+      },
+      "runs": [
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3386772166,
+            3265604266,
+            3189646006,
+            3312832384,
+            3282200497
+          ],
+          "peak_rss_kib": 47588,
+          "process": {
+            "involuntary_switches": 1860,
+            "major_faults": 0,
+            "minor_faults": 219025,
+            "system_ns": 433288000,
+            "user_ns": 33597327000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3092027848,
+            3106190328,
+            3170523320,
+            3231496939,
+            3121908913
+          ],
+          "peak_rss_kib": 47416,
+          "process": {
+            "involuntary_switches": 3434,
+            "major_faults": 0,
+            "minor_faults": 219033,
+            "system_ns": 410450000,
+            "user_ns": 30842256000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3006648268,
+            2928460563,
+            2852269301,
+            3047564053,
+            3245672438
+          ],
+          "peak_rss_kib": 47304,
+          "process": {
+            "involuntary_switches": 937,
+            "major_faults": 0,
+            "minor_faults": 219278,
+            "system_ns": 442285000,
+            "user_ns": 30610776000,
+            "voluntary_switches": 1
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3389276170,
+            3320039408,
+            3206827016,
+            3238823551,
+            3273324250
+          ],
+          "peak_rss_kib": 47520,
+          "process": {
+            "involuntary_switches": 3200,
+            "major_faults": 0,
+            "minor_faults": 220621,
+            "system_ns": 443307000,
+            "user_ns": 33895346000,
+            "voluntary_switches": 1
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            4436772864,
+            5312143421,
+            5096100641,
+            5474655474,
+            5696590808
+          ],
+          "peak_rss_kib": 46704,
+          "process": {
+            "involuntary_switches": 7526,
+            "major_faults": 0,
+            "minor_faults": 221085,
+            "system_ns": 647017000,
+            "user_ns": 42659598000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3323882632,
+            3411602706,
+            3391255333,
+            3680717550,
+            3640771009
+          ],
+          "peak_rss_kib": 47300,
+          "process": {
+            "involuntary_switches": 766,
+            "major_faults": 0,
+            "minor_faults": 219278,
+            "system_ns": 474222000,
+            "user_ns": 35284196000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3990763397,
+            3932431198,
+            3342951788,
+            3187304467,
+            3367284819
+          ],
+          "peak_rss_kib": 46720,
+          "process": {
+            "involuntary_switches": 2057,
+            "major_faults": 0,
+            "minor_faults": 221086,
+            "system_ns": 561833000,
+            "user_ns": 42501888000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3210441345,
+            3451129048,
+            3738343605,
+            3590728952,
+            3617810056
+          ],
+          "peak_rss_kib": 47268,
+          "process": {
+            "involuntary_switches": 1626,
+            "major_faults": 0,
+            "minor_faults": 220619,
+            "system_ns": 477484000,
+            "user_ns": 32726708000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3237016290,
+            3155783821,
+            2994229440,
+            3119320575,
+            3121529937
+          ],
+          "peak_rss_kib": 46524,
+          "process": {
+            "involuntary_switches": 86,
+            "major_faults": 0,
+            "minor_faults": 221082,
+            "system_ns": 435601000,
+            "user_ns": 30564154000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3648336591,
+            3628973123,
+            3349309067,
+            3360140627,
+            3405840043
+          ],
+          "peak_rss_kib": 47292,
+          "process": {
+            "involuntary_switches": 3283,
+            "major_faults": 0,
+            "minor_faults": 219279,
+            "system_ns": 639940000,
+            "user_ns": 40525989000,
+            "voluntary_switches": 1
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            2853641868,
+            2873343726,
+            2760551503,
+            2965925553,
+            3147632180
+          ],
+          "peak_rss_kib": 47468,
+          "process": {
+            "involuntary_switches": 2451,
+            "major_faults": 0,
+            "minor_faults": 220619,
+            "system_ns": 417294000,
+            "user_ns": 29289283000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            5575352530,
+            6266148036,
+            8003767434,
+            6522544807,
+            5109969612
+          ],
+          "peak_rss_kib": 47352,
+          "process": {
+            "involuntary_switches": 7861,
+            "major_faults": 0,
+            "minor_faults": 220618,
+            "system_ns": 700225000,
+            "user_ns": 47942749000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            4518706224,
+            4351531712,
+            3809251672,
+            3785527627,
+            4173634176
+          ],
+          "peak_rss_kib": 47488,
+          "process": {
+            "involuntary_switches": 3553,
+            "major_faults": 0,
+            "minor_faults": 220619,
+            "system_ns": 616725000,
+            "user_ns": 43478633000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1156
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1157
+            },
+            {
+              "gc_collections": 1156
+            }
+          ],
+          "ns_per_step": [
+            3488207617,
+            3589572687,
+            3532918650,
+            3742200768,
+            3981593387
+          ],
+          "peak_rss_kib": 47244,
+          "process": {
+            "involuntary_switches": 1448,
+            "major_faults": 0,
+            "minor_faults": 220612,
+            "system_ns": 487681000,
+            "user_ns": 35033743000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        }
+      ]
+    },
+    "Rust": {
+      "allocations": {
+        "alloc_calls": {
+          "max": 682517,
+          "median": 682517.0,
+          "min": 682517,
+          "p95": 682517,
+          "p99": 682517,
+          "p99_minus_median": 0.0
+        },
+        "dealloc_calls": {
+          "max": 682517,
+          "median": 682517.0,
+          "min": 682517,
+          "p95": 682517,
+          "p99": 682517,
+          "p99_minus_median": 0.0
+        },
+        "realloc_calls": {
+          "max": 27561,
+          "median": 27561.0,
+          "min": 27561,
+          "p95": 27561,
+          "p99": 27561,
+          "p99_minus_median": 0.0
+        },
+        "requested_bytes": {
+          "max": 144529787,
+          "median": 144529787.0,
+          "min": 144529787,
+          "p95": 144529787,
+          "p99": 144529787,
+          "p99_minus_median": 0.0
+        }
+      },
+      "latency_ns": {
+        "max": 70282205,
+        "median": 45082585.5,
+        "min": 40715610,
+        "p95": 69429915,
+        "p99": 70282205,
+        "p99_minus_median": 25199619.5
+      },
+      "peak_rss_kib": {
+        "max": 6648,
+        "median": 6540.0,
+        "min": 6312,
+        "p95": 6648,
+        "p99": 6648,
+        "p99_minus_median": 108.0
+      },
+      "process": {
+        "involuntary_switches": {
+          "max": 86,
+          "median": 4.0,
+          "min": 2,
+          "p95": 86,
+          "p99": 86,
+          "p99_minus_median": 82.0
+        },
+        "major_faults": {
+          "max": 0,
+          "median": 0.0,
+          "min": 0,
+          "p95": 0,
+          "p99": 0,
+          "p99_minus_median": 0.0
+        },
+        "minor_faults": {
+          "max": 1587,
+          "median": 1586.0,
+          "min": 1581,
+          "p95": 1587,
+          "p99": 1587,
+          "p99_minus_median": 1.0
+        },
+        "system_ns": {
+          "max": 5984000,
+          "median": 2990000.0,
+          "min": 988000,
+          "p95": 5984000,
+          "p99": 5984000,
+          "p99_minus_median": 2994000.0
+        },
+        "user_ns": {
+          "max": 696578000,
+          "median": 448217500.0,
+          "min": 408727000,
+          "p95": 696578000,
+          "p99": 696578000,
+          "p99_minus_median": 248360500.0
+        },
+        "voluntary_switches": {
+          "max": 0,
+          "median": 0.0,
+          "min": 0,
+          "p95": 0,
+          "p99": 0,
+          "p99_minus_median": 0.0
+        }
+      },
+      "runs": [
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            43775907,
+            43814811,
+            44268537,
+            43890323,
+            43703679
+          ],
+          "peak_rss_kib": 6564,
+          "process": {
+            "involuntary_switches": 2,
+            "major_faults": 0,
+            "minor_faults": 1585,
+            "system_ns": 2981000,
+            "user_ns": 438475000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            44920365,
+            45170912,
+            44994259,
+            44185085,
+            44692256
+          ],
+          "peak_rss_kib": 6312,
+          "process": {
+            "involuntary_switches": 2,
+            "major_faults": 0,
+            "minor_faults": 1584,
+            "system_ns": 5984000,
+            "user_ns": 443745000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            52990439,
+            55659189,
+            55746694,
+            55240636,
+            56848446
+          ],
+          "peak_rss_kib": 6648,
+          "process": {
+            "involuntary_switches": 16,
+            "major_faults": 0,
+            "minor_faults": 1586,
+            "system_ns": 1874000,
+            "user_ns": 533149000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            43854082,
+            44029280,
+            44505563,
+            43658887,
+            43917287
+          ],
+          "peak_rss_kib": 6568,
+          "process": {
+            "involuntary_switches": 4,
+            "major_faults": 0,
+            "minor_faults": 1586,
+            "system_ns": 988000,
+            "user_ns": 441392000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            69106468,
+            69302134,
+            69429915,
+            68326912,
+            69378713
+          ],
+          "peak_rss_kib": 6632,
+          "process": {
+            "involuntary_switches": 3,
+            "major_faults": 0,
+            "minor_faults": 1586,
+            "system_ns": 4947000,
+            "user_ns": 690575000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            69105839,
+            69993488,
+            70282205,
+            68859888,
+            69434038
+          ],
+          "peak_rss_kib": 6560,
+          "process": {
+            "involuntary_switches": 3,
+            "major_faults": 0,
+            "minor_faults": 1587,
+            "system_ns": 997000,
+            "user_ns": 696578000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            44050224,
+            43619265,
+            44285612,
+            43542235,
+            43866196
+          ],
+          "peak_rss_kib": 6516,
+          "process": {
+            "involuntary_switches": 3,
+            "major_faults": 0,
+            "minor_faults": 1586,
+            "system_ns": 1995000,
+            "user_ns": 439501000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            46069043,
+            45436392,
+            44173969,
+            43625305,
+            44249154
+          ],
+          "peak_rss_kib": 6516,
+          "process": {
+            "involuntary_switches": 80,
+            "major_faults": 0,
+            "minor_faults": 1581,
+            "system_ns": 5979000,
+            "user_ns": 448360000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            44595747,
+            45235495,
+            45250011,
+            44780426,
+            44949359
+          ],
+          "peak_rss_kib": 6464,
+          "process": {
+            "involuntary_switches": 5,
+            "major_faults": 0,
+            "minor_faults": 1587,
+            "system_ns": 2993000,
+            "user_ns": 448075000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            40967890,
+            41337819,
+            41333642,
+            40715610,
+            41535921
+          ],
+          "peak_rss_kib": 6604,
+          "process": {
+            "involuntary_switches": 4,
+            "major_faults": 0,
+            "minor_faults": 1586,
+            "system_ns": 5961000,
+            "user_ns": 408727000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            53413984,
+            53695692,
+            53897937,
+            52845105,
+            53742414
+          ],
+          "peak_rss_kib": 6504,
+          "process": {
+            "involuntary_switches": 86,
+            "major_faults": 0,
+            "minor_faults": 1585,
+            "system_ns": 3985000,
+            "user_ns": 529903000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            40828130,
+            41131633,
+            41466402,
+            40928278,
+            40949047
+          ],
+          "peak_rss_kib": 6524,
+          "process": {
+            "involuntary_switches": 2,
+            "major_faults": 0,
+            "minor_faults": 1586,
+            "system_ns": 2986000,
+            "user_ns": 409775000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            55847775,
+            56054322,
+            56057352,
+            55340038,
+            57220492
+          ],
+          "peak_rss_kib": 6384,
+          "process": {
+            "involuntary_switches": 6,
+            "major_faults": 0,
+            "minor_faults": 1586,
+            "system_ns": 2987000,
+            "user_ns": 557874000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            },
+            {
+              "alloc_calls": 682517,
+              "dealloc_calls": 682517,
+              "realloc_calls": 27561,
+              "requested_bytes": 144529787
+            }
+          ],
+          "ns_per_step": [
+            47158348,
+            47127741,
+            47370409,
+            46755838,
+            47358950
+          ],
+          "peak_rss_kib": 6556,
+          "process": {
+            "involuntary_switches": 6,
+            "major_faults": 0,
+            "minor_faults": 1585,
+            "system_ns": 3989000,
+            "user_ns": 471042000,
+            "voluntary_switches": 0
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        }
+      ]
+    },
+    "agentlang": {
+      "allocations": {
+        "alloc_calls": {
+          "max": 14244,
+          "median": 14244.0,
+          "min": 14244,
+          "p95": 14244,
+          "p99": 14244,
+          "p99_minus_median": 0.0
+        },
+        "free_calls": {
+          "max": 701414,
+          "median": 701414.0,
+          "min": 701414,
+          "p95": 701414,
+          "p99": 701414,
+          "p99_minus_median": 0.0
+        },
+        "mmap_calls": {
+          "max": 697886,
+          "median": 697886.0,
+          "min": 697886,
+          "p95": 697886,
+          "p99": 697886,
+          "p99_minus_median": 0.0
+        },
+        "munmap_calls": {
+          "max": 697886,
+          "median": 697886.0,
+          "min": 697886,
+          "p95": 697886,
+          "p99": 697886,
+          "p99_minus_median": 0.0
+        },
+        "peak_live_bytes": {
+          "max": 6556544,
+          "median": 6556544.0,
+          "min": 6556544,
+          "p95": 6556544,
+          "p99": 6556544,
+          "p99_minus_median": 0.0
+        },
+        "peak_mapped_bytes": {
+          "max": 116314112,
+          "median": 116314112.0,
+          "min": 116314112,
+          "p95": 116314112,
+          "p99": 116314112,
+          "p99_minus_median": 0.0
+        },
+        "realloc_calls": {
+          "max": 686867,
+          "median": 686867.0,
+          "min": 686867,
+          "p95": 686867,
+          "p99": 686867,
+          "p99_minus_median": 0.0
+        },
+        "requested_bytes": {
+          "max": 270800960,
+          "median": 270800960.0,
+          "min": 270800960,
+          "p95": 270800960,
+          "p99": 270800960,
+          "p99_minus_median": 0.0
+        }
+      },
+      "latency_ns": {
+        "max": 5001834894,
+        "median": 3060980319.0,
+        "min": 2580177543,
+        "p95": 4955844167,
+        "p99": 5001834894,
+        "p99_minus_median": 1940854575.0
+      },
+      "peak_rss_kib": {
+        "max": 115608,
+        "median": 115400.0,
+        "min": 115284,
+        "p95": 115608,
+        "p99": 115608,
+        "p99_minus_median": 208.0
+      },
+      "process": {
+        "involuntary_switches": {
+          "max": 48289,
+          "median": 32737.0,
+          "min": 27450,
+          "p95": 48289,
+          "p99": 48289,
+          "p99_minus_median": 15552.0
+        },
+        "major_faults": {
+          "max": 0,
+          "median": 0.0,
+          "min": 0,
+          "p95": 0,
+          "p99": 0,
+          "p99_minus_median": 0.0
+        },
+        "minor_faults": {
+          "max": 7339476,
+          "median": 7339474.0,
+          "min": 7339471,
+          "p95": 7339476,
+          "p99": 7339476,
+          "p99_minus_median": 2.0
+        },
+        "system_ns": {
+          "max": 37009262000,
+          "median": 25615019000.0,
+          "min": 22095539000,
+          "p95": 37009262000,
+          "p99": 37009262000,
+          "p99_minus_median": 11394243000.0
+        },
+        "user_ns": {
+          "max": 6065648000,
+          "median": 4579826500.0,
+          "min": 4074552000,
+          "p95": 6065648000,
+          "p99": 6065648000,
+          "p99_minus_median": 1485821500.0
+        },
+        "voluntary_switches": {
+          "max": 42196,
+          "median": 29287.0,
+          "min": 25387,
+          "p95": 42196,
+          "p99": 42196,
+          "p99_minus_median": 12909.0
+        }
+      },
+      "runs": [
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            2594859378,
+            2661731414,
+            2687342958,
+            2810137396,
+            2677404602
+          ],
+          "peak_rss_kib": 115556,
+          "process": {
+            "involuntary_switches": 27450,
+            "major_faults": 0,
+            "minor_faults": 7339475,
+            "system_ns": 22095539000,
+            "user_ns": 4074552000,
+            "voluntary_switches": 25387
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            2921854545,
+            2851832210,
+            3234859973,
+            3495166456,
+            3418478782
+          ],
+          "peak_rss_kib": 115360,
+          "process": {
+            "involuntary_switches": 30726,
+            "major_faults": 0,
+            "minor_faults": 7339471,
+            "system_ns": 24944952000,
+            "user_ns": 4513783000,
+            "voluntary_switches": 28562
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            2844977021,
+            3130114134,
+            3914283663,
+            4748084214,
+            5001834894
+          ],
+          "peak_rss_kib": 115384,
+          "process": {
+            "involuntary_switches": 37665,
+            "major_faults": 0,
+            "minor_faults": 7339474,
+            "system_ns": 28437418000,
+            "user_ns": 5058733000,
+            "voluntary_switches": 32871
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            2840468851,
+            2821867852,
+            3194033002,
+            3072165986,
+            2943847984
+          ],
+          "peak_rss_kib": 115416,
+          "process": {
+            "involuntary_switches": 30839,
+            "major_faults": 0,
+            "minor_faults": 7339475,
+            "system_ns": 23351630000,
+            "user_ns": 4257810000,
+            "voluntary_switches": 26819
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            4982045590,
+            4955844167,
+            4434255409,
+            3097534845,
+            3893330159
+          ],
+          "peak_rss_kib": 115544,
+          "process": {
+            "involuntary_switches": 48289,
+            "major_faults": 0,
+            "minor_faults": 7339474,
+            "system_ns": 37009262000,
+            "user_ns": 6065648000,
+            "voluntary_switches": 42196
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            4624906550,
+            4613412574,
+            4964037721,
+            4645056108,
+            4323118697
+          ],
+          "peak_rss_kib": 115380,
+          "process": {
+            "involuntary_switches": 43317,
+            "major_faults": 0,
+            "minor_faults": 7339472,
+            "system_ns": 34957721000,
+            "user_ns": 5900125000,
+            "voluntary_switches": 39856
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            2670688124,
+            2673098395,
+            2936282806,
+            2669634914,
+            2580177543
+          ],
+          "peak_rss_kib": 115500,
+          "process": {
+            "involuntary_switches": 28392,
+            "major_faults": 0,
+            "minor_faults": 7339474,
+            "system_ns": 22810747000,
+            "user_ns": 4160425000,
+            "voluntary_switches": 26172
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            3063248424,
+            2793526151,
+            2767503251,
+            2986761530,
+            2928565183
+          ],
+          "peak_rss_kib": 115284,
+          "process": {
+            "involuntary_switches": 32913,
+            "major_faults": 0,
+            "minor_faults": 7339474,
+            "system_ns": 24044759000,
+            "user_ns": 4442726000,
+            "voluntary_switches": 27739
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            2956408646,
+            2900064603,
+            2842513610,
+            2683513135,
+            2804060713
+          ],
+          "peak_rss_kib": 115316,
+          "process": {
+            "involuntary_switches": 32494,
+            "major_faults": 0,
+            "minor_faults": 7339474,
+            "system_ns": 25541851000,
+            "user_ns": 4414236000,
+            "voluntary_switches": 29098
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            3738010564,
+            3403311929,
+            3580255591,
+            3218603004,
+            3326443759
+          ],
+          "peak_rss_kib": 115608,
+          "process": {
+            "involuntary_switches": 33679,
+            "major_faults": 0,
+            "minor_faults": 7339475,
+            "system_ns": 27594928000,
+            "user_ns": 4699791000,
+            "voluntary_switches": 31431
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            3151847973,
+            3622448412,
+            3095221092,
+            2909220017,
+            2985019602
+          ],
+          "peak_rss_kib": 115304,
+          "process": {
+            "involuntary_switches": 34726,
+            "major_faults": 0,
+            "minor_faults": 7339476,
+            "system_ns": 26083773000,
+            "user_ns": 4645870000,
+            "voluntary_switches": 29964
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            2876790092,
+            2767235189,
+            2996045464,
+            2979522244,
+            2873672764
+          ],
+          "peak_rss_kib": 115472,
+          "process": {
+            "involuntary_switches": 29434,
+            "major_faults": 0,
+            "minor_faults": 7339474,
+            "system_ns": 23439744000,
+            "user_ns": 4226659000,
+            "voluntary_switches": 26889
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            3390120220,
+            3191948506,
+            3468779079,
+            3411407995,
+            3675092518
+          ],
+          "peak_rss_kib": 115368,
+          "process": {
+            "involuntary_switches": 39098,
+            "major_faults": 0,
+            "minor_faults": 7339474,
+            "system_ns": 29137941000,
+            "user_ns": 5143567000,
+            "voluntary_switches": 33357
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        },
+        {
+          "allocations": [
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            },
+            {
+              "alloc_calls": 14244,
+              "free_calls": 701414,
+              "mmap_calls": 697886,
+              "munmap_calls": 697886,
+              "peak_live_bytes": 6556544,
+              "peak_mapped_bytes": 116314112,
+              "realloc_calls": 686867,
+              "requested_bytes": 270800960
+            }
+          ],
+          "ns_per_step": [
+            3018254135,
+            2989146533,
+            3145632327,
+            3058712214,
+            3192461561
+          ],
+          "peak_rss_kib": 115492,
+          "process": {
+            "involuntary_switches": 32561,
+            "major_faults": 0,
+            "minor_faults": 7339475,
+            "system_ns": 25688187000,
+            "user_ns": 4691582000,
+            "voluntary_switches": 29476
+          },
+          "result": 26207890445405,
+          "result_final": 26207890445405
+        }
+      ]
+    }
+  },
+  "inner_iterations": 1500,
+  "main_arguments": [
+    1500,
+    50,
+    10,
+    10,
+    5
+  ],
+  "order": [
+    [
+      "agentlang",
+      "C++ (upstream)",
+      "Rust",
+      "Go",
+      "Java (upstream)",
+      "Node.js (upstream)",
+      "Python (upstream)"
+    ],
+    [
+      "C++ (upstream)",
+      "Rust",
+      "Go",
+      "Java (upstream)",
+      "Node.js (upstream)",
+      "Python (upstream)",
+      "agentlang"
+    ],
+    [
+      "Rust",
+      "Go",
+      "Java (upstream)",
+      "Node.js (upstream)",
+      "Python (upstream)",
+      "agentlang",
+      "C++ (upstream)"
+    ],
+    [
+      "Go",
+      "Java (upstream)",
+      "Node.js (upstream)",
+      "Python (upstream)",
+      "agentlang",
+      "C++ (upstream)",
+      "Rust"
+    ],
+    [
+      "Java (upstream)",
+      "Node.js (upstream)",
+      "Python (upstream)",
+      "agentlang",
+      "C++ (upstream)",
+      "Rust",
+      "Go"
+    ],
+    [
+      "Node.js (upstream)",
+      "Python (upstream)",
+      "agentlang",
+      "C++ (upstream)",
+      "Rust",
+      "Go",
+      "Java (upstream)"
+    ],
+    [
+      "Python (upstream)",
+      "agentlang",
+      "C++ (upstream)",
+      "Rust",
+      "Go",
+      "Java (upstream)",
+      "Node.js (upstream)"
+    ],
+    [
+      "Python (upstream)",
+      "Node.js (upstream)",
+      "Java (upstream)",
+      "Go",
+      "Rust",
+      "C++ (upstream)",
+      "agentlang"
+    ],
+    [
+      "Node.js (upstream)",
+      "Java (upstream)",
+      "Go",
+      "Rust",
+      "C++ (upstream)",
+      "agentlang",
+      "Python (upstream)"
+    ],
+    [
+      "Java (upstream)",
+      "Go",
+      "Rust",
+      "C++ (upstream)",
+      "agentlang",
+      "Python (upstream)",
+      "Node.js (upstream)"
+    ],
+    [
+      "Go",
+      "Rust",
+      "C++ (upstream)",
+      "agentlang",
+      "Python (upstream)",
+      "Node.js (upstream)",
+      "Java (upstream)"
+    ],
+    [
+      "Rust",
+      "C++ (upstream)",
+      "agentlang",
+      "Python (upstream)",
+      "Node.js (upstream)",
+      "Java (upstream)",
+      "Go"
+    ],
+    [
+      "C++ (upstream)",
+      "agentlang",
+      "Python (upstream)",
+      "Node.js (upstream)",
+      "Java (upstream)",
+      "Go",
+      "Rust"
+    ],
+    [
+      "agentlang",
+      "Python (upstream)",
+      "Node.js (upstream)",
+      "Java (upstream)",
+      "Go",
+      "Rust",
+      "C++ (upstream)"
+    ]
+  ],
+  "process_scope": "Whole timed process from the launcher's wait4: startup, warmup, samples and exit",
+  "profile_samples": 2,
+  "profile_scope": {
+    "Java (upstream)": "JFR jdk.ObjectAllocationOutsideTLAB events on the workload thread, with -XX:-UseTLAB so that every heap allocation is an event; objects removed by escape analysis do not allocate",
+    "Node.js (upstream)": "V8 heap-profiler allocation tracking: heap objects allocated inside the invocation, including objects collected before the snapshot; allocation folding is disabled in this process (--no-turbo-allocation-folding, --maglev-allocation-folding=0) so that each object is counted, while escape analysis stays enabled",
+    "Python (upstream)": "CPython RAW, MEM and OBJ allocator calls (malloc, calloc, realloc) inside the invocation; nested calls can appear in more than one domain, so the domains must not be added"
+  },
+  "profiles": {
+    "Java (upstream)": {
+      "allocations": {
+        "allocation_bytes": {
+          "max": 146704984,
+          "median": 146703112.0,
+          "min": 146701240,
+          "p95": 146704984,
+          "p99": 146704984,
+          "p99_minus_median": 1872.0
+        },
+        "allocation_objects": {
+          "max": 4814172,
+          "median": 4814103.0,
+          "min": 4814034,
+          "p95": 4814172,
+          "p99": 4814172,
+          "p99_minus_median": 69.0
+        }
+      },
+      "samples": [
+        {
+          "allocation_bytes": 146704984,
+          "allocation_objects": 4814172
+        },
+        {
+          "allocation_bytes": 146701240,
+          "allocation_objects": 4814034
+        }
+      ]
+    },
+    "Node.js (upstream)": {
+      "allocations": {
+        "allocation_bytes": {
+          "max": 436335088,
+          "median": 428108868.0,
+          "min": 419882648,
+          "p95": 436335088,
+          "p99": 436335088,
+          "p99_minus_median": 8226220.0
+        },
+        "allocation_objects": {
+          "max": 7520158,
+          "median": 7349308.5,
+          "min": 7178459,
+          "p95": 7520158,
+          "p99": 7520158,
+          "p99_minus_median": 170849.5
+        }
+      },
+      "samples": [
+        {
+          "allocation_bytes": 436335088,
+          "allocation_objects": 7520158
+        },
+        {
+          "allocation_bytes": 419882648,
+          "allocation_objects": 7178459
+        }
+      ]
+    },
+    "Python (upstream)": {
+      "allocations": {
+        "mem": {
+          "max": 1484071,
+          "median": 1484071.0,
+          "min": 1484071,
+          "p95": 1484071,
+          "p99": 1484071,
+          "p99_minus_median": 0.0
+        },
+        "object": {
+          "max": 11650894,
+          "median": 11650630.5,
+          "min": 11650367,
+          "p95": 11650894,
+          "p99": 11650894,
+          "p99_minus_median": 263.5
+        },
+        "raw": {
+          "max": 2319,
+          "median": 2319.0,
+          "min": 2319,
+          "p95": 2319,
+          "p99": 2319,
+          "p99_minus_median": 0.0
+        }
+      },
+      "samples": [
+        {
+          "mem": 1484071,
+          "object": 11650894,
+          "raw": 2319
+        },
+        {
+          "mem": 1484071,
+          "object": 11650367,
+          "raw": 2319
+        }
+      ]
+    }
+  },
+  "project_revision": "fc42d8461c2dc28fe8ddd0eafaf44356b417f9b8",
+  "project_worktree_dirty": true,
+  "rounds": 14,
+  "samples_per_round": 5,
+  "sha256": {
+    "bench/cross-language/HavlakJava.java": "4a52084b9f53f223c7bcee3062f2d073205bc4fa448a6f07a1c04b67cfc23422",
+    "bench/cross-language/havlak.al": "c83a7012597df190fa8eb759a641283f5a5b786d1e1348f80118733afdba6343",
+    "bench/cross-language/havlak.go": "5697a9a7a4d98b192fb8e3830534cdc601a3afaaefe6f10a3dfeab052626da7f",
+    "bench/cross-language/havlak.js": "ea00723c95b03a1b44e0b5dda3ce72965f07044b38f2271197632d2f40583460",
+    "bench/cross-language/havlak.rs": "8b883ea0941b11eafbc93468d89dc6347fb589f13aa5370adf9cbb089f55df54",
+    "bench/cross-language/havlak_bench.py": "34e5b349c901c32fb0a390786d5dbacdd15b21193abc4d3898501181d7a958f3",
+    "bench/cross-language/havlak_cpp.cpp": "e691f1c08d08475dbb7f8245424440be4575cb45f3aebcb2bde38e9e0c79fa1d",
+    "bench/cross-language/havlak_host.c": "361a1b1c691b8ba15bb1705dd14ca4b0c623abac4962343f2746c5de13821ebe",
+    "bench/cross-language/havlak_rusage.c": "431590473cf617ad0e8ef12229b15f0f7245e287b24fff54cac9585a9004876a",
+    "bench/cross-language/text/python_alloc.c": "877734a4027302e706bc688be084264c782e701c0a60fdd12aad3898f73436bf",
+    "bench/harness/bench_host.c": "17d753eeb313ddc46b007d8b0b551ee630b45d8f1731f104e64f745f543747d7"
+  },
+  "started_utc": "2026-12-07T06:02:46.661176+00:00",
+  "tools": {
+    "g++": "g++ (GCC) 16.2.1 20260810",
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64",
+    "java": "openjdk version \"27.0.1.1\" 2026-11-17",
+    "javac": "javac 27.0.1.1",
+    "node": "v26.14.0",
+    "python": "CPython 3.14.10",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)"
+  },
+  "upstream": "715573ac44d59a449eea593ceb3709fcb6b0cbf1",
+  "warmup": 5
+}
