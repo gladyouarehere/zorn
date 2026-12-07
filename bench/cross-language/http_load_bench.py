@@ -203,11 +203,13 @@ def phase(port, clients, requests, mode, body, measure=None):
                     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
                 conn.request("GET", "/", headers={"Host": "bench", "Connection": mode})
                 response = conn.getresponse()
+                payload = response.read()
+                finished = time.perf_counter_ns()
                 headers = response.getheaders()
                 lengths = [value for name, value in headers if name.lower() == "content-length"]
                 if response.status != 200 or response.version != 11 or lengths != [str(len(body))]:
                     raise ValueError(f"bad HTTP response: {response.status}, {response.version}, {headers!r}")
-                if response.read() != body:
+                if payload != body:
                     raise ValueError("HTTP response body differs from byte oracle")
                 if mode == "keep-alive":
                     if response.will_close or conn.sock is None:
@@ -218,7 +220,7 @@ def phase(port, clients, requests, mode, body, measure=None):
                         raise ValueError("HTTP client silently reconnected")
                 elif not response.will_close:
                     raise ValueError("server did not honor Connection: close")
-                samples.append(time.perf_counter_ns() - start)
+                samples.append(finished - start)
                 if mode == "close":
                     conn.close()
                     conn = None

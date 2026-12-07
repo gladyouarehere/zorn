@@ -48,6 +48,9 @@ these implementation choices affect results.
 
 The JSON records request counts, counters, elapsed time, requests/s, and
 nearest-rank p50, p95, p99 and p99.9 request latency in nanoseconds. It records
+each latency through receipt of the full response body; validation follows the
+timer and completes before the next request. Throughput includes this client
+validation work. The report records
 server-only CPU time from Linux `/proc` ticks as a percentage of one core.
 `peak_rss_kib` is the kernel's process-lifetime high-water RSS, including
 startup and warmup. For the Node cluster it is the **sum of each process's
