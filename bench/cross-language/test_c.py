@@ -154,13 +154,21 @@ class RunnerReportTests(unittest.TestCase):
         java = all(runner.java_tools().values())
         if java:
             rounds += 2  # upstream and matched
+        # The adapter suite exercises all three engines. Keep this full report
+        # test to Node so it does not start thousands of redundant processes.
+        scripts = runner.script_tools()
+        scripts.update(bun=None, deno=None)
+        script_languages = runner.script_labels(scripts)
+        rounds += len(script_languages)
         sizes = {name: (size, expected, 1, 1, 1, 1)
                  for name, (size, expected, *_) in runner.CASES.items()}
         affinity = os.sched_getaffinity(0)
         args = ["run.py", os.environ["AWFY_CHECKOUT"], "--agentlang", os.environ["AGENTLANG"],
-                "--rounds", str(rounds), "--java-warmup", "2", "--java-samples", "2"]
+                "--rounds", str(rounds), "--java-warmup", "2", "--java-samples", "2",
+                "--script-warmup", "2", "--script-samples", "2"]
         try:
             with mock.patch.object(sys, "argv", args), mock.patch.object(runner, "CASES", sizes), \
+                 mock.patch.object(runner, "script_tools", return_value=scripts), \
                  contextlib.redirect_stdout(io.StringIO()) as stdout:
                 runner.run()
             report = json.loads(stdout.getvalue())
@@ -171,6 +179,12 @@ class RunnerReportTests(unittest.TestCase):
         self.assertGreater(report["go"]["binary_bytes"], 0)
         for name in sizes:
             workload = report["workloads"][name]
+            self.assertEqual(set(workload["scripts"]), set(script_languages))
+            for label in script_languages:
+                self.assertEqual(len(workload["scripts"][label]["runs"]), rounds)
+                self.assertGreater(workload["scripts"][label]["peak_rss_kib"]["min"], 0)
+            for position in range(rounds):
+                self.assertEqual(len({order[position] for order in workload["order"]}), rounds)
             self.assertEqual(len(workload["go"]["runs"]), rounds)
             for position in range(rounds):
                 self.assertEqual(sum(order[position] == "Go" for order in workload["order"]), 1)

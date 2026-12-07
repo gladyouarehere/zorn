@@ -36,6 +36,9 @@ RUN printf 'Server = https://archive.archlinux.org/repos/2026/12/06/$repo/os/$ar
     pacman -Scc --noconfirm && \
     rm -rf /etc/pacman.d/gnupg/private-keys-v1.d
 
+# Additional JavaScript engines and the compiler for the TypeScript adapter.
+RUN pacman -S --noconfirm --needed bun deno typescript && pacman -Scc --noconfirm
+
 # Bake the pinned reference checkout into the image; no clone during measurement.
 RUN git clone --filter=blob:none --no-checkout https://github.com/smarr/are-we-fast-yet.git /opt/awfy && \
     git -C /opt/awfy checkout --detach "${AWFY_COMMIT}" && \

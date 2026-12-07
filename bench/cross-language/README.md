@@ -1,50 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust, Zig and Go ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, word count and loopback HTTP.
-
-## Benchmarks Game: fannkuch-redux and spectral-norm
-
-`benchgame_bench.py` compares single-threaded scalar implementations of
-[fannkuch-redux](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fannkuchredux.html)
-and [spectral-norm](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/spectralnorm.html).
-It builds agentlang with GCC and Clang, C with each compiler, a matched C++
-baseline compiled from the same C-compatible source with G++, Rust, Zig in
-ReleaseSafe and ReleaseFast, Go, HotSpot Java, Node.js, LuaJIT and CPython in
-the same container. The kernels take their size from runtime input; the host
-sets the agentlang cell's state field before its first invocation.
-
-| Workload | N | Exact result |
-|---|---:|---|
-| fannkuch-redux | 10 | checksum 73,196; maximum flips 38 |
-| fannkuch-redux | 11 | checksum 556,355; maximum flips 51 |
-| fannkuch-redux | 12 | checksum 3,968,050; maximum flips 65 |
-| spectral-norm | 500 | 1.274224116 |
-| spectral-norm | 2,000 | 1.274224152 |
-| spectral-norm | 5,500 | 1.274224153 |
-
-Fannkuch's harness result encodes both answers as `(checksum + 1) * 128 + max_flips`;
-the bias preserves the negative checksum for N=2. Spectral-norm's result is the
-positive norm rounded to nine decimal places and
-scaled by one billion. These integers are exact in the host's numeric oracle.
-Each validation, warmup and timed invocation must match its size's complete
-oracle. Spectral-norm uses ten power iterations; native floating-point builds
-disable contraction, and Zig uses strict float mode in both optimization modes.
-
-```sh
-bench/docker/run.sh test
-bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/benchgame_bench.py --cpu 5 > benchgame.json
-```
-
-Choose a CPU from the available affinity mask. Use `--workload fannkuch` or
-`--workload spectral` to run one workload. The complete comparison includes
-large scalar Python cases and can take a long time. The default is one timed
-invocation per implementation and size with no warmup; `--rounds`, `--warmup`
-and `--samples` increase those counts. The native host additionally runs one
-untimed validation invocation. Managed runtime startup and compilation are
-outside each kernel timer, but a default sample may still include JIT activity;
-it should not be interpreted as a proven steady-state measurement. The JSON
-records source digests, compiler flags, versions, execution order, raw timings,
-and CPU conditions. Run without other work on the selected CPU for timing data.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -94,7 +50,7 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy
 
 The sweep uses runtime sizes with one build per workload and implementation. Every
 size runs the same balanced rotation, including agentlang, C, C++, Rust, Zig, Go,
-Java, and Python. It uses matched C++ and Java because their upstream Sieve and Queens
+Java, JavaScript, TypeScript, and Python. It uses matched C++, Java, JavaScript and TypeScript because their upstream Sieve and Queens
 entry points have fixed sizes. Python calls the upstream Sieve kernel with a
 bytearray, uses a size-aware Queens port, and calls the upstream Mandelbrot kernel.
 The single-size command still runs the original upstream entries.
@@ -112,8 +68,8 @@ prefix on each call. Java and Python allocate a new flag buffer per call. Native
 Python, and Java iteration budgets shrink in proportion to work above the
 historical input, with a minimum of one. The Java stability fields remain
 important at larger sizes, where the warmup cap can be too short to establish
-stability. With both compilers present, `--rounds 13` gives one complete
-rotation per size for a shorter verification run.
+stability. Script warmup and sample counts scale by the same work ratio. The
+runner reports the required multiple when `--rounds` cannot form a full rotation.
 
 The sweep's JSON schema is identified by `sweep.schema_version: 1`. The top-level
 `sweep.cpu_caches` records the selected Linux CPU's data and unified caches,
@@ -123,7 +79,7 @@ Each `workloads.<name>` contains:
 | Field | Contents |
 |---|---|
 | `work_unit` | `flag_operations`, `candidate_row_checks`, or `escape_iterations` |
-| `points` | Ordered by size. Each point has the single-size report fields (including `expected`, `order`, raw `ns_per_invocation`, `median_ns`, ratios, and Go and Java telemetry), plus `work_units` and `working_set_bytes`. The latter is the active Sieve flag footprint and is `null` for Queens and Mandelbrot. Per-point batch budgets include Java in sweep mode. |
+| `points` | Ordered by size. Each point has the single-size report fields (including `expected`, `order`, raw `ns_per_invocation`, `median_ns`, ratios, and Go, Java and script telemetry), plus `work_units` and `working_set_bytes`. The latter is the native Sieve flag footprint and is `null` for Queens and Mandelbrot; JavaScript array storage can be larger. Per-point batch budgets include Java and scripts in sweep mode. |
 | `fits` | Per-implementation ordinary least squares fit of median nanoseconds against work units. Reports `intercept_ns`, `ns_per_work_unit`, and `r_squared` (`null` for constant timing). |
 | `intervals` | Each adjacent pair's `from_size`, `to_size`, and per-implementation `ns_per_work_unit` (change in median time divided by change in work). `crossed_cache_levels` lists capacities at least as large as the starting footprint and smaller than the ending footprint. It is `null` when there is no footprint estimate or cache data. |
 
@@ -157,6 +113,20 @@ bench/docker/run.sh -- python3 -IB -m unittest discover -s bench/cross-language 
 Each invocation is checked against the shared numerical oracle and its result is written to a volatile sink; sizes enter at runtime. Upstream Sieve and Queens hard-code 5,000 and eight respectively; the adapter rejects other sizes for those upstream classes. The original Mandelbrot numeric method is private, so a typed method handle calls it directly, without changing its source or replacing its checksum with a boolean. Java's matched Sieve returns a primitive; matched Queens also observes the completed board; matched Mandelbrot uses the same arithmetic as the native ports. Java arrays remain heap objects, not native inline arrays.
 
 The report records `java`/`javac` versions, requested flags, actual JVM input arguments, VM version, effective tiered compilation settings, GC names, per-process peak RSS in KiB and GC logs/pause counts. Collection counts/time and current-thread allocated bytes cover warmup after the first invocation plus warm samples, including measurement-harness allocations; unavailable counters are `null`. Allocated bytes are not a count of allocated objects. `-Xlog:gc` covers the whole JVM including startup. Individual-call timers, the volatile sink, validation and telemetry add overhead; unlike the native batch timers, they are not subtracted.
+
+### JavaScript and TypeScript
+
+The main runner includes Node.js and, when available, Bun and Deno. Each runs both the checked-in TypeScript adapter directly and the JavaScript emitted from the same source by `tsc`, for upstream and matched kernels. Node must support native type stripping; the shared image supplies all three runtimes and TypeScript. Type annotations are erased, so the two variants measure the same algorithms, including any runtime startup or type-stripping cost; they are not separate language implementations. Bun uses JavaScriptCore, while Node and Deno use V8.
+
+Each sample launches a separate, untimed oracle preflight, then a fresh measured process. `cold_process_ns` runs from launching the RSS helper through the first checked result and its output; `first_ns` isolates that invocation. `warmup_ns` records every invocation, starting with the first. The same three 50-invocation window heuristic as Java reports `warmup_stable`; hitting `--script-warmup` without it does not prove steady state. `steady_ns` contains every individually timed warm invocation, with `warm_ns` summarizing them across processes. A check immediately precedes the warm batch, every timed result is checked, and a final untimed result is checked afterward. The separate preflight leaves the measured process's JIT cold but may warm OS file caches. All variants participate in the same balanced, CPU-pinned rotation as the other languages.
+
+The report records `node -v`, Node's V8 version, available Bun/Deno versions, the TypeScript compiler and its flags, each launch command and runtime input arguments, runtime-reported versions, `NODE_OPTIONS`, and per-process peak RSS in KiB. RSS includes the runtime and harness. The adapter passes the workload size at runtime and folds observed results into a published checksum sink. Its upstream Sieve calls the original `sieve` method with runtime-sized flags; upstream Queens fixes its size at eight and its adapter observes and checks all ten written boards. The matched Queens also checks its boards. Tests exercise alternate sizes in the same warmed process, verify the Node optimized Sieve path, and reject incorrect checksums and boards. These checks establish observable data dependencies, not a proof about every optimization made by a JIT. Validation, checksum work, individual timers and the board checks add overhead, especially to Queens; compare results as measured rather than attributing all time to the kernel alone.
+
+For a shorter exploratory comparison on one workload, use enough rounds for the complete balanced rotation (the runner reports the required multiple if `--rounds` is invalid):
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --workload sieve --java-warmup 10 --java-samples 2 --script-warmup 10 --script-samples 2 > run.json
+```
 
 ### Storage allocation and teardown
 
@@ -247,9 +217,9 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/application_benc
 
 ### Go measurements
 
-The kernel, Storage, Towers, NBody and application runners build the same pure-Go executable with `go build` and standard bounds checks. Json uses its own standalone Go parser and timing adapter. Its report records the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation.
+The kernel, Storage, Towers, NBody and application runners build the same pure-Go executable with `go build` and standard bounds checks. Their reports record the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation. Json and Richards use their own standalone Go drivers, described in their sections.
 
-Each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
+In the shared runners, each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
 
 ### Towers linked piles and arena reclamation
 
@@ -300,6 +270,113 @@ order, both reported energies, and the toolchain versions. Each round starts
 fresh processes. Use `--warmup`, `--samples` and `--rounds` to adjust the
 measurement. JVM and V8 warmup depends on the selected counts.
 
+### Richards scheduler
+
+`richards_bench.py` runs the six-task Richards scheduler with its linked packet
+queues, four handler kinds and priority-based task switching. At 1,000 idle
+iterations the queue and hold counts are **2,322 and 928**. The pinned AWFY
+sources instead use 10,000 iterations and produce **23,246 and 9,297**. The test
+suite exercises both inputs across all seven implementations.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 --pmu -- python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters > richards-run.json
+```
+
+The runner copies the pinned upstream C++, Java, JavaScript and Python sources
+to a temporary directory, changes the idle count, and returns both actual
+counters instead of a boolean. It checks each edit against the expected source
+text. No scheduler operation is replaced. Rust uses indexed vectors, Go uses
+heap objects and interface dispatch, and agentlang uses task and packet arenas,
+generational handles and an exhaustive payload-enum dispatch. Their layouts,
+allocation strategies and safety checks differ. The native timer includes
+guarded cell entry for agentlang and the upstream C++ allocation tracker;
+managed runtimes control their own reclamation.
+
+All implementations return `queue_count * 2^32 + hold_count`. The runner
+checks the independently specified result before and after each batch, and
+the Java, JavaScript and Python adapters also check every measured invocation.
+It records per-invocation times, peak process RSS, versions, source digests and
+balanced process order. The JVM reports its warmup-stability heuristic; a
+run that has not stabilized is not proof of steady state. RSS includes the
+runtime and measurement harness, not only scheduler allocations.
+
+With `--branch-counters`, Linux hardware branch and branch-miss counts cover
+the **whole user-mode process**, including startup, warmup, timers and its
+threads; kernel and hypervisor events are excluded. Raw counts and each
+event's enabled/running times are recorded. The per-invocation and miss-rate
+estimates scale for multiplexing and include that overhead, so they are not
+isolated kernel counters, especially for managed runtimes. Increase the
+number of samples when startup dominates. The option fails if counters are
+unavailable; run the container with `--pmu` where required. Omit the option for
+the ordinary functional suite, which does not require hardware access.
+
+The following measurement used CPU 5 of an Intel Core Ultra 7 255H on
+7 December 2026, with AC power and the `performance` energy preference. It used
+14 balanced rounds of 100 timed calls per implementation, 150 warmup calls
+outside Java, and a Java warmup cap of 1,000. The JVM stability heuristic passed
+in all 14 rounds. Both hardware counters ran for their full enabled time. The
+test suite was pinned separately to CPU 0 during this run. The complete sample,
+source digests and tool versions are in [the recorded run](richards-reference-run.json).
+
+| Implementation | Median time (µs) | Estimated process branch misses per call | Median peak RSS (MiB) |
+|---|---:|---:|---:|
+| agentlang (arena) | 361.89 | 607 | 2.93 |
+| C++ (upstream) | 71.29 | 859 | 4.57 |
+| Rust | 62.86 | 486 | 4.80 |
+| Go | 66.91 | 750 | 3.19 |
+| Java (upstream) | 74.55 | 12,780 | 50.23 |
+| Node.js (upstream) | 112.55 | 7,066 | 54.96 |
+| Python (upstream) | 3,995.89 | 19,518 | 24.23 |
+
+The branch estimates include process startup and runtime activity and should not
+be interpreted as counts from the scheduler alone. Peak RSS includes each
+runtime and its harness. The table describes this machine and run only.
+
+## Benchmarks Game: fannkuch-redux and spectral-norm
+
+`benchgame_bench.py` compares single-threaded scalar implementations of
+[fannkuch-redux](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fannkuchredux.html)
+and [spectral-norm](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/spectralnorm.html).
+It builds agentlang with GCC and Clang, C with each compiler, a matched C++
+baseline compiled from the same C-compatible source with G++, Rust, Zig in
+ReleaseSafe and ReleaseFast, Go, HotSpot Java, Node.js, LuaJIT and CPython in
+the same container. The kernels take their size from runtime input; the host
+sets the agentlang cell's state field before its first invocation.
+
+| Workload | N | Exact result |
+|---|---:|---|
+| fannkuch-redux | 10 | checksum 73,196; maximum flips 38 |
+| fannkuch-redux | 11 | checksum 556,355; maximum flips 51 |
+| fannkuch-redux | 12 | checksum 3,968,050; maximum flips 65 |
+| spectral-norm | 500 | 1.274224116 |
+| spectral-norm | 2,000 | 1.274224152 |
+| spectral-norm | 5,500 | 1.274224153 |
+
+Fannkuch's harness result encodes both answers as `(checksum + 1) * 128 + max_flips`;
+the bias preserves the negative checksum for N=2. Spectral-norm's result is the
+positive norm rounded to nine decimal places and scaled by one billion. These
+integers are exact in the host's numeric oracle.
+Each validation, warmup and timed invocation must match its size's complete
+oracle. Spectral-norm uses ten power iterations; native floating-point builds
+disable contraction, and Zig uses strict float mode in both optimization modes.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/benchgame_bench.py --cpu 5 > benchgame.json
+```
+
+Choose a CPU from the available affinity mask. Use `--workload fannkuch` or
+`--workload spectral` to run one workload. The complete comparison includes
+large scalar Python cases and can take a long time. The default is one timed
+invocation per implementation and size with no warmup; `--rounds`, `--warmup`
+and `--samples` increase those counts. The native host additionally runs one
+untimed validation invocation. Managed runtime startup and compilation are
+outside each kernel timer, but a default sample may still include JIT activity;
+it should not be interpreted as a proven steady-state measurement. The JSON
+records source digests, compiler flags, versions, execution order, raw timings,
+and CPU conditions. Run without other work on the selected CPU for timing data.
+
 ## Fairness and anti-cheating controls
 
 Run the automated auditor in the shared benchmark image on a single CPU.
@@ -308,7 +385,7 @@ Run the automated auditor in the shared benchmark image on a single CPU.
 bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/audit.py /opt/awfy --cpu 5 > audit.json
 ```
 
-The auditor builds both runners' implementations and emits one JSON report.
+The auditor builds the native, Go, Java, Python and Storage implementations and emits one JSON report. The main runner's JavaScript and TypeScript variants are checked by `test_script.py` and are not yet included in this auditor's report.
 It exits 0 when all applicable checks pass and 1 when a check or setup fails.
 Use `--workload sieve`, `--workload queens`, `--workload mandelbrot`, or
 `--workload storage` to select workloads. Repeat the flag to select several.
@@ -339,3 +416,71 @@ batches across implementations.
 - **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, and per-solve `new[]`/`delete[]` in Queens). Matched native implementations keep Sieve flags in benchmark state and Queens boards on the stack, and report a direct `uint64_t` checksum.
 - **Dead-store prevention:** The matched Queens ports observe every active `queen_rows` entry (`>= 0` and column sum `== size * (size - 1) / 2`) on every solve. Rust, Zig, and `C++ (matched)` also use optimization barriers around the board reset and solve.
 - **Safety:** Both agentlang variants run through guarded cell entry with bounds checks, integer overflow checks, stack checks, and safepoints enabled. Zig ReleaseSafe enables runtime safety checks; ReleaseFast disables them. Differences between these modes also include compiler optimization effects, so they do not isolate an exact cost of agentlang's checks or guard. The separate [steady-state ablation](../steady/NOTES.md#variants-attributing-the-overhead) measures individual agentlang check variants.
+
+### Retained memory and allocation churn
+
+`memory_bench.py` compares compiled agentlang with C++, Rust, Zig, Go,
+Node.js, Python, and Java with G1GC, ZGC and SerialGC. Each Java collector is
+run once with its default heap sizing and once with `-Xms512m -Xmx512m`. It
+requires the shared benchmark image and Linux `/proc/<pid>/smaps_rollup`.
+
+```sh
+bench/docker/run.sh test
+# Use a CPU from `taskset -pc $$`; 5 is an example.
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/memory_bench.py --cpu 5 > memory-run.json
+# Short verification run covering every language and all three working-set sizes:
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/memory_bench.py --cpu 5 --samples 2 --warmup 1 > memory-smoke.json
+```
+
+Each process retains a table of 1, 16 or 128 MiB of payload in 4 KiB blocks,
+then repeatedly creates and checks another table of the same size before
+releasing it. The first and last byte of every block are touched and summed;
+checkpoints and every iteration must produce `3 * block_count`. The retained
+table is checked again after timing. Agentlang stores blocks inline in an
+`Arena<Block>` in a long-lived cell domain, and creates a separate cell domain
+for every transient table. The other implementations use a table of separately
+allocated blocks; the table representation, allocator, managed heap layout and
+runtime checks therefore differ. The comparison measures these real choices,
+not identical allocation calls or a synthetic memory-only baseline. C++ and
+Rust release their blocks individually; Zig uses the C allocator. Python uses
+reference-counted `bytearray`s, while Go, Java and Node.js reclaim unreachable
+tables according to their runtimes. Node.js uses `Uint8Array` backing stores.
+
+For each process the JSON report includes:
+
+- Peak `ru_maxrss` from `wait4`, including startup, warmup and the complete
+  timed run. A small native parent reaps the actual measured process, avoiding
+  inheritance of the Python runner's high-water mark.
+- PSS at two untimed checkpoints: first with the retained table live, then
+  with both tables live. The child waits while the runner reads
+  `/proc/<pid>/smaps_rollup`; these are snapshots, not a sampled peak PSS.
+- For agentlang, each checkpoint's `al_domain_bytes` and
+  `domain_overhead_ratio = (domain_bytes - payload_bytes) / payload_bytes`.
+  This is the runtime's live payload accounting, including state, arena
+  capacity and generation arrays. It excludes mapping headers, page rounding,
+  uncommitted pages and the allocator's own metadata; use RSS/PSS for process
+  footprint.
+- Every timed cycle in nanoseconds, its nearest-rank p99 and p99.9, and
+  payload allocation throughput in MiB/s (logical transient payload divided by
+  the sum of cycle times). Each cycle includes table allocation, initialization,
+  checksum and release of its reference or domain. The native adapters and
+  agentlang additionally report individual release times.
+- Java GC logs and the p99/p99.9 of logged stop-the-world `Pause` events, when
+  present. Go GC trace lines and their first and last stop-the-world phases are
+  reported separately in the same form. The cycle percentiles are observable
+  latency spikes, not isolated GC pauses: they include scheduling, page faults,
+  allocation and other work. JVM and Go GC events cover startup and warmup too and
+  are not matched to individual cycles. A run with no logged pauses reports
+  `null` for their summary. GC logging is enabled during measurement and can
+  affect the timings.
+
+The default 1,000 timed cycles give the p99.9 at least 1,000 observations per
+process but can allocate hundreds of GiB cumulatively and take considerable
+time. `--samples`, `--warmup`, `--rounds` and `--sizes` change the experiment;
+short smoke runs validate behavior but do not establish tail latency. Each round
+uses fresh processes and rotates execution order; use at least 13 rounds to
+cover all starting positions. Record the full JSON, host/container conditions,
+compiler versions and source hashes for comparisons. The shared wrapper pins
+all implementations, including agentlang, to the same CPU and builds them in
+the same container. RSS, PSS and timings include the language-specific runtimes
+and harnesses, rather than subtracting a baseline.
