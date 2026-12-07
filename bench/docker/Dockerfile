@@ -7,6 +7,63 @@
 # To add a new benchmark language (for example .NET, PyPy, Bun, Deno,
 # OCaml, SBCL, or Erlang/BEAM), add it in a cached layer below and rebuild via:
 #   ./bench/docker/run.sh build
+# Native kernel and steady-state portability workloads on amd64 and arm64.
+FROM rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS portable
+
+ARG AWFY_COMMIT=715573ac44d59a449eea593ceb3709fcb6b0cbf1
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl xz-utils git make gcc g++ clang libclang-rt-dev binutils \
+      openjdk-21-jdk-headless nodejs node-typescript python3 \
+      procps util-linux && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) arch=x86_64; sha=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;; \
+      arm64) arch=aarch64; sha=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795 ;; \
+      *) echo "Unsupported benchmark architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 "https://ziglang.org/download/0.17.1/zig-$arch-linux-0.17.1.tar.xz" -o /tmp/zig.tar.xz; \
+    echo "$sha  /tmp/zig.tar.xz" | sha256sum -c -; \
+    mkdir /opt/zig; \
+    tar -xf /tmp/zig.tar.xz -C /opt/zig --strip-components=1; \
+    rm /tmp/zig.tar.xz; \
+    ln -s /opt/zig/zig /usr/local/bin/zig
+
+# Go's shared runner uses sync.WaitGroup.Go (Go 1.25 or newer).
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) sha=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;; \
+      arm64) sha=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;; \
+      *) echo "Unsupported benchmark architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 "https://go.dev/dl/go1.27.4.linux-$TARGETARCH.tar.gz" -o /tmp/go.tar.gz; \
+    echo "$sha  /tmp/go.tar.gz" | sha256sum -c -; \
+    tar -xf /tmp/go.tar.gz -C /opt; \
+    rm /tmp/go.tar.gz; \
+    ln -s /opt/go/bin/go /usr/local/bin/go
+
+RUN git clone --filter=blob:none --no-checkout https://github.com/smarr/are-we-fast-yet.git /opt/awfy && \
+    git -C /opt/awfy checkout --detach "$AWFY_COMMIT" && \
+    git config --system --add safe.directory /opt/awfy && \
+    mkdir -p /cache/cargo /cache/target /io-work && chmod 1777 /cache/cargo /cache/target
+
+# AWFY runs its .cts adapter directly, which requires Node's type stripping.
+COPY --from=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 \
+     /usr/local/bin/node /usr/local/bin/node
+
+ENV AWFY_CHECKOUT=/opt/awfy \
+    CARGO_HOME=/cache/cargo \
+    RUSTUP_HOME=/usr/local/rustup \
+    HOME=/tmp/al-home \
+    XDG_CACHE_HOME=/tmp/al-cache \
+    GOCACHE=/tmp/al-go-cache \
+    GOPATH=/tmp/al-gopath \
+    ZIG_GLOBAL_CACHE_DIR=/tmp/al-zig-cache \
+    PYTHONUNBUFFERED=1
+
+# Full adapter verification environment (x86-64).
 FROM archlinux:base-devel@sha256:25f10772416c8021a1a6bbdc2598c76b71645cc405335b52c02d13bdf37059a3
 
 ARG AWFY_COMMIT=715573ac44d59a449eea593ceb3709fcb6b0cbf1

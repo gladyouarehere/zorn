@@ -8,6 +8,7 @@
 mod managed;
 
 use std::fs::{self, DirBuilder};
+use std::io::{BufRead, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -407,6 +408,132 @@ fn launch_refuses_unsafe_or_inconsistent_stores_and_flags() {
     again.stop();
 }
 
+/// A §8.8 request pinned to `base`.
+fn nav(base: &serde_json::Value, query: serde_json::Value) -> serde_json::Value {
+    json!({"schema": "agentlang.navigation/v1", "base": base, "query": query})
+}
+
+fn function(name: &str) -> serde_json::Value {
+    json!({"kind": "function", "name": name})
+}
+
+/// Delegated navigation (DESIGN.md §8.8.3) over the real agent stream: one published commit and
+/// IR per answer, bounded pages, no write, no path, and an ordinary exact-base edit afterwards.
+#[test]
+fn delegated_navigation_answers_for_one_published_commit_and_ir() {
+    if !sandbox() { return; }
+    let mut f = Fixture::new();
+    let seed = f.write("counter.al", COUNTER);
+    let mut d = start(&f, "counter", "store", "run", &["--initial", seed.to_str().unwrap()]);
+    let scratch = f.dir.0.display().to_string();
+    let info = d.inspect();
+    let base = d.ok("navigation_base", json!({}))["base"].clone();
+    assert_eq!((&base["commit_id"], &base["ir_hash"]), (&info["commit_id"], &info["ir_hash"]), "{base}");
+    let target = base["target"].as_str().unwrap();
+    assert!(target.len() == 33 && target.starts_with('m'), "{base}");
+    assert!(base["generation"].is_u64(), "{base}");
+    let (ledger, journal) = (f.ledger("store"), f.journal("store"));
+
+    // Locate the step, then read exactly its declaration in pages under the same base.
+    let found = d.ok("navigate", nav(&base, json!({"kind": "symbols", "name": "step"})));
+    assert_eq!((&found["status"], &found["total"], &found["base"]), (&json!("ok"), &json!(1), &base), "{found}");
+    assert_eq!(found["items"][0]["def"], function("counter.step"));
+    let span = found["items"][0]["span"].clone();
+    let source = d.ok("source", json!({}))["text"].as_str().unwrap().to_string();
+    let declaration = &source[span[0].as_u64().unwrap() as usize..span[1].as_u64().unwrap() as usize];
+    assert!(declaration.starts_with("fn counter.step("), "{declaration}");
+    let (mut text, mut offset, mut pages) = (String::new(), json!(0), 0);
+    while !offset.is_null() {
+        let mut request = nav(&base, json!({"kind": "snippet", "def": function("counter.step")}));
+        request["offset"] = offset;
+        request["limit"] = json!(16);
+        let page = d.ok("navigate", request);
+        assert!(page["text"].as_str().unwrap().len() <= 16, "{page}");
+        text.push_str(page["text"].as_str().unwrap());
+        offset = page["next_offset"].clone();
+        pages += 1;
+    }
+    assert_eq!((text.as_str(), pages > 2), (declaration, true));
+    let writes = d.ok("navigate", nav(&base, json!({"kind": "accesses", "def": {"kind": "field", "name": "CounterState.count"}, "mode": "write"})));
+    assert_eq!((&writes["status"], &writes["items"][0]["function"]), (&json!("ok"), &function("counter.step")), "{writes}");
+    let foreign = d.ok("navigate", nav(&base, json!({"kind": "snippet", "def": function("other.step")})));
+    assert_eq!((&foreign["status"], &foreign["span"]), (&json!("no_match"), &json!(null)), "{foreign}");
+
+    // Refusals: no authorized window, malformed or oversized requests, no unbound mutation field.
+    let visual = d.agent("navigate", nav(&base, json!({"kind": "visible_objects", "frame": {"window": "w", "present": 1}})));
+    assert_eq!(error_code(&visual), "E_NAVIGATION_DENIED");
+    assert!(visual["error"]["details"].get("actual").is_none(), "a denial reports no live base: {visual}");
+    let mut unbound = nav(&base, json!({"kind": "symbols", "name": "step"}));
+    unbound["source"] = json!("patch counter base #0 {}");
+    assert_eq!(error_code(&d.agent("navigate", unbound)), "E_BAD_REQUEST");
+    let mut wide = nav(&base, json!({"kind": "symbols", "name": "step"}));
+    wide["limit"] = json!(65);
+    assert_eq!(error_code(&d.agent("navigate", wide)), "E_BAD_REQUEST");
+    for method in ["exec", "eval", "call", "tick", "apply"] {
+        assert_eq!(error_code(&d.agent(method, json!({}))), "E_UNKNOWN_METHOD", "{method}");
+    }
+    let replies = [&found, &writes, &visual].map(|v| v.to_string());
+    assert!(replies.iter().all(|r| !r.contains(&scratch)), "{replies:?}");
+    assert_eq!((f.ledger("store"), f.journal("store")), (ledger, journal), "a navigation query wrote a journal");
+
+    // An ordinary exact-base edit from the located definition; the old base is then stale.
+    let edit = json!({"base_commit": base["commit_id"], "base_ir_hash": base["ir_hash"], "nonce": f.nonce(),
+        "source": STEP3.replace("{{ir_hash}}", base["ir_hash"].as_str().unwrap())});
+    let mut verify = edit.clone();
+    verify.as_object_mut().unwrap().remove("nonce");
+    assert_eq!(d.ok("verify", verify)["added_caps"], json!([]));
+    assert_eq!(d.ok("submit", edit.clone())["status"], "committed");
+    let next = d.ok("navigation_base", json!({}))["base"].clone();
+    assert_ne!(next["ir_hash"], base["ir_hash"]);
+    assert_eq!(next["target"], base["target"], "the same host incarnation");
+    let stale = d.agent("navigate", nav(&base, json!({"kind": "symbols", "name": "step"})));
+    assert_eq!(error_code(&stale), "E_NAVIGATION_STALE_BASE");
+    assert_eq!((&stale["error"]["details"]["expected"], &stale["error"]["details"]["actual"]), (&base, &next), "{stale}");
+    let step = d.ok("navigate", nav(&next, json!({"kind": "snippet", "def": function("counter.step")})));
+    assert!(step["text"].as_str().unwrap().contains("s.count + 3"), "{step}");
+    let mut again = edit.clone();
+    again["nonce"] = json!(f.nonce());
+    assert_eq!(error_code(&d.agent("submit", again)), "E_PATCH_STALE_BASE");
+
+    // A same-IR repair moves the commit: the old pair is stale although the hash is current.
+    let reset = d.proposal(&mut f, RESET);
+    assert_eq!(d.ok("submit", reset)["status"], "committed");
+    let repaired = d.ok("navigation_base", json!({}))["base"].clone();
+    assert_eq!(repaired["ir_hash"], next["ir_hash"]);
+    assert_ne!(repaired["commit_id"], next["commit_id"]);
+    let stale = d.agent("navigate", nav(&next, json!({"kind": "symbols", "name": "step"})));
+    assert_eq!(error_code(&stale), "E_NAVIGATION_STALE_BASE");
+    assert_eq!(stale["error"]["details"]["actual"], repaired);
+
+    // A rolled-back proposal and an unapproved one publish nothing: the base still answers.
+    let overflow = d.proposal(&mut f, OVERFLOW);
+    assert_eq!(d.ok("submit", overflow)["status"], "failed");
+    let log = d.proposal(&mut f, LOG_PATCH);
+    assert_eq!(d.ok("submit", log)["status"], "pending");
+    assert_eq!(d.ok("navigation_base", json!({}))["base"], repaired);
+    let same = d.ok("navigate", nav(&repaired, json!({"kind": "snippet", "def": function("counter.step")})));
+    assert_eq!(same["text"], step["text"]);
+    assert_eq!(same["base"], repaired);
+
+    // A new host incarnation is a new target, even for the same durable commit.
+    assert_eq!(d.operator("restart", json!({}))["result"]["status"], "ready");
+    let relaunched = d.ok("navigation_base", json!({}))["base"].clone();
+    assert_eq!((&relaunched["commit_id"], &relaunched["ir_hash"]), (&repaired["commit_id"], &repaired["ir_hash"]));
+    assert_ne!(relaunched["target"], repaired["target"]);
+    assert_eq!(error_code(&d.agent("navigate", nav(&repaired, json!({"kind": "symbols", "name": "step"})))), "E_NAVIGATION_STALE_BASE");
+    assert_eq!(d.ok("navigate", nav(&relaunched, json!({"kind": "symbols", "name": "step"})))["status"], "ok");
+
+    // An oversized request line is refused without correlation and ends this stream.
+    let huge = frame("huge", "navigate", &nav(&relaunched, json!({"kind": "symbols", "name": "x".repeat(1 << 20)})));
+    d.agent.get_mut().write_all(&huge).unwrap();
+    let mut line = String::new();
+    d.agent.read_line(&mut line).unwrap();
+    let refused: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!((&refused["id"], &refused["error"]["details"]["reason"]), (&json!(null), &json!("invalid_line")), "{refused}");
+    assert_eq!(d.operator("checkpoint", json!({}))["ok"], true, "the service outlives the closed agent stream");
+    d.stop();
+}
+
 /// Public wire 3 (DESIGN.md §8.5.1 A87) on an in-process supervisor around a real host that
 /// negotiated private wire 3. The seed and candidates are built by the worker binary directly, as
 /// in the host tests; the confined build path is not under test here.
@@ -697,6 +824,8 @@ mod wire3 {
         assert!(d.wire3());
         let base = head(&d);
         let mut agent = negotiate(&d, Endpoint::Agent);
+        // A private wire 3 host lists no IR read, so this backend cannot index its program (§8.8.3).
+        assert_eq!(reason(&refused(&mut agent, "navigation_base", json!({}))), ("E_UNKNOWN_METHOD", "navigation_unavailable"));
         let opened = ok(&mut agent, "source_open", json!({}));
         let id = opened["transfer_id"].clone();
         let artifact: Artifact = serde_json::from_value(opened["artifact"].clone()).unwrap();

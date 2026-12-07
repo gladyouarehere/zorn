@@ -156,7 +156,7 @@ AL_SERVICE static void *window_map(int fd, uint64_t offset, uint64_t len, int fl
 __attribute__((noinline)) AL_SERVICE static long window_ready(int fd)
 {
     struct pollfd ready = {fd, POLLOUT, 0};
-    return syscall(SYS_poll, &ready, 1, 0) < 0 ? -(long)errno : ready.revents;
+    return AL_SYS_POLL(&ready, 1, 0) < 0 ? -(long)errno : ready.revents;
 }
 
 /* Queues one frame descriptor: 0 or a negative errno. Out of line, so that

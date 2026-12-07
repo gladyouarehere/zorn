@@ -19,7 +19,7 @@ pub(super) fn load(path: &str, cell: &str, ir_hash: &str, inputs: Option<&mut Ve
     parse(&source, path, cell, ir_hash)
 }
 
-fn parse(source: &[u8], path: &str, cell: &str, ir_hash: &str) -> Result<Vec<PatchItem>, Failure> {
+pub(super) fn parse(source: &[u8], path: &str, cell: &str, ir_hash: &str) -> Result<Vec<PatchItem>, Failure> {
     let invalid = |message: &str| Failure::new(EXIT_DIAGNOSTICS, "E_APPLY_MIGRATE_FILE",
         format!("--migrate {path}: {message}"), json!({"path": path}));
     let (ast, diagnostics) = parse_program(source, path);

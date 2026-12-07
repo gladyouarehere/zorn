@@ -17,7 +17,7 @@ Smalltalk version of DeltaBlue, modified to use the SOM class library. Its
 original license reference is
 <http://web.archive.org/web/20050825101121/http://www.sunlabs.com/people/mario/java_benchmarking/index.html>.
 
-## Sieve, Queens, Permute, Storage and Towers
+## Sieve, Queens, Permute, Storage, Towers and Bounce
 
 This code is based on the SOM class library.
 

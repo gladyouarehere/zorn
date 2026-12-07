@@ -60,6 +60,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --workload permute --sweep
 
+# Compare HotSpot, GraalVM CE JIT, Serial/G1 Native Image and native agentlang
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/graal_bench.py /opt/awfy --cpu 5 > graal-run.json
+
 # Run the AWFY Storage allocation benchmark across all 7 languages on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/storage_bench.py /opt/awfy --cpu 5
@@ -104,6 +108,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters
 
+# Run dense GEMM, FFT and software graphics across all ten implementations
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/numeric/bench.py --cpu 5 --rounds 1 > numeric-run.json
+
 # Run sustained HTTP/1.1 load and tail latency across all implementations
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/http_load_bench.py --cpu 5 > http-load.json
@@ -135,3 +143,14 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/sysio_bench.py --cpu 5 > sysio.json
 ```
+
+## Native portability image
+
+Use `run.sh --portable` on x86-64 or ARM64 Linux for the steady-state and AWFY
+kernel benchmarks. The portable Debian image installs GCC, Clang, C++, Rust,
+Zig, Go, OpenJDK, Node.js, TypeScript and CPython on both architectures. It
+builds the verified C fixture emitter in the container before timing. The
+full Arch image handles `run.sh test` and the broader adapter suite on x86-64.
+
+See the [history and portability commands](../README.md#benchmark-history-and-native-arm64-measurements)
+to capture, publish and compare the measurements.

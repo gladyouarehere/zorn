@@ -11,6 +11,29 @@
 
 #include "xvfb-window.h"
 
+/* CLOCK_MONOTONIC is system-wide, so these readings compare directly with the benchmark's
+ * time.monotonic_ns(), the window and sound provider traces and the host's step timing. */
+static unsigned long long monotonic_ns(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (unsigned long long)t.tv_sec * 1000000000ull + (unsigned long long)t.tv_nsec;
+}
+
+/* With --timestamps as the last argument, a successful key or pixel command prints one JSON
+ * object of monotonic nanosecond readings: key {"inject_ns", "synced_ns"} brackets the XTest
+ * press and release from just before the press request until XSync returned; pixel
+ * {"first_probe_ns", "last_miss_ns", "observed_ns", "probes"} gives the start of the first
+ * probe, the end of the last probe that did not match (null when the first one matched) and
+ * the end of the probe that read the expected pixel. */
+static int timestamps_flag(int argc, char **argv, int fixed)
+{
+    return argc == fixed + 1 && !strcmp(argv[fixed], "--timestamps");
+}
+
+/* The probe readings of one wait for --timestamps; last_miss stays 0 when the first probe matched. */
+typedef struct { unsigned long long first, last_miss, observed; int probes; } probe_times_t;
+
 #define TILES_X 16
 #define TILES_Y 12
 
@@ -76,16 +99,26 @@ static int read_tiles(Display *display, Window window, unsigned long tiles[TILES
 }
 
 /* Wait until the shown tiles match: one tile (count 1) or the whole frame. */
-static int wait_tiles(Display *display, Window window, int x, int y, const unsigned long *expected, int count)
+static int wait_tiles(Display *display, Window window, int x, int y, const unsigned long *expected, int count,
+                      probe_times_t *times)
 {
     unsigned long tiles[TILES_Y][TILES_X];
     for (int i = 0; i < 5000; ++i) {
+        if (times) {
+            unsigned long long probe = monotonic_ns();
+            if (!times->first) times->first = probe;
+            ++times->probes;
+        }
         if (find_xvfb_window(display, window, 320, 240) == window && read_tiles(display, window, tiles, 0)) {
             int same = 1;
             if (count == 1) same = tiles[y][x] == expected[0];
             else for (int t = 0; t < count; ++t) same &= tiles[t / TILES_X][t % TILES_X] == expected[t];
-            if (same) return 1;
+            if (same) {
+                if (times) times->observed = monotonic_ns();
+                return 1;
+            }
         }
+        if (times) times->last_miss = monotonic_ns();
         nanosleep(&(const struct timespec){.tv_nsec = 1000000}, NULL);
     }
     if (find_xvfb_window(display, window, 320, 240) == window && read_tiles(display, window, tiles, 0)) {
@@ -112,14 +145,19 @@ static int sample(Display *display, Window window)
     return 1;
 }
 
-static int send_key(Display *display, Window window, const char *name)
+/* STAMPS, if given, receives the monotonic times just before the press and after XSync returned. */
+static int send_key(Display *display, Window window, const char *name, unsigned long long stamps[2])
 {
     KeyCode key = XKeysymToKeycode(display, XStringToKeysym(name));
     if (window == None || find_xvfb_window(display, window, 320, 240) != window || key == 0) return 0;
     xvfb_x_error = 0;
     XSetInputFocus(display, window, RevertToPointerRoot, CurrentTime);
+    /* Xlib buffers the focus and key requests until XSync flushes them, so the press
+     * reaches the server only after this reading. */
+    if (stamps) stamps[0] = monotonic_ns();
     int ok = XTestFakeKeyEvent(display, key, True, 0) && XTestFakeKeyEvent(display, key, False, 0);
     XSync(display, False);
+    if (stamps) stamps[1] = monotonic_ns();
     return ok && !xvfb_x_error;
 }
 
@@ -130,7 +168,7 @@ static int watch(Display *display, Window window)
         if (strcmp(line, "sample\n") == 0) {
             if (!sample(display, window)) puts("error");
         } else if (sscanf(line, "key %31s %c", key, &extra) == 1) {
-            puts(send_key(display, window, key) ? "ok" : "error");
+            puts(send_key(display, window, key, NULL) ? "ok" : "error");
         } else {
             puts("error");
         }
@@ -161,29 +199,38 @@ int main(int argc, char **argv)
             if (window != None) { printf("%lu\n", window); ok = 1; break; }
             nanosleep(&(const struct timespec){.tv_nsec = 50000000}, NULL);
         }
-    } else if (!strcmp(argv[3], "key") && argc == 6) {
+    } else if (!strcmp(argv[3], "key") && (argc == 6 || timestamps_flag(argc, argv, 6))) {
         Window window = (Window)strtoul(argv[4], NULL, 10);
-        ok = send_key(display, window, argv[5]);
+        unsigned long long stamps[2] = {0, 0};
+        ok = send_key(display, window, argv[5], stamps);
+        if (ok && argc == 7) printf("{\"inject_ns\":%llu,\"synced_ns\":%llu}\n", stamps[0], stamps[1]);
     } else if (!strcmp(argv[3], "watch") && argc == 5) {
         Window window = (Window)strtoul(argv[4], NULL, 10);
         if (window != None) ok = watch(display, window);
     } else if (!strcmp(argv[3], "sample") && argc == 5) {
         Window window = (Window)strtoul(argv[4], NULL, 10);
         if (window != None) ok = sample(display, window);
-    } else if (!strcmp(argv[3], "pixel") && argc == 8) {
+    } else if (!strcmp(argv[3], "pixel") && (argc == 8 || timestamps_flag(argc, argv, 8))) {
         /* pixel XID X Y COLOR: wait until tile X,Y shows COLOR (a name or #rrggbb). */
         Window window = (Window)strtoul(argv[4], NULL, 10);
         int x = atoi(argv[5]), y = atoi(argv[6]);
         unsigned long expected;
+        probe_times_t times = {0, 0, 0, 0};
         if (window != None && x >= 0 && x < TILES_X && y >= 0 && y < TILES_Y && parse_color(argv[7], &expected))
-            ok = wait_tiles(display, window, x, y, &expected, 1);
+            ok = wait_tiles(display, window, x, y, &expected, 1, &times);
+        if (ok && argc == 9) {
+            char miss[24] = "null";
+            if (times.last_miss) snprintf(miss, sizeof miss, "%llu", times.last_miss);
+            printf("{\"first_probe_ns\":%llu,\"last_miss_ns\":%s,\"observed_ns\":%llu,\"probes\":%d}\n",
+                   times.first, miss, times.observed, times.probes);
+        }
     } else if (!strcmp(argv[3], "frame") && argc == 5 + TILES_X * TILES_Y) {
         /* frame XID COLOR...: wait until every tile, row by row, shows its color. */
         Window window = (Window)strtoul(argv[4], NULL, 10);
         unsigned long expected[TILES_X * TILES_Y];
         ok = window != None;
         for (int t = 0; ok && t < TILES_X * TILES_Y; ++t) ok = parse_color(argv[5 + t], &expected[t]);
-        if (ok) ok = wait_tiles(display, window, 0, 0, expected, TILES_X * TILES_Y);
+        if (ok) ok = wait_tiles(display, window, 0, 0, expected, TILES_X * TILES_Y, NULL);
     }
     XCloseDisplay(display);
     if (!ok) fputs("game window, input, or pixel did not match\n", stderr);

@@ -177,11 +177,7 @@ AL_SERVICE int al_resources_poll_collect(al_resources_t *t, uint64_t now)
         }
     }
     if (have_fds) {
-#ifdef __linux__
-        long n = syscall(SYS_poll, fds, AL_POLL_LIMIT, 0);
-#else
-        int n = poll(fds, AL_POLL_LIMIT, 0);
-#endif
+        long n = AL_SYS_POLL(fds, AL_POLL_LIMIT, 0);
         if (n < 0) {
             int error = errno;
             if (error != EINTR) t->poll.error = error;

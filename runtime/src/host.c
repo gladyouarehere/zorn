@@ -113,7 +113,8 @@ struct al_host {
     size_t method_count, method_cap;
 
     bool scheduled_step_started;
-    uint64_t prev_step_start, last_step_ns, max_step_ns, total_step_ns, timed_steps;
+    /* prev_step_start and last_step_end bracket the most recent step on CLOCK_MONOTONIC. */
+    uint64_t prev_step_start, last_step_end, last_step_ns, max_step_ns, total_step_ns, timed_steps;
 
     _Atomic uint64_t step_started;
     _Atomic bool exit_requested;
@@ -1164,6 +1165,7 @@ static void run_step(al_host_t *host, const code_t *code, inst_t *inst, double d
     call_t c = {.state = inst->state, .dt = dt};
     host->prev_step_start = now_ns();
     invoke(host, code, inst->domain, call_step, &c, deadline_ms, r);
+    host->last_step_end = now_ns();
     step_timing(host, r->elapsed_ns);
     if (r->kind == AL_GUARD_OK) inst->tick++;
 }
@@ -1940,6 +1942,8 @@ static void m_inspect(al_host_t *host, const al_host_req_t *req, al_host_reply_t
          kv_u64(j, "steps", host->timed_steps) && kv_u64(j, "last_step_ns", host->last_step_ns) &&
          kv_u64(j, "avg_step_ns", host->timed_steps ? host->total_step_ns / host->timed_steps : 0) &&
          kv_u64(j, "max_step_ns", host->max_step_ns) &&
+         kv_u64(j, "last_step_start_ns", host->timed_steps ? host->prev_step_start : 0) &&
+         kv_u64(j, "last_step_end_ns", host->timed_steps ? host->last_step_end : 0) &&
          kv_u64(j, "step_deadline_ms", host->cfg.step_deadline_ms) && al_json_object_end(j);
     size_t total = al_domain_bytes(host->live.domain);
     ok = ok && al_json_key(j, "memory") && al_json_object_begin(j) &&

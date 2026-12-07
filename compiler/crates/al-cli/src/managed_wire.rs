@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json, value::RawValue};
 use sha2::{Digest, Sha256};
 
 use crate::managed_transfer::{Artifact, Chunk, Empty, GetChunk, NextOffset, PutChunk, PutStatus, Sealed, TransferId, TransferRef};
+use crate::navigation_index::{self as navigation, QueryError};
 
 pub const VERSION: u64 = 2;
 /// Maximum request bytes before LF, also the maximum UTF-8 bytes of a canonical program.
@@ -414,6 +415,48 @@ pub struct RestartResult {
     pub status: ServiceStatus,
 }
 
+/// The params of agent `navigate` (§8.8.3): exactly one complete §8.8 request, kept as the
+/// received JSON text. Decoding checks the shape (schema, members, kinds, page bounds) before
+/// anything is dispatched; the base is compared by the serving view under its mutation gate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NavigationRequest(String);
+
+impl NavigationRequest {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for NavigationRequest {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let raw = Box::<RawValue>::deserialize(d)?;
+        let text = raw.get();
+        // No live base is consulted here: any base of the right shape passes, and a stale one is
+        // the serving view's refusal. A visual query is well formed and refused by authorization.
+        let shape = navigation::Base { target: "-".into(), generation: 0, ir_hash: "0".repeat(64), commit_id: None };
+        match navigation::precheck(text.as_bytes(), &shape) {
+            Err(QueryError::Refused(r)) if r.code == "E_BAD_REQUEST" => {
+                Err(serde::de::Error::custom("not a well-formed agentlang.navigation/v1 request"))
+            }
+            _ => Ok(Self(text.to_owned())),
+        }
+    }
+}
+
+impl Serialize for NavigationRequest {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let raw: &RawValue = serde_json::from_str(&self.0).map_err(serde::ser::Error::custom)?;
+        raw.serialize(s)
+    }
+}
+
+/// Agent `navigation_base {}`: the published §8.8 base of the stream's one cell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NavigationBaseResult {
+    pub base: navigation::Base,
+}
+
 // Keep routing and the expected success shape together. An unlisted method never produces a call.
 macro_rules! endpoint {
     ($method:ident, $result:ident, { $($name:literal => $variant:ident($params:ty) -> $output:ty),+ $(,)? }) => {
@@ -457,6 +500,8 @@ endpoint!(AgentMethod, AgentResult, {
     "verify" => Verify(VerifyParams) -> VerifyResult,
     "submit" => Submit(SubmitParams) -> Receipt,
     "proposal" => Proposal(ProposalParams) -> Receipt,
+    "navigation_base" => NavigationBase(EmptyParams) -> NavigationBaseResult,
+    "navigate" => Navigate(NavigationRequest) -> Value,
 });
 
 endpoint!(OperatorMethod, OperatorResult, {
@@ -553,6 +598,8 @@ endpoint!(AgentMethod3, AgentResult3, {
     "put_status" => PutStatus(TransferRef) -> PutStatus,
     "put_seal" => PutSeal(TransferRef) -> Sealed,
     "transfer_close" => TransferClose(TransferRef) -> Empty,
+    "navigation_base" => NavigationBase(EmptyParams) -> NavigationBaseResult,
+    "navigate" => Navigate(NavigationRequest) -> Value,
 });
 
 endpoint!(OperatorMethod3, OperatorResult3, {

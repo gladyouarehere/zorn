@@ -50,6 +50,18 @@ Expected states, FIFO orders and hashes come from the independent oracle in `tes
 
 `projects` and `array_extents` remain independent controls with hand-written params.
 
+`navigation` covers delegated navigation ([DESIGN.md §8.8.3](../../../DESIGN.md#883-delegated-managed-navigation-a93), [`navigation.py`](navigation.py)) on the counter seed. The agent holds nothing but its delegated stream. It observes the published base with `navigation_base`, locates `counter.step` with a `symbols` query, reads exactly that declaration in 16-byte `snippet` pages and its field writers with `accesses`, then edits it through the ordinary exact-base `verify` and `submit`. The scenario checks:
+
+- the distinct operator and agent UIDs, and that the agent UID can list or read none of the operator's directories, socket, store, logs or seed;
+- the base against `inspect`: one published commit and IR, and an opaque target;
+- pages that reassemble exactly the declaration of the `source` reply of the same commit, and `no_match` for another cell's definition;
+- `E_NAVIGATION_DENIED` for a frame query, without a live base. Unbound mutation fields, an oversized page and another schema are refused locally (exit 2) and by the endpoint (`invalid_params`). There is no `exec`, `eval`, `call`, `tick`, `apply` or operator method on the stream;
+- neither journal changes and no reply contains a private path;
+- after the commit, the old base is `E_NAVIGATION_STALE_BASE` with both bases, the new base serves the committed declaration, and the old pair cannot submit;
+- a probation rollback, a pending capability request and an oversized submit leave the base answering unchanged;
+- a same-IR repair and an operator `restart` each make the old base stale: the repair through a new `commit_id` with the same `ir_hash`, the relaunch through a new target for the same commit;
+- an oversized navigation line is refused without correlation.
+
 The JSON report lists each completed scenario under `scenarios`.
 
 Each invocation emits one JSON report with `ok`, `host`, the names and count of passed checks, and an error on failure. Missing isolation or an unqualified host fails the gate; nothing is counted as skipped. Standalone `make test-e2e` does not run this gate.

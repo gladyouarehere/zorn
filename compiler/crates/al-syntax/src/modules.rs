@@ -202,7 +202,8 @@ struct Parsed {
 /// Modules come first, each once, in depth-first post-order of the import declarations in member
 /// order; the root's own declarations follow. An erroneous graph yields diagnostics but no tree.
 pub fn parse_modules(units: &[ProjectUnit], root: usize) -> (Option<Program>, Vec<Diagnostic>) {
-    let mut graph = Graph { units, parsed: vec![None; units.len()], active: Vec::new(), order: Vec::new(),
+    let mut graph = Graph { units, parsed: vec![None; units.len()], active: Vec::new(),
+        active_position: vec![None; units.len()], order: Vec::new(),
         diagnostics: Vec::new() };
     graph.visit(root);
     if !graph.diagnostics.is_empty() { return (None, graph.diagnostics); }
@@ -233,14 +234,34 @@ pub fn parse_modules(units: &[ProjectUnit], root: usize) -> (Option<Program>, Ve
 struct Graph<'u> {
     units: &'u [ProjectUnit],
     parsed: Vec<Option<Parsed>>,
-    active: Vec<usize>,
+    active: Vec<(usize, usize)>,
+    active_position: Vec<Option<usize>>,
     order: Vec<usize>,
     diagnostics: Vec<Diagnostic>,
 }
 
 impl Graph<'_> {
-    fn visit(&mut self, unit: usize) {
-        self.active.push(unit);
+    fn visit(&mut self, root: usize) {
+        self.push(root);
+        while let Some((unit, next_import)) = self.active.last_mut() {
+            let unit = *unit;
+            let imports = &self.parsed[unit].as_ref().expect("active project is parsed").imports;
+            if let Some(&(_, library)) = imports.get(*next_import) {
+                *next_import += 1;
+                if self.parsed[library].is_none() {
+                    self.push(library);
+                }
+            } else {
+                self.active.pop();
+                self.active_position[unit] = None;
+                if unit != root { self.order.push(unit); }
+            }
+        }
+    }
+
+    fn push(&mut self, unit: usize) {
+        self.active_position[unit] = Some(self.active.len());
+        self.active.push((unit, 0));
         let mut fragments = Vec::new();
         let mut errors = false;
         for (label, bytes) in &self.units[unit].members {
@@ -257,38 +278,34 @@ impl Graph<'_> {
         if !errors {
             let available: Vec<(&str, usize)> = self.units[unit].libraries.iter()
                 .filter_map(|&lib| Some((self.units[lib].name.as_deref()?, lib))).collect();
+            let mut by_name = HashMap::with_capacity(available.len());
+            for &(name, lib) in &available { by_name.entry(name).or_insert(lib); }
+            let mut seen = HashSet::new();
             for fragment in &fragments {
                 let FileKind::Program(items) = &fragment.kind else { continue };
                 for item in items {
                     let ItemKind::Import(name) = &item.kind else { continue };
                     let span = item.diagnostic_span();
-                    let Some(&(_, lib)) = available.iter().find(|(n, _)| n == name) else {
+                    let Some(&lib) = by_name.get(name.as_str()) else {
                         let names: Vec<&str> = available.iter().map(|(n, _)| *n).collect();
                         self.diagnostics.push(diagnostic("E_IMPORT_MISSING", span,
                             format!("No library named {name} is listed by this project"),
                             json!({"module": name, "available": names})));
                         continue;
                     };
-                    if let Some(position) = self.active.iter().position(|&u| u == lib) {
+                    if let Some(position) = self.active_position[lib] {
                         let mut cycle: Vec<&str> = self.active[position..].iter()
-                            .map(|&u| self.units[u].name.as_deref().unwrap_or("")).collect();
+                            .map(|&(u, _)| self.units[u].name.as_deref().unwrap_or("")).collect();
                         cycle.push(name);
                         self.diagnostics.push(diagnostic("E_IMPORT_CYCLE", span,
                             format!("Importing {name} forms a cycle: {}", cycle.join(" -> ")), json!({"cycle": cycle})));
                         continue;
                     }
-                    if !imports.iter().any(|(n, _)| n == name) { imports.push((name.clone(), lib)); }
+                    if seen.insert(lib) { imports.push((name.clone(), lib)); }
                 }
             }
         }
-        for &(_, lib) in &imports {
-            if self.parsed[lib].is_none() && !self.active.contains(&lib) && !self.order.contains(&lib) {
-                self.visit(lib);
-            }
-        }
-        self.active.pop();
         self.parsed[unit] = Some(Parsed { fragments, imports });
-        if !self.active.is_empty() { self.order.push(unit); }
     }
 }
 

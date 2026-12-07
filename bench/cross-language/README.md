@@ -1,6 +1,17 @@
 # Cross-language kernel benchmarks
 
-The main runner compares four workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript, Lua, Python and Ruby kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, CD, Havlak, DeltaBlue, memory, word count and loopback HTTP.
+The [dense numeric and graphics suite](numeric/README.md) compares matrix
+multiplication, FFT, sphere raytracing and triangle rasterization across ten
+implementations, with independent numerical and framebuffer checks. A
+[single-round verification run](numeric-verification-run.json) records all
+production sizes on one CPU; repeat it for more stable comparisons.
+In that container, GCC's `-fopt-info-vec-optimized` reports 16-byte vectors
+for the C GEMM inner loop at `-O2 -ffp-contract=off`. A diagnostic compile
+of the generated agentlang workload with the same optimization and floating
+point settings reports no vectorized loop. This does not isolate the effect of
+any single bounds check or safepoint.
+
+The main runner compares four workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript, Lua, Python and Ruby kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, Bounce, NBody, Richards, CD, Havlak, DeltaBlue, memory, word count and loopback HTTP.
 
 For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
 and 100 MiB, see the [word-count benchmark](word_count/README.md).
@@ -51,6 +62,33 @@ The runner builds before timing and rotates all available implementations over b
 The JSON records the Zig version, target and compiler flags, source digests, and separate samples for both modes.
 
 The JSON reports `agentlang_c_ratio` for each workload: agentlang built with GCC or Clang at `-O2` divided by its same-compiler C baseline at `-O2` and separately at `-O3`. Ratios greater than one mean agentlang took longer. `-O3` is an optimization reference, not the backend's shipping optimization level.
+
+### Hardware counters
+
+```sh
+bench/docker/run.sh --cpu 5 --pmu -- \
+  python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --pmu --workload sieve > sieve-pmu.json
+```
+
+The runner's `--pmu` opts into Linux hardware counters for agentlang and the C,
+C++, Rust and Zig variants run through `bench_host step` or `ref`. Counters
+count user-space activity on the benchmark thread. The host reads each open
+counter once before the start timestamp and once after the end timestamp of
+each batch. Warmup and the checksum checks fall outside the snapshots.
+
+Each measured point includes a `pmu` entry for every variant. For instrumented
+variants, `batches` tracks the timing samples in round order, and
+`available_batches` counts usable samples for each metric. Each event reports a
+raw batch delta, enabled and running nanoseconds, and a `scaled` estimate
+equal to `raw * enabled_ns / running_ns`. IPC divides scaled instructions by
+scaled cycles when both counts are available and cycles are nonzero.
+`conditional_branches` uses a model-specific retired conditional branch event
+on supported Intel and AMD Zen CPUs with single-CPU affinity. `branch_misses`
+uses Linux's generic retired branch misprediction counter. `l1d_loads`,
+`l1d_load_misses` and `llc_load_misses` use the PMU's read-side cache events.
+An event can be `null` due to kernel permissions, missing PMU support, or no
+counter runtime during the batch. Go, Python, Java and script variants have a
+`null` PMU entry because their timing adapters run separately.
 
 ### Multi-size scaling
 
@@ -139,7 +177,53 @@ measures matched implementations at 6, 7 and 8 elements (8,660, 69,281 and
 batch checks the count before warmup and after timing. The Go, Java, JavaScript,
 TypeScript, Lua, Python and Ruby drivers check every invocation.
 
-### Java
+### GraalVM JIT and Native Image
+
+`graal_bench.py` compares zero-GC agentlang, OpenJDK HotSpot, GraalVM Community
+JIT, and Native Image with Serial and G1. It runs the Sieve, Queens and Mandelbrot
+kernels above using the matched Java adapter, the multilingual fixture from
+`application_bench.py` through the shipped word-count algorithm, and the
+three-byte HTTP/1.1 response from the loopback HTTP suite. The HTTP comparison
+uses one client, one server worker, and a new connection per request.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/graal_bench.py /opt/awfy --cpu 5 > graal-run.json
+```
+
+The shared image provides GraalVM CE for the JIT and Serial Native Image, and
+Oracle GraalVM for G1 Native Image. The two AOT variants use different GraalVM
+editions. The [Native Image GC documentation](https://www.graalvm.org/jdk25/reference-manual/native-image/optimizations-and-performance/MemoryManagement/)
+describes their collector availability. Outside the shared image, set
+`GRAALVM_HOME` and `GRAALVM_G1_HOME` or pass `--graalvm` and `--g1-graalvm`.
+Each installation is optional. An explicitly configured toolchain must build
+and run successfully. OpenJDK supplies the shared Java class files.
+
+Each round starts a fresh process for each mode and rotates execution order.
+`cold_process_ns` measures wall time from launch through the first checked
+output. HTTP also reports `cold_startup_ns` through the server-ready line. The
+word-count worker opens the same tmpfs input and writes a full frequency table
+on each request, with a fresh scanner or map each time. This measures file I/O
+with page cache and includes the local pipe transfer. HTTP measures each
+request through receipt of its body and checks status, version, content length,
+connection closure, body bytes, and server counters. The kernel adapters
+check each invocation against the shared numerical oracle.
+
+The report includes the warmup curve where timed and all individual samples
+after the fixed warmup budget. `warmup_stable` compares the last three 50-call
+window medians, with a 10% tolerance. It is a heuristic for interpreting JIT
+results and is null when fewer than 150 warmup calls were recorded. Agentlang
+kernel warmup runs without per-call timing. Process peak RSS covers the
+complete run, including startup, warmup, and runtime overhead. The report
+records exact SDK versions, JVM and Native Image flags, build time, builder
+peak RSS, and executable size for the image containing all five workloads.
+
+`native_image_over_agentlang` divides the same-workload Native Image medians
+by the agentlang medians for startup latency, peak RSS, and warm invocation or
+request latency. Ratios above one indicate higher time or memory use for
+Native Image. Each ratio reflects the recorded collector, workload, and CPU.
+
+### OpenJDK HotSpot warmup in the main runner
 
 Each Java sample is a fresh JVM. The report keeps three views separate in each workload's `java` object:
 
@@ -300,6 +384,25 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/towers_bench.py 
 Each arena starts empty, grows to hold 14 nodes, and uses checked generational handles for the pile heads and disk links. The C++ and Rust slabs use separate slot and generation buffers, growing from 8 to 16 slots. All three arena kernels drain the final piles in order, free each disk, and check that zero live slots remain before the arena is destroyed. Timings include construction, moves, validation and explicit arena teardown. The managed runtimes schedule reclamation independently. The agentlang timer also includes guarded cell dispatch.
 
 The runner builds all variants before timing, rotates the order across forward and reverse rounds, and records individual invocation latencies and process peak RSS. The default 18 rounds cover both rotations for all nine variants. Java uses the same warmup heuristic and telemetry as Storage.
+
+### Bounce
+
+`bounce_bench.py` advances 100 balls for 50 ticks. Each invocation starts the
+upstream JenkinsRandom LCG at seed 74755 and advances it with
+`(seed * 1309 + 13849) & 65535`. A ball that crosses both walls on the same
+tick counts once. The runner validates **1,331 bounces** before steady-state
+timing and after every one-invocation timed sample.
+
+The comparison uses pinned upstream C++, Java, JavaScript on Node.js and Python,
+plus agentlang, Rust, matched C++ and a Go port. Agentlang uses a local fixed array
+of signed 32-bit ball records and the standard checked build, including array
+bounds checks, checked arithmetic and safepoints. The matched C++, Rust and Go
+ports use the same fixed-array layout. Timings include ball initialization and
+all 50 ticks. Agentlang timings also include guarded dispatch.
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/bounce_bench.py /opt/awfy --cpu 5
+```
 
 ### NBody
 

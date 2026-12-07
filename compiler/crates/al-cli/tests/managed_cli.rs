@@ -227,3 +227,290 @@ fn roles_and_explicit_addresses_never_fall_back_to_discovery() {
     assert_eq!(reply["result"]["status"], "starting");
     job.join().unwrap();
 }
+
+mod streaming {
+    use super::*;
+    use std::fs;
+    use al_cli::managed_transfer::{Artifact, CHUNK_MAX, Chunk};
+
+    const HANDLE: &str = "11111111111111111111111111111111";
+    const COMMIT: u64 = u64::MAX - 1;
+    const NONCE: &str = "22222222222222222222222222222222";
+
+    fn read(server: &mut BufReader<UnixStream>, version: u64, method: &str) -> (Value, Value) {
+        let line = al_cli::managed_wire::read_request_line(server).unwrap().unwrap();
+        let req: Value = serde_json::from_slice(&line).unwrap();
+        assert_eq!(req["v"], version);
+        assert_eq!(req["method"], method);
+        (req["id"].clone(), req["params"].clone())
+    }
+
+    fn send(server: &mut BufReader<UnixStream>, version: u64, id: Value, mut reply: Value) {
+        reply["v"] = json!(version);
+        reply["id"] = id;
+        writeln!(server.get_mut(), "{reply}").unwrap();
+    }
+
+    fn ok(server: &mut BufReader<UnixStream>, id: Value, result: Value) {
+        send(server, 3, id, json!({"ok": true, "result": result}));
+    }
+
+    fn negotiate(server: &mut BufReader<UnixStream>) {
+        let (id, params) = read(server, 2, "negotiate");
+        assert_eq!(params, json!({"versions": [3]}));
+        send(server, 2, id, json!({"ok": true, "result": {"version": 3}}));
+    }
+
+    fn close(server: &mut BufReader<UnixStream>) {
+        let (id, params) = read(server, 3, "transfer_close");
+        assert_eq!(params, json!({"transfer_id": HANDLE}));
+        ok(server, id, json!({}));
+    }
+
+    fn chunks_down(server: &mut BufReader<UnixStream>, bytes: &[u8]) {
+        let mut offset = 0;
+        for chunk in bytes.chunks(CHUNK_MAX as usize) {
+            let (id, params) = read(server, 3, "get_chunk");
+            assert_eq!(params, json!({"transfer_id": HANDLE, "offset": offset, "length": chunk.len()}));
+            ok(server, id, json!(Chunk::new(offset, chunk)));
+            offset += chunk.len() as u64;
+        }
+    }
+
+    fn chunks_up(server: &mut BufReader<UnixStream>, bytes: &[u8], hash: &str) {
+        let (id, params) = read(server, 3, "patch_open");
+        let patch = Artifact::of(bytes);
+        assert_eq!(params, json!({"base_commit": COMMIT, "base_ir_hash": hash, "patch": patch}));
+        ok(server, id, json!({"transfer_id": HANDLE}));
+        let mut offset = 0;
+        for expected in bytes.chunks(CHUNK_MAX as usize) {
+            let (id, params) = read(server, 3, "put_chunk");
+            assert_eq!(params["transfer_id"], HANDLE);
+            assert_eq!(params.as_object().unwrap().len(), 2);
+            let chunk: Chunk = serde_json::from_value(params["chunk"].clone()).unwrap();
+            assert_eq!(chunk.offset, offset);
+            assert_eq!(&chunk.decode().unwrap(), expected);
+            offset += chunk.length;
+            ok(server, id, json!({"next_offset": offset}));
+        }
+        let (id, params) = read(server, 3, "put_seal");
+        assert_eq!(params, json!({"transfer_id": HANDLE}));
+        ok(server, id, json!({"artifact": patch}));
+    }
+
+    fn dir(suffix: &str) -> Dir {
+        let dir = Dir(std::env::temp_dir().join(format!("al-cli-wire3-{}-{suffix}", std::process::id())));
+        fs::DirBuilder::new().mode(0o700).create(&dir.0).unwrap();
+        dir
+    }
+
+    #[test]
+    fn exact_source_offline_prepare_and_retry_of_a_large_escaped_patch() {
+        let dir = dir("handoff");
+        let source_member = dir.0.join("original.al");
+        let pristine = dir.0.join("authorized.alproj");
+        let base_path = dir.0.join("base.al");
+        let reply_path = dir.0.join("reply.json");
+        let edited = dir.0.join("edited.al");
+        let patch_path = dir.0.join("patch.al");
+        let seed = include_str!("../../../../tests/projects/work_queue/expected.al");
+        // Put a multibyte scalar across the exact first transport boundary.
+        let first = format!("// {}𐐷\n", "x".repeat(CHUNK_MAX as usize - 4));
+        let base_doc = format!("/// {}\n", r#"é "\\""#.repeat(16)).repeat(11_000);
+        let seed = format!("{first}{seed}").replacen("fn queue_pop(", &format!("{base_doc}fn queue_pop("), 1);
+        fs::write(&source_member, seed).unwrap();
+        fs::write(&pristine, r#"{"format":"agentlang.project/v1","sources":["original.al"]}"#).unwrap();
+        let packed = cli(&["pack", pristine.to_str().unwrap()], None, "", None, 0);
+        let bytes = packed["result"]["text"].as_str().unwrap().as_bytes();
+        assert!(bytes.len() > REQUEST_LINE_LIMIT);
+        assert!(std::str::from_utf8(&bytes[..CHUNK_MAX as usize]).is_err());
+        let hash = packed["result"]["ir_hash"].as_str().unwrap();
+        let artifact = Artifact::of(bytes);
+
+        let (client, mut server) = pair();
+        thread::scope(|scope| {
+            let job = scope.spawn(|| {
+                negotiate(&mut server);
+                let (id, params) = read(&mut server, 3, "source_open");
+                assert_eq!(params, json!({}));
+                ok(&mut server, id, json!({"transfer_id": HANDLE, "artifact": artifact, "commit_id": COMMIT, "ir_hash": hash}));
+                chunks_down(&mut server, bytes);
+                close(&mut server);
+            });
+            let result = cli(&["managed", "source", "--wire", "3", "--out", base_path.to_str().unwrap()],
+                Some(&client), "{}", Some(&dir.0), 0);
+            job.join().unwrap();
+            assert_eq!(result["result"], json!({"format": "agentlang.managed-source/v3",
+                "commit_id": COMMIT, "ir_hash": hash, "artifact": artifact}));
+            assert_eq!(fs::read(&base_path).unwrap(), bytes);
+            fs::write(&reply_path, result.to_string()).unwrap();
+        });
+
+        let new_doc = format!("/// {}\n", r#"Grüße 𐐷 "\\""#.repeat(16)).repeat(8_000);
+        let edit = packed["result"]["text"].as_str().unwrap().replacen(&base_doc, &new_doc, 1);
+        assert!(edit.contains("Grüße"));
+        fs::write(&edited, edit).unwrap();
+        let prepared = cli(&["prepare", reply_path.to_str().unwrap(), pristine.to_str().unwrap(), edited.to_str().unwrap(),
+            "--base-source", base_path.to_str().unwrap(), "--patch-out", patch_path.to_str().unwrap(), "--nonce", NONCE],
+            None, "", Some(&dir.0), 0);
+        let patch = fs::read_to_string(&patch_path).unwrap();
+        assert!(patch.len() > REQUEST_LINE_LIMIT);
+        assert!(serde_json::to_string(&patch).unwrap().len() > patch.len() + (200 << 10));
+        let input = prepared.to_string();
+        let expected = SubmitParams { base_commit: COMMIT, base_ir_hash: hash.parse().unwrap(),
+            nonce: NONCE.parse().unwrap(), source: patch.clone() }.proposal_id("work_queue");
+
+        // A live head can have the same IR hash but a different commit.
+        let (client, mut server) = pair();
+        thread::scope(|scope| {
+            let job = scope.spawn(|| {
+                negotiate(&mut server);
+                chunks_up(&mut server, patch.as_bytes(), hash);
+                let (id, params) = read(&mut server, 3, "verify");
+                assert_eq!(params, json!({"transfer_id": HANDLE}));
+                send(&mut server, 3, id, json!({"ok": false, "error": {
+                    "code": "E_PATCH_STALE_BASE", "message": "stale", "details": {
+                        "base_commit": COMMIT, "commit_id": u64::MAX, "base_ir_hash": hash, "ir_hash": hash
+                    }
+                }}));
+                close(&mut server);
+            });
+            let result = cli(&["managed", "verify", "--wire", "3", "--in", patch_path.to_str().unwrap()],
+                Some(&client), &prepared["result"].to_string(), Some(&dir.0), 4);
+            job.join().unwrap();
+            assert_eq!(result["error"]["details"]["commit_id"], u64::MAX);
+            assert_eq!(result["error"]["details"]["base_commit"], COMMIT);
+        });
+
+        // Simulate a reply lost after commit. A fresh stream gets the identical upload and nonce,
+        // and returns the original receipt even though that base is now stale.
+        for lost in [true, false] {
+            let (client, mut server) = pair();
+            thread::scope(|scope| {
+                let job = scope.spawn(|| {
+                    negotiate(&mut server);
+                    chunks_up(&mut server, patch.as_bytes(), hash);
+                    let (id, params) = read(&mut server, 3, "inspect");
+                    assert_eq!(params, json!({}));
+                    ok(&mut server, id, json!({"cell": "work_queue", "status": "ready"}));
+                    let (id, params) = read(&mut server, 3, "submit");
+                    assert_eq!(params, json!({"transfer_id": HANDLE, "nonce": NONCE}));
+                    if lost {
+                        server.get_mut().shutdown(std::net::Shutdown::Both).unwrap();
+                    } else {
+                        ok(&mut server, id, json!({"status": "committed", "proposal_id": expected,
+                            "commit_id": u64::MAX, "generation": 2}));
+                        close(&mut server);
+                    }
+                });
+                let result = cli(&["managed", "submit", "--wire", "3", "--in", patch_path.to_str().unwrap()],
+                    Some(&client), &input, Some(&dir.0), if lost { 3 } else { 0 });
+                job.join().unwrap();
+                if lost {
+                    assert_eq!(result["error"]["code"], "E_TRANSPORT");
+                    assert_eq!(result["error"]["details"]["proposal_id"], expected.as_str());
+                } else {
+                    assert_eq!(result["result"]["proposal_id"], expected.as_str());
+                    assert_eq!(result["result"]["commit_id"], u64::MAX);
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn invalid_artifacts_fail_before_use_or_publication() {
+        let dir = dir("invalid");
+        let path = dir.0.join("artifact.al");
+        let artifact = Artifact::of(b"valid");
+        let params = json!({"format":"agentlang.managed-patch/v3", "base_commit":COMMIT,
+            "base_ir_hash":"a".repeat(64), "patch":artifact, "nonce":NONCE}).to_string();
+        let upload = ["managed", "--fd", "999999", "--wire", "3", "submit", "--in", path.to_str().unwrap()];
+        for (contents, reason) in [(b"val".as_slice(), "length"), (b"other", "digest")] {
+            fs::write(&path, contents).unwrap();
+            let result = cli(&upload, None, &params, Some(&dir.0), 2);
+            assert_eq!(result["error"]["code"], "E_TRANSFER_INVALID");
+            assert_eq!(result["error"]["details"]["reason"], reason);
+        }
+
+        for (bytes, descriptor, reason) in [
+            (b"other".as_slice(), artifact, "digest"),
+            (b"\xf0\x80", Artifact::of(b"\xf0\x80"), "utf8")
+        ] {
+            let (client, mut server) = pair();
+            thread::scope(|scope| {
+                let job = scope.spawn(|| {
+                    negotiate(&mut server);
+                    let (id, _) = read(&mut server, 3, "source_open");
+                    ok(&mut server, id, json!({"transfer_id": HANDLE, "artifact": descriptor,
+                        "commit_id": COMMIT, "ir_hash": "a".repeat(64)}));
+                    chunks_down(&mut server, bytes);
+                    close(&mut server);
+                });
+                let result = cli(&["managed", "--wire", "3", "source", "--out", path.to_str().unwrap()],
+                    Some(&client), "{}", Some(&dir.0), 4);
+                job.join().unwrap();
+                assert_eq!(result["error"]["code"], "E_TRANSFER_INVALID");
+                assert_eq!(result["error"]["details"]["reason"], reason);
+                assert_eq!(fs::read(&path).unwrap(), b"other");
+                assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+            });
+        }
+    }
+
+    #[test]
+    fn operator_reviews_exact_bytes_and_approves_the_returned_intent() {
+        let dir = dir("review");
+        let socket = dir.0.join("operator.sock");
+        let output = dir.0.join("reviewed.al");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let bytes = "// héllo 𐐷 \\".repeat(15_000).into_bytes();
+        let proposal = "e".repeat(64);
+        let approval = json!({"proposal_id": proposal, "base_commit": COMMIT, "base_ir_hash": "a".repeat(64),
+            "patch": Artifact::of(&bytes), "candidate_ir_hash": "b".repeat(64), "added_caps": ["log"]});
+        thread::scope(|scope| {
+            let job = scope.spawn(|| {
+                let mut server = BufReader::new(listener.accept().unwrap().0);
+                negotiate(&mut server);
+                let (id, params) = read(&mut server, 3, "review_open");
+                assert_eq!(params, json!({"proposal_id": proposal}));
+                ok(&mut server, id, json!({"transfer_id": HANDLE, "cell": "meter", "approval": approval,
+                    "decision": "pending", "receipt": {"status": "pending", "proposal_id": proposal}}));
+                chunks_down(&mut server, &bytes);
+                close(&mut server);
+                let mut server = BufReader::new(listener.accept().unwrap().0);
+                negotiate(&mut server);
+                let (id, params) = read(&mut server, 3, "approve");
+                assert_eq!(params, json!({"approval": approval}));
+                ok(&mut server, id, json!({"status": "committed", "proposal_id": proposal,
+                    "commit_id": u64::MAX, "generation": 2}));
+            });
+            let reviewed = cli(&["operator", "--socket", socket.to_str().unwrap(), "--wire", "3",
+                "review", "--out", output.to_str().unwrap()], None, &json!({"proposal_id": proposal}).to_string(), None, 0);
+            assert!(reviewed["result"].get("transfer_id").is_none());
+            assert_eq!(reviewed["result"]["approval"], approval);
+            assert_eq!(fs::read(&output).unwrap(), bytes);
+            let result = cli(&["operator", "--socket", socket.to_str().unwrap(), "--wire", "3", "approve"],
+                None, &json!({"approval": reviewed["result"]["approval"]}).to_string(), None, 0);
+            assert_eq!(result["result"]["proposal_id"], proposal);
+            job.join().unwrap();
+        });
+    }
+
+    #[test]
+    fn legacy_peer_reports_the_required_protocol_and_low_level_verbs_are_private() {
+        let (client, mut server) = pair();
+        let job = thread::spawn(move || {
+            let (id, params) = read(&mut server, 2, "negotiate");
+            assert_eq!(params, json!({"versions": [3]}));
+            respond(&mut server, id, json!({"ok": false, "error": {"code": "E_UNKNOWN_METHOD",
+                "message": "unknown", "details": {}}}));
+        });
+        let result = cli(&["managed", "--wire", "3", "inspect"], Some(&client), "{}", None, 4);
+        job.join().unwrap();
+        assert_eq!(result["error"]["code"], "E_PROTOCOL_VERSION");
+        assert_eq!(result["error"]["details"]["supported"], json!([2]));
+        for method in ["exec", "get_chunk", "patch_open", "source_open", "approve"] {
+            cli(&["managed", "--fd", "999999", "--wire", "3", method], None, "{}", None, 2);
+        }
+    }
+}

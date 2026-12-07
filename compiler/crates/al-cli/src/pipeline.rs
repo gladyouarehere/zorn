@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use al_check::{Certificates, Options, PatchBase, PatchOutcome, Platform, verify_patch, verify_patch_with};
-use al_codegen_c::{BuildOptions, BundleReport, CodegenError, PatchBuild, build_bundle, build_bundle_preserving, build_patch_bundle, copy_atomic, write_atomic};
+use al_codegen_c::{BuildOptions, BundleReport, CodegenError, PatchBuild, build_bundle, build_bundle_preserving, build_patch_bundle};
 use al_ir::{FinalIr, Manifest, ProgramIr};
 use al_syntax::{Diagnostic, FileKind, Patch, Program, diag::Severity};
 use serde_json::{Value, json};
 
 use crate::output::{Ctx, EXIT_DIAGNOSTICS, EXIT_TARGET, Failure};
-use crate::project_input::Project;
+use crate::project_input::{self, InputBudget, Project};
 use crate::reuse_store::Store;
 
 /// A source file and the label its diagnostics carry.
@@ -84,10 +84,30 @@ fn parse_input(ctx: &mut Ctx, path: &str, mut inputs: Option<&mut Vec<(PathBuf, 
         let src = read_source_recorded(ctx, path, PathBuf::from(path), inputs)?;
         return parse(ctx, &src);
     }
-    let project = crate::project_input::read_project_recorded(path, |label, metadata| {
-        if let Some(inputs) = inputs.as_deref_mut() { inputs.push((PathBuf::from(label), metadata)); }
+    if ctx.project_input_budget.is_none() {
+        ctx.project_input_budget = Some(InputBudget::from_env()?);
+    }
+    let budget = ctx.project_input_budget.as_mut().expect("project budget initialized");
+    let project = project_input::read_with_budget(path, budget, |label, metadata| {
+        if let Some(inputs) = inputs.as_deref_mut() {
+            inputs.try_reserve(1).map_err(|e| project_input::allocation(label, e))?;
+            inputs.push((PathBuf::from(label), metadata));
+        }
+        Ok(())
     })?;
-    parse_project(ctx, &project)
+    let units = project.units;
+    drop(project.manifests);
+    let result = al_syntax::parse_modules(&units, 0);
+    if !ctx.json {
+        // Keep the original text for subsequent diagnostics without cloning valid UTF-8 members.
+        for (label, bytes) in units.into_iter().flat_map(|unit| unit.members) {
+            ctx.sources.try_reserve(1).map_err(|e| project_input::allocation(&label, e))?;
+            let source = String::from_utf8(bytes)
+                .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+            ctx.sources.insert(label, source);
+        }
+    }
+    parsed(ctx, result)
 }
 
 /// The program and every library it imports compose into one program (DESIGN.md §10.6.6); unit 0
@@ -160,51 +180,7 @@ pub fn build_file(ctx: &mut Ctx, path: &str, out_dir: &Path) -> Result<BundleRep
     build_bundle_preserving(&ir, Platform::base(), out_dir, &BuildOptions::default(), &inputs).map_err(codegen_failure)
 }
 
-/// Rebuild the program of a package from its recorded inputs (DESIGN.md §10.6.9).
-pub fn build_package(ctx: &mut Ctx, dir: &Path, out_dir: &Path) -> Result<BundleReport, Failure> {
-    let parent = out_dir.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let resolved = match out_dir.canonicalize() {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && out_dir.file_name().is_some() =>
-            parent.canonicalize().map(|p| p.join(out_dir.file_name().unwrap())),
-        result => result,
-    }.map_err(|e| Failure::io(out_dir, "resolve rebuild destination", &e))?;
-    if resolved.starts_with(dir.canonicalize().map_err(|e| Failure::io(dir, "resolve package", &e))?) {
-        return Err(Failure::usage(format!("{} is the package or lies inside it; build it elsewhere", out_dir.display()),
-            "agentlang build <package> [-o out.albundle]"));
-    }
-    let (package, project) = crate::package::read(dir)?;
-    let original = crate::package::bundle_manifest(dir)?;
-    package.verify_hashes(dir, &original.ir_hash, original.bundle_hash.as_deref().unwrap_or(""))?;
-    let ast = parse_project(ctx, &project)?;
-    let ir = check(ctx, ast)?;
-    package.verify_run_once(dir, al_ir::is_run_once(&ir.ast))?;
-    package.verify_hashes(dir, &finalize(&ir)?.ir_hash, &package.bundle_hash)?;
-    let scratch = Scratch::new("package-build")?;
-    let mut report = build(&ir, &scratch.0)?;
-    let same_profile = original.compiler_version == report.manifest.compiler_version
-        && original.target == report.manifest.target && original.build == report.manifest.build;
-    let bundle_hash = if same_profile { &report.bundle_hash } else { &package.bundle_hash };
-    package.verify_hashes(dir, &report.manifest.ir_hash, bundle_hash)?;
-    let manifest_path = scratch.0.join("manifest.json");
-    let manifest = std::fs::read(&manifest_path).map_err(|e| Failure::io(&manifest_path, "read", &e))?;
-    std::fs::create_dir_all(out_dir).map_err(|e| Failure::io(out_dir, "create", &e))?;
-    for (name, bytes) in [
-        ("generated.c", report.generated.c_source.as_bytes()),
-        ("agentlang_rt.h", al_codegen_c::RT_HEADER.as_bytes()),
-        ("ir.json", report.generated.ir_json.as_slice()),
-        ("source.al", report.generated.source.as_bytes()),
-    ] {
-        let path = out_dir.join(name);
-        write_atomic(&path, bytes).map_err(|e| Failure::io(&path, "write", &e))?;
-    }
-    let binary = out_dir.join(report.binary.file_name().unwrap());
-    copy_atomic(&report.binary, &binary).map_err(|e| Failure::io(&binary, "write", &e))?;
-    let path = out_dir.join("manifest.json");
-    write_atomic(&path, &manifest).map_err(|e| Failure::io(&path, "write", &e))?;
-    report.dir = out_dir.to_path_buf();
-    report.binary = binary;
-    Ok(report)
-}
+pub use crate::package::rebuild as build_package;
 
 pub fn build(ir: &ProgramIr, out_dir: &Path) -> Result<BundleReport, Failure> {
     build_bundle(ir, Platform::base(), out_dir, &BuildOptions::default()).map_err(codegen_failure)

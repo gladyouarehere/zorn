@@ -12,7 +12,8 @@
 
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
@@ -35,11 +36,35 @@ pub const REQUEST_LIMIT: usize = 1 << 20;
 pub type TransferId = Hex<32>;
 
 /// `{"length":N,"sha256":H}` of an entire decoded byte sequence.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Artifact {
     pub length: u64,
     pub sha256: Hash,
+}
+
+impl<'de> Deserialize<'de> for Artifact {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Descriptor;
+
+        impl<'de> serde::de::Visitor<'de> for Descriptor {
+            type Value = Artifact;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("an artifact descriptor object")
+            }
+
+            fn visit_map<M: serde::de::MapAccess<'de>>(self, map: M) -> Result<Artifact, M::Error> {
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct Fields { length: u64, sha256: Hash }
+
+                let fields = Fields::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                Ok(Artifact { length: fields.length, sha256: fields.sha256 })
+            }
+        }
+
+        d.deserialize_map(Descriptor)
+    }
 }
 
 impl Artifact {
@@ -744,8 +769,8 @@ struct ReplyEnvelope<'a> {
     error: Option<&'a RawValue>,
 }
 
-fn exchange<S: Read + Write>(stream: &mut BufReader<S>, v: u64, id: &str, line: &[u8], limit: usize)
-    -> io::Result<Result<Value, RpcError>>
+fn exchange<S: Read + Write, T: DeserializeOwned>(stream: &mut BufReader<S>, v: u64, id: &str, line: &[u8], limit: usize)
+    -> io::Result<Result<T, RpcError>>
 {
     stream.get_mut().write_all(line)?;
     stream.get_mut().flush()?;
@@ -764,7 +789,7 @@ fn exchange<S: Read + Write>(stream: &mut BufReader<S>, v: u64, id: &str, line: 
         return Err(invalid_data("wire 3 reply does not match the request"));
     }
     match (reply.ok, reply.result, reply.error) {
-        (true, Some(result), None) => object::<Value>(result.get()).map(Ok).map_err(invalid_data),
+        (true, Some(result), None) => object::<T>(result.get()).map(Ok).map_err(invalid_data),
         (false, None, Some(error)) => object::<RpcError>(error.get()).map(Err).map_err(invalid_data),
         _ => Err(invalid_data("invalid wire 3 reply envelope")),
     }
@@ -776,7 +801,7 @@ impl<S: Read + Write> Client<S> {
         let mut stream = BufReader::new(stream);
         let line = encode_frame(&json!({"v": 2, "id": "n", "method": "negotiate", "params": {"versions": [WIRE3]}}),
             REQUEST_LIMIT + 1).map_err(|e| NegotiateError::Io(invalid_data(e)))?;
-        match exchange(&mut stream, 2, "n", &line, reply_limit).map_err(NegotiateError::Io)? {
+        match exchange::<_, Value>(&mut stream, 2, "n", &line, reply_limit).map_err(NegotiateError::Io)? {
             Ok(result) if result == json!({"version": WIRE3}) => {
                 Ok(Client { stream: Some(stream), next_id: 1, reply_limit })
             }
@@ -800,10 +825,9 @@ impl<S: Read + Write> Client<S> {
     pub fn close(&mut self) {
         self.stream = None;
     }
-}
 
-impl<S: Read + Write> Call for Client<S> {
-    fn call_value(&mut self, method: &str, params: Value) -> io::Result<Result<Value, RpcError>> {
+    /// Decode from the original JSON so typed callers retain field order and reject duplicate keys.
+    pub fn call_object<T: DeserializeOwned>(&mut self, method: &str, params: Value) -> io::Result<Result<T, RpcError>> {
         let stream = self.stream.as_mut()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "the wire 3 stream was lost"))?;
         let id = format!("r{}", self.next_id);
@@ -817,6 +841,16 @@ impl<S: Read + Write> Call for Client<S> {
             self.stream = None;
         }
         result
+    }
+}
+
+impl<S: Read + Write> Call for Client<S> {
+    fn call_value(&mut self, method: &str, params: Value) -> io::Result<Result<Value, RpcError>> {
+        self.call_object(method, params)
+    }
+
+    fn call<T: DeserializeOwned>(&mut self, method: &str, params: Value) -> io::Result<Result<T, RpcError>> {
+        self.call_object(method, params)
     }
 }
 
@@ -894,38 +928,40 @@ pub fn receive_file(link: &mut impl Call, transfer_id: &TransferId, artifact: &A
     validate_file(dest, artifact, kind).map_err(MoveError::Invalid)
 }
 
-/// Snapshot a local regular file into a fresh private staging file without following links,
-/// returning the staged copy and its descriptor. Reads in bounded pieces up to `limit` bytes.
+/// Snapshot a local regular file and measure its descriptor.
 pub fn stage_local(source: &Path, staging: &Path, limit: u64) -> io::Result<(File, Artifact)> {
-    let mut input = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(source)?;
-    if !input.metadata()?.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected a regular file"));
-    }
-    let out = private_file(staging)?;
-    let result = (|| {
-        let mut buf = vec![0u8; CHUNK_MAX as usize];
-        let mut length = 0u64;
-        loop {
-            let n = input.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            if n as u64 > limit - length {
-                return Err(io::Error::new(io::ErrorKind::FileTooLarge, "local file exceeds its budget"));
-            }
-            out.write_all_at(&buf[..n], length)?;
-            length += n as u64;
-        }
-        out.sync_all()?;
-        Artifact::of_file(&out)
-    })();
-    match result {
-        Ok(artifact) => Ok((out, artifact)),
+    let file = snapshot_local(source, staging, limit)?;
+    match Artifact::of_file(&file) {
+        Ok(artifact) => Ok((file, artifact)),
         Err(e) => {
             let _ = fs::remove_file(staging);
             Err(e)
         }
     }
+}
+
+/// Copy a pinned regular file into fresh private staging without following links.
+pub fn snapshot_local(source: &Path, staging: &Path, limit: u64) -> io::Result<File> {
+    let entry = OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(source)?;
+    if !entry.metadata()?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected a regular file"));
+    }
+    let input = File::open(format!("/proc/self/fd/{}", entry.as_raw_fd()))?;
+    let mut out = private_file(staging)?;
+    let result = (|| {
+        let mut bounded = input.take(limit);
+        io::copy(&mut bounded, &mut out)?;
+        if bounded.limit() == 0 && io::copy(&mut bounded.into_inner().take(1), &mut io::sink())? != 0 {
+            return Err(io::Error::new(io::ErrorKind::FileTooLarge, "local file exceeds its budget"));
+        }
+        out.sync_all()?;
+        out.rewind()?;
+        Ok(out)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(staging);
+    }
+    result
 }
 
 /// Read a line-delimited request on a server stream, bounded before decoding.

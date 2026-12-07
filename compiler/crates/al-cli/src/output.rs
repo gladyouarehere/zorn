@@ -195,11 +195,13 @@ pub struct Ctx {
     pub sources: HashMap<String, String>,
     /// The command-line arguments after the first `--`, exactly as given (not necessarily UTF-8).
     pub operands: Vec<std::ffi::OsString>,
+    pub(crate) project_input_budget: Option<crate::project_input::InputBudget>,
 }
 
 impl Ctx {
     pub fn new(json: bool, socket_dir: Option<PathBuf>) -> Self {
-        Ctx { json, socket_dir, diagnostics: Vec::new(), sources: HashMap::new(), operands: Vec::new() }
+        Ctx { json, socket_dir, diagnostics: Vec::new(), sources: HashMap::new(), operands: Vec::new(),
+            project_input_budget: None }
     }
 
     pub fn add_source(&mut self, label: &str, text: &str) {
