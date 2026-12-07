@@ -9,6 +9,8 @@ import math
 import os
 from pathlib import Path
 import platform
+import select
+import signal
 import socket
 import subprocess
 import tempfile
@@ -20,11 +22,13 @@ TMP = Path(os.environ["E2E_TMP"])
 CLI = Path(os.environ["AGENTLANG"])
 HOST = Path(os.environ["AGENTLANG_HOST"])
 HELPER = TMP / "game-x11"
-SAMPLES = 5
+SAMPLES = 20
 FRAMES = 24
-ROUNDS = 3
+ROUNDS = 20
 REQUESTS = 8
-EDITS = 3
+EDITS = 20
+WORDS = 4096
+WORD_PREFIXES = ("café", "β", "東京", "мир", "नमस्ते", "mañana", "🍀", "plain")
 BUDGETS = {
     "game_input_to_present_p95_ms": 50.0,
     "server_throughput_median_requests_s": 100.0,
@@ -198,24 +202,46 @@ def measure_server():
         return distribution(rates), distribution(latencies), distribution(edits)
 
 
-def timed_process(args, data=b""):
+def timed_process(args, data=b"", timeout=60):
     with tempfile.TemporaryFile() as stdin, tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         stdin.write(data)
         stdin.seek(0)
         start = time.monotonic_ns()
         process = subprocess.Popen(args, stdin=stdin, stdout=stdout, stderr=stderr)
-        deadline = time.monotonic() + 60
-        while True:
-            pid, status, usage = os.wait4(process.pid, os.WNOHANG)
-            if pid:
-                break
-            if time.monotonic() >= deadline:
-                process.kill()
-                process.wait()
-                raise RuntimeError(f"timed command exceeded 60 seconds: {args}")
-            time.sleep(0.001)
-        elapsed = (time.monotonic_ns() - start) / 1e6
-        process.returncode = os.waitstatus_to_exitcode(status)
+        pidfd = None
+        try:
+            pidfd = os.pidfd_open(process.pid)
+            poller = select.poll()
+            poller.register(pidfd, select.POLLIN)
+            if not poller.poll(math.ceil(timeout * 1000)):
+                raise TimeoutError
+            _, status, usage = os.wait4(process.pid, 0)
+            process.returncode = os.waitstatus_to_exitcode(status)
+            elapsed = (time.monotonic_ns() - start) / 1e6
+        except BaseException as error:
+            if process.returncode is None:
+                try:
+                    if pidfd is None:
+                        # pidfd_open failed before we could reap the child.
+                        os.kill(process.pid, signal.SIGKILL)
+                    else:
+                        # A signal may arrive just after wait4 reaps the child. The pidfd
+                        # still names that process even if its numeric PID is reused.
+                        signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                try:
+                    _, status, _ = os.wait4(process.pid, 0)
+                except ChildProcessError:
+                    process.returncode = -signal.SIGKILL
+                else:
+                    process.returncode = os.waitstatus_to_exitcode(status)
+            if isinstance(error, TimeoutError):
+                raise RuntimeError(f"timed command exceeded {timeout:g} seconds: {args}") from error
+            raise
+        finally:
+            if pidfd is not None:
+                os.close(pidfd)
         stdout.seek(0)
         stderr.seek(0)
         out, err = stdout.read(), stderr.read()
@@ -224,13 +250,19 @@ def timed_process(args, data=b""):
         return elapsed, usage.ru_maxrss, out
 
 
+def word_count_fixture():
+    words = [f"{WORD_PREFIXES[i % len(WORD_PREFIXES)]}{i:04d}" for i in range(WORDS)]
+    repeated = words[::2]
+    text = " ".join(words) + "\n" + " ".join(reversed(repeated)) + "\n"
+    counts = Counter(words + repeated)
+    expected = "".join(f"{word}\t{counts[word]}\n" for word in sorted(counts)).encode()
+    return text.encode(), expected, len(counts), len(words) + len(repeated)
+
+
 def measure_cli():
     bundle = TMP / "word-count.albundle"
     command("build", ROOT / "examples/word-count/word-count.alproj", "-o", bundle)
-    text = "alpha café β delta café\n" * 256
-    data = text.encode()
-    counts = Counter(text.split())
-    expected = "".join(f"{word}\t{counts[word]}\n" for word in sorted(counts)).encode()
+    data, expected, unique_words, tokens = word_count_fixture()
     startup, elapsed, rss = [], [], []
     explain = None
     for i in range(SAMPLES + 1):
@@ -247,7 +279,8 @@ def measure_cli():
             elapsed.append(duration)
             rss.append(memory)
     return distribution(startup), distribution(elapsed), distribution(rss), {
-        "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+        "bytes": len(data), "unique_words": unique_words, "tokens": tokens,
+        "sha256": hashlib.sha256(data).hexdigest(),
         "output_sha256": hashlib.sha256(expected).hexdigest(),
     }
 
@@ -333,6 +366,9 @@ def main():
                "original_affinity": available, "cc": first_line("cc", "--version"),
                "rustc": first_line("rustc", "--version"), "python": platform.python_version(),
                "revision": first_line("git", "-C", str(ROOT), "rev-parse", "HEAD"),
+               "worktree_dirty": bool(subprocess.check_output(
+                   ["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=normal"])),
+               "benchmark_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                "cli_sha256": hashlib.sha256(CLI.read_bytes()).hexdigest(),
                "host_sha256": hashlib.sha256(HOST.read_bytes()).hexdigest(),
                "build": "Cargo --release; runtime/providers C17 -O2; generated C17 -O2"}

@@ -17,6 +17,7 @@ test: test-runtime
 	$(MAKE) test-e2e
 	@if [ -f tests/model/patch_queue.py ]; then python3 tests/model/patch_queue.py; fi
 	python3 -B -m unittest discover -s bench -p test_report.py
+	python3 -B -m unittest discover -s bench -p test_linux_application.py
 	$(MAKE) bench BENCH_ARGS=--quick
 
 test-runtime:

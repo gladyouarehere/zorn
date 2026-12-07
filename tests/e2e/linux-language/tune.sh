@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compare the fixed application workloads against the pre-tuning reference.
+# Compare the fixed application workloads against the current protocol's reference.
 # Run from the repository root: sh tests/e2e/linux-language/tune.sh
 # The comparison is meaningful only on the recorded reference machine (bench/LINUX-APPLICATIONS.md):
 # elsewhere it skips (exit 77, as tests/e2e/linux-language/run.sh expects), like a missing display.
