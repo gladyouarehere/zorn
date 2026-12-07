@@ -5,15 +5,14 @@ parsing in agentlang, C (GCC and Clang), C++, Rust, Go, OpenJDK/HotSpot,
 Node.js/V8, Zig, LuaJIT, and Python. All implementations build and run inside
 the shared container on one pinned logical CPU. The agentlang adapter uses the
 guarded benchmark host with a prebuilt cell and calls `stdlib/http` directly.
-C and Clang use the same C sources. C++ and Zig share the native launcher with
+The GCC and Clang rows use the same C sources. C++ and Zig share the native launcher with
 C and implement their own counting and parsing.
 
 ## Corpus and output
 
 `corpus.py` generates inputs of exactly 64 KiB, 4 MiB, and 64 MiB from seed
-`0x89eb7d`. The oracle derives expected counts and parsed fields from the
-records as it generates them. It does not tokenize or parse the serialized
-inputs. The harness independently computes SHA-256 of every complete cold,
+`0x89eb7d`. The oracle derives expected counts and parsed fields from record metadata
+as it generates the corpus. The harness independently computes SHA-256 of every complete cold,
 warmup, and warm output and compares it with the oracle before accepting the
 sample. Invalid vectors also check the exact exit status and enforce empty
 output when the entire input must be rejected.
@@ -75,3 +74,38 @@ overhead. The warm process includes all warmup and measured iterations. The
 report records tool versions and flags, affinity, CPU and power data visible
 from the container, filesystem type, source and fixture hashes, and output
 digests. Host background load and frequency scaling can affect the timings.
+
+## Reference run
+
+The [raw run](../stream-reference-run.json) records all six workload-and-size
+cases at revision `0918219`. It includes 11 fresh-process samples and five
+warmup plus seven measured in-process iterations per adapter and case. The
+container was pinned to logical CPU 12 on an Intel Core Ultra 7 255H with
+AC connected, the `powersave` governor, and `power` energy preference.
+Input and output used Btrfs. Host one-minute load averages at the start
+and end were 22.46 and 18.25.
+
+The following throughputs use the median wall time for the 64 MiB inputs.
+
+| Adapter | Words cold (MiB/s) | Words warm (MiB/s) | HTTP cold (MiB/s) | HTTP warm (MiB/s) |
+| --- | ---: | ---: | ---: | ---: |
+| agentlang | 25.1 | 21.5 | 36.0 | 34.4 |
+| C (gcc) | 67.4 | 68.1 | 389.8 | 701.9 |
+| C (clang) | 52.3 | 58.9 | 289.1 | 423.2 |
+| C++ | 53.2 | 59.6 | 240.1 | 307.0 |
+| Rust | 17.5 | 28.4 | 251.7 | 320.1 |
+| Go | 36.3 | 65.5 | 25.2 | 22.6 |
+| Java (HotSpot) | 15.8 | 34.8 | 22.0 | 56.4 |
+| JavaScript (Node.js/V8) | 8.2 | 13.7 | 105.1 | 203.5 |
+| Zig | 36.9 | 55.1 | 106.7 | 101.7 |
+| LuaJIT | 22.7 | 29.2 | 60.6 | 60.7 |
+| Python | 7.5 | 7.6 | 94.6 | 46.4 |
+
+The 64 MiB HTTP in-process timings below show the first five iterations in
+order and the median of the seven timed iterations.
+
+| Runtime | First five iterations (ms) | Warm median (ms) |
+| --- | --- | ---: |
+| Java (HotSpot) | 3279.4, 1207.0, 1155.9, 1174.5, 1163.2 | 1135.4 |
+| JavaScript (Node.js/V8) | 453.6, 382.9, 324.3, 290.9, 300.1 | 314.6 |
+| LuaJIT | 1416.1, 1192.7, 1195.9, 1181.7, 1177.7 | 1054.2 |
