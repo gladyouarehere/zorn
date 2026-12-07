@@ -26,7 +26,7 @@ public final class CrossLanguageJava {
                 case "sieve": return (int) upstream.benchmark();
                 case "queens": return (boolean) upstream.benchmark() ? 1 : 0;
                 case "mandelbrot": return (int) mandelbrot.invokeExact((Mandelbrot) upstream, size);
-                case "storage": return (int) upstream.benchmark();
+                case "storage", "towers": return (int) upstream.benchmark();
                 default: throw new IllegalArgumentException(name);
             }
         }
@@ -150,7 +150,8 @@ public final class CrossLanguageJava {
         int samples = Integer.parseInt(args[5]);
         if (inputSize <= 0 || maxWarmup <= 0 || samples <= 0 ||
             (!matched && ((name.equals("sieve") && inputSize != 5000) ||
-                          (name.equals("queens") && inputSize != 8)))) {
+                          (name.equals("queens") && inputSize != 8) ||
+                          (name.equals("towers") && inputSize != 13)))) {
             throw new IllegalArgumentException("invalid size or iteration count");
         }
         switch (name) {
@@ -165,6 +166,7 @@ public final class CrossLanguageJava {
                 }
                 break;
             case "storage": upstream = (Benchmark) Class.forName("Storage").getConstructor().newInstance(); break;
+            case "towers": upstream = (Benchmark) Class.forName("Towers").getConstructor().newInstance(); break;
             default: throw new IllegalArgumentException(name);
         }
 

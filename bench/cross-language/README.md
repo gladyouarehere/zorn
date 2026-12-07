@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage and NBody have dedicated runners described below.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage, Towers and NBody have dedicated runners described below.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -128,6 +128,19 @@ Each sample is forked by a small native launcher before `wait4`, so the child's 
 The agentlang tree is rooted in state and uses one arena for nodes and a sequence of owned sequences for leaf storage. A **fresh domain** is created and initialized for each invocation, and destroyed inside the timer after reading the checksum. This also times domain/state creation, initialization, invariant checks and guarded dispatch. The upstream C++ tree is released with `delete[]`, Rust drops owned vectors, and Python's reference counting releases the tree before the call returns. Java, Go and Node leave reclamation to their runtimes; a timed invocation need not include a collection. Layouts and allocation counts differ: in particular, agentlang sequences grow to at least 16 slots, and its arena batches nodes. The results compare these implementations, not identical allocation layouts or isolated GC pause times.
 
 Node and Python invoke the upstream tree builder directly to retain the root until construction completes and check the RNG. Java uses the unmodified upstream benchmark and may be optimized by the JVM. The Go and Rust ports retain their trees until the end of each invocation. Cross-runtime timer and validation overhead are included; do not infer a universal language ratio from this microkernel.
+
+### Towers linked piles and arena reclamation
+
+`towers_bench.py` moves 13 disks between three linked piles and checks **8,191 moves on every invocation**. It follows AWFY's setup with sizes 0 through 13, where the size-13 disk remains on the source pile. The comparison uses the upstream C++ heap, Java, Node.js and Python kernels, a Go heap port, a Rust heap port, and three arena implementations in agentlang, C++ and Rust.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/towers_bench.py /opt/awfy --cpu 5 > towers-run.json
+```
+
+Each arena starts empty, grows to hold 14 nodes, and uses checked generational handles for the pile heads and disk links. The C++ and Rust slabs use separate slot and generation buffers, growing from 8 to 16 slots. All three arena kernels drain the final piles in order, free each disk, and check that zero live slots remain before the arena is destroyed. Timings include construction, moves, validation and explicit arena teardown. The managed runtimes schedule reclamation independently. The agentlang timer also includes guarded cell dispatch.
+
+The runner builds all variants before timing, rotates the order across forward and reverse rounds, and records individual invocation latencies and process peak RSS. The default 18 rounds cover both rotations for all nine variants. Java uses the same warmup heuristic and telemetry as Storage.
 
 ### NBody
 

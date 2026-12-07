@@ -33,6 +33,13 @@ using Workload = Mandelbrot;
 #elif defined(AWFY_STORAGE)
 #include "storage.h"
 using Workload = Storage;
+#elif defined(AWFY_TOWERS)
+#include <cstdlib>
+#include <iostream>
+#include "towers.h"
+#elif defined(AWFY_TOWERS_ARENA)
+#include <cstdlib>
+#include "towers_arena.hpp"
 #elif defined(AWFY_MATCHED_SIEVE)
 static uint64_t matched_kernel(uint32_t size, bool *flags) {
     std::fill_n(flags, size, true);
@@ -208,6 +215,13 @@ static void step(void *memory, double) {
     s->checksum = std::any_cast<bool>(s->workload.benchmark());
 #elif defined(AWFY_STORAGE)
     s->checksum = std::any_cast<int32_t>(s->workload.benchmark());
+#elif defined(AWFY_TOWERS) || defined(AWFY_TOWERS_ARENA)
+#if defined(AWFY_TOWERS)
+    s->checksum = std::any_cast<int32_t>(Towers{}.benchmark());
+#else
+    s->checksum = ArenaTowers{}.run();
+#endif
+    if (s->checksum != AWFY_EXPECTED) std::abort();
 #elif defined(AWFY_MANDELBROT)
     // The upstream public entry verifies its private numeric result for this image size.
     s->checksum = s->workload.inner_benchmark_loop(s->size) ? AWFY_EXPECTED : UINT64_MAX;
