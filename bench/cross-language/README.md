@@ -727,3 +727,14 @@ requests in each of 232 supported tiers. The implementations ran once in a
 fixed order. The pinned CPU was not isolated, other host work was active, and
 the clients shared the CPU with the server; interpret the results accordingly.
 The recorded revision and source hashes identify the measured code.
+
+## Binary trees and DNA
+
+The [binary-trees, FASTA, and reverse-complement suite](benchgame_dna/README.md)
+compares fresh tree allocation and exact DNA output across agentlang, native
+languages, Java's G1GC/ZGC/SerialGC, Go, Node.js, and Python in the shared
+container.
+A one-round [verification run](benchgame-dna-verification-run.json) records
+all requested sizes, raw wall times, node throughput, process peak RSS, source
+hashes, and output digests; it is a smoke run, not a steady-state comparison.
+The CPU was not isolated, other work was active, and AC power was reported offline.
