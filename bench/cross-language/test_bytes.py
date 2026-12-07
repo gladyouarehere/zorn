@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'bytes'))
-import smoke
+import byte_smoke as smoke
 
 
 class ByteOracleTests(unittest.TestCase):

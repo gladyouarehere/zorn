@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 BYTE = HERE / 'bytes'
 sys.path.insert(0, str(BYTE))
-import smoke
+import byte_smoke as smoke
 
 MIB = 1024 * 1024
 
