@@ -52,6 +52,11 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(set(report["implementations"]), {
             "agentlang (fresh domain)", "C++ (upstream)", "Rust", "Go", "Java (upstream)",
             "Node.js (upstream)", "Python (upstream)"})
+        self.assertGreater(report["go"]["binary_bytes"], 0)
+        go = report["implementations"]["Go"]["runs"][0]
+        self.assertGreater(go["memstats"]["mallocs"], 0)
+        self.assertIn("num_gc", go["memstats"])
+        self.assertGreater(go["cold_process_ns"], 0)
         for name, result in report["implementations"].items():
             with self.subTest(implementation=name):
                 run = result["runs"][0]
