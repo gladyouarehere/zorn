@@ -61,3 +61,17 @@ ENV AWFY_CHECKOUT=/opt/awfy \
 # Netty's last single-jar distribution, pinned and verified for HTTP comparisons.
 RUN curl -fsSL https://repo.maven.apache.org/maven2/io/netty/netty-all/4.1.68.Final/netty-all-4.1.68.Final.jar -o /opt/netty-all.jar && \
     echo '21e9d45194ee99b1415cc85463555417e494baf87c5d285877a7584328122f02  /opt/netty-all.jar' | sha256sum -c -
+
+# Pinned GraalVM Community Edition (JDK 25) for Java native-image AOT comparisons.
+# Kept under /opt/graalvm so system java/javac remain OpenJDK for HotSpot benchmarks.
+ARG GRAALVM_TAG=graal-25.6.5.1
+ARG GRAALVM_TARBALL=graalvm-community-jdk-25i6-25.0.5.1_linux-x64_bin.tar.gz
+ARG GRAALVM_SHA256=d792848db26f1602f0a5cf2cd9279d9a652d32ab450d891ce616c9ca67e359d0
+RUN curl -fsSL "https://github.com/graalvm/graalvm-ce-builds/releases/download/${GRAALVM_TAG}/${GRAALVM_TARBALL}" -o /tmp/graalvm.tar.gz && \
+    echo "${GRAALVM_SHA256}  /tmp/graalvm.tar.gz" | sha256sum -c - && \
+    mkdir -p /opt/graalvm && \
+    tar -xzf /tmp/graalvm.tar.gz --strip-components=1 -C /opt/graalvm && \
+    rm -f /tmp/graalvm.tar.gz && \
+    chmod -R a+rX /opt/graalvm && \
+    ln -sf /opt/graalvm/bin/native-image /usr/local/bin/native-image
+ENV GRAALVM_HOME=/opt/graalvm
