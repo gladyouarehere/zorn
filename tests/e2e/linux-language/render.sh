@@ -112,9 +112,12 @@ al exec "$E2E_ID" 'assert al_window_close(state.window); assert al_window_presen
 assert_exit 0
 e2e_stop "$E2E_ID"
 
-# The provider validates packets independently of the trusted host bridge.
+# The provider validates packets independently of the trusted host bridge. These are the
+# single-packet frames of protocol 1, which the provider refuses at the open with a terminal
+# EPROTO event (protocol 2 frame checks: frame-transport.sh). Closing with the frame packet
+# still unread resets the connection instead of a plain end of stream.
 python3 - "$AGENTLANG_WINDOW_SOCKET" <<'PY' || e2e_fail 'malformed frame packet accepted'
-import socket, struct, sys
+import errno, socket, struct, sys
 for packet in (b'\x06', struct.pack('=III', 6, 0, 2),
                struct.pack('=III', 6, 129, 1) + bytes(516),
                struct.pack('=III', 6, 2, 2) + bytes(15),
@@ -123,10 +126,16 @@ for packet in (b'\x06', struct.pack('=III', 6, 0, 2),
     sock.settimeout(8)
     sock.connect(sys.argv[1])
     sock.sendall(struct.pack('=III', 0, 32, 32))
-    sock.sendall(packet)
-    while sock.recv(256):
+    events = []
+    try:
+        sock.sendall(packet)
+        while data := sock.recv(256):
+            events.append(struct.unpack('=III', data))
+    except (BrokenPipeError, ConnectionResetError):
         pass
     sock.close()
+    if (5, errno.EPROTO, 0) not in events:
+        sys.exit(f'no terminal EPROTO for {packet[:16]!r}: {events}')
 PY
 
 e2e_assert_clean
