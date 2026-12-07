@@ -22,6 +22,16 @@ for app in one two; do
     assert_field "$AL_OUT" result.inputs 4
     printf '%s' "$AL_OUT" >"$E2E_TMP/$app.json"
 done
+mkdir -p "$src/live" || e2e_fail mkdir
+printf '%s\n' '{"format":"agentlang.project/v3","sources":["main.al"]}' >"$src/live/app.alproj"
+cat >"$src/live/main.al" <<'AL'
+struct State { count: i64, }
+cell live { state: State; caps: []; }
+fn live.init() -> State { return State { count: 0 }; }
+fn live.step(inout s: State, dt: f64) -> void { s.count += 1; }
+AL
+al package "$src/live/app.alproj" -o "$E2E_TMP/live.alpkg"
+assert_exit 0
 version 2.0.0
 al package "$src/one/app.alproj" -o "$E2E_TMP/refused"
 assert_exit 2
@@ -33,6 +43,7 @@ rm -r "$src" || e2e_fail 'could not remove authoring fixture'
 
 # Install into an empty prefix. Neither the build nor the launch can consult the source fixture.
 rt=${AGENTLANG_HOST:-$root/runtime/build/agentlang-host}
+case $rt in /*) ;; *) rt=$root/$rt ;; esac
 (cd "$root" && AL_CLI="$AGENTLANG" AL_RUNTIME="$(dirname "$rt")" sh packaging/linux/install.sh install "$prefix") || e2e_fail install
 cd "$E2E_TMP" || e2e_fail cd
 hide_checkout=false
@@ -59,11 +70,126 @@ for app in one two; do
         printf '%s\n' "$app" | cmp - out || e2e_fail "wrong output from $artifact"
     done
 done
+for app in one two; do
+    python3 - "$app.alpkg" <<'PY' || e2e_fail 'package binary digest'
+import hashlib, json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+package = json.loads((root / "package.json").read_text())
+manifest = json.loads((root / "manifest.json").read_text())
+assert package["format"] == "agentlang.package/v2"
+assert package["binary_hash"] == hashlib.sha256((root / manifest["binary"]).read_bytes()).hexdigest()
+PY
+done
 # A package launch validates recorded inputs without requiring a native compiler.
 CC=/no-such-compiler al run one.alpkg
 assert_exit 0
 assert_field "$AL_OUT" result.run_once true
 [ "$AL_ERR" = one ] || e2e_fail 'package launch did not run the recorded program'
+
+# A different, still loadable shared object must not run under the original package metadata.
+one_binary=$(python3 -c 'import json; print(json.load(open("one.alpkg/manifest.json"))["binary"])') || e2e_fail manifest
+two_binary=$(python3 -c 'import json; print(json.load(open("two.alpkg/manifest.json"))["binary"])') || e2e_fail manifest
+cp -R one.alpkg changed-binary.alpkg || e2e_fail copy
+cp "two.alpkg/$two_binary" "changed-binary.alpkg/$one_binary" || e2e_fail copy
+al run changed-binary.alpkg
+assert_exit 3
+assert_field "$AL_OUT" error.code E_PACKAGE
+assert_field "$AL_OUT" error.details.reason hash
+assert_field "$AL_OUT" error.details.field binary_hash
+al build changed-binary.alpkg -o changed-binary.rebuilt
+assert_exit 0
+
+# Legacy v1 packages can rebuild and run without trusting their unchecked native binary.
+cp -R changed-binary.alpkg legacy.alpkg || e2e_fail copy
+python3 - <<'PY' || e2e_fail 'make legacy package'
+import json
+from pathlib import Path
+path = Path("legacy.alpkg/package.json")
+package = json.loads(path.read_text())
+package["format"] = "agentlang.package/v1"
+del package["binary_hash"]
+path.write_text(json.dumps(package))
+PY
+al build legacy.alpkg -o legacy.rebuilt
+assert_exit 0
+al run legacy.alpkg
+assert_exit 0
+[ "$AL_ERR" = one ] || e2e_fail 'legacy launch used its unchecked binary'
+
+# The host gets the verified private copy even if the package changes just before host startup.
+cp -R one.alpkg raced.alpkg || e2e_fail copy
+cat >"$E2E_TMP/race-host" <<'SH'
+#!/bin/sh
+printf changed >>"$SOURCE_BINARY"
+exec "$REAL_HOST" "$@"
+SH
+chmod +x "$E2E_TMP/race-host" || e2e_fail chmod
+AGENTLANG_HOST="$E2E_TMP/race-host" REAL_HOST="$rt" SOURCE_BINARY="$E2E_TMP/raced.alpkg/$one_binary" al run raced.alpkg
+assert_exit 0
+[ "$AL_ERR" = one ] || e2e_fail 'launch did not use the verified copy'
+al run raced.alpkg
+assert_exit 3
+assert_field "$AL_OUT" error.details.field binary_hash
+
+# Missing, null and malformed v2 digests are never treated as legacy packages.
+for kind in missing null malformed uppercase; do
+    cp -R one.alpkg "bad-binary-$kind.alpkg" || e2e_fail copy
+    python3 - "bad-binary-$kind.alpkg/package.json" "$kind" <<'PY' || e2e_fail 'change binary digest'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+package = json.loads(path.read_text())
+kind = sys.argv[2]
+if kind == "missing":
+    del package["binary_hash"]
+elif kind == "null":
+    package["binary_hash"] = None
+elif kind == "malformed":
+    package["binary_hash"] = "abc"
+else:
+    package["binary_hash"] = "A" * 64
+path.write_text(json.dumps(package))
+PY
+    al run "bad-binary-$kind.alpkg"
+    assert_exit 3
+    assert_field "$AL_OUT" error.code E_PACKAGE
+    case $kind in missing|null) reason=schema ;; *) reason=input ;; esac
+    assert_field "$AL_OUT" error.details.reason "$reason"
+done
+
+cp -R one.alpkg linked-binary.alpkg || e2e_fail copy
+rm "linked-binary.alpkg/$one_binary" || e2e_fail remove
+ln -s "../one.alpkg/$one_binary" "linked-binary.alpkg/$one_binary" || e2e_fail symlink
+al run linked-binary.alpkg
+assert_exit 3
+assert_field "$AL_OUT" error.code E_PACKAGE
+assert_field "$AL_OUT" error.details.reason hash
+
+# Both formats can start a persistent cell after the launcher removes its private scratch.
+for format in v2 v1; do
+    cp -R live.alpkg "live-$format.alpkg" || e2e_fail copy
+    if [ "$format" = v1 ]; then
+        python3 - <<'PY' || e2e_fail 'make legacy live package'
+import json
+from pathlib import Path
+path = Path("live-v1.alpkg/package.json")
+package = json.loads(path.read_text())
+package["format"] = "agentlang.package/v1"
+del package["binary_hash"]
+path.write_text(json.dumps(package))
+PY
+    fi
+    al run "live-$format.alpkg" --paused --detach
+    assert_exit 0
+    id=$(json_field "$AL_OUT" result.id) || e2e_fail 'live package id'
+    al tick "$id" 2
+    assert_exit 0
+    al state "$id" --path count
+    assert_exit 0
+    assert_field "$AL_OUT" result.value 2
+    al stop "$id"
+    assert_exit 0
+done
 
 # Neither a rebuild nor a launch may use metadata that disagrees with the program or bundle.
 for field in ir_hash bundle_hash; do
