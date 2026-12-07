@@ -97,6 +97,8 @@ impl Fixture {
                 cell: facts["cell"].as_str().unwrap().into(),
                 seed_hash: facts["ir_hash"].as_str().unwrap().parse().unwrap(),
                 seed_grants: grants.iter().map(|g| (*g).into()).collect(),
+                seed_source_length: None,
+                seed_source_hash: None,
             },
             binary: bundle.join(manifest["binary"].as_str().unwrap()),
         }
@@ -475,4 +477,246 @@ fn a_stray_inheritable_descriptor_is_not_visible_to_the_host() {
         .env(STRAY, stray.canonicalize().unwrap())
         .output().unwrap();
     assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Private wire 3 (DESIGN.md §8.5.1 A87).
+
+mod wire3 {
+    use super::*;
+    use al_cli::managed_host::NativeSeed;
+    use al_cli::managed_transfer::{Artifact, Kind};
+    use al_cli::managed_wire::{Receipt, SubmitParams, VerifyResult};
+    use std::os::unix::fs::OpenOptionsExt;
+
+    fn native_seed(f: &Fixture, name: &str, source: &str) -> NativeSeed {
+        let seed = f.seed(name, source, &[]);
+        let artifact = Artifact::of_file(&fs::File::open(&seed.binary).unwrap()).unwrap();
+        let text = Artifact::of(source.as_bytes());
+        let src = f.path(&format!("{name}.input.al"));
+        fs::write(&src, source).unwrap();
+        NativeSeed {
+            source: std::sync::Arc::new(fs::File::open(src).unwrap()),
+            identity: Identity { seed_source_length: Some(text.length), seed_source_hash: Some(text.sha256), ..seed.identity },
+            native: std::sync::Arc::new(fs::File::open(&seed.binary).unwrap()),
+            artifact,
+        }
+    }
+
+    fn open3(f: &Fixture, root: &str, seed: Option<NativeSeed>, now: Instant) -> io::Result<ManagedHost> {
+        settled(|| ManagedHost::open_wire3(&f.host, &f.path(root), &f.path("run"), CELL, seed.clone(), || now))
+    }
+
+    fn scratch_file(f: &Fixture, name: &str) -> fs::File {
+        fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(f.path(name)).unwrap()
+    }
+
+    fn ledger_ops(f: &Fixture, root: &str) -> Vec<String> {
+        fs::read_to_string(f.path(&format!("{root}/control/ledger.ndjson"))).unwrap().lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap()[1]["op"].as_str().unwrap().to_owned()).collect()
+    }
+
+    /// Build the candidate with the legacy worker and return its native object and checked facts.
+    fn candidate(f: &Fixture, name: &str, base: &al_cli::managed_wire::SourceResult, patch: &str) -> (PathBuf, Artifact, VerifyResult) {
+        let (built, bundle) = f.worker(name, json!({
+            "kind":"patch", "base_source":base.text, "base_ir_hash":base.ir_hash,
+            "granted":[], "source":patch, "build":true,
+        }));
+        let manifest: Value = serde_json::from_slice(&fs::read(bundle.join("manifest.json")).unwrap()).unwrap();
+        let binary = bundle.join(manifest["binary"].as_str().unwrap());
+        let artifact = Artifact::of_file(&fs::File::open(&binary).unwrap()).unwrap();
+        let checked = VerifyResult { ir_hash: built["ir_hash"].as_str().unwrap().parse().unwrap(), added_caps: vec![] };
+        (binary, artifact, checked)
+    }
+
+    #[test]
+    fn bootstraps_a_marked_store_streams_pinned_source_and_patches_prepared_code() {
+        let f = Fixture::new();
+        f.private_dir("store");
+        let seed = native_seed(&f, "seed", COUNTER);
+        let hash = seed.identity.seed_hash.clone();
+        let now = Instant::now();
+        let mut h = open3(&f, "store", Some(seed), now).unwrap();
+        assert_eq!(h.status(), ServiceStatus::Ready);
+        assert!(h.wire3_ready(true));
+        assert!(!h.wire3_ready(false), "public wire 3 without a negotiated startup worker");
+        let ops = ledger_ops(&f, "store");
+        assert_eq!(&ops[..2], ["transfer_contract", "operator_bootstrap"], "marker must precede the identity");
+        assert!(h.ledger().transfer_contract());
+
+        // Wire 2 inline source through the wire 3 backend, then the pinned stream.
+        let base = h.source().unwrap();
+        assert_eq!(base.ir_hash, hash);
+        assert!(base.text.contains("fn counter.step"));
+        let pin = h.source_open().unwrap().unwrap();
+        assert_eq!((pin.commit_id, &pin.ir_hash, pin.granted.as_slice()), (base.commit_id, &hash, &[][..]));
+        assert_eq!(pin.artifact, Artifact::of(base.text.as_bytes()));
+
+        // Checkpoints never name the private file on wire 3.
+        assert_eq!(h.checkpoint().unwrap().unwrap_err().code, "E_UNKNOWN_METHOD");
+        assert!(h.checkpoint_brief().unwrap().unwrap().bytes > 0);
+
+        // Prepare, record and dispatch one grant-free patch.
+        let patch = include_str!("fixtures/patch_step3.al").replace("{{ir_hash}}", base.ir_hash.as_str());
+        let (binary, artifact, checked) = candidate(&f, "patch", &base, &patch);
+        let proposal = SubmitParams { base_commit: base.commit_id, base_ir_hash: base.ir_hash.clone(),
+            source: patch, nonce: "b".repeat(32).parse().unwrap() };
+        let id = proposal.proposal_id(CELL);
+        let code = h.prepare_code(&fs::File::open(&binary).unwrap(), &artifact).unwrap().unwrap();
+        assert!(matches!(h.ledger().submit(&proposal, checked.clone()).unwrap(),
+            al_cli::managed_ledger::Publication::Recorded(Receipt::Dispatching { .. })));
+        let done = h.patch_prepared(&code, &id, base.commit_id, &base.ir_hash, &checked.ir_hash, &[]).unwrap().unwrap();
+        assert!(done.commit_id > base.commit_id && done.new_gen > done.old_gen);
+        h.ledger().finish(Receipt::Committed { proposal_id: id.clone(), commit_id: done.commit_id, generation: done.new_gen }).unwrap();
+        let head = h.source().unwrap();
+        assert_eq!((head.commit_id, &head.ir_hash), (done.commit_id, &checked.ir_hash));
+
+        // The pin taken before the patch still serves the old generation's exact bytes.
+        let old = scratch_file(&f, "old.al");
+        h.receive(&pin.transfer_id, &pin.artifact, Kind::Text, &old).unwrap().unwrap();
+        assert_eq!(fs::read_to_string(f.path("old.al")).unwrap(), base.text);
+        h.transfer_close(&pin.transfer_id).unwrap();
+        h.transfer_close(&pin.transfer_id).unwrap();
+        let gone = scratch_file(&f, "gone.al");
+        let e = h.receive(&pin.transfer_id, &pin.artifact, Kind::Text, &gone).unwrap().unwrap_err();
+        assert_eq!((e.code.as_str(), &e.details["reason"]), ("E_TRANSFER_STATE", &json!("unknown_transfer")));
+
+        // A stale base, even with the current IR hash, never runs candidate code.
+        let again = h.prepare_code(&fs::File::open(&binary).unwrap(), &artifact).unwrap().unwrap();
+        let stale = h.patch_prepared(&again, &"c".repeat(64).parse().unwrap(), base.commit_id, &head.ir_hash,
+            &checked.ir_hash, &[]).unwrap().unwrap_err();
+        assert_eq!(stale.code, "E_PATCH_STALE_BASE");
+        assert_eq!(stale.details["commit_id"], json!(head.commit_id));
+        assert_eq!(h.source().unwrap(), head);
+
+        // A fresh daemon reopens the marked store; a replacement host negotiates again.
+        let pid = h.pid().unwrap();
+        drop(h);
+        reaped(pid);
+        let mut h = open3(&f, "store", None, now).unwrap();
+        assert!(h.wire3_ready(true));
+        assert_eq!(h.source().unwrap(), head);
+        assert_eq!(ledger_ops(&f, "store").iter().filter(|op| *op == "transfer_contract").count(), 1);
+        crash(&mut h, now);
+        retry(&mut h, now, FIRST);
+        assert!(h.wire3_ready(true));
+        assert_eq!(h.source().unwrap(), head);
+    }
+
+    #[test]
+    fn upgrades_a_legacy_store_only_after_reconciliation() {
+        let f = Fixture::new();
+        let now = Instant::now();
+        let h = f.open("store", Some(f.seed("seed", COUNTER, &[])), now);
+        let pid = h.pid().unwrap();
+        drop(h);
+        reaped(pid);
+        assert!(!ledger_ops(&f, "store").contains(&"transfer_contract".to_owned()));
+        let mut h = open3(&f, "store", None, now).unwrap();
+        assert!(h.wire3_ready(true));
+        let ops = ledger_ops(&f, "store");
+        assert_eq!(ops[0], "operator_bootstrap", "an upgraded store keeps its legacy identity first");
+        let marker = ops.iter().position(|op| op == "transfer_contract").expect("synced marker");
+        assert!(ops.iter().position(|op| op == "supervisor_root").unwrap() < marker);
+        assert!(h.source().unwrap().text.contains("fn counter.step"));
+        let pid = h.pid().unwrap();
+        drop(h);
+        reaped(pid);
+        // The marker is sticky; upgraded readers still serve the store.
+        let mut legacy = f.open("store", None, now);
+        assert!(legacy.ledger().transfer_contract());
+        assert_eq!(legacy.status(), ServiceStatus::Ready);
+    }
+
+    #[test]
+    fn a_host_that_cannot_negotiate_wire3_fails_startup_without_a_root() {
+        let f = Fixture::new();
+        f.private_dir("store");
+        let fake = f.path("legacy-host");
+        // A peer that predates wire 3 answers negotiate with E_UNKNOWN_METHOD.
+        fs::write(&fake, "#!/bin/sh\nfd=$2\nread -r line <&$fd\nprintf '%s\\n' '{\"v\":2,\"id\":\"n\",\"ok\":false,\"error\":{\"code\":\"E_UNKNOWN_METHOD\",\"message\":\"unknown method\",\"details\":{}}}' >&$fd\nread -r line <&$fd\n").unwrap();
+        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+        let seed = native_seed(&f, "seed", COUNTER);
+        let e = settled(|| ManagedHost::open_wire3(&fake, &f.path("store"), &f.path("run"), CELL, Some(seed.clone()), Instant::now))
+            .err().expect("an incompatible host was accepted");
+        assert_eq!(e.kind(), io::ErrorKind::Unsupported, "{e}");
+        assert!(!f.path("store/cell/journal.ndjson").exists(), "a root was published without wire 3");
+    }
+
+    /// The release sandbox, or `None` only when its absence is explicitly acknowledged.
+    fn sandbox() -> Option<al_cli::managed_build::Profile> {
+        let p = al_cli::managed_build::Profile::system("/usr/bin/bwrap", env!("CARGO_BIN_EXE_agentlang-build-job"),
+            env!("CARGO_BIN_EXE_agentlang-build-worker"));
+        match al_cli::managed_build::probe_wire3(&p, &[]) {
+            Ok(()) => Some(p),
+            Err(r) if std::env::var("AGENTLANG_MANAGED_SANDBOX_UNAVAILABLE").as_deref() == Ok("acknowledged") => {
+                eprintln!("UNAVAILABLE (deployment prerequisite, not an isolation pass): {}", r.failure.message);
+                None
+            }
+            Err(r) => panic!("managed build sandbox unavailable: {} {}", r.failure.message, r.failure.details),
+        }
+    }
+
+    #[test]
+    fn seeds_and_patches_only_through_negotiated_private_peers() {
+        use al_cli::managed_build::{JobInput, run_wire3};
+        use al_cli::managed_transfer::stage_local;
+        let Some(mut profile) = sandbox() else { return };
+        // Use the daemon's wire 3 job deadline for this large build. The separate
+        // managed_build tests exercise deadline enforcement with short budgets.
+        profile.limits.wall = Duration::from_secs(60);
+        let f = Fixture::new();
+        f.private_dir("store");
+        let staging = f.private_dir("staging");
+        // Large retained trivia: the seed's bytes exceed the former 1 MiB inline ceiling.
+        let large = format!("{COUNTER}\n// {}\n", "trivia ".repeat(160_000));
+        assert!(large.len() > al_cli::managed_wire::SOURCE_LIMIT);
+        fs::write(f.path("initial.al"), &large).unwrap();
+        let (seed_file, seed_artifact) = stage_local(&f.path("initial.al"), &staging.join("seed"), 64 << 20).unwrap();
+        let built = run_wire3(&profile, JobInput::Seed { seed: (&seed_file, &seed_artifact) }, &[], Some(&staging), &[])
+            .unwrap_or_else(|r| panic!("{:?}", r.failure));
+        assert_eq!(built.checked.cell, CELL);
+        assert!(built.checked.added_caps.is_empty());
+        let (native, artifact) = built.native.expect("built seed");
+        let seed = NativeSeed {
+            identity: Identity { cell: CELL.into(), seed_hash: built.checked.ir_hash.clone(), seed_grants: vec![],
+                seed_source_length: Some(seed_artifact.length), seed_source_hash: Some(seed_artifact.sha256.clone()) },
+            source: std::sync::Arc::new(seed_file),
+            native: std::sync::Arc::new(native),
+            artifact,
+        };
+        let now = Instant::now();
+        let mut h = open3(&f, "store", Some(seed), now).unwrap();
+        assert!(h.wire3_ready(true));
+
+        // Wire 2 inline source refuses the large program; the pinned stream serves it whole.
+        assert_eq!(h.source().unwrap_err().kind(), io::ErrorKind::FileTooLarge);
+        let pin = h.source_open().unwrap().unwrap();
+        assert!(pin.artifact.length > al_cli::managed_wire::SOURCE_LIMIT as u64);
+        let base = scratch_file(&f, "base.al");
+        h.receive(&pin.transfer_id, &pin.artifact, Kind::Text, &base).unwrap().unwrap();
+        h.transfer_close(&pin.transfer_id).unwrap();
+
+        let patch = include_str!("fixtures/patch_step3.al").replace("{{ir_hash}}", pin.ir_hash.as_str());
+        fs::write(f.path("patch.al"), &patch).unwrap();
+        let (patch_file, patch_artifact) = stage_local(&f.path("patch.al"), &staging.join("patch"), 1 << 20).unwrap();
+        let built = run_wire3(&profile, JobInput::Patch { base: (&base, &pin.artifact), base_commit: pin.commit_id,
+            base_ir_hash: &pin.ir_hash, patch: (&patch_file, &patch_artifact) }, &pin.granted, Some(&staging), &[])
+            .unwrap_or_else(|r| panic!("{:?}", r.failure));
+        let (native, artifact) = built.native.expect("built candidate");
+        let code = h.prepare_code(&native, &artifact).unwrap().unwrap();
+        let proposal = SubmitParams { base_commit: pin.commit_id, base_ir_hash: pin.ir_hash.clone(), source: patch,
+            nonce: "d".repeat(32).parse().unwrap() };
+        let id = proposal.proposal_id(CELL);
+        let checked = VerifyResult { ir_hash: built.checked.ir_hash.clone(), added_caps: built.checked.added_caps.clone() };
+        h.ledger().submit(&proposal, checked.clone()).unwrap();
+        let done = h.patch_prepared(&code, &id, pin.commit_id, &pin.ir_hash, &checked.ir_hash, &[]).unwrap().unwrap();
+        h.ledger().finish(Receipt::Committed { proposal_id: id, commit_id: done.commit_id, generation: done.new_gen }).unwrap();
+        let after = h.source_open().unwrap().unwrap();
+        assert_eq!((after.commit_id, &after.ir_hash), (done.commit_id, &checked.ir_hash));
+        h.transfer_close(&after.transfer_id).unwrap();
+        // The intent recorded after the marker carries its exact source length.
+        let ledger = fs::read_to_string(f.path("store/control/ledger.ndjson")).unwrap();
+        assert!(ledger.contains(&format!("\"source_length\":{}", patch_artifact.length)));
+    }
 }

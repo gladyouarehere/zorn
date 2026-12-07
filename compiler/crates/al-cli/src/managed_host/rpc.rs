@@ -9,6 +9,7 @@ use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json, value::RawValue};
 
 use crate::managed_ledger::Identity;
+use crate::managed_transfer::{Artifact, Call, Client, Kind, MoveError, TransferId, receive_file, send_file};
 use crate::managed_wire::{
     CheckpointResult, Fault, Hash, HostStatus, InspectResult, REQUEST_LINE_LIMIT,
     RESPONSE_FRAME_LIMIT, ResumeResult, RpcError, SOURCE_LIMIT, ServiceStatus, SourceResult,
@@ -76,10 +77,66 @@ pub struct CommitFact {
     pub generation: u64,
 }
 
+/// The private control link: legacy host wire 1 or negotiated private wire 3 (§8.5.1 A87).
+enum Link {
+    V1(BufReader<DeadlineStream>),
+    V3(Client<DeadlineStream>),
+}
+
 pub(super) struct Rpc {
-    stream: Option<BufReader<DeadlineStream>>,
+    stream: Option<Link>,
     next_id: u64,
     journal: Option<Journal>,
+}
+
+/// A pinned read of the active generation's canonical source (`source_open`).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceOpened {
+    pub transfer_id: TransferId,
+    pub artifact: Artifact,
+    pub commit_id: u64,
+    pub ir_hash: Hash,
+    pub granted: Vec<String>,
+}
+
+/// `install_seed` result: the durable root of a freshly bootstrapped wire 3 store.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeedInstalled {
+    pub commit_id: u64,
+    pub generation: u64,
+    pub ir_hash: Hash,
+}
+
+/// A committed wire 3 `patch`: the §7.3 success fields plus the durable commit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatchCommitted {
+    pub old_gen: u64,
+    pub new_gen: u64,
+    pub migrated: bool,
+    pub probation_ticks: u64,
+    pub commit_id: u64,
+}
+
+/// A wire 3 checkpoint result, which never names the private file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckpointBrief {
+    pub bytes: u64,
+    pub tick: u64,
+}
+
+/// An anonymous private file for a received object: no path ever names it.
+fn anonymous_file() -> io::Result<File> {
+    use std::os::fd::FromRawFd;
+    // SAFETY: valid NUL-terminated name; the returned descriptor is owned by the File.
+    let fd = unsafe { libc::memfd_create(c"agentlang-transfer".as_ptr(), libc::MFD_CLOEXEC) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(unsafe { File::from_raw_fd(fd) })
 }
 
 fn invalid(message: &'static str) -> io::Error {
@@ -148,14 +205,29 @@ struct HostSource {
 impl Rpc {
     pub(super) fn new(stream: UnixStream) -> io::Result<Self> {
         Ok(Self {
-            stream: Some(BufReader::new(DeadlineStream::new(stream, CALL_TIMEOUT)?)),
+            stream: Some(Link::V1(BufReader::new(DeadlineStream::new(stream, CALL_TIMEOUT)?))),
             next_id: 1,
             journal: None,
         })
     }
 
+    /// Offer `[3]` as the first frame. A peer that refuses or does not know `negotiate` is
+    /// incompatible (`ErrorKind::Unsupported`); there is no downgrade to wire 1.
+    pub(super) fn negotiate(stream: UnixStream) -> io::Result<Self> {
+        let client = Client::negotiate(DeadlineStream::new(stream, CALL_TIMEOUT)?, HOST_FRAME_LIMIT)?;
+        Ok(Self { stream: Some(Link::V3(client)), next_id: 1, journal: None })
+    }
+
+    pub(super) fn wire3(&self) -> bool {
+        matches!(self.stream, Some(Link::V3(_)))
+    }
+
     pub(super) fn connected(&self) -> bool {
-        self.stream.is_some()
+        match &self.stream {
+            Some(Link::V1(_)) => true,
+            Some(Link::V3(client)) => client.connected(),
+            None => false,
+        }
     }
 
     fn call<T: DeserializeOwned>(&mut self, method: &str, params: Value) -> io::Result<T> {
@@ -170,9 +242,34 @@ impl Rpc {
         method: &str,
         params: Value,
     ) -> io::Result<Result<T, RpcError>> {
-        let stream = self.stream.as_mut().ok_or_else(|| {
+        self.call_timed(method, params, CALL_TIMEOUT)
+    }
+
+    fn call_timed<T: DeserializeOwned>(
+        &mut self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> io::Result<Result<T, RpcError>> {
+        let link = self.stream.as_mut().ok_or_else(|| {
             io::Error::new(io::ErrorKind::NotConnected, "the private host stream was lost")
         })?;
+        let stream = match link {
+            Link::V1(stream) => stream,
+            Link::V3(client) => {
+                if let Some(stream) = client.get_mut() {
+                    stream.expires = Instant::now() + timeout;
+                }
+                let result = client.call_value(method, params).and_then(|reply| match reply {
+                    Ok(value) => serde_json::from_value(value).map(Ok).map_err(data_error),
+                    Err(error) => Ok(Err(error)),
+                });
+                if result.is_err() {
+                    self.stream = None;
+                }
+                return result;
+            }
+        };
         let id = self.next_id;
         let mut line = json!({"v": 1, "id": id, "method": method, "params": params}).to_string();
         if line.len() > REQUEST_LINE_LIMIT {
@@ -182,7 +279,7 @@ impl Rpc {
         }
         line.push('\n');
         self.next_id += 1;
-        stream.get_mut().expires = Instant::now() + CALL_TIMEOUT;
+        stream.get_mut().expires = Instant::now() + timeout;
         let result = Self::exchange(stream, id, line.as_bytes());
         if result.is_err() {
             self.stream = None;
@@ -308,6 +405,9 @@ impl Rpc {
         }
         // Only this stream can advance the generation; the supervisor serializes its calls.
         let commit_id = journal.head()?.fact.commit_id;
+        if self.wire3() {
+            return self.source_inline(commit_id, &host.ir_hash);
+        }
         let source: HostSource = self.call("source", json!({"format": "al"}))?;
         if source.format != "al" || source.ir_hash != host.ir_hash || source.text.len() > SOURCE_LIMIT {
             self.stream = None;
@@ -320,8 +420,166 @@ impl Rpc {
         })
     }
 
+    /// The published head as one verified sample: durable `commit_id`, `generation` and
+    /// `ir_hash` from a host inspection that agrees with its journal (§8.8.3).
+    pub(super) fn published(&mut self, cell: &str, store: &Path, identity: &Identity) -> io::Result<(u64, u64, Hash)> {
+        let (host, journal) = self.verified(cell, store, identity)?;
+        if host.tainted {
+            return Err(invalid("the private host is tainted"));
+        }
+        let head = &journal.head()?.fact;
+        Ok((head.commit_id, head.generation, host.ir_hash))
+    }
+
+    /// The canonical IR of the active generation, whose bytes must hash to `ir_hash`. Only the
+    /// host wire 1 `source` form reads IR; private wire 3 lists no IR read (`Unsupported`).
+    pub(super) fn source_ir(&mut self, ir_hash: &Hash) -> io::Result<Vec<u8>> {
+        if self.wire3() {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "private wire 3 has no IR read"));
+        }
+        let source: HostSource = self.call("source", json!({"format": "ir"}))?;
+        let digest = crate::managed_transfer::Artifact::of(source.text.as_bytes()).sha256;
+        if source.format != "ir" || source.ir_hash != *ir_hash || digest != *ir_hash {
+            self.stream = None;
+            return Err(invalid("private host IR has an invalid format or hash"));
+        }
+        Ok(source.text.into_bytes())
+    }
+
     pub(super) fn checkpoint(&mut self) -> io::Result<Result<CheckpointResult, RpcError>> {
+        if self.wire3() {
+            // Wire 3 never discloses the host-private checkpoint path (§8.5.1).
+            return Ok(Err(RpcError::with_reason(
+                "E_UNKNOWN_METHOD", "the private wire 3 checkpoint has no file path", "wire3_checkpoint",
+            )));
+        }
         self.call_checked("checkpoint", json!({}))
+    }
+
+    /// `checkpoint {}` on either link, without the private path.
+    pub(super) fn checkpoint_brief(&mut self) -> io::Result<Result<CheckpointBrief, RpcError>> {
+        if self.wire3() {
+            return self.call_checked("checkpoint", json!({}));
+        }
+        Ok(self.call_checked::<CheckpointResult>("checkpoint", json!({}))?
+            .map(|c| CheckpointBrief { bytes: c.bytes, tick: c.tick }))
+    }
+
+    fn require_wire3(&self) -> io::Result<()> {
+        if self.wire3() { Ok(()) } else { Err(io::Error::new(io::ErrorKind::Unsupported, "requires private wire 3")) }
+    }
+
+    /// Map a whole-object move: a peer refusal stays structured; a transport failure or bytes
+    /// that contradict their descriptor make the link untrustworthy.
+    fn moved(&mut self, result: Result<(), MoveError>) -> io::Result<Result<(), RpcError>> {
+        match result {
+            Ok(()) => Ok(Ok(())),
+            Err(MoveError::Refused(e)) => Ok(Err(e)),
+            Err(MoveError::Io(e)) => {
+                self.stream = None;
+                Err(e)
+            }
+            Err(MoveError::Invalid(e)) => {
+                self.stream = None;
+                Err(data_error(e))
+            }
+        }
+    }
+
+    /// Release a transfer; idempotent on the host. Failure closes the link.
+    pub(super) fn transfer_close(&mut self, transfer_id: &TransferId) -> io::Result<()> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Closed {}
+        match self.call_checked::<Closed>("transfer_close", json!({"transfer_id": transfer_id}))? {
+            Ok(Closed {}) => Ok(()),
+            Err(e) => {
+                self.stream = None;
+                Err(io::Error::other(format!("{}: {}", e.code, e.message)))
+            }
+        }
+    }
+
+    /// Pin the active generation's canonical source; the caller must close the handle.
+    pub(super) fn source_open(&mut self) -> io::Result<Result<SourceOpened, RpcError>> {
+        self.require_wire3()?;
+        let mut opened: Result<SourceOpened, RpcError> = self.call_checked("source_open", json!({}))?;
+        if let Ok(o) = &mut opened {
+            o.granted.sort_unstable();
+        }
+        Ok(opened)
+    }
+
+    /// Download a pinned object into `dest`, validating chunks and then the whole object.
+    pub(super) fn receive(&mut self, transfer_id: &TransferId, artifact: &Artifact, kind: Kind, dest: &File)
+        -> io::Result<Result<(), RpcError>>
+    {
+        self.require_wire3()?;
+        let result = receive_file(self, transfer_id, artifact, kind, dest);
+        self.moved(result)
+    }
+
+    /// Wire 2 inline source through the wire 3 backend: at most `SOURCE_LIMIT` bytes, from the
+    /// same published generation the caller sampled.
+    fn source_inline(&mut self, commit_id: u64, ir_hash: &Hash) -> io::Result<SourceResult> {
+        let opened = self.source_open()?.map_err(|e| io::Error::other(format!("{}: {}", e.code, e.message)))?;
+        let id = opened.transfer_id.clone();
+        if opened.commit_id != commit_id || opened.ir_hash != *ir_hash {
+            self.stream = None;
+            return Err(invalid("private host source pin disagrees with the journal"));
+        }
+        if opened.artifact.length > SOURCE_LIMIT as u64 {
+            self.transfer_close(&id)?;
+            return Err(io::Error::new(io::ErrorKind::FileTooLarge, "canonical source exceeds the inline limit"));
+        }
+        let file = anonymous_file()?;
+        let received = self.receive(&id, &opened.artifact, Kind::Text, &file)?;
+        self.transfer_close(&id)?;
+        received.map_err(|e| io::Error::other(format!("{}: {}", e.code, e.message)))?;
+        let mut text = String::new();
+        (&file).take(opened.artifact.length).read_to_string(&mut text)?;
+        Ok(SourceResult { text, ir_hash: opened.ir_hash, commit_id })
+    }
+
+    /// `code_open` plus a bounded upload and seal of one validated native object.
+    pub(super) fn upload_code(&mut self, file: &File, artifact: &Artifact) -> io::Result<Result<TransferId, RpcError>> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Opened {
+            transfer_id: TransferId,
+        }
+        self.require_wire3()?;
+        let opened = match self.call_checked::<Opened>("code_open", json!({"artifact": artifact}))? {
+            Ok(opened) => opened,
+            Err(e) => return Ok(Err(e)),
+        };
+        let sent = send_file(self, &opened.transfer_id, file, artifact);
+        match self.moved(sent)? {
+            Ok(()) => Ok(Ok(opened.transfer_id)),
+            Err(e) => {
+                self.transfer_close(&opened.transfer_id)?;
+                Ok(Err(e))
+            }
+        }
+    }
+
+    /// Bootstrap the empty marked store from a sealed code upload (`--await-seed` only).
+    pub(super) fn install_seed(&mut self, transfer_id: &TransferId, ir_hash: &Hash, granted: &[String])
+        -> io::Result<Result<SeedInstalled, RpcError>>
+    {
+        self.require_wire3()?;
+        // Creating the cell loads and initializes it; allow the launch deadline, not one call's.
+        self.call_timed("install_seed", json!({"transfer_id": transfer_id, "ir_hash": ir_hash, "granted": granted}),
+            Duration::from_secs(60))
+    }
+
+    /// Wire 3 `patch` of a sealed code upload with the exact base and approved delta.
+    pub(super) fn patch_wire3(&mut self, transfer_id: &TransferId, proposal_id: &Hash, base_commit: u64,
+        base_ir_hash: &Hash, ir_hash: &Hash, added_caps: &[String]) -> io::Result<Result<PatchCommitted, RpcError>>
+    {
+        self.require_wire3()?;
+        self.call_checked("patch", json!({"transfer_id": transfer_id, "proposal_id": proposal_id,
+            "base_commit": base_commit, "base_ir_hash": base_ir_hash, "ir_hash": ir_hash, "added_caps": added_caps}))
     }
 
     /// §8.2 `state` with only the parameters the caller set; the host applies its defaults.
@@ -357,6 +615,8 @@ impl Rpc {
         note: &str,
         added_caps: &[String],
     ) -> io::Result<Result<PatchOutcome, RpcError>> {
+        // Wire 3 has no path-based patch; nothing is sent.
+        self.require_wire3().err().ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "path patch on wire 3"))?;
         self.call_checked(
             "patch",
             json!({"so_path": so_path, "ir_hash": ir_hash, "base_ir_hash": base_ir_hash,
@@ -379,6 +639,12 @@ impl Rpc {
     }
 }
 
+impl Call for Rpc {
+    fn call_value(&mut self, method: &str, params: Value) -> io::Result<Result<Value, RpcError>> {
+        self.call_checked(method, params)
+    }
+}
+
 /// The host's reply to a committed `patch` (§8.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -390,7 +656,7 @@ pub struct PatchOutcome {
 }
 
 // A v0.1 journal record including LF cannot exceed AL_JSON_MAX_INPUT.
-const JOURNAL_LINE_LIMIT: u64 = 1 << 20;
+pub(super) const JOURNAL_LINE_LIMIT: u64 = 1 << 20;
 const MANIFEST_LIMIT: u64 = 64 << 20;
 
 #[derive(Deserialize)]

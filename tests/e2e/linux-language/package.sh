@@ -56,6 +56,102 @@ recipient() {
         "$@"
     fi
 }
+
+# Generate a real descriptor over 2 MiB from member entries, with over 8 MiB of
+# source spread across members. Whitespace keeps the canonical artifacts small.
+python3 - <<'PY' || e2e_fail 'create large project'
+import json
+import os
+from pathlib import Path
+
+root = Path("large-author")
+root.mkdir()
+sources = ["helper.al", "main.al"]
+(root / sources[0]).write_bytes(b"fn count(n: u64) -> u64 { return n; }\n".ljust(4 * 1024**2, b" "))
+(root / sources[1]).write_bytes(b'if count(2) == 2 { println("large"); }\n'.ljust(4 * 1024**2 + 1, b" "))
+empty = root / "empty.al"
+empty.touch()
+sources.append(empty.name)
+for i in range(30_000):
+    name = f"empty{i}.al"
+    os.link(empty, root / name)
+    sources.append(name)
+(root / "app.alproj").write_text(json.dumps({"format": "agentlang.project/v1", "sources": sources}))
+(root / "unlisted.bin").write_bytes(b"outside the project")
+PY
+local_build=$(recipient --json build large-author/app.alproj -o large.local) || e2e_fail "large local build: $local_build"
+large_package=$(recipient --json package large-author/app.alproj -o large.alpkg) || e2e_fail "large package: $large_package"
+assert_field "$large_package" result.inputs 30004
+python3 - <<'PY' || e2e_fail 'verify large package inputs'
+from hashlib import sha256
+import json
+from pathlib import Path
+
+checkout = Path("large-author")
+package = Path("large.alpkg")
+manifest = (checkout / "app.alproj").read_bytes()
+assert len(manifest) > 65_536
+sources = json.loads(manifest)["sources"]
+descriptor = (package / "package.json").read_bytes()
+assert len(descriptor) > 2 * 1024**2
+unit, = json.loads(descriptor)["units"]
+members = [(checkout / name).read_bytes() for name in sources]
+assert sum(map(len, members)) > 8 * 1024**2
+assert unit["manifest"] == sha256(manifest).hexdigest()
+assert unit["members"] == [sha256(data).hexdigest() for data in members]
+assert {path.name for path in (package / "inputs").iterdir()} == {unit["manifest"], *unit["members"]}
+for data in [manifest, *members[:3]]:
+    assert (package / "inputs" / sha256(data).hexdigest()).read_bytes() == data
+PY
+
+# Exhaust a file-size budget while recording a blob and while rebuilding over an
+# existing bundle. Neither operation may publish its incomplete staging tree.
+python3 - "$prefix/bin/agentlang" <<'PY' || e2e_fail 'write failure changed a destination'
+import json
+from pathlib import Path
+import resource
+import signal
+import subprocess
+import sys
+
+def check_limit(limit, *args):
+    def file_limit():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+
+    result = subprocess.run(
+        [sys.argv[1], "--json", *args], capture_output=True,
+        preexec_fn=file_limit, restore_signals=False,
+    )
+    assert result.returncode == 3, (result.stdout, result.stderr)
+    error = json.loads(result.stdout)["error"]
+    assert error["code"] == "E_INPUT_RESOURCE" and error["details"]["kind"] == "scratch_space", error
+    assert not list(Path(".").glob("agentlang-package-*"))
+
+check_limit(1024**2, "package", "large-author/app.alproj", "-o", "limited.alpkg")
+assert not Path("limited.alpkg").exists()
+destination = Path("large.local")
+before = {path.name: path.read_bytes() for path in destination.iterdir()}
+check_limit(1024, "build", "large.alpkg", "-o", str(destination))
+assert {path.name: path.read_bytes() for path in destination.iterdir()} == before
+PY
+rm -r large-author || e2e_fail 'could not remove large authoring fixture'
+large_rebuilt=$(recipient --json build large.alpkg -o large.rebuilt) || e2e_fail "large offline rebuild: $large_rebuilt"
+for hash in ir_hash bundle_hash; do
+    expected=$(json_field "$local_build" "result.$hash")
+    assert_field "$large_package" "result.$hash" "$expected"
+    assert_field "$large_rebuilt" "result.$hash" "$expected"
+done
+for artifact in source.al ir.json generated.c; do
+    cmp "large.local/$artifact" "large.alpkg/$artifact" || e2e_fail "packaged $artifact changed"
+    cmp "large.local/$artifact" "large.rebuilt/$artifact" || e2e_fail "offline $artifact changed"
+done
+for target in large.local large.alpkg large.rebuilt; do
+    result=$(recipient --json run "$target" 2>out) || e2e_fail "launch $target: $result"
+    assert_field "$result" result.exit_status 0
+    printf 'large\n' | cmp - out || e2e_fail "wrong output from $target"
+done
+
 for app in one two; do
     pkg=$app.alpkg
     built=$(recipient --json build "$pkg" -o "$app.rebuilt") || e2e_fail "offline build: $built"
@@ -238,6 +334,52 @@ al build forged-bundle.alpkg -o one.rebuilt
 assert_exit 3
 cmp preserved.json one.rebuilt/manifest.json || e2e_fail 'failed rebuild replaced its destination'
 
+# The quota includes package.json before accounting for any recorded file.
+limit=$(wc -c <one.alpkg/package.json | tr -d ' ')
+AGENTLANG_PROJECT_INPUT_BYTES=$limit al build one.alpkg -o one.rebuilt
+assert_exit 3
+assert_field "$AL_OUT" error.code E_INPUT_RESOURCE
+assert_field "$AL_OUT" error.details.reason quota
+assert_field "$AL_OUT" error.details.limit "$limit"
+assert_field "$AL_OUT" error.details.observed "$((limit + 1))"
+assert_field "$AL_OUT" error.details.index 0
+cmp preserved.json one.rebuilt/manifest.json || e2e_fail 'quota failure replaced its destination'
+
+# Refuse an inconsistent descriptor before changing the destination.
+for problem in truncated member-count index-range index-overflow; do
+    bad="bad-$problem.alpkg"
+    cp -R one.alpkg "$bad" || e2e_fail copy
+    python3 - "$bad/package.json" "$problem" <<'PY' || e2e_fail 'damage package descriptor'
+import json
+from pathlib import Path
+import sys
+
+path, problem = Path(sys.argv[1]), sys.argv[2]
+if problem == "truncated":
+    path.write_bytes(path.read_bytes()[:-1])
+else:
+    package = json.loads(path.read_bytes())
+    unit = package["units"][0]
+    if problem == "member-count":
+        unit["members"].pop()
+    else:
+        unit["libraries"][0] = 2 if problem == "index-range" else 2**100
+    path.write_text(json.dumps(package))
+PY
+    al build "$bad" -o one.rebuilt
+    assert_exit 3
+    case "$problem" in
+        truncated) assert_field "$AL_OUT" error.details.reason schema ;;
+        index-overflow)
+            assert_field "$AL_OUT" error.code E_INPUT_RESOURCE
+            assert_field "$AL_OUT" error.details.reason representation
+            assert_field "$AL_OUT" error.details.kind package_unit_index
+            assert_field "$AL_OUT" error.details.index 0 ;;
+        *) assert_field "$AL_OUT" error.details.reason graph ;;
+    esac
+    cmp preserved.json one.rebuilt/manifest.json || e2e_fail 'invalid descriptor replaced its destination'
+done
+
 # A changed source with a recomputed input digest is still a different program.
 cp -R one.alpkg changed-source.alpkg || e2e_fail copy
 python3 - <<'PY' || e2e_fail 'change recorded source'
@@ -327,7 +469,48 @@ ln -s one.alpkg alias || e2e_fail symlink
 al build one.alpkg -o alias
 assert_exit 2
 assert_field "$AL_OUT" error.code E_USAGE
+
 blob=$(python3 -c 'import json; print(json.load(open("one.alpkg/package.json"))["units"][1]["members"][0])') || e2e_fail lock
+mkdir hardlink-dest || e2e_fail mkdir
+ln "one.alpkg/inputs/$blob" hardlink-dest/generated.c || e2e_fail hardlink
+al build one.alpkg -o hardlink-dest
+assert_exit 3
+assert_field "$AL_OUT" error.code E_IO
+[ "one.alpkg/inputs/$blob" -ef hardlink-dest/generated.c ] || e2e_fail 'rebuild replaced its input alias'
+
+# Package reads must reject symlinks even when the target has the right bytes.
+for component in package.json inputs "inputs/$blob"; do
+    cp -R one.alpkg linked.alpkg || e2e_fail copy
+    rm -r "linked.alpkg/$component" || e2e_fail remove
+    ln -s "$E2E_TMP/one.alpkg/$component" "linked.alpkg/$component" || e2e_fail symlink
+    al build linked.alpkg -o linked.rebuilt
+    assert_exit 3
+    assert_field "$AL_OUT" error.code E_PACKAGE
+    [ ! -e linked.rebuilt ] || e2e_fail 'linked input produced a bundle'
+    rm -r linked.alpkg || e2e_fail remove
+done
+
+# Test failure at the publication boundary after a successful native build.
+# A directory at an artifact path used to leave a mix of old and new artifacts.
+cp -R one.rebuilt obstructed || e2e_fail copy
+rm obstructed/ir.json || e2e_fail remove
+mkdir obstructed/ir.json || e2e_fail mkdir
+al build two.alpkg -o obstructed
+assert_exit 3
+cmp one.rebuilt/generated.c obstructed/generated.c || e2e_fail 'failed publication changed generated C'
+cmp preserved.json obstructed/manifest.json || e2e_fail 'failed publication replaced the manifest'
+
+# A successful replacement updates the bundle and preserves unrelated entries.
+mkdir one.rebuilt/user || e2e_fail mkdir
+printf 'keep\n' >one.rebuilt/user/note
+al build two.alpkg -o one.rebuilt
+assert_exit 0
+assert_field "$AL_OUT" result.ir_hash "$(json_field "$(cat two.json)" result.ir_hash)"
+printf 'keep\n' | cmp - one.rebuilt/user/note || e2e_fail 'rebuild deleted an unrelated file'
+al run one.rebuilt
+assert_exit 0
+[ "$AL_ERR" = two ] || e2e_fail 'replacement bundle ran the wrong program'
+
 printf 'changed' >"one.alpkg/inputs/$blob"
 al build one.alpkg -o damaged
 assert_exit 3
@@ -338,4 +521,4 @@ al run one.alpkg
 assert_exit 3
 assert_field "$AL_OUT" error.code E_PACKAGE
 assert_field "$AL_OUT" error.details.reason hash
-echo 'PASS package: shared dependency, version refusal, offline rebuild, clean-prefix execution and input integrity'
+echo 'PASS package: large offline rebuild, clean-prefix execution, input integrity and atomic output'

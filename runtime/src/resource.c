@@ -23,23 +23,34 @@ AL_SERVICE static void release(al_resource_slot_t *s)
         for (unsigned i = 0; i < 3; i++)
             if (s->process_fds[i] >= 0) drop_fd(s->process_fds[i]);
     drop_fd(s->fd);
+    if (s->aux_fd >= 0) drop_fd(s->aux_fd);
     *s = (al_resource_slot_t){.gen = s->gen};
 }
 
 AL_SERVICE al_handle_t al_resource_adopt(al_ctx_t *ctx, unsigned kind, int fd)
 {
-    if (fd < 0) return (al_handle_t){0};
+    return al_resource_adopt_aux(ctx, kind, fd, -1);
+}
+
+AL_SERVICE al_handle_t al_resource_adopt_aux(al_ctx_t *ctx, unsigned kind, int fd, int aux)
+{
+    if (fd < 0) {
+        if (aux >= 0) drop_fd(aux);
+        return (al_handle_t){0};
+    }
     al_resources_t *t = ((al_ctx_host_t *)ctx->host)->resources;
     for (unsigned i = 0; i < AL_RESOURCE_LIMIT; i++) {
         al_resource_slot_t *s = &t->slots[i];
         if (s->kind || s->gen == UINT32_MAX - 1) continue;
-        *s = (al_resource_slot_t){.kind = kind, .gen = s->gen + 2, .fd = fd, .born = t->trial};
+        *s = (al_resource_slot_t){.kind = kind, .gen = s->gen + 2, .fd = fd, .aux_fd = aux < 0 ? -1 : aux,
+                                  .born = t->trial};
         if (kind == AL_RESOURCE_PROCESS)
             for (unsigned j = 0; j < 3; j++) s->process_fds[j] = -1;
         if (i == t->high) t->high++;
         return (al_handle_t){AL_RESOURCE_INDEX_BASE + i, s->gen};
     }
     drop_fd(fd);
+    if (aux >= 0) drop_fd(aux);
     return (al_handle_t){0};
 }
 
@@ -55,6 +66,12 @@ AL_SERVICE int al_resource_fd(al_ctx_t *ctx, unsigned kind, al_handle_t h)
 {
     al_resource_slot_t *s = lookup(((al_ctx_host_t *)ctx->host)->resources, kind, h);
     return s ? s->fd : -1;
+}
+
+AL_SERVICE int al_resource_aux_fd(al_ctx_t *ctx, unsigned kind, al_handle_t h)
+{
+    al_resource_slot_t *s = lookup(((al_ctx_host_t *)ctx->host)->resources, kind, h);
+    return s ? s->aux_fd : -1;
 }
 
 AL_SERVICE bool al_resource_close(al_ctx_t *ctx, unsigned kind, al_handle_t h)
@@ -160,11 +177,7 @@ AL_SERVICE int al_resources_poll_collect(al_resources_t *t, uint64_t now)
         }
     }
     if (have_fds) {
-#ifdef __linux__
-        long n = syscall(SYS_poll, fds, AL_POLL_LIMIT, 0);
-#else
-        int n = poll(fds, AL_POLL_LIMIT, 0);
-#endif
+        long n = AL_SYS_POLL(fds, AL_POLL_LIMIT, 0);
         if (n < 0) {
             int error = errno;
             if (error != EINTR) t->poll.error = error;

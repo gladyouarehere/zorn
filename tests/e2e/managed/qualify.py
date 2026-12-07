@@ -118,7 +118,7 @@ class Client:
 
 class Suite(Demo):
     def run_demo(self):
-        import array_extents, boundary, recovery, limits, prepared, projects
+        import array_extents, boundary, recovery, limits, navigation, prepared, projects
         self.check_namespace()
         g = Client(self)
         # Failed admission must not clean up files the launcher did not create.
@@ -133,7 +133,7 @@ class Suite(Demo):
         self.provision()
         self.probe_sandbox()
         g.check('production host qualification record', Path(self.bin, 'agentlang-host.profile').stat().st_size > 0)
-        for scenario in (boundary, limits, recovery, projects, array_extents, prepared):
+        for scenario in (boundary, limits, recovery, projects, array_extents, prepared, navigation):
             self.store = os.path.join(self.store_fs, scenario.__name__)
             self.cell, self.seed = CELL, os.path.join(self.op_dir, 'counter.al')
             if hasattr(scenario, 'prepare'):

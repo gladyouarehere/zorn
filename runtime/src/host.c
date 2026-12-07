@@ -75,6 +75,7 @@ struct al_host_reply {
     const al_json_value_t *id;
     int open; /* 0: nothing written, 1: result or details open, 2: complete */
     bool error;
+    uint32_t wire; /* envelope version: 1, or 3 on a negotiated managed stream */
 };
 
 typedef struct host_ctx {
@@ -112,7 +113,8 @@ struct al_host {
     size_t method_count, method_cap;
 
     bool scheduled_step_started;
-    uint64_t prev_step_start, last_step_ns, max_step_ns, total_step_ns, timed_steps;
+    /* prev_step_start and last_step_end bracket the most recent step on CLOCK_MONOTONIC. */
+    uint64_t prev_step_start, last_step_end, last_step_ns, max_step_ns, total_step_ns, timed_steps;
 
     _Atomic uint64_t step_started;
     _Atomic bool exit_requested;
@@ -1163,6 +1165,7 @@ static void run_step(al_host_t *host, const code_t *code, inst_t *inst, double d
     call_t c = {.state = inst->state, .dt = dt};
     host->prev_step_start = now_ns();
     invoke(host, code, inst->domain, call_step, &c, deadline_ms, r);
+    host->last_step_end = now_ns();
     step_timing(host, r->elapsed_ns);
     if (r->kind == AL_GUARD_OK) inst->tick++;
 }
@@ -1371,7 +1374,8 @@ rollback:
 
 typedef struct patch_req {
     const char *so_path, *ir_hash, *base_ir_hash, *note;
-    bool snapshot_full;
+    bool snapshot_full, has_base_generation;
+    uint64_t base_generation;
     uint32_t probation, deadline;
     const char **grant;
     uint32_t grant_n;
@@ -1496,6 +1500,12 @@ static bool do_patch(al_host_t *host, const patch_req_t *p, al_host_error_t *err
                 strcat(t.grant_added, t.grants[i]);
             }
     }
+    if (p->has_base_generation && p->base_generation != host->active.gen) {
+        al_host_error_set(err, "E_PATCH_STALE_BASE", "the running generation differs from the request's base");
+        al_host_error_u64(err, "active_generation", host->active.gen);
+        al_host_error_u64(err, "request_generation", p->base_generation);
+        return reject(host, &t, err, p->ir_hash);
+    }
     t.code = code_load(host, p->so_path, false, err);
     if (!t.code) return reject(host, &t, err, p->ir_hash);
     if (!lineage_check(host, t.code->d, p->ir_hash, p->base_ir_hash, host->active.code->ir_hash,
@@ -1519,6 +1529,32 @@ static bool do_patch(al_host_t *host, const patch_req_t *p, al_host_error_t *err
     }
     *migrated = t.migrated;
     return run_trial(host, &t, err, old_gen, new_gen);
+}
+
+bool al_host_patch(al_host_t *host, const al_host_patch_args_t *a, al_host_error_t *err,
+                   uint64_t *old_gen, uint64_t *new_gen, bool *migrated)
+{
+    if (host->stopped || host->shutdown_done) {
+        al_host_error_set(err, "E_SHUTTING_DOWN", "the host is shutting down");
+        return false;
+    }
+    if (host->live.invalid) {
+        al_host_error_set(err, "E_STATE_INVALID", "%s", invalid_state_message);
+        return false;
+    }
+    for (uint32_t i = 0; i < a->grant_count; i++) {
+        if (!known_cap(a->grant[i])) {
+            al_host_error_set(err, "E_BAD_REQUEST", "unknown capability in grant");
+            al_host_error_str(err, "cap", a->grant[i]);
+            return false;
+        }
+    }
+    patch_req_t p = {.so_path = a->so_path, .ir_hash = a->ir_hash, .base_ir_hash = a->base_ir_hash,
+                     .note = a->note ? a->note : "", .snapshot_full = a->snapshot_full,
+                     .probation = a->probation_ticks, .deadline = a->deadline_ms,
+                     .grant = (const char **)a->grant, .grant_n = a->grant_count};
+    *migrated = false;
+    return do_patch(host, &p, err, old_gen, new_gen, migrated);
 }
 
 static gen_rec_t *ring_find(al_host_t *host, uint64_t gen)
@@ -1726,7 +1762,7 @@ static void reply_reset(al_host_reply_t *r)
 static bool envelope(al_host_reply_t *r, bool ok)
 {
     al_json_t *j = &r->json;
-    return al_json_object_begin(j) && kv_u64(j, "v", 1) && al_json_key(j, "id") && write_id(r) &&
+    return al_json_object_begin(j) && kv_u64(j, "v", r->wire ? r->wire : 1) && al_json_key(j, "id") && write_id(r) &&
            kv_bool(j, "ok", ok);
 }
 
@@ -1798,6 +1834,19 @@ bool al_host_param_u64(const al_host_req_t *req, al_host_reply_t *reply, const c
         return true;
     }
     return al_json_get_u64(v, out) || bad_param(reply, key, "a non-negative integer");
+}
+
+bool al_host_check_base_generation(const al_host_t *host, const al_host_req_t *req,
+                                   al_host_reply_t *reply, const char *code)
+{
+    const al_json_value_t *v = param(req, "base_generation");
+    if (!v) return true;
+    uint64_t want;
+    if (!al_json_get_u64(v, &want)) return bad_param(reply, "base_generation", "a non-negative integer");
+    if (want == host->active.gen) return true;
+    al_json_t *j = al_host_reply_error(reply, code, "the running generation differs from the request's base");
+    (void)(kv_u64(j, "active_generation", host->active.gen) && kv_u64(j, "request_generation", want));
+    return false;
 }
 
 bool al_host_param_bool(const al_host_req_t *req, al_host_reply_t *reply, const char *key,
@@ -1893,6 +1942,8 @@ static void m_inspect(al_host_t *host, const al_host_req_t *req, al_host_reply_t
          kv_u64(j, "steps", host->timed_steps) && kv_u64(j, "last_step_ns", host->last_step_ns) &&
          kv_u64(j, "avg_step_ns", host->timed_steps ? host->total_step_ns / host->timed_steps : 0) &&
          kv_u64(j, "max_step_ns", host->max_step_ns) &&
+         kv_u64(j, "last_step_start_ns", host->timed_steps ? host->prev_step_start : 0) &&
+         kv_u64(j, "last_step_end_ns", host->timed_steps ? host->last_step_end : 0) &&
          kv_u64(j, "step_deadline_ms", host->cfg.step_deadline_ms) && al_json_object_end(j);
     size_t total = al_domain_bytes(host->live.domain);
     ok = ok && al_json_key(j, "memory") && al_json_object_begin(j) &&
@@ -2070,6 +2121,12 @@ static void m_patch(al_host_t *host, const al_host_req_t *req, al_host_reply_t *
         return;
     }
     p.snapshot_full = strcmp(snapshot, "full") == 0;
+    const al_json_value_t *base_gen = param(req, "base_generation");
+    if (base_gen && !al_json_get_u64(base_gen, &p.base_generation)) {
+        bad_param(reply, "base_generation", "a non-negative integer");
+        return;
+    }
+    p.has_base_generation = base_gen != NULL;
     if (!read_grants(req, reply, &p.grant, &p.grant_n)) return;
     al_host_error_t err;
     al_host_error_init(&err);
@@ -2314,7 +2371,27 @@ bool al_host_register_method(al_host_t *host, const char *name, al_host_method_f
 void al_host_request(al_host_t *host, const al_json_doc_t *doc, const al_json_value_t *request,
                      al_json_t *out)
 {
-    al_host_reply_t r = {.doc = doc};
+    al_host_request_ex(host, doc, request, 1, NULL, out);
+}
+
+/* The method a request names; on wire 3 a "wire3."-prefixed registration takes precedence. */
+static size_t find_method(const al_host_t *host, const char *method, uint32_t wire)
+{
+    if (wire == 3) {
+        for (size_t i = 0; i < host->method_count; i++) {
+            const char *n = host->methods[i].name;
+            if (strncmp(n, "wire3.", 6) == 0 && strcmp(n + 6, method) == 0) return i;
+        }
+    }
+    size_t i = 0;
+    while (i < host->method_count && strcmp(host->methods[i].name, method) != 0) i++;
+    return i;
+}
+
+void al_host_request_ex(al_host_t *host, const al_json_doc_t *doc, const al_json_value_t *request,
+                        uint32_t wire, void *ctx, al_json_t *out)
+{
+    al_host_reply_t r = {.doc = doc, .wire = wire};
     const char *method = NULL;
     const al_json_value_t *params = NULL;
     uint64_t v = 1;
@@ -2325,24 +2402,25 @@ void al_host_request(al_host_t *host, const al_json_doc_t *doc, const al_json_va
         const al_json_value_t *version = al_json_get(doc, request, "v");
         if (version && !al_json_get_u64(version, &v)) v = 0;
     }
-    if (!method || v != 1 || (params && al_json_kind(params) != AL_JSON_OBJECT &&
-                              al_json_kind(params) != AL_JSON_NULL)) {
-        reply_error_text(&r, "E_BAD_REQUEST", "expected {\"v\":1,\"id\",\"method\",\"params\":{...}}");
+    if (!method || v != wire || (params && al_json_kind(params) != AL_JSON_OBJECT &&
+                                 al_json_kind(params) != AL_JSON_NULL)) {
+        reply_error_text(&r, "E_BAD_REQUEST", wire == 3 ? "expected {\"v\":3,\"id\",\"method\",\"params\":{...}}"
+                                                        : "expected {\"v\":1,\"id\",\"method\",\"params\":{...}}");
     } else if (host->stopped || host->shutdown_done) {
         reply_error_text(&r, "E_SHUTTING_DOWN", "the host is shutting down");
     } else {
-        size_t i = 0;
-        while (i < host->method_count && strcmp(host->methods[i].name, method) != 0) i++;
+        size_t i = find_method(host, method, wire);
         if (i == host->method_count) {
             al_json_t *j = al_host_reply_error(&r, "E_UNKNOWN_METHOD", "unknown method");
             kv_str(j, "method", method);
         } else if (host->live.invalid && !same(method, "inspect") && !same(method, "source") &&
+                   !same(method, "source_open") &&
                    !same(method, "history") && !same(method, "ping") && !same(method, "interrupt") &&
                    !same(method, "pause") && !same(method, "shutdown") && !same(method, "rollback")) {
             /* New extensions are state-dependent unless explicitly admitted here. */
             reply_error_text(&r, "E_STATE_INVALID", invalid_state_message);
         } else {
-            al_host_req_t req = {doc, al_json_kind(params) == AL_JSON_OBJECT ? params : NULL, method};
+            al_host_req_t req = {doc, al_json_kind(params) == AL_JSON_OBJECT ? params : NULL, method, wire, ctx};
             host->methods[i].fn(host, &req, &r, host->methods[i].user);
         }
     }

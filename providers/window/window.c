@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #endif
 #include <errno.h>
+#include <inttypes.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -10,24 +11,122 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sys/mman.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #include <SDL.h>
 #include <SDL_syswm.h>
 
+#define AL_WINDOW_RECEIVER
+#include "frame.h"
+#include <stdatomic.h>
+
 #define CLIENTS_MAX 16
-#define OPEN_DIM_MAX 8192
+/* Scene sources (scene.inc) remain single packets of at most 128×128 pixels. */
+#define SCENE_OPEN_DIM_MAX 8192
 #define FRAME_DIM_MAX 128
 #define FRAME_BYTES_MAX (FRAME_DIM_MAX * FRAME_DIM_MAX * 4)
 #define EVENT_ARG_MAX 0xffffffu
 
-enum { WINDOW_OPEN, WINDOW_PRESS, WINDOW_RELEASE, WINDOW_RESIZE, WINDOW_CLOSE, WINDOW_ERROR, WINDOW_FRAME };
+enum {
+    WINDOW_OPEN = AL_WINDOW_OPEN, WINDOW_PRESS = AL_WINDOW_PRESS, WINDOW_RELEASE = AL_WINDOW_RELEASE,
+    WINDOW_RESIZE = AL_WINDOW_RESIZE, WINDOW_CLOSE = AL_WINDOW_CLOSE, WINDOW_ERROR = AL_WINDOW_ERROR
+};
 typedef uint32_t packet_t[3];
-typedef struct { int fd; bool scene; SDL_atomic_t redraw; } window_peer_t;
+typedef struct {
+    int fd;
+    long pid;
+    SDL_atomic_t redraw;
+    /* The last poll wakeup, for the trace: its monotonic time and poll's result (0: timeout). */
+    _Atomic uint64_t wake_ns;
+    _Atomic int wake_fds;
+} window_peer_t;
+
+/* --trace FILE (benchmark instrumentation; nothing reaches the client): one JSON object per
+ * forwarded event and per displayed client frame, with CLOCK_MONOTONIC nanoseconds. Each line is
+ * one write to an O_APPEND descriptor, so the lines of concurrent windows stay whole. */
+static int trace_fd = -1;
+#define TRACE_LINE_MAX 384
+
+static uint64_t monotonic_ns(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * UINT64_C(1000000000) + (uint64_t)t.tv_nsec;
+}
+
+/* A failed trace write loses the line but never the window. */
+static void trace_write(const char *line, int length)
+{
+    if (length <= 0 || length >= TRACE_LINE_MAX) return;
+    size_t left = (size_t)length;
+    while (left) {
+        ssize_t written = write(trace_fd, line, left);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) return;
+        line += written;
+        left -= (size_t)written;
+    }
+}
+
+static void trace_wake(const window_peer_t *peer, char wake[static 24], int *fds)
+{
+    uint64_t ns = atomic_load_explicit(&peer->wake_ns, memory_order_relaxed);
+    *fds = atomic_load_explicit(&peer->wake_fds, memory_order_relaxed);
+    if (ns) snprintf(wake, 24, "%" PRIu64, ns);
+    else snprintf(wake, 24, "null");
+}
+
+static void trace_event(const window_peer_t *peer, uint32_t type, uint32_t a, uint32_t b,
+                        uint64_t arrival, uint64_t sent)
+{
+    char line[TRACE_LINE_MAX], wake[24];
+    int fds;
+    trace_wake(peer, wake, &fds);
+    trace_write(line, snprintf(line, sizeof line,
+        "{\"stage\":\"window_event\",\"pid\":%ld,\"kind\":%" PRIu32 ",\"a\":%" PRIu32 ",\"b\":%" PRIu32
+        ",\"wake_ns\":%s,\"wake_fds\":%d,\"arrival_ns\":%" PRIu64 ",\"sent_ns\":%" PRIu64 "}\n",
+        peer->pid, type, a, b, wake, fds, arrival, sent));
+}
+
+static void trace_frame(const window_peer_t *peer, uint64_t seq, uint32_t width, uint32_t height,
+                        uint64_t received, const uint64_t presented[2])
+{
+    char line[TRACE_LINE_MAX], wake[24];
+    int fds;
+    trace_wake(peer, wake, &fds);
+    trace_write(line, snprintf(line, sizeof line,
+        "{\"stage\":\"window_frame\",\"pid\":%ld,\"seq\":%" PRIu64 ",\"width\":%" PRIu32
+        ",\"height\":%" PRIu32 ",\"wake_ns\":%s,\"wake_fds\":%d,\"recv_ns\":%" PRIu64
+        ",\"submit_ns\":%" PRIu64 ",\"present_ns\":%" PRIu64 "}\n",
+        peer->pid, seq, width, height, wake, fds, received, presented[0], presented[1]));
+}
+
+/* Each window process accounts for its arena and display storage here. The
+ * supervisor clears the slot when it reaps the process. */
+static _Atomic uint64_t *reserved;
+static uint64_t provider_budget = AL_WINDOW_PROVIDER_BUDGET_DEFAULT;
+
+/* Only the owning child changes its live slot. Concurrent increases can
+ * refuse each other, but cannot both succeed above the aggregate budget. */
+static bool reserve(size_t slot, uint64_t bytes)
+{
+    uint64_t previous = atomic_exchange(&reserved[slot], bytes);
+    if (bytes <= previous) return true;
+    uint64_t total = 0;
+    for (size_t i = 0; i < CLIENTS_MAX; ++i)
+        total += atomic_load(&reserved[i]);
+    if (total <= provider_budget) return true;
+    atomic_store(&reserved[slot], previous);
+    return false;
+}
 
 static bool send_event(int fd, uint32_t type, uint32_t a, uint32_t b)
 {
@@ -42,28 +141,44 @@ static int SDLCALL forward_event(void *data, SDL_Event *event)
 {
     window_peer_t *peer = data;
     int fd = peer->fd;
+    uint64_t arrival = trace_fd >= 0 ? monotonic_ns() : 0;
+    uint32_t type = 0, a = 0, b = 0;
     bool sent = true;
-    if (event->type == SDL_KEYDOWN && !event->key.repeat)
-        sent = send_event(fd, WINDOW_PRESS, event->key.keysym.scancode, 0);
-    else if (event->type == SDL_KEYUP)
-        sent = send_event(fd, WINDOW_RELEASE, event->key.keysym.scancode, 0);
-    else if (event->type == SDL_WINDOWEVENT) {
+    if (event->type == SDL_KEYDOWN && !event->key.repeat) {
+        type = WINDOW_PRESS;
+        a = event->key.keysym.scancode;
+        sent = send_event(fd, type, a, 0);
+    } else if (event->type == SDL_KEYUP) {
+        type = WINDOW_RELEASE;
+        a = event->key.keysym.scancode;
+        sent = send_event(fd, type, a, 0);
+    } else if (event->type == SDL_WINDOWEVENT) {
         if (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
-            uint32_t w = (uint32_t)event->window.data1, h = (uint32_t)event->window.data2;
-            sent = w && h && w <= EVENT_ARG_MAX && h <= EVENT_ARG_MAX && send_event(fd, WINDOW_RESIZE, w, h);
-            if (sent) SDL_AtomicSet(&peer->redraw, 1);
+            int w = event->window.data1, h = event->window.data2;
+            if (w <= 0 || h <= 0 || (uint32_t)w > EVENT_ARG_MAX || (uint32_t)h > EVENT_ARG_MAX) {
+                (void)send_event(fd, WINDOW_ERROR, w <= 0 || h <= 0 ? EINVAL : EOVERFLOW, 0);
+                sent = false;
+            } else {
+                type = WINDOW_RESIZE;
+                a = (uint32_t)w;
+                b = (uint32_t)h;
+                sent = send_event(fd, type, a, b);
+                if (sent) SDL_AtomicSet(&peer->redraw, 1);
+            }
         } else if (event->window.event == SDL_WINDOWEVENT_CLOSE) {
-            sent = send_event(fd, WINDOW_CLOSE, 0, 0);
-        } else if (peer->scene && (event->window.event == SDL_WINDOWEVENT_EXPOSED ||
-                                  event->window.event == SDL_WINDOWEVENT_RESTORED
+            type = WINDOW_CLOSE;
+            sent = send_event(fd, type, 0, 0);
+        } else if (event->window.event == SDL_WINDOWEVENT_EXPOSED ||
+                   event->window.event == SDL_WINDOWEVENT_RESTORED
 #if SDL_VERSION_ATLEAST(2, 0, 18)
-                                  || event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED
+                   || event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED
 #endif
-                                  )) {
+                   ) {
             SDL_AtomicSet(&peer->redraw, 1);
         }
     }
     if (!sent) (void)shutdown(fd, SHUT_RDWR);
+    else if (type && trace_fd >= 0) trace_event(peer, type, a, b, arrival, monotonic_ns());
     return 0;
 }
 
@@ -81,23 +196,36 @@ static SDL_Window *open_window(int fd, uint32_t width, uint32_t height, bool sce
         (void)send_event(fd, WINDOW_ERROR, ENODEV, 0);
         return NULL;
     }
+    if (!strcmp(driver, "x11")) {
+        /* X11 CreateWindow encodes dimensions as CARD16. Check before SDL
+         * passes them to Xlib, where they could wrap on the wire. */
+        if (width > UINT16_MAX || height > UINT16_MAX) {
+            (void)send_event(fd, WINDOW_ERROR, ENOTSUP, 0);
+            return NULL;
+        }
+        if (!scene) SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0", SDL_HINT_OVERRIDE);
+    }
     uint32_t flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE;
+#if SDL_VERSION_ATLEAST(2, 26, 0)
+    flags |= SDL_WINDOW_ALLOW_HIGHDPI;
+#else
     if (scene) flags |= SDL_WINDOW_ALLOW_HIGHDPI;
+#endif
     SDL_Window *window = SDL_CreateWindow("agentlang", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
                                           (int)width, (int)height, flags);
     if (!window) {
         fprintf(stderr, "window SDL create: %s\n", SDL_GetError());
-        (void)send_event(fd, WINDOW_ERROR, EIO, 0);
+        (void)send_event(fd, WINDOW_ERROR, !strcmp(SDL_GetError(), "Out of memory") ? ENOMEM : EIO, 0);
+    } else {
+        int w, h;
+        SDL_GetWindowSize(window, &w, &h);
+        if (w != (int)width || h != (int)height) {
+            SDL_DestroyWindow(window);
+            (void)send_event(fd, WINDOW_ERROR, ENOTSUP, 0);
+            return NULL;
+        }
     }
     return window;
-}
-
-static bool draw_frame(SDL_Renderer *renderer, SDL_Texture *texture)
-{
-    if (SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) < 0 || SDL_RenderClear(renderer) < 0 ||
-        (texture && SDL_RenderCopy(renderer, texture, NULL, NULL) < 0)) return false;
-    SDL_RenderPresent(renderer);
-    return true;
 }
 
 static int x11_display_fd(SDL_Window *window)
@@ -113,92 +241,266 @@ static int x11_display_fd(SDL_Window *window)
     return -1;
 }
 
-static void serve(int fd)
+typedef struct {
+    size_t slot;
+    uint64_t arena, drawable;
+    int w, h;
+    al_window_frame_msg_t last;
+    unsigned char *pixels;
+} frame_display_t;
+
+/* SDL window surfaces can use a CPU buffer, a backing texture and buffered
+ * backend drawables. Charge four 32-bit images, allowing for pitch padding. */
+static uint64_t drawable_bytes(int w, int h)
 {
-    struct pollfd fds[] = {{fd, POLLIN, 0}, {-1, POLLIN, 0}};
-    if (poll(fds, 1, -1) <= 0 || fds[0].revents != POLLIN) return;
+    uint64_t pitch = ((uint64_t)w * 4 + 63) & ~UINT64_C(63);
+    return 4 * (pitch * (uint64_t)h);
+}
+
+static int sdl_error(void)
+{
+    const char *why = SDL_GetError();
+    fprintf(stderr, "window SDL present: %s\n", why);
+    return !strcmp(why, "Out of memory") ? ENOMEM : EIO;
+}
+
+/* Return no surface while the window has no drawable. A resize can replace
+ * the SDL surface, so charge both sizes before asking SDL for the new one. */
+static int get_drawable(SDL_Window *window, frame_display_t *present, SDL_Surface **out)
+{
+    *out = NULL;
+    int w = 0, h = 0;
+#if SDL_VERSION_ATLEAST(2, 26, 0)
+    SDL_GetWindowSizeInPixels(window, &w, &h);
+#else
+    SDL_GetWindowSize(window, &w, &h);
+#endif
+    if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) || w <= 0 || h <= 0) return 0;
+    /* SDL pitches are signed int. Check the full drawable before conversion
+     * or allocation, including on 32-bit providers. */
+    if (w > (INT_MAX - 63) / 4 || (uint64_t)w * h * 4 > PTRDIFF_MAX) return ENOTSUP;
+    const uint64_t base = present->arena + present->last.length;
+    const uint64_t bytes = drawable_bytes(w, h);
+    const bool changed = w != present->w || h != present->h;
+    if (changed && (bytes > provider_budget ||
+                    !reserve(present->slot, base + present->drawable + bytes))) return ENOSPC;
+    SDL_Surface *surface = SDL_GetWindowSurface(window);
+    if (!surface) return sdl_error();
+    const int bpp = surface->format->BytesPerPixel;
+    if (surface->w != w || surface->h != h || bpp < 2 || bpp > 4 ||
+        surface->pitch <= 0 || (uint64_t)surface->pitch * h > bytes / 4 ||
+        (uint64_t)surface->pitch < (uint64_t)w * bpp) return ENOTSUP;
+    if (changed) {
+        present->w = w;
+        present->h = h;
+        present->drawable = bytes;
+        (void)reserve(present->slot, base + bytes);
+    }
+    *out = surface;
+    return 0;
+}
+
+/* Convert in tiles into the drawable, then publish the whole surface. The X11
+ * window surface uses a native framebuffer and needs no GPU texture at all.
+ * Scaling uses global coordinates so tile boundaries cannot shift samples. */
+/* PRESENTED, if given, receives the monotonic times just before and just after
+ * SDL_UpdateWindowSurface, which publishes the frame. */
+static int draw_frame(SDL_Window *window, SDL_Surface *surface, const al_window_frame_msg_t *frame,
+                      const unsigned char *pixels, uint64_t presented[2])
+{
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+    const Uint32 rgbx = SDL_PIXELFORMAT_RGBX8888;
+#else
+    const Uint32 rgbx = SDL_PIXELFORMAT_XBGR8888;
+#endif
+    enum { TILE = 256 };
+    if (!pixels) {
+        if (SDL_FillRect(surface, NULL, SDL_MapRGB(surface->format, 0, 0, 0)) < 0) return sdl_error();
+    } else {
+        if (SDL_LockSurface(surface) < 0) return sdl_error();
+        const int pitch = surface->pitch, bpp = surface->format->BytesPerPixel;
+        const Uint32 format = surface->format->format;
+        const bool native = frame->width == (uint32_t)surface->w && frame->height == (uint32_t)surface->h;
+        int tile_height = native ? TILE : 1;
+        int result = 0;
+        for (int y = 0; y < surface->h && result == 0;) {
+            int rows = SDL_min(tile_height, surface->h - y);
+            const size_t sy = (size_t)((uint64_t)y * frame->height / surface->h);
+            const unsigned char *source = pixels + sy * frame->stride;
+            unsigned char *target = (unsigned char *)surface->pixels + (size_t)y * pitch;
+            for (int x = 0; x < surface->w;) {
+                int cols = SDL_min(TILE, surface->w - x);
+                const unsigned char *tile;
+                int stride;
+                unsigned char samples[TILE * 4];
+                if (native) {
+                    tile = source + (size_t)x * 4;
+                    stride = (int)frame->stride; /* native drawable pitch fits int */
+                } else {
+                    for (int i = 0; i < cols; ++i) {
+                        size_t sx = (size_t)((uint64_t)(x + i) * frame->width / surface->w);
+                        memcpy(samples + i * 4, source + sx * 4, 4);
+                    }
+                    tile = samples;
+                    stride = cols * 4;
+                }
+                if (SDL_ConvertPixels(cols, rows, rgbx, tile, stride, format,
+                                      target + (size_t)x * bpp, pitch) < 0) {
+                    result = sdl_error();
+                    break;
+                }
+                x += cols;
+            }
+            y += rows;
+        }
+        SDL_UnlockSurface(surface);
+        if (result) return result;
+    }
+    if (presented) presented[0] = monotonic_ns();
+    int updated = SDL_UpdateWindowSurface(window);
+    if (presented) presented[1] = monotonic_ns();
+    return updated < 0 ? sdl_error() : 0;
+}
+
+static int present_frame(SDL_Window *window, SDL_Surface *surface, frame_display_t *present,
+                         const al_window_frame_msg_t *frame, const unsigned char *pixels,
+                         uint64_t presented[2])
+{
+    unsigned char *next = present->pixels;
+    const bool replace = frame->length != present->last.length;
+    const uint64_t base = present->arena + present->drawable;
+    if (replace) {
+        if (!reserve(present->slot, base + present->last.length + frame->length)) return ENOSPC;
+        next = malloc((size_t)frame->length);
+        if (!next) return ENOMEM;
+    }
+    int result = draw_frame(window, surface, frame, pixels, presented);
+    if (result) {
+        if (replace) free(next);
+        return result;
+    }
+    memcpy(next, pixels, (size_t)frame->length);
+    if (replace) free(present->pixels);
+    present->pixels = next;
+    present->last = *frame;
+    (void)reserve(present->slot, base + frame->length);
+    return 0;
+}
+
+static void serve_scene_open(int fd)
+{
     packet_t request;
     int view_fd = -1;
-    if (!receive_open(fd, request, &view_fd)) {
+    if (!receive_open(fd, request, &view_fd) || request[0] != SCENE_OPEN) {
         if (view_fd >= 0) close(view_fd);
         (void)send_event(fd, WINDOW_ERROR, EPROTO, 0);
         return;
     }
-    if (!request[1] || !request[2] || request[1] > OPEN_DIM_MAX || request[2] > OPEN_DIM_MAX) {
+    if (!request[1] || !request[2] || request[1] > SCENE_OPEN_DIM_MAX || request[2] > SCENE_OPEN_DIM_MAX) {
         if (view_fd >= 0) close(view_fd);
         (void)send_event(fd, WINDOW_ERROR, EINVAL, 0);
         return;
     }
-
-    bool scene = request[0] == SCENE_OPEN;
-    SDL_Window *window = open_window(fd, request[1], request[2], scene);
-    if (window && scene) {
-        window_peer_t peer = {.fd = fd, .scene = true};
+    SDL_Window *window = open_window(fd, request[1], request[2], true);
+    if (window) {
+        window_peer_t peer = {.fd = fd, .pid = (long)getpid()};
         SDL_SetEventFilter(forward_event, &peer);
         SDL_ShowWindow(window);
         SDL_AtomicSet(&peer.redraw, 1);
         serve_scene(fd, x11_display_fd(window), view_fd, window, &peer);
         SDL_SetEventFilter(NULL, NULL);
         SDL_DestroyWindow(window);
-    } else if (window) {
-        SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-        if (!renderer || !draw_frame(renderer, NULL)) {
-            fprintf(stderr, "window SDL renderer: %s\n", SDL_GetError());
-            (void)send_event(fd, WINDOW_ERROR, EIO, 0);
-        } else {
-            window_peer_t peer = {.fd = fd};
-            SDL_Texture *texture = NULL;
-            uint32_t width = 0, height = 0;
-            struct { packet_t header; uint8_t pixels[FRAME_BYTES_MAX]; } frame;
-            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-            SDL_SetEventFilter(forward_event, &peer);
-            SDL_ShowWindow(window);
-            fds[1].fd = x11_display_fd(window);
-            while (true) {
-                /* Periodic pumping also services SDL work without X11 readiness. */
-                if (poll(fds, 2, 16) < 0) {
-                    if (errno == EINTR) continue;
-                    break;
-                }
-                if (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
-                SDL_PumpEvents();
-                if (fds[0].revents) {
-                    if (!(fds[0].revents & POLLIN)) break;
-                    ssize_t received = recv(fd, &frame, sizeof frame, MSG_TRUNC);
-                    if (received < 0 && (errno == EAGAIN || errno == EINTR)) continue;
-                    if (received < (ssize_t)sizeof frame.header) break;
-                    uint32_t w = frame.header[1], h = frame.header[2];
-                    if (frame.header[0] != WINDOW_FRAME || !w || w > FRAME_DIM_MAX ||
-                        !h || h > FRAME_DIM_MAX ||
-                        received != (ssize_t)(sizeof frame.header + w * h * 4u)) break;
-                    if (!texture || w != width || h != height) {
-                        SDL_Texture *next = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                                              SDL_TEXTUREACCESS_STREAMING, (int)w, (int)h);
-                        if (!next) break;
-                        if (SDL_SetTextureBlendMode(next, SDL_BLENDMODE_NONE) < 0) {
-                            SDL_DestroyTexture(next);
-                            break;
-                        }
-                        SDL_DestroyTexture(texture);
-                        texture = next;
-                        width = w;
-                        height = h;
-                    }
-                    (void)SDL_AtomicSet(&peer.redraw, 0);
-                    if (SDL_UpdateTexture(texture, NULL, frame.pixels, (int)(w * 4u)) < 0 ||
-                        !draw_frame(renderer, texture)) break;
-                } else if (SDL_AtomicSet(&peer.redraw, 0) && !draw_frame(renderer, texture)) {
-                    break;
-                }
-            }
-            SDL_SetEventFilter(NULL, NULL);
-            SDL_DestroyTexture(texture);
-        }
-        if (renderer) SDL_DestroyRenderer(renderer);
-        SDL_DestroyWindow(window);
     }
     if (view_fd >= 0) close(view_fd);
     SDL_Quit();
+}
+
+static void serve(int fd, size_t slot)
+{
+    struct pollfd fds[] = {{fd, POLLIN, 0}, {-1, POLLIN, 0}};
+    if (poll(fds, 1, -1) <= 0 || fds[0].revents != POLLIN) return;
+    /* A scene open (scene.inc, its own single-packet protocol) is told apart by
+     * its first word without taking any descriptor it carries. Every other
+     * first message must be a protocol 2 window open. */
+    uint32_t first = 0;
+    if (recv(fd, &first, sizeof first, MSG_PEEK | MSG_TRUNC) >= (ssize_t)sizeof first && first == SCENE_OPEN) {
+        serve_scene_open(fd);
+        return;
+    }
+    al_window_rx_t rx = {0};
+    int refused = al_window_rx_open(fd, provider_budget, &rx);
+    if (!refused && !reserve(slot, rx.capacity)) refused = ENOSPC;
+    if (refused) {
+        al_window_rx_close(&rx);
+        (void)send_event(fd, WINDOW_ERROR, (uint32_t)refused, 0);
+        return;
+    }
+
+    SDL_Window *window = open_window(fd, rx.width, rx.height, false);
+    if (window) {
+        frame_display_t present = {.slot = slot, .arena = rx.capacity};
+        SDL_Surface *surface;
+        int failed = get_drawable(window, &present, &surface);
+        if (!failed) failed = surface ? draw_frame(window, surface, NULL, NULL, NULL) : ENOTSUP;
+        if (!failed) {
+            window_peer_t peer = {.fd = fd, .pid = (long)getpid()};
+            uint64_t frames = 0;
+            SDL_SetEventFilter(forward_event, &peer);
+            SDL_ShowWindow(window);
+            SDL_AtomicSet(&peer.redraw, 1);
+            fds[1].fd = x11_display_fd(window);
+            while (!failed) {
+                /* Periodic pumping also services SDL work without X11 readiness.
+                 * When minimized, leave descriptors queued and watch for hangup. */
+                int ready = poll(fds, 2, 16);
+                if (ready < 0) {
+                    if (errno == EINTR) continue;
+                    break;
+                }
+                if (trace_fd >= 0) {
+                    atomic_store_explicit(&peer.wake_ns, monotonic_ns(), memory_order_relaxed);
+                    atomic_store_explicit(&peer.wake_fds, ready, memory_order_relaxed);
+                }
+                if (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+                SDL_PumpEvents();
+                if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+                bool frame_ready = (fds[0].revents & POLLIN) != 0;
+                if (!frame_ready && !SDL_AtomicGet(&peer.redraw) && fds[0].events) continue;
+                failed = get_drawable(window, &present, &surface);
+                if (failed) break;
+                fds[0].events = surface ? POLLIN : 0;
+                if (!surface) continue;
+                bool redraw = SDL_AtomicSet(&peer.redraw, 0) != 0;
+                if (frame_ready) {
+                    al_window_frame_msg_t frame;
+                    const unsigned char *pixels;
+                    int got = al_window_rx_frame(fd, &rx, &frame, &pixels);
+                    if (got < 0) {
+                        if (got == -EPROTO) failed = EPROTO;
+                        break;
+                    }
+                    if (got) {
+                        uint64_t received_ns = trace_fd >= 0 ? monotonic_ns() : 0;
+                        uint64_t presented[2] = {0, 0};
+                        failed = present_frame(window, surface, &present, &frame, pixels, presented);
+                        if (!failed) {
+                            al_window_rx_release(&rx, frame.seq);
+                            ++frames;
+                            if (trace_fd >= 0) trace_frame(&peer, frames, frame.width, frame.height, received_ns, presented);
+                        }
+                        continue;
+                    }
+                }
+                if (redraw) failed = draw_frame(window, surface, &present.last, present.pixels, NULL);
+            }
+            SDL_SetEventFilter(NULL, NULL);
+        }
+        if (failed) (void)send_event(fd, WINDOW_ERROR, (uint32_t)failed, 0);
+        free(present.pixels);
+        SDL_DestroyWindow(window);
+    }
+    SDL_Quit();
+    al_window_rx_close(&rx);
 }
 
 static bool socket_address(struct sockaddr_un *addr, socklen_t *len)
@@ -244,7 +546,10 @@ static int serve_clients(int server, int signals, const sigset_t *child_mask)
             }
             if (info.ssi_signo != SIGCHLD) break;
             for (size_t i = 0; i < CLIENTS_MAX; ++i)
-                if (children[i] && waitpid(children[i], NULL, WNOHANG) == children[i]) children[i] = 0;
+                if (children[i] && waitpid(children[i], NULL, WNOHANG) == children[i]) {
+                    children[i] = 0;
+                    atomic_store(&reserved[i], 0);
+                }
         }
         if (!(fds[1].revents & POLLIN)) continue;
         int client = accept4(server, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
@@ -269,7 +574,7 @@ static int serve_clients(int server, int signals, const sigset_t *child_mask)
                 close(signals);
                 signal(SIGTERM, SIG_DFL);
                 if (sigprocmask(SIG_SETMASK, child_mask, NULL) < 0) _exit(1);
-                serve(client);
+                serve(client, slot);
                 _exit(0);
             }
             if (child < 0) (void)send_event(client, WINDOW_ERROR, (uint32_t)errno, 0);
@@ -283,14 +588,26 @@ static int serve_clients(int server, int signals, const sigset_t *child_mask)
     return result;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc == 3 && strcmp(argv[1], "--trace") == 0) {
+        trace_fd = open(argv[2], O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+        if (trace_fd < 0) { perror("open window trace"); return EXIT_FAILURE; }
+    } else if (argc != 1) {
+        fprintf(stderr, "usage: agentlang-window [--trace TRACE_FILE]\n");
+        return 2;
+    }
     struct sockaddr_un address = {0};
     socklen_t length;
     if (!socket_address(&address, &length)) {
         fprintf(stderr, "window socket needs an absolute path in a private, owned directory\n");
         return EXIT_FAILURE;
     }
+    provider_budget = al_window_parse_budget(getenv("AGENTLANG_WINDOW_PROVIDER_BUDGET"),
+                                             AL_WINDOW_PROVIDER_BUDGET_DEFAULT);
+    reserved = mmap(NULL, CLIENTS_MAX * sizeof *reserved, PROT_READ | PROT_WRITE,
+                          MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (reserved == MAP_FAILED) { perror("map window budget"); return EXIT_FAILURE; }
     sigset_t mask, child_mask;
     sigemptyset(&mask);
     sigaddset(&mask, SIGINT);

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use al_cli::navigation_index::{Base, IndexError, IndexStore, NavIndex, Outcome, QueryError, Report, SCHEMA, build_index};
+use al_cli::navigation_index::{Base, IndexError, IndexStore, NavIndex, Outcome, QueryError, Report, SCHEMA, build_index, precheck};
 use al_cli::output::Ctx;
 use al_cli::pipeline;
 use serde_json::{Value, json};
@@ -263,7 +263,9 @@ fn store_builds_loads_and_is_location_independent() {
     let path = store.path(index.ir_hash());
     assert_eq!(fs::read(&path).unwrap(), index.encoded());
     assert_eq!(report.disk_bytes, fs::metadata(&path).unwrap().len());
-    assert_eq!(files(store.dir()), [format!("{}.alnav", index.ir_hash())], "no temporary files remain");
+    assert_eq!(files(store.dir()), [format!("{}.al", index.ir_hash()), format!("{}.alnav", index.ir_hash())],
+        "the index and its canonical source, and no temporary files");
+    assert_eq!(fs::read_to_string(store.source_path(index.ir_hash())).unwrap(), index.source());
     let json = serde_json::to_value(&report).unwrap();
     for key in ["units", "definitions", "calls", "accesses", "elapsed_us", "disk_bytes", "recomputed", "reused"] {
         assert!(json.get(key).is_some(), "report lacks {key}");
@@ -375,7 +377,7 @@ fn edits_reuse_unchanged_declarations_and_rollback_resolves() {
     assert_eq!(back.encoded(), old.encoded());
     assert_eq!(ask(&back, json!({"kind": "calls", "def": def("function", "clamp"), "direction": "incoming"})), old_answer);
     assert_eq!(ask(&back, json!({"kind": "symbols", "name": "Enemy.health"}))["status"], "no_match");
-    assert_eq!(files(&dir.0).len(), 2);
+    assert_eq!(files(&dir.0).len(), 4, "each generation's index and canonical source");
 }
 
 /// Every checked program and project of the repository indexes without an inconsistency, and its
@@ -408,4 +410,104 @@ fn every_checked_corpus_program_indexes() {
     }
     assert!(indexed >= 200, "only {indexed} programs indexed");
     eprintln!("indexed {indexed} programs in {micros} us");
+}
+
+/// Re-signs a payload the way the store does, so a test can forge a file with a valid checksum.
+fn signed(payload: &Value) -> Vec<u8> {
+    let payload = serde_json::to_vec(payload).unwrap();
+    let digest: String = <sha2::Sha256 as sha2::Digest>::digest(&payload).iter().map(|b| format!("{b:02x}")).collect();
+    let mut bytes = b"agentlang.navigation-index/1\n".to_vec();
+    bytes.extend_from_slice(digest.as_bytes());
+    bytes.push(b'\n');
+    bytes.extend_from_slice(&payload);
+    bytes
+}
+
+fn payload(bytes: &[u8]) -> Value {
+    let start = b"agentlang.navigation-index/1\n".len() + 65;
+    serde_json::from_slice(&bytes[start..]).unwrap()
+}
+
+#[test]
+fn published_index_is_served_without_its_ir() {
+    let base = ir_json(&contract("index/base.al"));
+    let edited = ir_json(&contract("index/edited.al"));
+    let dir = TempDir::new("load");
+    let store = IndexStore::new(&dir.0);
+    let (index, _) = store.open(&base, None).unwrap();
+    let hash = index.ir_hash().to_string();
+
+    let (served, read) = store.load(&hash).unwrap();
+    assert_eq!(served.encoded(), index.encoded());
+    assert_eq!(served.source(), index.source());
+    assert_eq!((read.index_bytes, read.source_bytes), (index.encoded().len() as u64, index.source().len() as u64));
+    let query = json!({"kind": "calls", "def": def("function", "clamp"), "direction": "incoming"});
+    assert_eq!(ask(&served, query.clone()), ask(&index, query));
+    let report = Report::served(&served, std::time::Instant::now());
+    assert_eq!((report.outcome, report.published, report.units, report.reused), (Outcome::Loaded, true, 10, 10));
+
+    let refused = |expect: &str| {
+        let reason = store.load(&hash).err().unwrap_or_else(|| panic!("{expect}: served"));
+        assert!(reason.contains(expect), "{expect}: {reason}");
+    };
+    assert_eq!(store.load(&"0".repeat(64)).err().as_deref(), Some("missing"));
+    let path = store.path(&hash);
+    let good = fs::read(&path).unwrap();
+
+    // Another program's index under this hash, a broken checksum, and forged rows with a valid one.
+    fs::write(&path, build_index(&edited).unwrap().encoded()).unwrap();
+    refused("stale: ir_hash");
+    let mut flipped = good.clone();
+    let last = flipped.len() - 2;
+    flipped[last] ^= 1;
+    fs::write(&path, &flipped).unwrap();
+    refused("checksum");
+    let mut forged = payload(&good);
+    forged["units"][0]["span"][1] = json!(forged["source_bytes"].as_u64().unwrap() + 1);
+    fs::write(&path, signed(&forged)).unwrap();
+    refused("stale: span");
+    let mut forged = payload(&good);
+    let caller = forged["units"].as_array().unwrap().iter().position(|u| !u["calls"].as_array().unwrap().is_empty()).unwrap();
+    forged["units"][caller]["calls"] = json!([]);
+    fs::write(&path, signed(&forged)).unwrap();
+    refused("stale: reverse tables");
+    let mut forged = payload(&good);
+    forged["units"][5]["definitions"] = json!([]);
+    fs::write(&path, signed(&forged)).unwrap();
+    refused("stale");
+    fs::write(&path, &good).unwrap();
+    assert!(store.load(&hash).is_ok());
+
+    // The canonical source beside it must match the digest the index records.
+    let source = store.source_path(&hash);
+    let mut text = fs::read(&source).unwrap();
+    text[0] ^= 0x20;
+    fs::write(&source, &text).unwrap();
+    refused("stale: canonical source");
+    fs::remove_file(&source).unwrap();
+    refused("missing source");
+    // Opening with the IR accepts the index and restores its source.
+    let (_, report) = store.open(&base, None).unwrap();
+    assert_eq!(report.outcome, Outcome::Loaded);
+    assert!(store.load(&hash).is_ok());
+}
+
+#[test]
+fn precheck_refuses_without_an_index() {
+    let base = base_for(&"a".repeat(64));
+    let request = |query: Value, base: &Base| serde_json::to_vec(&json!({"schema": SCHEMA, "base": base, "query": query})).unwrap();
+    let symbols = json!({"kind": "symbols", "name": "clamp"});
+    assert!(precheck(&request(symbols.clone(), &base), &base).is_ok());
+    let other = Base { generation: base.generation + 1, ..base.clone() };
+    match precheck(&request(symbols, &other), &base) {
+        Err(QueryError::Refused(refusal)) => {
+            assert_eq!(refusal.code, "E_NAVIGATION_STALE_BASE");
+            assert_eq!(refusal.details, json!({"expected": other, "actual": base}));
+        }
+        other => panic!("{other:?}"),
+    }
+    let wrong_kind = json!({"kind": "calls", "def": def("field", "World.ticks"), "direction": "incoming"});
+    assert!(matches!(precheck(&request(wrong_kind, &base), &base), Err(QueryError::Refused(r)) if r.code == "E_BAD_REQUEST"));
+    let visual = json!({"kind": "visible_objects", "frame": {"window": "w", "present": 1}});
+    assert_eq!(precheck(&request(visual, &other), &base), Err(QueryError::NotStatic), "permission before the base");
 }

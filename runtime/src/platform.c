@@ -198,11 +198,7 @@ AL_SERVICE static int64_t stream_wait_writable(int fd, uint32_t timeout_ms)
     if (fd < 0) return -EBADF;
     if (timeout_ms > INT_MAX) return -EINVAL;
     struct pollfd stream = {.fd = fd, .events = POLLOUT};
-#ifdef __linux__
-    long ready = syscall(SYS_poll, &stream, 1, (int)timeout_ms);
-#else
-    int ready = poll(&stream, 1, (int)timeout_ms);
-#endif
+    long ready = AL_SYS_POLL(&stream, 1, (int)timeout_ms);
     if (ready < 0) return -(int64_t)errno;
     if (stream.revents & POLLNVAL) return -EBADF;
     return ready;

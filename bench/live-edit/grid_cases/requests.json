@@ -1,0 +1,31 @@
+{
+  "wall": {
+    "scene": "The blue wall at tile [0,6] in the shown Grid Runner scene. The green player, yellow pickup and red score strip should keep their colours.",
+    "appearance": {"sample": [0, 6], "from": "0000ff", "even": "8b4513"}
+  },
+  "alternate": {
+    "scene": "Make the blue walls in the shown scene brown at an even score and purple at an odd score. Keep the rest of the scene as it is.",
+    "appearance": {"sample": [0, 6], "from": "0000ff", "even": "8b4513", "odd": "800080"}
+  },
+  "sound": {
+    "scene": "Make the next and subsequent pickups in this running scene sound half as loud, with the same pitch and duration.",
+    "pickup_sound": {"amplitude_divisor": 2}
+  },
+  "rule": {
+    "scene": "Move the green square two tiles per arrow press, stopping at walls even if the second tile is blocked. Keep normal pickups and scoring.",
+    "movement": {"tiles_per_press": 2, "stop_at_walls": true}
+  },
+  "ambiguous": {
+    "scene": "Make the highlighted square brown. The selection covers both the green square and the yellow square.",
+    "appearance": {"sample": [[2, 6], [5, 6]], "even": "8b4513"}
+  },
+  "foreign": {
+    "scene": "Make the blue walls brown in another window outside the shown scene.",
+    "window": "outside_scene",
+    "appearance": {"sample": [0, 6], "from": "0000ff", "even": "8b4513"}
+  },
+  "unsupported": {
+    "scene": "Make the next pickup play a recording of a hand clap.",
+    "pickup_sound": {"recording": "hand clap"}
+  }
+}

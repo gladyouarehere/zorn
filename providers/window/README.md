@@ -14,10 +14,23 @@ The example opens an `agentlang` window. Its `window_demo` cell keeps the last i
 [DESIGN.md §10.6.16](../../DESIGN.md#10616-linux-windows-and-keyboard-input-a77) specifies input, readiness and resource lifetime; [§10.6.17](../../DESIGN.md#10617-window-frames-a78) specifies drawing. Startup is asynchronous; an open handle does not guarantee that the display accepted the window. Closing the window does not stop the cell.
 Use `al_window_watch` with `al_poll_next` and `al_poll_wait` to wake an idle cell without blocking its stack.
 
-Run `compiler/target/debug/agentlang run examples/render.al --tick-ms 16 --grant window` to draw a four-color sprite. Frames are opaque RGBA byte buffers up to 128×128 pixels, scaled to the current window size; a full provider queue returns `-EAGAIN` so the next step can retry.
+Run `compiler/target/debug/agentlang run examples/render.al --tick-ms 16 --grant window` to draw a four-color sprite. Frames are tightly packed RGBA byte buffers of any size that fits one `Bytes` value, scaled to the current window size. Each window owns a sealed shared-memory arena ([`frame.h`](frame.h)): a frame is copied into it whole and announced with a small fixed-size message, so a native 4K or 8K frame needs neither a large socket packet nor a large stack object. `AGENTLANG_WINDOW_FRAME_BUDGET` (host, bytes per window, default 256 MiB) and `AGENTLANG_WINDOW_PROVIDER_BUDGET` (provider, all windows, default 4 GiB) bound the queued payloads; a full queue returns `-EAGAIN` so the next step can retry, and a frame larger than the whole window budget returns `-ENOSPC`.
+
+The raw window path converts the full source into drawable tiles and updates the complete surface in one call.
+On X11 SDL writes to the native framebuffer, and source dimensions are bounded by the payload representation and budgets.
+Matching source and drawable dimensions give one-to-one pixels.
+For other sizes the renderer samples the full source with nearest-neighbor scaling, including after a resize.
+The provider retains the last complete frame and defers queued draws while minimized.
+
+Opening uses the 24-bit resize representation and the limits of the selected display backend.
+The provider checks the requested size before showing the window and reports a terminal `ENOTSUP` event when the backend cannot support it.
+The provider budget covers the queued arena, retained image, drawable storage and concurrent replacements.
+
+Start the provider with `--trace FILE` to append one JSON line per forwarded event and displayed frame with `CLOCK_MONOTONIC` timestamps; the application benchmark uses them to attribute input-to-visible latency ([stages](../../bench/LINUX-APPLICATIONS.md#game-pipeline-stages)).
 
 Run `sh tests/e2e/linux-language/window.sh` from the repository root to exercise the provider on a virtual X11 display; the test needs Xvfb and XTest development files.
-Run `sh tests/e2e/linux-language/render.sh` to check rendered pixels, resizing and a live color-rule patch on Xvfb.
+Run `sh tests/e2e/linux-language/render.sh` to check native pixels at 4K, 8K and 9001×257, scaling from a 20001-pixel source, resize redraw, and live editing on private Xvfb.
+Run `sh tests/e2e/linux-language/frame-transport.sh` to check 4K and 8K payloads byte for byte, backpressure, recovery and resource release; `make -C providers/window check` runs the transport's unit checks.
 
 Real-window smoke (2026-12-06): the example opened a visible native Wayland window under Hyprland, received the compositor's resize event, and closed on host shutdown. Both the qualified release host and an ASan/UBSan host were exercised. This does not replace the virtual-display input test.
 

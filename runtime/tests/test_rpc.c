@@ -6,6 +6,7 @@
  * the queue depth reported by ping), never by sleeping; every wait is bounded. */
 #include "agentlang_json.h"
 #include "agentlang_rpc.h"
+#include "agentlang_store.h"
 #include "fixtures/cell_fixture.h"
 #include "fixtures/unit_fixture.h"
 
@@ -275,6 +276,15 @@ static size_t array_len(const reply_t *r, const char *path)
     return n;
 }
 
+static size_t members_of(const reply_t *r, const char *path)
+{
+    const al_json_value_t *o = jget(r, path);
+    if (al_json_kind(o) != AL_JSON_OBJECT) FAIL("%s is not an object: %s", path, r->text);
+    size_t n = 0;
+    for (const al_json_value_t *c = al_json_first(o); c; c = al_json_next(o, c)) n++;
+    return n;
+}
+
 /* ---- Host processes ------------------------------------------------------------------ */
 
 static void track(host_t *h, bool add)
@@ -289,7 +299,7 @@ static void track(host_t *h, bool add)
 }
 
 typedef struct spawn_opts {
-    const char *cell;        /* fixture name, or a path when it contains '/' */
+    const char *cell;        /* fixture name, a path when it contains '/', or NULL for none */
     const char *dir;         /* --socket-dir, or NULL */
     size_t sock_len;         /* > 0: a fresh directory making the socket path this long */
     const char *runtime_env; /* AGENTLANG_RUNTIME_DIR, or NULL to unset it */
@@ -335,7 +345,7 @@ static void spawn(host_t *h, const spawn_opts_t *o)
         int n = 0;
         char dir[512];
         argv[n++] = host_bin;
-        argv[n++] = strchr(o->cell, '/') ? o->cell : fx(o->cell);
+        if (o->cell) argv[n++] = strchr(o->cell, '/') ? o->cell : fx(o->cell); /* NULL: no cell argument */
         if (o->sock_len) {
             if (!long_dir(dir, sizeof(dir), getpid(), o->sock_len) || mkdir(dir, 0700) != 0) _exit(99);
             argv[n++] = "--socket-dir";
@@ -2007,7 +2017,8 @@ static void start_fails(const spawn_opts_t *o, int status, const char *code, con
     host_t h;
     spawn(&h, o);
     CHECK(!wait_ready(&h));
-    CHECK(wait_exit(&h) == status);
+    int got = wait_exit(&h);
+    if (got != status) FAIL("host exited %d, expected %d: %s", got, status, h.err ? h.err : "");
     reply_t r = startup_error(&h);
     EXPECT(r, is_str(&r, "error.code", code));
     if (reason) EXPECT(r, is_str(&r, "error.details.reason", reason));
@@ -2859,6 +2870,859 @@ static void test_checkpoint(void)
     free(dir);
 }
 
+/* ---- Managed wire 3 (agentlang_transfer.h, DESIGN.md §8.5.1 A87) ------------------------- */
+
+#define IR_U8 H64("c1e2c1e2") /* rpc_counter_utf8: base C1, multibyte UTF-8 canonical source */
+#define PROPOSAL H64("0123abcd")
+
+static reply_t w3(client_t *c, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static reply_t w3(client_t *c, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    CHECK(n > 0);
+    char *req = malloc((size_t)n + 2);
+    CHECK(req);
+    va_start(ap, fmt);
+    vsnprintf(req, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    req[n] = '\n';
+    CHECK(cl_send(c, req, (size_t)n + 1));
+    free(req);
+    return cl_reply(c);
+}
+
+static bool ok3(const reply_t *r)
+{
+    return is_u64(r, "v", 3) && is_bool(r, "ok", true) && jget(r, "result");
+}
+
+static bool err3(const reply_t *r, const char *code)
+{
+    return is_u64(r, "v", 3) && is_bool(r, "ok", false) && is_str(r, "error.code", code) &&
+           al_json_kind(jget(r, "error.details")) == AL_JSON_OBJECT;
+}
+
+static bool tstate(const reply_t *r, const char *reason)
+{
+    return err3(r, "E_TRANSFER_STATE") && is_str(r, "error.details.reason", reason);
+}
+
+static bool tinvalid(const reply_t *r, const char *reason)
+{
+    return err3(r, "E_TRANSFER_INVALID") && is_str(r, "error.details.reason", reason);
+}
+
+static bool supported(const reply_t *r, uint32_t v, const uint32_t *want, size_t n)
+{
+    if (!(is_u64(r, "v", v) && is_bool(r, "ok", false) && is_str(r, "error.code", "E_PROTOCOL_VERSION"))) return false;
+    if (array_len(r, "error.details.supported") != n) return false;
+    for (size_t i = 0; i < n; i++) {
+        char path[64];
+        snprintf(path, sizeof(path), "error.details.supported[%zu]", i);
+        if (!is_u64(r, path, want[i])) return false;
+    }
+    return true;
+}
+
+static void negotiate3(client_t *c)
+{
+    reply_t r = cl_call(c, "{\"v\":2,\"id\":\"n\",\"method\":\"negotiate\",\"params\":{\"versions\":[3]}}");
+    EXPECT(r, is_u64(&r, "v", 2) && is_bool(&r, "ok", true) && is_str(&r, "id", "n") && is_u64(&r, "result.version", 3));
+    drop(&r);
+}
+
+static void sha_of(const void *p, size_t n, char hex[65])
+{
+    al_sha256_t s;
+    unsigned char d[32];
+    al_sha256_init(&s);
+    al_sha256_update(&s, p, n);
+    al_sha256_final(&s, d);
+    al_sha256_hex(d, hex);
+}
+
+static char *b64(const unsigned char *p, size_t n)
+{
+    static const char a[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char *o = malloc(4 * ((n + 2) / 3) + 1);
+    CHECK(o);
+    size_t k = 0;
+    for (size_t i = 0; i < n; i += 3) {
+        uint32_t w = (uint32_t)p[i] << 16 | (i + 1 < n ? (uint32_t)p[i + 1] << 8 : 0) | (i + 2 < n ? p[i + 2] : 0);
+        o[k++] = a[w >> 18 & 63];
+        o[k++] = a[w >> 12 & 63];
+        o[k++] = i + 1 < n ? a[w >> 6 & 63] : '=';
+        o[k++] = i + 2 < n ? a[w & 63] : '=';
+    }
+    o[k] = '\0';
+    return o;
+}
+
+/* Lenient decoder for replies (the host's own output). */
+static size_t unb64(const char *s, unsigned char *out)
+{
+    size_t n = 0, bits = 0;
+    uint32_t acc = 0;
+    for (; *s && *s != '='; s++) {
+        const char *a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        const char *q = strchr(a, *s);
+        CHECK(q);
+        acc = acc << 6 | (uint32_t)(q - a);
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            out[n++] = (unsigned char)(acc >> bits & 0xff);
+        }
+    }
+    return n;
+}
+
+static unsigned char *slurp(const char *path, size_t *n)
+{
+    FILE *f = fopen(path, "rb");
+    CHECK(f);
+    CHECK(fseek(f, 0, SEEK_END) == 0);
+    long len = ftell(f);
+    CHECK(len >= 0 && fseek(f, 0, SEEK_SET) == 0);
+    unsigned char *p = malloc((size_t)len + 1);
+    CHECK(p && fread(p, 1, (size_t)len, f) == (size_t)len);
+    fclose(f);
+    *n = (size_t)len;
+    return p;
+}
+
+static reply_t put_raw(client_t *c, const char *xid, uint64_t off, uint64_t len, const char *hex, const char *data)
+{
+    return w3(c,
+              "{\"v\":3,\"id\":\"pc\",\"method\":\"put_chunk\",\"params\":{\"transfer_id\":\"%s\",\"chunk\":"
+              "{\"offset\":%llu,\"length\":%llu,\"sha256\":\"%s\",\"data\":\"%s\"}}}",
+              xid, (unsigned long long)off, (unsigned long long)len, hex, data);
+}
+
+static reply_t put_chunk(client_t *c, const char *xid, uint64_t off, const unsigned char *p, size_t n)
+{
+    char hex[65];
+    sha_of(p, n, hex);
+    char *data = b64(p, n);
+    reply_t r = put_raw(c, xid, off, n, hex, data);
+    free(data);
+    return r;
+}
+
+static reply_t xcall(client_t *c, const char *method, const char *xid)
+{
+    return w3(c, "{\"v\":3,\"id\":\"x\",\"method\":\"%s\",\"params\":{\"transfer_id\":\"%s\"}}", method, xid);
+}
+
+static reply_t code_open_n(client_t *c, uint64_t n, const char *hex)
+{
+    return w3(c, "{\"v\":3,\"id\":\"o\",\"method\":\"code_open\",\"params\":{\"artifact\":{\"length\":%llu,"
+                 "\"sha256\":\"%s\"}}}", (unsigned long long)n, hex);
+}
+
+static void take_xid(reply_t *r, char xid[33])
+{
+    EXPECT(*r, ok3(r));
+    const char *x = al_json_get_string(&r->doc, jget(r, "result.transfer_id"), NULL);
+    EXPECT(*r, x && strlen(x) == 32 && strspn(x, "0123456789abcdef") == 32);
+    memcpy(xid, x, 33);
+    drop(r);
+}
+
+static void code_open(client_t *c, const unsigned char *p, size_t n, const char *declared, char xid[33])
+{
+    char hex[65];
+    sha_of(p, n, hex);
+    reply_t r = code_open_n(c, n, declared ? declared : hex);
+    take_xid(&r, xid);
+}
+
+static void upload(client_t *c, const char *xid, const unsigned char *p, size_t n, size_t from)
+{
+    for (size_t off = from; off < n; off += 65536) {
+        size_t len = n - off < 65536 ? n - off : 65536;
+        reply_t r = put_chunk(c, xid, off, p + off, len);
+        EXPECT(r, ok3(&r) && is_u64(&r, "result.next_offset", off + len));
+        drop(&r);
+    }
+}
+
+/* A sealed upload of a fixture's bytes. */
+static void sealed_fixture(client_t *c, const char *fixture, char xid[33])
+{
+    size_t n;
+    unsigned char *so = slurp(fx(fixture), &n);
+    code_open(c, so, n, NULL, xid);
+    upload(c, xid, so, n, 0);
+    reply_t r = xcall(c, "put_seal", xid);
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.artifact.length", n));
+    drop(&r);
+    free(so);
+}
+
+static size_t xfer_files(const char *gen_dir)
+{
+    DIR *d = opendir(gen_dir);
+    CHECK(d);
+    size_t n = 0;
+    for (struct dirent *e; (e = readdir(d));) n += strncmp(e->d_name, "xfer-", 5) == 0;
+    closedir(d);
+    return n;
+}
+
+static client_t spawn_managed(host_t *h, spawn_opts_t *o)
+{
+    int pair[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    cloexec(pair[1]);
+    o->control_fd = pair[0];
+    spawn(h, o);
+    close(pair[0]);
+    CHECK(fcntl(pair[1], F_SETFL, O_NONBLOCK) == 0);
+    return (client_t){.fd = pair[1]};
+}
+
+/* The host closes the stream after the last reply and exits. */
+static void expect_closed(host_t *h, client_t *c, int status)
+{
+    CHECK(cl_line(c) == NULL);
+    cl_close(c);
+    int got = wait_exit(h);
+    if (got != status) FAIL("host exited %d, expected %d: %s", got, status, h->err ? h->err : "");
+    host_free(h);
+}
+
+static void test_wire3_negotiate(void)
+{
+    static const uint32_t s3[] = {3}, s21[] = {2, 1};
+    char *dir = new_dir("w3n"), *store = new_dir("w3n-store");
+    spawn_opts_t o = {.cell = "cell_counter_v1", .dir = dir, .args = {"--store", store, "--paused"}};
+    host_t h;
+    client_t c = start_managed(&h, &o);
+    /* Malformed offers keep the stream undecided. */
+    const char *bad_offers[] = {"[]", "[3,3]", "[0]", "[4294967296]", "[\"3\"]", "3"};
+    for (size_t i = 0; i < sizeof(bad_offers) / sizeof(bad_offers[0]); i++) {
+        reply_t r = w3(&c, "{\"v\":2,\"id\":\"n\",\"method\":\"negotiate\",\"params\":{\"versions\":%s}}", bad_offers[i]);
+        EXPECT(r, is_u64(&r, "v", 2) && is_bool(&r, "ok", false) && is_str(&r, "error.code", "E_BAD_REQUEST"));
+        drop(&r);
+    }
+    reply_t r = w3(&c, "{\"v\":2,\"id\":\"n\",\"method\":\"negotiate\",\"params\":{\"versions\":[7,3,2]}}");
+    EXPECT(r, is_u64(&r, "v", 2) && is_bool(&r, "ok", true) && is_u64(&r, "result.version", 3));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"p.1_-\",\"method\":\"ping\"}");
+    EXPECT(r, ok3(&r) && is_str(&r, "id", "p.1_-") && is_u64(&r, "result.pid", (uint64_t)h.pid));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"i\",\"method\":\"inspect\",\"params\":{\"brief\":true}}");
+    EXPECT(r, ok3(&r) && is_str(&r, "result.ir_hash", IR_C1) && !jget(&r, "result.manifest"));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"st\",\"method\":\"state\",\"params\":{\"path\":\"count\"}}");
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.value", 0));
+    drop(&r);
+    /* checkpoint keeps bytes and tick but never discloses the private path. */
+    r = w3(&c, "{\"v\":3,\"id\":\"c\",\"method\":\"checkpoint\",\"params\":{}}");
+    EXPECT(r, ok3(&r) && u64_of(&r, "result.bytes") > 0 && is_u64(&r, "result.tick", 0) && !jget(&r, "result.path"));
+    drop(&r);
+    /* Wire 1 forms and other methods do not exist on wire 3. */
+    const char *gone[] = {"source", "history", "rollback", "tick", "eval", "exec", "interrupt", "install_seed"};
+    for (size_t i = 0; i < sizeof(gone) / sizeof(gone[0]); i++) {
+        r = w3(&c, "{\"v\":3,\"id\":\"g\",\"method\":\"%s\",\"params\":{}}", gone[i]);
+        EXPECT(r, err3(&r, "E_UNKNOWN_METHOD") && is_str(&r, "error.details.method", gone[i]));
+        drop(&r);
+    }
+    r = w3(&c, "{\"v\":3,\"id\":\"pa\",\"method\":\"patch\",\"params\":{\"so_path\":\"%s\",\"ir_hash\":\"%s\","
+               "\"base_ir_hash\":\"%s\"}}", fx("cell_counter_v2"), IR_C2, IR_C1);
+    EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.reason", "unknown_field"));
+    drop(&r);
+    /* Malformed frames are refused and the stream continues. */
+    const char *bad_frames[] = {
+        "{\"v\":3,\"id\":\"bad id\",\"method\":\"ping\"}", "{\"v\":3,\"id\":7,\"method\":\"ping\"}",
+        "{\"v\":3,\"id\":\"\",\"method\":\"ping\"}", "{\"v\":3,\"method\":\"ping\"}",
+        "{\"v\":3,\"id\":\"a\",\"id\":\"b\",\"method\":\"ping\"}", "{\"v\":3,\"id\":\"a\",\"method\":\"ping\",\"x\":1}",
+        "{\"v\":3,\"id\":\"a\",\"method\":\"ping\",\"params\":[]}", "{\"v\":3,\"id\":\"a\",\"method\":\"ping\",\"params\":null}",
+        "{\"v\":3,\"id\":\"a\",\"method\":\"ping\",\"timeout_ms\":-1}", "{\"v\":3,\"id\":\"a\"}", "[1]", "{not json",
+    };
+    for (size_t i = 0; i < sizeof(bad_frames) / sizeof(bad_frames[0]); i++) {
+        r = cl_call(&c, bad_frames[i]);
+        EXPECT(r, err3(&r, "E_BAD_REQUEST"));
+        if (i < 4) EXPECT(r, is_null(&r, "id"));
+        drop(&r);
+    }
+    char long_id[200];
+    memset(long_id, 'a', 129);
+    long_id[129] = '\0';
+    r = w3(&c, "{\"v\":3,\"id\":\"%s\",\"method\":\"ping\"}", long_id);
+    EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_null(&r, "id"));
+    drop(&r);
+    long_id[128] = '\0';
+    r = w3(&c, "{\"v\":3,\"id\":\"%s\",\"method\":\"ping\"}", long_id);
+    EXPECT(r, ok3(&r));
+    drop(&r);
+    /* Another version closes the stream; the managed host then stops. */
+    r = cl_call(&c, "{\"v\":1,\"id\":\"old\",\"method\":\"ping\"}");
+    EXPECT(r, supported(&r, 3, s3, 1) && is_str(&r, "id", "old"));
+    drop(&r);
+    expect_closed(&h, &c, 0);
+
+    /* A second negotiation closes the stream. */
+    c = start_managed(&h, &o);
+    negotiate3(&c);
+    r = cl_call(&c, "{\"v\":2,\"id\":\"n2\",\"method\":\"negotiate\",\"params\":{\"versions\":[3]}}");
+    EXPECT(r, supported(&r, 3, s3, 1));
+    drop(&r);
+    expect_closed(&h, &c, 0);
+    c = start_managed(&h, &o);
+    negotiate3(&c);
+    r = cl_call(&c, "{\"v\":3,\"id\":\"n2\",\"method\":\"negotiate\",\"params\":{\"versions\":[3]}}");
+    EXPECT(r, supported(&r, 3, s3, 1));
+    drop(&r);
+    expect_closed(&h, &c, 0);
+
+    /* No common version: E_PROTOCOL_VERSION [3], then close. */
+    c = start_managed(&h, &o);
+    r = cl_call(&c, "{\"v\":2,\"id\":\"n\",\"method\":\"negotiate\",\"params\":{\"versions\":[2,1]}}");
+    EXPECT(r, supported(&r, 2, s3, 1) && is_str(&r, "id", "n"));
+    drop(&r);
+    expect_closed(&h, &c, 0);
+
+    /* Wire 3 before negotiation. */
+    c = start_managed(&h, &o);
+    r = cl_call(&c, "{\"v\":3,\"id\":\"early\",\"method\":\"ping\"}");
+    EXPECT(r, supported(&r, 2, s21, 2));
+    drop(&r);
+    expect_closed(&h, &c, 0);
+
+    /* A first ordinary v:1 frame keeps legacy wire 1 for the stream. */
+    c = start_managed(&h, &o);
+    r = cl_call(&c, "{\"v\":1,\"id\":\"p\",\"method\":\"ping\"}");
+    EXPECT(r, ok_reply(&r));
+    drop(&r);
+    r = cl_call(&c, "{\"v\":2,\"id\":\"n\",\"method\":\"negotiate\",\"params\":{\"versions\":[3]}}");
+    EXPECT(r, err_is(&r, "E_BAD_REQUEST"));
+    drop(&r);
+    r = cl_call(&c, "{\"v\":1,\"id\":\"n\",\"method\":\"negotiate\",\"params\":{\"versions\":[3]}}");
+    EXPECT(r, err_is(&r, "E_UNKNOWN_METHOD"));
+    drop(&r);
+    r = cl_call(&c, "{\"v\":1,\"id\":\"s\",\"method\":\"source\"}");
+    EXPECT(r, ok_reply(&r) && is_str(&r, "result.ir_hash", IR_C1) && has_str(&r, "result.text", "CounterState"));
+    drop(&r);
+    r = cl_call(&c, "{\"v\":1,\"id\":\"c\",\"method\":\"checkpoint\"}");
+    EXPECT(r, ok_reply(&r) && jget(&r, "result.path"));
+    drop(&r);
+    cl_close(&c);
+    CHECK(wait_exit(&h) == 0);
+    host_free(&h);
+    rm_tree(store);
+    rm_tree(dir);
+    free(store);
+    free(dir);
+}
+
+static char *read_pinned(client_t *c, const reply_t *open, size_t *len)
+{
+    const char *xid = al_json_get_string(&open->doc, jget(open, "result.transfer_id"), NULL);
+    uint64_t n = u64_of(open, "result.artifact.length");
+    CHECK(xid && n > 10);
+    char *text = malloc(n + 1);
+    CHECK(text);
+    /* Two chunks in reverse order: any order and any split is allowed. */
+    uint64_t half = n / 2 + 1;
+    uint64_t parts[2][2] = {{half, n - half}, {0, half}};
+    for (int i = 0; i < 2; i++) {
+        reply_t r = w3(c, "{\"v\":3,\"id\":\"g\",\"method\":\"get_chunk\",\"params\":{\"transfer_id\":\"%s\","
+                          "\"offset\":%llu,\"length\":%llu}}", xid, (unsigned long long)parts[i][0],
+                       (unsigned long long)parts[i][1]);
+        EXPECT(r, ok3(&r) && is_u64(&r, "result.offset", parts[i][0]) && is_u64(&r, "result.length", parts[i][1]));
+        const char *data = al_json_get_string(&r.doc, jget(&r, "result.data"), NULL);
+        CHECK(data && unb64(data, (unsigned char *)text + parts[i][0]) == parts[i][1]);
+        char hex[65];
+        sha_of(text + parts[i][0], (size_t)parts[i][1], hex);
+        EXPECT(r, is_str(&r, "result.sha256", hex));
+        drop(&r);
+    }
+    text[n] = '\0';
+    char hex[65];
+    sha_of(text, (size_t)n, hex);
+    EXPECT(*open, is_str(open, "result.artifact.sha256", hex));
+    *len = (size_t)n;
+    return text;
+}
+
+static void test_wire3_source_patch(void)
+{
+    char *dir = new_dir("w3s"), *store = new_dir("w3s-store");
+    spawn_opts_t o = {.cell = "cell_counter_v1", .dir = dir, .args = {"--store", store, "--paused", "--grant", "log"}};
+    host_t h;
+    client_t c = start_managed(&h, &o);
+    negotiate3(&c);
+    reply_t r = w3(&c, "{\"v\":3,\"id\":\"so\",\"method\":\"source_open\",\"params\":{\"x\":1}}");
+    EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.reason", "unknown_field"));
+    drop(&r);
+    reply_t a = w3(&c, "{\"v\":3,\"id\":\"so\",\"method\":\"source_open\",\"params\":{}}");
+    EXPECT(a, ok3(&a) && is_str(&a, "result.ir_hash", IR_C1) && array_len(&a, "result.granted") == 1 &&
+                  is_str(&a, "result.granted[0]", "log"));
+    uint64_t base_commit = u64_of(&a, "result.commit_id");
+    CHECK(xfer_files(h.gen_dir) == 1);
+
+    /* A sealed code upload of the UTF-8 program, patched at the exact base. */
+    char up[33];
+    sealed_fixture(&c, "rpc_counter_utf8", up);
+    r = w3(&c, "{\"v\":3,\"id\":\"pa\",\"method\":\"patch\",\"params\":{\"transfer_id\":\"%s\",\"proposal_id\":\"%s\","
+               "\"base_commit\":%llu,\"base_ir_hash\":\"%s\",\"ir_hash\":\"%s\",\"added_caps\":[]}}",
+           up, PROPOSAL, (unsigned long long)base_commit, IR_C1, IR_U8);
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.old_gen", 1) && is_u64(&r, "result.new_gen", 2) &&
+                  is_bool(&r, "result.migrated", false) && is_u64(&r, "result.probation_ticks", 1));
+    uint64_t patched = u64_of(&r, "result.commit_id");
+    CHECK(patched > base_commit);
+    drop(&r);
+    r = xcall(&c, "put_status", up); /* a successful patch consumes the upload */
+    EXPECT(r, tstate(&r, "unknown_transfer"));
+    drop(&r);
+    char journal[1024];
+    snprintf(journal, sizeof(journal), "%s/journal.ndjson", store);
+    char *text = read_all(journal);
+    CHECK(strstr(text, "\"note\":\"managed:" PROPOSAL "\""));
+    free(text);
+
+    /* The first pin still serves the old program's bytes and metadata. */
+    size_t alen, blen;
+    char *old = read_pinned(&c, &a, &alen);
+    CHECK(strstr(old, "s.count += s.step_size * k;"));
+    for (size_t i = 0; i < alen; i++) CHECK((unsigned char)old[i] < 0x80);
+    reply_t b = w3(&c, "{\"v\":3,\"id\":\"so\",\"method\":\"source_open\",\"params\":{}}");
+    EXPECT(b, ok3(&b) && is_str(&b, "result.ir_hash", IR_U8) && is_u64(&b, "result.commit_id", patched));
+    char *now = read_pinned(&c, &b, &blen);
+    CHECK(blen != alen && strstr(now, "s.step_size * 2;"));
+    free(old);
+
+    /* A chunk may split a multibyte scalar: length and digest cover the bytes. */
+    const char *euro = strstr(now, "\xe2\x82\xac");
+    CHECK(euro);
+    uint64_t split = (uint64_t)(euro - now) + 1;
+    const char *bxid = al_json_get_string(&b.doc, jget(&b, "result.transfer_id"), NULL);
+    r = w3(&c, "{\"v\":3,\"id\":\"g\",\"method\":\"get_chunk\",\"params\":{\"transfer_id\":\"%s\",\"offset\":%llu,"
+               "\"length\":3}}", bxid, (unsigned long long)split);
+    unsigned char bytes[8];
+    char hex[65];
+    sha_of(now + split, 3, hex);
+    EXPECT(r, ok3(&r) && is_str(&r, "result.sha256", hex) &&
+                  unb64(al_json_get_string(&r.doc, jget(&r, "result.data"), NULL), bytes) == 3 &&
+                  memcmp(bytes, now + split, 3) == 0 && bytes[0] == 0x82);
+    drop(&r);
+    free(now);
+    /* Ranges and directions. */
+    const char *ranges[][2] = {{"0", "0"}, {"0", "65537"}};
+    for (size_t i = 0; i < 2; i++) {
+        r = w3(&c, "{\"v\":3,\"id\":\"g\",\"method\":\"get_chunk\",\"params\":{\"transfer_id\":\"%s\",\"offset\":%s,"
+                   "\"length\":%s}}", bxid, ranges[i][0], ranges[i][1]);
+        EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.reason", "chunk_length"));
+        drop(&r);
+    }
+    r = w3(&c, "{\"v\":3,\"id\":\"g\",\"method\":\"get_chunk\",\"params\":{\"transfer_id\":\"%s\",\"offset\":%zu,"
+               "\"length\":1}}", bxid, blen);
+    EXPECT(r, tstate(&r, "range"));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"g\",\"method\":\"get_chunk\",\"params\":{\"transfer_id\":\"%s\",\"offset\":1.0,"
+               "\"length\":1}}", bxid);
+    EXPECT(r, err3(&r, "E_BAD_REQUEST"));
+    drop(&r);
+    r = xcall(&c, "put_status", bxid);
+    EXPECT(r, tstate(&r, "wrong_direction"));
+    drop(&r);
+    r = xcall(&c, "put_seal", bxid);
+    EXPECT(r, tstate(&r, "wrong_direction"));
+    drop(&r);
+    r = put_raw(&c, bxid, 0, 1, H64("00000000"), "QQ==");
+    EXPECT(r, tstate(&r, "wrong_direction"));
+    drop(&r);
+
+    /* Stale base commit with the current program hash: refused before any candidate code. */
+    char v3[33];
+    sealed_fixture(&c, "cell_counter_v3", v3);
+    char *before = read_all(journal);
+    r = w3(&c, "{\"v\":3,\"id\":\"pa\",\"method\":\"patch\",\"params\":{\"transfer_id\":\"%s\",\"proposal_id\":\"%s\","
+               "\"base_commit\":%llu,\"base_ir_hash\":\"%s\",\"ir_hash\":\"%s\",\"added_caps\":[]}}",
+           v3, PROPOSAL, (unsigned long long)base_commit, IR_U8, IR_C3);
+    EXPECT(r, err3(&r, "E_PATCH_STALE_BASE") && is_u64(&r, "error.details.base_commit", base_commit) &&
+                  is_str(&r, "error.details.base_ir_hash", IR_U8) && is_u64(&r, "error.details.commit_id", patched) &&
+                  is_str(&r, "error.details.ir_hash", IR_U8));
+    drop(&r);
+    /* The current commit with a stale program hash. */
+    r = w3(&c, "{\"v\":3,\"id\":\"pa\",\"method\":\"patch\",\"params\":{\"transfer_id\":\"%s\",\"proposal_id\":\"%s\","
+               "\"base_commit\":%llu,\"base_ir_hash\":\"%s\",\"ir_hash\":\"%s\",\"added_caps\":[]}}",
+           v3, PROPOSAL, (unsigned long long)patched, IR_C1, IR_C3);
+    EXPECT(r, err3(&r, "E_PATCH_STALE_BASE") && is_str(&r, "error.details.base_ir_hash", IR_C1) &&
+                  is_u64(&r, "error.details.commit_id", patched));
+    drop(&r);
+    char *after = read_all(journal);
+    CHECK(strcmp(before, after) == 0); /* no attempt record: nothing was loaded */
+    free(before);
+    free(after);
+    r = w3(&c, "{\"v\":3,\"id\":\"i\",\"method\":\"inspect\",\"params\":{\"brief\":true}}");
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.generation", 2) && is_str(&r, "result.ir_hash", IR_U8));
+    drop(&r);
+    r = xcall(&c, "put_status", v3); /* a refused patch leaves the upload open */
+    EXPECT(r, ok3(&r) && is_bool(&r, "result.sealed", true));
+    drop(&r);
+    /* Parameter checks: every field, exact types, sorted unique caps. */
+    const char *bad_params[] = {
+        "\"proposal_id\":\"ABC\",\"base_commit\":1,\"base_ir_hash\":\"" IR_U8 "\",\"ir_hash\":\"" IR_C3 "\",\"added_caps\":[]",
+        "\"proposal_id\":\"" PROPOSAL "\",\"base_commit\":-1,\"base_ir_hash\":\"" IR_U8 "\",\"ir_hash\":\"" IR_C3 "\",\"added_caps\":[]",
+        "\"proposal_id\":\"" PROPOSAL "\",\"base_commit\":1,\"base_ir_hash\":\"" IR_U8 "\",\"ir_hash\":\"" IR_C3 "\",\"added_caps\":[\"log\",\"log\"]",
+        "\"proposal_id\":\"" PROPOSAL "\",\"base_commit\":1,\"base_ir_hash\":\"" IR_U8 "\",\"ir_hash\":\"" IR_C3 "\"",
+    };
+    for (size_t i = 0; i < sizeof(bad_params) / sizeof(bad_params[0]); i++) {
+        r = w3(&c, "{\"v\":3,\"id\":\"pa\",\"method\":\"patch\",\"params\":{\"transfer_id\":\"%s\",%s}}", v3, bad_params[i]);
+        EXPECT(r, err3(&r, "E_BAD_REQUEST"));
+        drop(&r);
+    }
+    /* An unsealed upload cannot be patched. */
+    char partial[33];
+    code_open(&c, (const unsigned char *)"abc", 3, NULL, partial);
+    r = w3(&c, "{\"v\":3,\"id\":\"pa\",\"method\":\"patch\",\"params\":{\"transfer_id\":\"%s\",\"proposal_id\":\"%s\","
+               "\"base_commit\":%llu,\"base_ir_hash\":\"%s\",\"ir_hash\":\"%s\",\"added_caps\":[]}}",
+           partial, PROPOSAL, (unsigned long long)patched, IR_U8, IR_C3);
+    EXPECT(r, tstate(&r, "incomplete") && is_u64(&r, "error.details.next_offset", 0));
+    drop(&r);
+    drop(&a);
+    drop(&b);
+    r = w3(&c, "{\"v\":3,\"id\":\"sd\",\"method\":\"shutdown\"}");
+    EXPECT(r, ok3(&r));
+    drop(&r);
+    CHECK(wait_exit(&h) == 0 && dir_entries(dir) == 0); /* staging and pins die with the host */
+    cl_close(&c);
+    host_free(&h);
+    rm_tree(store);
+    CHECK(rmdir(dir) == 0);
+    free(store);
+    free(dir);
+}
+
+static void test_wire3_uploads(void)
+{
+    char *dir = new_dir("w3u");
+    spawn_opts_t o = {.cell = "cell_counter_v1", .dir = dir, .args = {"--paused"}};
+    host_t h;
+    client_t c = start_managed(&h, &o);
+    negotiate3(&c);
+    enum { N = 200000 };
+    unsigned char *data = malloc(N);
+    CHECK(data);
+    for (size_t i = 0; i < N; i++) data[i] = (unsigned char)(i * 131 + (i >> 8));
+    char x[33], hex[65];
+    code_open(&c, data, N, NULL, x);
+    reply_t r = xcall(&c, "put_status", x);
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.next_offset", 0) && is_bool(&r, "result.sealed", false));
+    drop(&r);
+    r = put_chunk(&c, x, 65536, data + 65536, 100); /* a gap */
+    EXPECT(r, tstate(&r, "range") && is_u64(&r, "error.details.next_offset", 0));
+    drop(&r);
+    r = xcall(&c, "put_seal", x);
+    EXPECT(r, tstate(&r, "incomplete") && is_u64(&r, "error.details.next_offset", 0));
+    drop(&r);
+    r = put_chunk(&c, x, 0, data, 65536);
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.next_offset", 65536));
+    drop(&r);
+    r = put_chunk(&c, x, 0, data, 1000); /* identical duplicates are accepted */
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.next_offset", 65536));
+    drop(&r);
+    r = put_chunk(&c, x, 100, data + 100, 65436);
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.next_offset", 65536));
+    drop(&r);
+    unsigned char changed[100];
+    memcpy(changed, data + 200, 100);
+    changed[50] ^= 1;
+    r = put_chunk(&c, x, 200, changed, 100);
+    EXPECT(r, tstate(&r, "conflict") && is_u64(&r, "error.details.next_offset", 65536));
+    drop(&r);
+    r = put_chunk(&c, x, 60000, data + 60000, 10000); /* an overlapping extension */
+    EXPECT(r, tstate(&r, "range") && is_u64(&r, "error.details.next_offset", 65536));
+    drop(&r);
+    r = put_chunk(&c, x, N - 10, data, 20); /* beyond the declared length */
+    EXPECT(r, tstate(&r, "range") && is_u64(&r, "error.details.next_offset", 65536));
+    drop(&r);
+    /* Chunk validation: encoding, length, digest, before any write. */
+    sha_of("A", 1, hex);
+    const char *encodings[] = {"QR==", "QQ", "Q Q=", "QQ=A", "Q===", "QQ==\\n", "QUJD\\u0000", "QQ=="};
+    for (size_t i = 0; i + 1 < sizeof(encodings) / sizeof(encodings[0]); i++) {
+        r = put_raw(&c, x, 65536, 1, hex, encodings[i]);
+        EXPECT(r, tinvalid(&r, "encoding"));
+        drop(&r);
+    }
+    r = put_raw(&c, x, 65536, 2, hex, "QQ==");
+    EXPECT(r, tinvalid(&r, "length"));
+    drop(&r);
+    r = put_raw(&c, x, 65536, 0, hex, "");
+    EXPECT(r, tinvalid(&r, "length"));
+    drop(&r);
+    r = put_raw(&c, x, 65536, 65537, hex, "QQ==");
+    EXPECT(r, tinvalid(&r, "length"));
+    drop(&r);
+    r = put_raw(&c, x, 65536, 1, H64("abcdabcd"), "QQ==");
+    EXPECT(r, tinvalid(&r, "digest"));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"pc\",\"method\":\"put_chunk\",\"params\":{\"transfer_id\":\"%s\",\"chunk\":"
+               "{\"offset\":65536,\"length\":1,\"sha256\":\"%s\",\"data\":\"QQ==\",\"more\":1}}}", x, hex);
+    EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.reason", "unknown_field"));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"pc\",\"method\":\"put_chunk\",\"params\":{\"transfer_id\":\"%s\",\"chunk\":"
+               "{\"offset\":65536.0,\"length\":1,\"sha256\":\"%s\",\"data\":\"QQ==\"}}}", x, hex);
+    EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.field", "number"));
+    drop(&r);
+    r = xcall(&c, "put_status", x);
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.next_offset", 65536)); /* nothing moved the prefix */
+    drop(&r);
+    upload(&c, x, data, N, 65536);
+    sha_of(data, N, hex);
+    for (int i = 0; i < 2; i++) { /* a repeated seal returns the descriptor */
+        r = xcall(&c, "put_seal", x);
+        EXPECT(r, ok3(&r) && is_u64(&r, "result.artifact.length", N) && is_str(&r, "result.artifact.sha256", hex) &&
+                      members_of(&r, "result") == 1);
+        drop(&r);
+    }
+    r = put_chunk(&c, x, 0, data, 10);
+    EXPECT(r, tstate(&r, "sealed"));
+    drop(&r);
+    r = xcall(&c, "put_status", x);
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.next_offset", N) && is_bool(&r, "result.sealed", true));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"g\",\"method\":\"get_chunk\",\"params\":{\"transfer_id\":\"%s\",\"offset\":0,"
+               "\"length\":1}}", x);
+    EXPECT(r, tstate(&r, "wrong_direction"));
+    drop(&r);
+    /* A whole-object digest mismatch discards the upload. */
+    char y[33];
+    code_open(&c, data, 1000, H64("00000000"), y);
+    upload(&c, y, data, 1000, 0);
+    CHECK(xfer_files(h.gen_dir) == 2);
+    r = xcall(&c, "put_seal", y);
+    EXPECT(r, tinvalid(&r, "digest"));
+    drop(&r);
+    r = xcall(&c, "put_status", y);
+    EXPECT(r, tstate(&r, "unknown_transfer"));
+    drop(&r);
+    CHECK(xfer_files(h.gen_dir) == 1);
+    /* An empty object needs no chunks. */
+    char z[33];
+    sha_of("", 0, hex);
+    code_open(&c, (const unsigned char *)"", 0, NULL, z);
+    r = xcall(&c, "put_seal", z);
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.artifact.length", 0) && is_str(&r, "result.artifact.sha256", hex));
+    drop(&r);
+    /* transfer_close is idempotent for any well-formed ID. */
+    for (int i = 0; i < 2; i++) {
+        r = xcall(&c, "transfer_close", x);
+        EXPECT(r, ok3(&r) && members_of(&r, "result") == 0);
+        drop(&r);
+    }
+    r = xcall(&c, "put_status", x);
+    EXPECT(r, tstate(&r, "unknown_transfer"));
+    drop(&r);
+    r = xcall(&c, "transfer_close", "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f");
+    EXPECT(r, ok3(&r));
+    drop(&r);
+    r = xcall(&c, "put_status", "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f");
+    EXPECT(r, tstate(&r, "unknown_transfer"));
+    drop(&r);
+    const char *garbage[] = {"xyz", "0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F", "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0", ""};
+    for (size_t i = 0; i < sizeof(garbage) / sizeof(garbage[0]); i++) {
+        r = xcall(&c, "transfer_close", garbage[i]);
+        EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.field", "transfer_id"));
+        drop(&r);
+    }
+    r = w3(&c, "{\"v\":3,\"id\":\"o\",\"method\":\"code_open\",\"params\":{\"artifact\":{\"length\":1}}}");
+    EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.reason", "missing_field"));
+    drop(&r);
+    CHECK(xfer_files(h.gen_dir) == 1);
+
+    /* Budgets on a second host; the first host's handle is foreign there. */
+    host_t b;
+    spawn_opts_t ob = {.cell = "cell_counter_v1", .dir = dir,
+                       .args = {"--paused", "--transfer-storage", "1000", "--transfer-handles", "2",
+                                "--transfer-idle-ms", "1500"}};
+    client_t cb = start_managed(&b, &ob);
+    negotiate3(&cb);
+    r = xcall(&cb, "put_status", z);
+    EXPECT(r, tstate(&r, "unknown_transfer"));
+    drop(&r);
+    r = code_open_n(&cb, 1001, hex);
+    EXPECT(r, err3(&r, "E_TRANSFER_LIMIT") && is_str(&r, "error.details.resource", "storage") &&
+                  is_u64(&r, "error.details.limit", 1000));
+    drop(&r);
+    char b1[33], b2[33], b3[33];
+    r = code_open_n(&cb, 600, hex);
+    take_xid(&r, b1);
+    r = code_open_n(&cb, 600, hex);
+    EXPECT(r, err3(&r, "E_TRANSFER_LIMIT") && is_str(&r, "error.details.resource", "storage"));
+    drop(&r);
+    r = code_open_n(&cb, 400, hex);
+    take_xid(&r, b2);
+    r = code_open_n(&cb, 0, hex);
+    EXPECT(r, err3(&r, "E_TRANSFER_LIMIT") && is_str(&r, "error.details.resource", "in_flight") &&
+                  is_u64(&r, "error.details.limit", 2));
+    drop(&r);
+    r = w3(&cb, "{\"v\":3,\"id\":\"so\",\"method\":\"source_open\",\"params\":{}}");
+    EXPECT(r, err3(&r, "E_NO_STORE") || err3(&r, "E_TRANSFER_LIMIT"));
+    drop(&r);
+    r = xcall(&cb, "transfer_close", b2);
+    EXPECT(r, ok3(&r));
+    drop(&r);
+    r = code_open_n(&cb, 400, hex);
+    take_xid(&r, b3);
+    CHECK(xfer_files(b.gen_dir) == 2);
+    /* Idle handles expire: afterwards unknown, files removed, budget returned. Keep b3 busy. */
+    uint64_t start = now_ms();
+    while (now_ms() - start < 2500) {
+        r = xcall(&cb, "put_status", b3);
+        EXPECT(r, ok3(&r));
+        drop(&r);
+        pause_ms(200);
+    }
+    r = xcall(&cb, "put_status", b1);
+    EXPECT(r, tstate(&r, "unknown_transfer"));
+    drop(&r);
+    CHECK(xfer_files(b.gen_dir) == 1);
+    r = code_open_n(&cb, 600, hex);
+    EXPECT(r, ok3(&r));
+    drop(&r);
+    cl_close(&cb);
+    CHECK(wait_exit(&b) == 0);
+    host_free(&b);
+    free(data);
+    cl_close(&c);
+    CHECK(wait_exit(&h) == 0 && dir_entries(dir) == 0);
+    host_free(&h);
+
+    /* The budget flags belong to a managed host and need positive values. */
+    spawn_opts_t bad = {.cell = "cell_counter_v1", .dir = dir, .args = {"--transfer-handles", "2"}};
+    start_fails(&bad, 1, "E_USAGE", NULL); /* an extension's start-up check, like --restore without --store */
+    int pair[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    bad = (spawn_opts_t){.cell = "cell_counter_v1", .dir = dir, .control_fd = pair[0], .args = {"--transfer-idle-ms", "0"}};
+    start_fails(&bad, 2, "E_USAGE", NULL);
+    close(pair[0]);
+    close(pair[1]);
+    CHECK(dir_entries(dir) == 0);
+    CHECK(rmdir(dir) == 0);
+    free(dir);
+}
+
+static void install(client_t *c, const char *xid, const char *ir, const char *granted, reply_t *out)
+{
+    *out = w3(c, "{\"v\":3,\"id\":\"seed\",\"method\":\"install_seed\",\"params\":{\"transfer_id\":\"%s\","
+                 "\"ir_hash\":\"%s\",\"granted\":%s}}", xid, ir, granted);
+}
+
+static void test_wire3_seed(void)
+{
+    static const uint32_t s2[] = {2};
+    char *dir = new_dir("w3seed"), *parent = new_dir("w3seed-store");
+    char store[600];
+    snprintf(store, sizeof(store), "%s/cell", parent);
+    spawn_opts_t o = {.dir = dir, .args = {"--await-seed", "--store", store, "--grant", "log", "--paused"}};
+    host_t h;
+    client_t c = spawn_managed(&h, &o);
+    negotiate3(&c);
+    reply_t r = w3(&c, "{\"v\":3,\"id\":\"p\",\"method\":\"ping\"}");
+    EXPECT(r, ok3(&r) && is_str(&r, "result.status", "awaiting_seed") && is_null(&r, "result.cell_name") &&
+                  is_u64(&r, "result.pid", (uint64_t)h.pid));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"i\",\"method\":\"inspect\",\"params\":{\"brief\":true}}");
+    EXPECT(r, err3(&r, "E_CELL_BUSY") && is_str(&r, "error.details.reason", "awaiting_seed"));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"f\",\"method\":\"frobnicate\"}");
+    EXPECT(r, err3(&r, "E_UNKNOWN_METHOD"));
+    drop(&r);
+    char seed[33];
+    sealed_fixture(&c, "cell_counter_v1", seed);
+    install(&c, seed, IR_C2, "[\"log\"]", &r); /* the probed program differs */
+    EXPECT(r, err3(&r, "E_BUNDLE_MISMATCH") && is_str(&r, "error.details.expected", IR_C2) &&
+                  is_str(&r, "error.details.loaded", IR_C1));
+    drop(&r);
+    CHECK(!exists(store));
+    install(&c, seed, IR_C1, "[]", &r);
+    EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.reason", "granted_mismatch"));
+    drop(&r);
+    char partial[33];
+    code_open(&c, (const unsigned char *)"x", 1, NULL, partial);
+    install(&c, partial, IR_C1, "[\"log\"]", &r);
+    EXPECT(r, tstate(&r, "incomplete"));
+    drop(&r);
+    CHECK(!exists(store) && markers(&h, "init") == 0);
+    CHECK(h.out_len == 0); /* no ready line before the seed */
+    install(&c, seed, IR_C1, "[\"log\"]", &r);
+    EXPECT(r, ok3(&r) && is_str(&r, "id", "seed") && is_u64(&r, "result.generation", 1) &&
+                  is_str(&r, "result.ir_hash", IR_C1) && members_of(&r, "result") == 3);
+    uint64_t root = u64_of(&r, "result.commit_id");
+    drop(&r);
+    CHECK(wait_ready(&h));
+    r = xcall(&c, "put_status", seed); /* consumed */
+    EXPECT(r, tstate(&r, "unknown_transfer"));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"so\",\"method\":\"source_open\",\"params\":{}}");
+    EXPECT(r, ok3(&r) && is_u64(&r, "result.commit_id", root) && is_str(&r, "result.ir_hash", IR_C1) &&
+                  array_len(&r, "result.granted") == 1);
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"sd\",\"method\":\"shutdown\"}");
+    EXPECT(r, ok3(&r));
+    drop(&r);
+    CHECK(wait_exit(&h) == 0 && dir_entries(dir) == 0);
+    cl_close(&c);
+    host_free(&h);
+    /* The bootstrapped store reopens from its own head. */
+    o = (spawn_opts_t){.dir = dir, .args = {"--store", store, "--paused"}};
+    start(&h, &o);
+    expect_hash(&h, IR_C1, 1);
+    shutdown_host(&h);
+
+    /* A store with a journal refuses --await-seed; so do a cell argument and a missing --store. */
+    int pair[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    o = (spawn_opts_t){.dir = dir, .control_fd = pair[0], .args = {"--await-seed", "--store", store}};
+    start_fails(&o, 1, "E_STORE_MISMATCH", "not_empty");
+    o = (spawn_opts_t){.cell = "cell_counter_v1", .dir = dir, .control_fd = pair[0],
+                       .args = {"--await-seed", "--store", parent}};
+    start_fails(&o, 1, "E_USAGE", NULL);
+    o = (spawn_opts_t){.dir = dir, .control_fd = pair[0], .args = {"--await-seed"}};
+    start_fails(&o, 1, "E_USAGE", NULL);
+    o = (spawn_opts_t){.dir = dir, .args = {"--await-seed", "--store", parent}};
+    start_fails(&o, 1, "E_USAGE", NULL);
+    close(pair[0]);
+    close(pair[1]);
+    rm_tree(store);
+
+    /* EOF before install_seed: exit 0 without creating the store. */
+    o = (spawn_opts_t){.dir = dir, .args = {"--await-seed", "--store", store}};
+    c = spawn_managed(&h, &o);
+    negotiate3(&c);
+    sealed_fixture(&c, "cell_counter_v1", seed);
+    cl_close(&c);
+    CHECK(wait_exit(&h) == 0 && !exists(store) && dir_entries(dir) == 0 && h.out_len == 0);
+    host_free(&h);
+    /* Only negotiation may come first. */
+    c = spawn_managed(&h, &o);
+    r = cl_call(&c, "{\"v\":1,\"id\":\"p\",\"method\":\"ping\"}");
+    EXPECT(r, supported(&r, 2, s2, 1));
+    drop(&r);
+    expect_closed(&h, &c, 0);
+    CHECK(!exists(store));
+    /* A failed bootstrap answers install_seed with the start-up error. */
+    c = spawn_managed(&h, &o);
+    negotiate3(&c);
+    sealed_fixture(&c, "cell_counter_inittrap", seed);
+    install(&c, seed, IR_CI1, "[]", &r);
+    EXPECT(r, is_u64(&r, "v", 3) && is_str(&r, "id", "seed") && is_bool(&r, "ok", false) && jget(&r, "error.code"));
+    drop(&r);
+    expect_closed(&h, &c, 1);
+    CHECK(dir_entries(dir) == 0);
+    rm_tree(parent);
+    CHECK(rmdir(dir) == 0);
+    free(parent);
+    free(dir);
+}
+
 static void test_platform(void)
 {
     char tool[1024];
@@ -2916,6 +3780,8 @@ int main(void)
         {"final_checkpoint_exit", test_final_checkpoint_exit},
         {"update_point", test_update_point},
         {"update_point_thread", test_update_point_thread},
+        {"wire3_negotiate", test_wire3_negotiate}, {"wire3_source_patch", test_wire3_source_patch},
+        {"wire3_uploads", test_wire3_uploads}, {"wire3_seed", test_wire3_seed},
     };
     const char *only = getenv("AL_TEST_RPC_ONLY");
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {

@@ -27,20 +27,29 @@ pub fn visit_exprs(e: &al_syntax::Expr, mut visit: impl FnMut(&al_syntax::Expr))
     expr(e, &mut |event| if let Expr(e) = event { visit(e) });
 }
 
+/// The number of expression type slots of one top-level item of a program.
+pub fn item_expression_count(item: &al_syntax::Item) -> usize {
+    let mut count = 0;
+    program_item(item, &mut |event| if let Expr(_) = event { count += 1 });
+    count
+}
+
+fn program_item<'a>(item: &'a al_syntax::Item, f: Visit<'a, '_>) {
+    match &item.kind {
+        ItemKind::Function(fun) => function(fun, f),
+        ItemKind::Cell { members, .. } => for member in members { cell(&member.kind, f); },
+        ItemKind::Main(b) => {
+            f(Main);
+            block(b, f);
+            f(EndFunction);
+        }
+        _ => {}
+    }
+}
+
 pub(crate) fn program<'a>(ast: &'a Program, f: Visit<'a, '_>) {
     match &ast.kind {
-        FileKind::Program(items) => for item in items {
-            match &item.kind {
-                ItemKind::Function(fun) => function(fun, f),
-                ItemKind::Cell { members, .. } => for member in members { cell(&member.kind, f); },
-                ItemKind::Main(b) => {
-                    f(Main);
-                    block(b, f);
-                    f(EndFunction);
-                }
-                _ => {}
-            }
-        },
+        FileKind::Program(items) => for item in items { program_item(item, f); },
         FileKind::Patch(patch) => for item in &patch.kind.items {
             match &item.kind {
                 PatchItemKind::Function(fun) => function(fun, f),

@@ -10,19 +10,21 @@
 //! came from or what happened to the edited copy. No socket, target, compiler subprocess or file
 //! write is involved, and the edited program is not read.
 
-use std::fs::File;
+use std::fs::{File, Metadata};
+use std::path::PathBuf;
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 
-use al_cli::managed_wire::{Hash, SOURCE_LIMIT, SourceResult};
-use serde::Deserialize;
+use al_cli::managed_transfer::{Artifact, TransferError};
+use al_cli::managed_wire::{Hash, Nonce, SOURCE_LIMIT, SourceResult};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde::de::IgnoredAny;
 use serde_json::json;
 use serde_json::value::RawValue;
 
 use super::diff;
-use crate::output::{Ctx, EXIT_DIAGNOSTICS, EXIT_USAGE, Failure};
+use crate::output::{Ctx, EXIT_DIAGNOSTICS, EXIT_REFUSED, EXIT_USAGE, Failure};
 use crate::pipeline::{self, Live};
 
 /// Actual bytes of the saved reply file, inclusive, whitespace included (§10.4 step 1).
@@ -42,17 +44,112 @@ pub(super) struct CheckedBase {
 pub(super) fn check(ctx: &mut Ctx, reply: &str, before: &str) -> Result<CheckedBase, Failure> {
     let saved = read_reply(reply)?;
     let checked = pipeline::finalize(&pipeline::check_file(ctx, before)?)?;
-    if checked.ir_hash != saved.ir_hash.as_str() {
+    compare(reply, before, checked, saved.commit_id, &saved.ir_hash, saved.text.as_bytes())
+}
+
+pub(super) const SOURCE_FORMAT: &str = "agentlang.managed-source/v3";
+pub(super) const PATCH_FORMAT: &str = "agentlang.managed-patch/v3";
+pub(super) const LOCAL_INPUT_BYTES: usize = 64 << 20;
+pub(super) const LOCAL_STORAGE_BYTES: u64 = 256 << 20;
+pub(super) type Inputs = Vec<(PathBuf, Metadata)>;
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SourceMetadata {
+    pub format: String,
+    pub commit_id: u64,
+    pub ir_hash: Hash,
+    pub artifact: Artifact,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PatchMetadata {
+    pub format: String,
+    pub base_commit: u64,
+    pub base_ir_hash: Hash,
+    pub patch: Artifact,
+    #[serde(default, deserialize_with = "nonce", skip_serializing_if = "Option::is_none")]
+    pub nonce: Option<Nonce>,
+}
+
+fn nonce<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Nonce>, D::Error> {
+    Nonce::deserialize(d).map(Some)
+}
+
+pub(super) fn check_streamed(ctx: &mut Ctx, reply: &str, before: &str, source: &str, inputs: &mut Inputs)
+    -> Result<CheckedBase, Failure>
+{
+    let (bytes, metadata) = snapshot(reply, REPLY_LIMIT)?;
+    inputs.push((reply.into(), metadata));
+    let bytes = checked_reply_bytes(reply, &bytes)?;
+    let saved: SourceMetadata = envelope(bytes, "managed", true)
+        .and_then(|result| object(result.get()).map_err(|e| e.to_string()))
+        .map_err(|e| invalid(reply, "schema", e))?;
+    if saved.format != SOURCE_FORMAT {
+        return Err(invalid(reply, "schema", "unexpected source metadata format"));
+    }
+    let bytes = budgeted_snapshot(source, inputs)?;
+    let reason = if bytes.len() as u64 != saved.artifact.length { Some("length") }
+        else if Artifact::of(&bytes) != saved.artifact { Some("digest") }
+        else if std::str::from_utf8(&bytes).is_err() { Some("utf8") }
+        else { None };
+    if let Some(reason) = reason {
+        let e = TransferError::invalid(reason).0;
+        return Err(Failure::new(EXIT_USAGE, e.code, e.message, serde_json::Value::Object(e.details)));
+    }
+    let checked = pipeline::finalize(&check_program(ctx, before, inputs)?)?;
+    compare(reply, before, checked, saved.commit_id, &saved.ir_hash, &bytes)
+}
+
+pub(super) fn budgeted_snapshot(path: &str, inputs: &mut Inputs) -> Result<Vec<u8>, Failure> {
+    let (bytes, metadata) = snapshot(path, LOCAL_INPUT_BYTES)?;
+    if bytes.len() > LOCAL_INPUT_BYTES {
+        return Err(local_limit("memory", LOCAL_INPUT_BYTES as u64));
+    }
+    inputs.push((path.into(), metadata));
+    Ok(bytes)
+}
+
+pub(super) fn local_limit(resource: &str, limit: u64) -> Failure {
+    let e = TransferError::limit(resource, limit).0;
+    Failure::new(EXIT_REFUSED, e.code, e.message, serde_json::Value::Object(e.details))
+}
+
+pub(super) fn check_program(ctx: &mut Ctx, path: &str, inputs: &mut Inputs) -> Result<al_ir::ProgramIr, Failure> {
+    let ast = if pipeline::is_project(path) {
+        let project = crate::project_input::read_project_budgeted(path, |path, metadata| {
+            inputs.push((path.into(), metadata));
+        }, LOCAL_INPUT_BYTES).map_err(|f| {
+            if f.code == "E_USAGE" && f.details["limit"] == "source_bytes" {
+                local_limit("memory", LOCAL_INPUT_BYTES as u64)
+            } else { f }
+        })?;
+        pipeline::parse_project(ctx, &project)?
+    } else {
+        let bytes = budgeted_snapshot(path, inputs)?;
+        if !ctx.json {
+            ctx.add_source(path, &String::from_utf8_lossy(&bytes));
+        }
+        pipeline::parse_bytes(ctx, &bytes, path)?
+    };
+    pipeline::check(ctx, ast)
+}
+
+fn compare(reply: &str, before: &str, checked: al_ir::FinalIr, commit_id: u64, ir_hash: &Hash, source: &[u8])
+    -> Result<CheckedBase, Failure>
+{
+    if checked.ir_hash != ir_hash.as_str() {
         return Err(Failure::new(EXIT_DIAGNOSTICS, "E_PATCH_STALE_BASE",
             format!("the pristine program {before} is not the saved live program; reconcile it before reapplying the edit"),
-            json!({"expected": saved.ir_hash, "actual": checked.ir_hash, "path": before})));
+            json!({"expected": ir_hash, "actual": checked.ir_hash, "path": before})));
     }
-    if checked.source != saved.text {
+    if checked.source.as_bytes() != source {
         return Err(invalid(reply, "source",
-            format!("the saved text is not the canonical source of {before}, although both have IR hash {}", saved.ir_hash))
+            format!("the saved text is not the canonical source of {before}, although both have IR hash {ir_hash}"))
             .with_detail("before", before.into()));
     }
-    Ok(CheckedBase { commit_id: saved.commit_id, base: diff::checked_base(checked)? })
+    Ok(CheckedBase { commit_id, base: diff::checked_base(checked)? })
 }
 
 fn invalid(path: &str, reason: &str, message: impl std::fmt::Display) -> Failure {
@@ -67,11 +164,8 @@ fn limit(path: &str, bound: &str, message: impl std::fmt::Display) -> Failure {
 /// Reads and validates the saved reply file: `E_IO` if it cannot be read as a regular file,
 /// `E_USAGE` if it is not exactly one successful `managed source --json` envelope.
 fn read_reply(path: &str) -> Result<SourceResult, Failure> {
-    let bytes = read_regular(path, REPLY_LIMIT).map_err(|e| Failure::io(path, "read", &e))?;
-    if bytes.len() > REPLY_LIMIT {
-        return Err(limit(path, "reply_bytes", format_args!("the file exceeds {REPLY_LIMIT} bytes")));
-    }
-    let text = std::str::from_utf8(&bytes).map_err(|e| invalid(path, "schema", e))?;
+    let (bytes, _) = snapshot(path, REPLY_LIMIT)?;
+    let text = checked_reply_bytes(path, &bytes)?;
     let saved = parse_reply(text).map_err(|e| invalid(path, "schema", e))?;
     if saved.text.len() > SOURCE_LIMIT {
         return Err(limit(path, "source_bytes", format_args!("the saved text exceeds {SOURCE_LIMIT} UTF-8 bytes")));
@@ -79,24 +173,34 @@ fn read_reply(path: &str) -> Result<SourceResult, Failure> {
     Ok(saved)
 }
 
-/// Opens `path` without blocking on a FIFO or opening a device for I/O, and reads at most
-/// `limit + 1` bytes of it only if it is a regular file.
-fn read_regular(path: &str, limit: usize) -> io::Result<Vec<u8>> {
-    // O_PATH pins the inode without opening it for I/O; only a regular file is then reopened.
+fn checked_reply_bytes<'a>(path: &str, bytes: &'a [u8]) -> Result<&'a str, Failure> {
+    if bytes.len() > REPLY_LIMIT {
+        return Err(limit(path, "reply_bytes", format_args!("the file exceeds {REPLY_LIMIT} bytes")));
+    }
+    std::str::from_utf8(bytes).map_err(|e| invalid(path, "schema", e))
+}
+
+/// Pin the inode without opening a device or blocking on a FIFO.
+pub(super) fn open_regular(path: &str) -> io::Result<(File, Metadata)> {
     let entry = File::options().read(true).custom_flags(libc::O_PATH).open(path)?;
-    if !entry.metadata()?.is_file() {
+    let metadata = entry.metadata()?;
+    if !metadata.is_file() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected a regular file"));
     }
     let file = File::open(format!("/proc/self/fd/{}", entry.as_raw_fd()))?;
-    let mut bytes = Vec::new();
-    file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
-    Ok(bytes)
+    Ok((file, metadata))
 }
 
-/// The envelope `emit` writes for a successful `managed source --json` (§8.3), and nothing else.
-/// Keys compare after JSON unescaping, so an escaped spelling of a key is that key and repeating
-/// it is a duplicate.
-fn parse_reply(text: &str) -> Result<SourceResult, String> {
+fn snapshot(path: &str, limit: usize) -> Result<(Vec<u8>, Metadata), Failure> {
+    let io = |e| Failure::io(path, "read", &e);
+    let (file, metadata) = open_regular(path).map_err(io)?;
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1).read_to_end(&mut bytes).map_err(io)?;
+    Ok((bytes, metadata))
+}
+
+/// Decode the successful CLI envelope, with distinct decoded keys and an object result.
+pub(super) fn envelope<'a>(text: &'a str, command: &str, empty_diagnostics: bool) -> Result<&'a RawValue, String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Envelope<'a> {
@@ -107,6 +211,21 @@ fn parse_reply(text: &str) -> Result<SourceResult, String> {
         #[serde(borrow)]
         diagnostics: &'a RawValue,
     }
+    let env: Envelope<'_> = object(text).map_err(|e| e.to_string())?;
+    if !env.ok || env.command != command {
+        return Err(format!("expected a successful {command} reply"));
+    }
+    let diagnostics = env.diagnostics.get().trim_start_matches([' ', '\t', '\n', '\r']);
+    if !diagnostics.starts_with('[') {
+        return Err("expected a diagnostics array".into());
+    }
+    if empty_diagnostics && !serde_json::from_str::<Vec<IgnoredAny>>(diagnostics).map_err(|e| e.to_string())?.is_empty() {
+        return Err("expected \"diagnostics\": []".into());
+    }
+    Ok(env.result)
+}
+
+fn parse_reply(text: &str) -> Result<SourceResult, String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Saved<'a> {
@@ -115,13 +234,8 @@ fn parse_reply(text: &str) -> Result<SourceResult, String> {
         #[serde(borrow)]
         commit_id: &'a RawValue,
     }
-    let env: Envelope<'_> = object(text).map_err(|e| e.to_string())?;
-    if !env.ok { return Err("expected a successful reply (\"ok\": true)".into()); }
-    if env.command != "managed" { return Err("expected the reply of `agentlang managed` (\"command\": \"managed\")".into()); }
-    let diagnostics: Vec<IgnoredAny> = serde_json::from_str(env.diagnostics.get())
-        .map_err(|e| format!("diagnostics: {e}"))?;
-    if !diagnostics.is_empty() { return Err("expected \"diagnostics\": []".into()); }
-    let saved: Saved<'_> = object(env.result.get()).map_err(|e| format!("result: {e}"))?;
+    let result = envelope(text, "managed", true)?;
+    let saved: Saved<'_> = object(result.get()).map_err(|e| format!("result: {e}"))?;
     // Exactly the decimal spelling of a u64: no sign, fraction, exponent, rounding or string.
     let commit = saved.commit_id.get();
     let commit_id = commit.bytes().all(|b| b.is_ascii_digit()).then(|| commit.parse::<u64>().ok()).flatten()
@@ -130,7 +244,7 @@ fn parse_reply(text: &str) -> Result<SourceResult, String> {
 }
 
 /// A derived struct would also accept a positional array; the envelope and result are objects.
-fn object<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, serde_json::Error> {
+pub(super) fn object<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, serde_json::Error> {
     if !json.trim_start_matches([' ', '\t', '\n', '\r']).starts_with('{') {
         return Err(serde::de::Error::custom("expected a JSON object"));
     }

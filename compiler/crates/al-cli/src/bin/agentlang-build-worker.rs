@@ -1,7 +1,15 @@
-//! Private, one-shot compiler child, not an agent endpoint. The launcher supplies a clean
-//! toolchain environment and a fresh private working directory per job (discard on failure).
-//! Stdin: one JSON Job through EOF. Stdout: one bounded JSON reply. Only a successful build
-//! publishes `candidate.albundle/`; its qualified binary is named by the manifest.
+//! Private compiler child of one managed build job, not an agent endpoint. The launcher supplies
+//! a clean toolchain environment and a fresh private working directory per job (discard on
+//! failure).
+//!
+//! Without arguments it is the legacy one-shot job: stdin carries one JSON Job through EOF and
+//! stdout one bounded JSON reply. Only a successful build publishes `candidate.albundle/`; its
+//! qualified binary is named by the manifest.
+//!
+//! With `--wire3 [REPLY_LIMIT]` it is one private wire 3 job (DESIGN.md §8.5.1, "Private wire 3"):
+//! NDJSON on stdin/stdout, negotiated with offer `[3]`, exactly one `job_open`, the shared upload
+//! verbs for its text inputs, one `job_finish {}` and `get_chunk` for the one qualified native
+//! binary. Inputs and outputs live only in the working directory and only for the job's lifetime.
 
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -9,8 +17,9 @@ use std::process::ExitCode;
 
 use al_cli::managed_wire::{Hash, RESPONSE_FRAME_LIMIT, SOURCE_LIMIT, encode_frame};
 use al_cli::output::{Ctx, EXIT_DIAGNOSTICS, EXIT_REFUSED, Failure};
-use al_cli::pipeline::{self, Live, Scratch};
-use al_ir::FinalIr;
+use al_cli::pipeline::{self, Live, Scratch, Verified};
+use al_codegen_c::BundleReport;
+use al_ir::{FinalIr, ProgramIr};
 use al_syntax::{CellMemberKind, PatchItemKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -34,10 +43,79 @@ fn check_size(ir: &FinalIr) -> Result<(), Failure> {
     Err(Failure::new(EXIT_REFUSED, "E_BAD_REQUEST", "canonical source exceeds 1 MiB", json!({"reason":"source_limit"})))
 }
 
-fn delta<'a>(ir: &'a FinalIr, granted: &[String]) -> Vec<&'a str> {
-    let mut missing: Vec<_> = ir.manifest.caps.iter().filter(|c| !granted.contains(c)).map(String::as_str).collect();
+fn delta(ir: &FinalIr, granted: &[String]) -> Vec<String> {
+    let mut missing: Vec<_> = ir.manifest.caps.iter().filter(|c| !granted.contains(c)).cloned().collect();
     missing.sort_unstable();
     missing
+}
+
+/// A program that passed every check of its job, ready for native compilation.
+enum Checked {
+    Seed { ir: ProgramIr, program: FinalIr },
+    Patch { live: Live, verified: Verified, added: Vec<String> },
+}
+
+impl Checked {
+    fn program(&self) -> &FinalIr {
+        match self {
+            Checked::Seed { program, .. } => program,
+            Checked::Patch { verified, .. } => verified.outcome.merged.as_ref().expect("checked_patch requires a merged program"),
+        }
+    }
+
+    /// `cell`, `ir_hash`, `state_type_hash` and the sorted `added_caps` of the checked program.
+    fn facts(&self) -> Value {
+        let ir = self.program();
+        let added: &[String] = match self { Checked::Seed { .. } => &[], Checked::Patch { added, .. } => added };
+        json!({"cell":ir.manifest.cell_name, "ir_hash":ir.ir_hash, "state_type_hash":ir.manifest.state_type_hash,
+            "added_caps":added})
+    }
+
+    fn compile(&self, dir: &Path) -> Result<BundleReport, Failure> {
+        match self {
+            Checked::Seed { ir, .. } => pipeline::build(ir, dir),
+            Checked::Patch { live, verified, .. } => pipeline::build_patch(live, verified, dir),
+        }
+    }
+}
+
+/// The checks of every managed job: parse, check and finalize the program (the seed or the base),
+/// its capabilities against the grants, then for an edit the base anchor, the patch's embedded
+/// base (through `verify_patch`) and the merged program. `size_limit` applies the legacy 1 MiB
+/// canonical program policy, which wire 3 does not have.
+fn check(ctx: &mut Ctx, program: &str, patch: Option<(Hash, String)>, granted: Vec<String>, size_limit: bool)
+    -> Result<Checked, Failure>
+{
+    let ast = pipeline::parse_bytes(ctx, program.as_bytes(), if patch.is_some() { "<base>" } else { "<seed>" })?;
+    let ir = pipeline::check(ctx, ast)?;
+    let base = pipeline::finalize(&ir)?;
+    if size_limit { check_size(&base)?; }
+    let missing = delta(&base, &granted);
+    if !missing.is_empty() {
+        return Err(Failure::new(EXIT_REFUSED, "E_CAP_NOT_GRANTED", "program requires capabilities outside durable grants", json!({"missing":missing})));
+    }
+    let Some((hash, source)) = patch else {
+        return Ok(Checked::Seed { ir, program: base });
+    };
+    // verify_patch diagnoses the merged program, including any inherited warnings.
+    ctx.diagnostics.clear();
+    if hash.as_str() != base.ir_hash {
+        return Err(Failure::new(EXIT_REFUSED, "E_PATCH_STALE_BASE", "base source does not match the proposal anchor",
+            json!({"expected":base.ir_hash, "actual":hash})));
+    }
+    let ast = pipeline::parse_bytes(ctx, source.as_bytes(), "<patch>")?;
+    let patch = pipeline::into_patch(ctx, ast)?;
+    let live = Live { ir, cell_name: base.manifest.cell_name, ir_hash: base.ir_hash, granted, generation: Value::Null, base: None };
+    // Only the last caps declaration replaces the base ceiling. This hypothetical extension
+    // is for verification only; report the actual delta from the checked, merged manifest.
+    let requested = patch.kind.items.iter().rev().find_map(|item| match &item.kind {
+        PatchItemKind::Member(CellMemberKind::Caps(caps)) => Some(caps.as_slice()), _ => None,
+    }).unwrap_or(&[]);
+    let verified = pipeline::checked_patch(ctx, source, live.verify(&patch, requested))?;
+    let merged = verified.outcome.merged.as_ref().expect("checked_patch requires a merged program");
+    if size_limit { check_size(merged)?; }
+    let added = delta(merged, &live.granted);
+    Ok(Checked::Patch { live, verified, added })
 }
 
 fn frame(ctx: &Ctx, ok: bool, result: Option<Value>, error: Option<Value>) -> Result<Vec<u8>, Failure> {
@@ -53,22 +131,6 @@ fn frame(ctx: &Ctx, ok: bool, result: Option<Value>, error: Option<Value>) -> Re
     encode_frame(&Reply { ok, result, error, diagnostics: &ctx.diagnostics }, REPLY_LIMIT).map_err(|_| build_limit())
 }
 
-fn finish(ctx: &Ctx, ir: &FinalIr, added: &[&str], build: bool,
-    compile: impl FnOnce(&Path) -> Result<al_codegen_c::BundleReport, Failure>) -> Result<Vec<u8>, Failure>
-{
-    let reply = frame(ctx, true, Some(json!({"cell":ir.manifest.cell_name, "ir_hash":ir.ir_hash,
-        "state_type_hash":ir.manifest.state_type_hash, "added_caps":added})), None)?;
-    if build {
-        // Same filesystem as the final directory. Never expose a partly written bundle.
-        let tmp = Path::new("candidate.tmp");
-        std::fs::create_dir(tmp).map_err(|e| Failure::io(tmp, "create", &e))?;
-        let stage = Scratch(tmp.to_owned());
-        compile(&stage.0)?;
-        std::fs::rename(&stage.0, BUNDLE).map_err(|e| Failure::io(BUNDLE, "publish", &e))?;
-    }
-    Ok(reply)
-}
-
 fn run(ctx: &mut Ctx) -> Result<Vec<u8>, Failure> {
     // The private request can contain both an escaped public patch and an escaped canonical base.
     let mut bytes = Vec::new();
@@ -80,38 +142,20 @@ fn run(ctx: &mut Ctx) -> Result<Vec<u8>, Failure> {
         Job::Seed { source, granted, build } => (source, granted, build, None),
         Job::Patch { base_source, base_ir_hash, granted, source, build } => (base_source, granted, build, Some((base_ir_hash, source))),
     };
-    let ast = pipeline::parse_bytes(ctx, program.as_bytes(), if patch.is_some() { "<base>" } else { "<seed>" })?;
-    let ir = pipeline::check(ctx, ast)?;
-    let base = pipeline::finalize(&ir)?;
-    check_size(&base)?;
-    let missing = delta(&base, &granted);
-    if !missing.is_empty() {
-        return Err(Failure::new(EXIT_REFUSED, "E_CAP_NOT_GRANTED", "program requires capabilities outside durable grants", json!({"missing":missing})));
+    let checked = check(ctx, &program, patch, granted, true)?;
+    let reply = frame(ctx, true, Some(checked.facts()), None)?;
+    if build {
+        // Same filesystem as the final directory. Never expose a partly written bundle.
+        let tmp = Path::new("candidate.tmp");
+        std::fs::create_dir(tmp).map_err(|e| Failure::io(tmp, "create", &e))?;
+        let stage = Scratch(tmp.to_owned());
+        checked.compile(&stage.0)?;
+        std::fs::rename(&stage.0, BUNDLE).map_err(|e| Failure::io(BUNDLE, "publish", &e))?;
     }
-    let Some((hash, source)) = patch else {
-        return finish(ctx, &base, &[], build, |dir| pipeline::build(&ir, dir));
-    };
-    // verify_patch diagnoses the merged program, including any inherited warnings.
-    ctx.diagnostics.clear();
-    if hash.as_str() != base.ir_hash {
-        return Err(Failure::new(EXIT_REFUSED, "E_PATCH_STALE_BASE", "base source does not match the proposal anchor",
-            json!({"expected":base.ir_hash, "actual":hash})));
-    }
-    let ast = pipeline::parse_bytes(ctx, source.as_bytes(), "<patch>")?;
-    let patch = pipeline::into_patch(ctx, ast)?;
-    let live = Live { ir, cell_name: base.manifest.cell_name, ir_hash: base.ir_hash, granted, generation: Value::Null };
-    // Only the last caps declaration replaces the base ceiling. This hypothetical extension
-    // is for verification only; report the actual delta from the checked, merged manifest.
-    let requested = patch.kind.items.iter().rev().find_map(|item| match &item.kind {
-        PatchItemKind::Member(CellMemberKind::Caps(caps)) => Some(caps.as_slice()), _ => None,
-    }).unwrap_or(&[]);
-    let verified = pipeline::checked_patch(ctx, source, live.verify(&patch, requested))?;
-    let merged = verified.outcome.merged.as_ref().expect("checked_patch requires a merged program");
-    check_size(merged)?;
-    finish(ctx, merged, &delta(merged, &live.granted), build, |dir| pipeline::build_patch(&live, &verified, dir))
+    Ok(reply)
 }
 
-fn main() -> ExitCode {
+fn legacy_main() -> ExitCode {
     let mut ctx = Ctx::new(true, None);
     let (reply, exit) = match run(&mut ctx) {
         Ok(reply) => (reply, 0),
@@ -131,4 +175,321 @@ fn main() -> ExitCode {
     };
     if io::stdout().lock().write_all(&reply).is_err() { return ExitCode::FAILURE; }
     ExitCode::from(exit)
+}
+
+fn main() -> ExitCode {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let args: Option<Vec<&str>> = args.iter().map(|a| a.to_str()).collect();
+    match args.as_deref() {
+        Some([]) => legacy_main(),
+        Some(["--wire3"]) => wire3::serve(REPLY_LIMIT),
+        Some(["--wire3", limit]) => match limit.parse::<usize>() {
+            Ok(limit) if (1..=REPLY_LIMIT).contains(&limit) => wire3::serve(limit),
+            _ => usage(),
+        },
+        _ => usage(),
+    }
+}
+
+fn usage() -> ExitCode {
+    eprintln!("usage: agentlang-build-worker [--wire3 [REPLY_LIMIT]]");
+    ExitCode::from(2)
+}
+
+mod wire3 {
+    use std::fs::File;
+    use std::io::{self, Read, Seek, SeekFrom, Write};
+    use std::path::Path;
+    use std::process::ExitCode;
+
+    use al_cli::managed_transfer::{
+        Artifact, Download, Empty, GetChunk, Incoming, Kind, Negotiation, PutChunk, TransferError, TransferId, TransferRef,
+        Upload, encode_reply, new_transfer_id, params, read_request,
+    };
+    use al_cli::managed_wire::{Hash, RpcError, encode_frame};
+    use al_cli::output::{Ctx, Failure};
+    use al_cli::pipeline::Scratch;
+    use serde::Deserialize;
+    use serde_json::value::RawValue;
+    use serde_json::{Map, Value, json};
+
+    use super::check;
+
+    /// Room the native descriptor and the envelope need beside the checked facts.
+    const NATIVE_HEADROOM: usize = 1024;
+    const NATIVE_STAGE: &str = "native.tmp";
+
+    #[derive(Deserialize)]
+    #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+    enum JobOpen {
+        Seed { seed: Artifact, granted: Vec<String>, build: bool },
+        Patch {
+            base: Artifact,
+            // The worker checks the base by content; the commit is the supervisor's concern.
+            #[serde(rename = "base_commit")]
+            _base_commit: u64,
+            base_ir_hash: Hash,
+            patch: Artifact,
+            granted: Vec<String>,
+            build: bool,
+        },
+    }
+
+    /// One input role and its text upload; `None` once closed or discarded by a failed seal.
+    struct Slot {
+        role: &'static str,
+        id: TransferId,
+        upload: Option<Upload>,
+    }
+
+    struct Job {
+        slots: Vec<Slot>,
+        granted: Vec<String>,
+        build: bool,
+        base_ir_hash: Option<Hash>,
+    }
+
+    struct Worker {
+        job: Option<Job>,
+        finished: bool,
+        native: Option<(TransferId, Download)>,
+        reply_limit: usize,
+    }
+
+    fn bad_request(reason: &str, message: &str) -> RpcError {
+        RpcError::with_reason("E_BAD_REQUEST", message, reason)
+    }
+
+    fn reply_overflow(limit: usize) -> RpcError {
+        RpcError {
+            code: "E_CC_FAILED".into(),
+            message: "worker reply exceeds its limit".into(),
+            details: Map::from_iter([("reason".into(), json!("build_limit")), ("limit".into(), json!("reply")),
+                ("bytes".into(), json!(limit))]),
+        }
+    }
+
+    fn rpc(failure: Failure) -> RpcError {
+        let details = match failure.details { Value::Object(m) => m, _ => Map::new() };
+        RpcError { code: failure.code, message: failure.message, details }
+    }
+
+    /// Errors the job reports when the scratch filesystem or the file-size ceiling is exhausted
+    /// (`ENOSPC`, `EFBIG` under `LC_ALL=C`).
+    fn scratch_exhausted(e: &RpcError) -> bool {
+        matches!(e.code.as_str(), "E_IO" | "E_CC_FAILED") && {
+            let text = format!("{} {}", e.message, Value::Object(e.details.clone()));
+            text.contains("No space left on device") || text.contains("File too large")
+        }
+    }
+
+    fn read_text(file: &File) -> io::Result<String> {
+        let mut reader = file;
+        reader.seek(SeekFrom::Start(0))?;
+        let mut text = String::new();
+        reader.read_to_string(&mut text)?;
+        Ok(text)
+    }
+
+    impl Worker {
+        fn dispatch(&mut self, method: &str, raw: &RawValue) -> Result<Value, RpcError> {
+            match method {
+                "job_open" => self.open(params(raw)?),
+                "job_finish" => {
+                    let Empty {} = params(raw)?;
+                    self.finish()
+                }
+                "put_chunk" => {
+                    let p: PutChunk = params(raw)?;
+                    let next = self.upload(&p.transfer_id)?.put(&p.chunk)?;
+                    Ok(json!({"next_offset": next}))
+                }
+                "put_status" => {
+                    let p: TransferRef = params(raw)?;
+                    let (next, sealed) = self.upload(&p.transfer_id)?.status();
+                    Ok(json!({"next_offset": next, "sealed": sealed}))
+                }
+                "put_seal" => {
+                    let p: TransferRef = params(raw)?;
+                    self.upload(&p.transfer_id)?;
+                    let slot = self.slot(&p.transfer_id).expect("checked above");
+                    match slot.upload.as_mut().expect("checked above").seal() {
+                        Ok(artifact) => Ok(json!({"artifact": artifact})),
+                        Err((e, discarded)) => {
+                            if discarded { slot.upload = None; }
+                            Err(e.into())
+                        }
+                    }
+                }
+                "get_chunk" => {
+                    let p: GetChunk = params(raw)?;
+                    let chunk = self.download(&p.transfer_id)?.get(p.offset, p.length)?;
+                    Ok(serde_json::to_value(chunk).expect("chunks serialize"))
+                }
+                "transfer_close" => {
+                    let p: TransferRef = params(raw)?;
+                    if self.native.as_ref().is_some_and(|(id, _)| *id == p.transfer_id) {
+                        self.native = None;
+                    } else if let Some(slot) = self.slot(&p.transfer_id) {
+                        // Aborts a staged upload; a closed input can no longer finish the job.
+                        slot.upload = None;
+                    }
+                    Ok(json!({}))
+                }
+                _ => Err(RpcError::with_reason("E_UNKNOWN_METHOD", "method is not available on this endpoint", "unknown_method")),
+            }
+        }
+
+        fn slot(&mut self, id: &TransferId) -> Option<&mut Slot> {
+            self.job.as_mut()?.slots.iter_mut().find(|s| s.id == *id)
+        }
+
+        /// Scope before state: a handle this job never issued, or one already closed, is unknown.
+        fn upload(&mut self, id: &TransferId) -> Result<&mut Upload, TransferError> {
+            if self.native.as_ref().is_some_and(|(native, _)| native == id) {
+                return Err(TransferError::state("wrong_direction", None));
+            }
+            self.slot(id).and_then(|s| s.upload.as_mut()).ok_or_else(TransferError::unknown)
+        }
+
+        fn download(&mut self, id: &TransferId) -> Result<&Download, TransferError> {
+            if self.slot(id).is_some_and(|s| s.upload.is_some()) {
+                return Err(TransferError::state("wrong_direction", None));
+            }
+            match &self.native {
+                Some((native, download)) if native == id => Ok(download),
+                _ => Err(TransferError::unknown()),
+            }
+        }
+
+        fn open(&mut self, open: JobOpen) -> Result<Value, RpcError> {
+            if self.job.is_some() {
+                return Err(bad_request("job_open", "this worker already opened its job"));
+            }
+            let (roles, granted, build, base_ir_hash) = match open {
+                JobOpen::Seed { seed, granted, build } => (vec![("seed", seed)], granted, build, None),
+                JobOpen::Patch { base, base_ir_hash, patch, granted, build, .. } => {
+                    (vec![("base", base), ("patch", patch)], granted, build, Some(base_ir_hash))
+                }
+            };
+            if !granted.windows(2).all(|p| p[0] < p[1]) {
+                return Err(bad_request("invalid_params", "granted must be a sorted set"));
+            }
+            let mut slots = Vec::new();
+            let mut result = Map::new();
+            for (role, artifact) in roles {
+                let id = new_transfer_id().map_err(|e| RpcError::from(TransferError::store(&e)))?;
+                let path = format!("input-{role}");
+                let upload = Upload::create(Path::new(&path), artifact, Kind::Text)
+                    .map_err(|e| RpcError::from(TransferError::store(&e)))?;
+                result.insert(role.into(), json!(id));
+                slots.push(Slot { role, id, upload: Some(upload) });
+            }
+            self.job = Some(Job { slots, granted, build, base_ir_hash });
+            Ok(Value::Object(result))
+        }
+
+        fn finish(&mut self) -> Result<Value, RpcError> {
+            let Some(job) = &self.job else {
+                return Err(bad_request("no_job", "job_finish before job_open"));
+            };
+            if self.finished {
+                return Err(bad_request("job_finish", "this worker already finished its job"));
+            }
+            for slot in &job.slots {
+                match &slot.upload {
+                    Some(u) if u.status().1 => {}
+                    Some(u) => return Err(TransferError::state("incomplete", Some(u.status().0)).into()),
+                    None => return Err(TransferError::state("incomplete", None).into()),
+                }
+            }
+            self.finished = true;
+            let mut ctx = Ctx::new(true, None);
+            match self.compile(&mut ctx) {
+                Ok(result) => Ok(result),
+                Err(failure) => {
+                    let mut e = rpc(failure);
+                    if scratch_exhausted(&e) {
+                        return Err(RpcError {
+                            code: "E_CC_FAILED".into(),
+                            message: "build job exhausted its scratch space".into(),
+                            details: Map::from_iter([("reason".into(), json!("build_limit")), ("limit".into(), json!("scratch"))]),
+                        });
+                    }
+                    e.details.insert("diagnostics".into(), json!(ctx.diagnostics));
+                    Err(e)
+                }
+            }
+        }
+
+        fn compile(&mut self, ctx: &mut Ctx) -> Result<Value, Failure> {
+            let job = self.job.as_ref().expect("finish checked the job");
+            let text = |role: &str| -> Result<String, Failure> {
+                let slot = job.slots.iter().find(|s| s.role == role).expect("job roles");
+                let file = slot.upload.as_ref().and_then(Upload::sealed_file).expect("finish checked the seal");
+                read_text(file).map_err(|e| Failure::io(format!("input-{role}"), "read", &e))
+            };
+            let (program, patch) = match &job.base_ir_hash {
+                None => (text("seed")?, None),
+                Some(hash) => (text("base")?, Some((hash.clone(), text("patch")?))),
+            };
+            let checked = check(ctx, &program, patch, job.granted.clone(), false)?;
+            drop(program);
+            let mut result = checked.facts();
+            result["diagnostics"] = json!(ctx.diagnostics);
+            // Refuse before any native tool runs when the facts alone cannot fit a reply.
+            let probe = json!({"v": 3, "id": "x".repeat(128), "ok": true, "result": result});
+            if encode_frame(&probe, self.reply_limit.saturating_sub(NATIVE_HEADROOM)).is_err() {
+                ctx.diagnostics.clear();
+                let e = reply_overflow(self.reply_limit);
+                return Err(Failure::new(1, e.code, e.message, Value::Object(e.details)));
+            }
+            if !job.build {
+                return Ok(result);
+            }
+            let stage = Path::new(NATIVE_STAGE);
+            std::fs::create_dir(stage).map_err(|e| Failure::io(stage, "create", &e))?;
+            let stage = Scratch(stage.to_owned());
+            let report = checked.compile(&stage.0)?;
+            // Pin the one qualified binary by descriptor; the staging directory goes away, so
+            // nothing can name or rewrite the served bytes.
+            let file = File::open(&report.binary).map_err(|e| Failure::io(&report.binary, "open", &e))?;
+            let download = Download::pin(file).map_err(|e| Failure::io(&report.binary, "read", &e))?;
+            drop(stage);
+            let id = new_transfer_id().map_err(|e| Failure::io("getrandom", "read", &e))?;
+            result["native"] = json!({"transfer_id": id, "artifact": download.artifact()});
+            self.native = Some((id, download));
+            Ok(result)
+        }
+    }
+
+    /// Serve one job on stdin/stdout until EOF or a protocol close. Dropping the worker removes
+    /// every staged input; the pinned native binary has no name left.
+    pub fn serve(reply_limit: usize) -> ExitCode {
+        let stdin = io::stdin();
+        let mut input = stdin.lock();
+        let mut out = io::stdout().lock();
+        let mut negotiation = Negotiation::new(&[3], reply_limit);
+        let mut worker = Worker { job: None, finished: false, native: None, reply_limit };
+        let overflow = reply_overflow(reply_limit);
+        loop {
+            let Ok(Some(line)) = read_request(&mut input) else { return ExitCode::SUCCESS };
+            let frame = match negotiation.accept(&line) {
+                Incoming::Reply(frame) => frame,
+                Incoming::Close(frame) => {
+                    if let Some(frame) = frame {
+                        let _ = out.write_all(&frame).and_then(|_| out.flush());
+                    }
+                    return ExitCode::SUCCESS;
+                }
+                Incoming::Request { id, method, params } => {
+                    let reply = worker.dispatch(&method, &params);
+                    encode_reply(3, &id, reply.as_ref(), reply_limit, &overflow)
+                }
+            };
+            if out.write_all(&frame).and_then(|_| out.flush()).is_err() {
+                return ExitCode::FAILURE;
+            }
+        }
+    }
 }

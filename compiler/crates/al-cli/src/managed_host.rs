@@ -2,19 +2,21 @@
 //! with proposal dispatch; no agent request selects a host, native path, grant or limit.
 
 mod rpc;
-pub use rpc::{CommitFact, PatchOutcome};
+pub use rpc::{CheckpointBrief, CommitFact, PatchCommitted, PatchOutcome, SeedInstalled, SourceOpened};
 
 #[path = "managed_recovery.rs"]
 pub(crate) mod recovery;
 
 use crate::managed_ledger::{Identity, Ledger, RestartEvent};
+use crate::managed_transfer::{Artifact, Kind, TransferId, validate_file};
+use crate::navigation_index::Base as NavigationBase;
 use crate::managed_wire::{read_response_line, CheckpointResult, Hash, InspectResult, ResumeResult, RpcError, ServiceStatus, SkippedExec, SourceResult, StateParams, StateResult, VerifyResult, SOURCE_LIMIT};
 use rpc::{DeadlineStream, Rpc};
 use serde::{Deserialize, Deserializer};
 use std::fs::{self, DirBuilder};
 use std::io::{self, BufReader};
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -50,6 +52,44 @@ impl Seed {
             return Err(invalid("seed does not match verified build"));
         }
         Ok(())
+    }
+}
+
+/// Operator-side result of a successful wire 3 seed job: the qualified native object the
+/// worker returned (an unlinked private file, `managed_build::run_wire3`) and the identity that
+/// binds the exact seed bytes. No path names the object.
+#[derive(Clone, Debug)]
+pub struct NativeSeed {
+    pub identity: Identity,
+    pub source: std::sync::Arc<fs::File>,
+    pub native: std::sync::Arc<fs::File>,
+    pub artifact: Artifact,
+}
+
+impl NativeSeed {
+    /// Check the object whole against its descriptor before it is offered to the host.
+    fn open(&self) -> io::Result<&fs::File> {
+        let file = &*self.native;
+        if !file.metadata()?.is_file() {
+            return Err(invalid("seed object is not a regular file"));
+        }
+        validate_file(file, &self.artifact, Kind::Binary).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let mut magic = [0u8; 4];
+        std::os::unix::fs::FileExt::read_exact_at(file, &mut magic, 0)?;
+        if &magic != b"\x7fELF" {
+            return Err(invalid("seed object is not a native cell"));
+        }
+        Ok(file)
+    }
+
+    fn validate(&self, cell: &str) -> io::Result<()> {
+        let id = &self.identity;
+        if id.cell != cell || id.seed_grants.iter().any(|g| g.contains(','))
+            || id.seed_source_length.is_none() || id.seed_source_hash.is_none()
+        {
+            return Err(invalid("wrong wire 3 seed cell, grant or descriptor"));
+        }
+        self.open().map(drop)
     }
 }
 
@@ -97,6 +137,13 @@ pub struct ManagedHost {
     store: PathBuf,
     runtime: PathBuf,
     seed: Option<Seed>,
+    native_seed: Option<NativeSeed>,
+    /// Negotiate private wire 3 with every host this instance launches (§8.5.1 A87).
+    wire3: bool,
+    /// Random per instance; with `launches` it names each host incarnation (§8.8.3 `target`).
+    instance: TransferId,
+    /// Hosts this instance has installed as ready.
+    launches: u64,
 }
 
 #[derive(Deserialize)]
@@ -133,6 +180,8 @@ pub(crate) struct Launch {
     store: PathBuf,
     runtime: PathBuf,
     seed: Option<Seed>,
+    native_seed: Option<NativeSeed>,
+    wire3: bool,
     identity: Identity,
     root: Option<u64>,
     committed: Option<Acknowledged>,
@@ -166,10 +215,35 @@ impl ManagedHost {
             Some(s) => Ledger::bootstrap(root, s.identity.clone())?,
             None => Ledger::reopen(root, cell)?,
         };
+        let wire3 = ledger.transfer_contract();
+        Self::start(host, root, runtime, ledger, seed, None, wire3, now)
+    }
+
+    /// Like [`ManagedHost::open`], but every launched host must negotiate private wire 3. A
+    /// fresh store is bootstrapped with the `transfer_contract` marker before its identity and
+    /// receives its seed over a sealed code transfer (`--await-seed`, `install_seed`). A legacy
+    /// store is upgraded under the owner lock only after its bootstrap and any uncertain
+    /// dispatch have been reconciled. A host that cannot negotiate wire 3 fails startup.
+    pub fn open_wire3(host: &Path, root: &Path, runtime: &Path, cell: &str, seed: Option<NativeSeed>,
+        now: impl Fn() -> Instant) -> io::Result<Self>
+    {
+        if let Some(s) = &seed { s.validate(cell)?; private_dir(root)?; }
+        let ledger = match &seed {
+            Some(s) => Ledger::bootstrap_wire3(root, s.identity.clone(), &s.source)?,
+            None => Ledger::reopen(root, cell)?,
+        };
+        Self::start(host, root, runtime, ledger, None, seed, true, now)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn start(host: &Path, root: &Path, runtime: &Path, ledger: Ledger, seed: Option<Seed>, native_seed: Option<NativeSeed>,
+        wire3: bool, now: impl Fn() -> Instant) -> io::Result<Self>
+    {
         private_dir(runtime)?;
         let mut this = Self {
             phase: Phase::Quiesced, ledger, host: fs::canonicalize(host)?,
-            store: fs::canonicalize(root)?.join("cell"), runtime: fs::canonicalize(runtime)?, seed,
+            store: fs::canonicalize(root)?.join("cell"), runtime: fs::canonicalize(runtime)?, seed, native_seed, wire3,
+            instance: crate::managed_transfer::new_transfer_id()?, launches: 0,
         };
         let budget = this.ledger.restart_budget()?;
         if budget.crash_loop {
@@ -185,6 +259,10 @@ impl ManagedHost {
                 Err(e) if launch.dispatching => Err(e),
                 Err(e) => return Err(e),
             };
+            // No downgrade and no retry loop for a host that cannot speak wire 3.
+            if let Err(e) = &result && e.kind() == io::ErrorKind::Unsupported {
+                return Err(io::Error::new(e.kind(), e.to_string()));
+            }
             let _ = this.finish_launch(result, now());
         }
         Ok(this)
@@ -198,7 +276,8 @@ impl ManagedHost {
         }).transpose()?;
         Ok(Launch {
             host: self.host.clone(), store: self.store.clone(), runtime: self.runtime.clone(),
-            seed: self.seed.clone(), identity: self.ledger.identity().clone(),
+            seed: self.seed.clone(), native_seed: self.native_seed.clone(), wire3: self.wire3,
+            identity: self.ledger.identity().clone(),
             root: self.ledger.root_commit(), committed,
             dispatching: self.ledger.dispatching()?.is_some(),
         })
@@ -212,9 +291,15 @@ impl ManagedHost {
             if !launched.commits.is_empty() {
                 recovery::reconcile(&mut self.ledger, &launched.commits)?;
             }
+            // Bootstrap and any uncertain dispatch are now reconciled under the owner lock.
+            if self.wire3 && !self.ledger.transfer_contract() {
+                self.ledger.enable_transfer_contract()?;
+            }
             launched.running.since = now;
             self.seed = None;
+            self.native_seed = None;
             self.phase = Phase::Ready(launched.running);
+            self.launches += 1;
             Ok(())
         });
         if install.is_err() { self.schedule(now)?; }
@@ -303,6 +388,19 @@ impl ManagedHost {
         }
     }
 
+    pub(crate) fn uses_wire3(&self) -> bool { self.wire3 }
+
+    /// Public wire 3 may be offered only when this is true: the synced `transfer_contract`
+    /// marker, a ready host that negotiated private wire 3, and a startup build worker that
+    /// negotiated wire 3 (`worker_negotiated`, from the daemon's startup job).
+    pub fn wire3_ready(&self, worker_negotiated: bool) -> bool {
+        worker_negotiated && self.wire3 && !self.ledger.is_uncertain() && self.ledger.transfer_contract()
+            && matches!(&self.phase, Phase::Ready(h) if h.rpc.wire3() && h.rpc.connected())
+    }
+
+    /// Whether launched hosts serve the canonical IR read navigation needs (host wire 1 only).
+    pub fn ir_readable(&self) -> bool { !self.wire3 }
+
     /// All mutations and monitor recovery share this exclusive ledger.
     pub fn ledger(&mut self) -> &mut Ledger { &mut self.ledger }
 
@@ -332,6 +430,25 @@ impl ManagedHost {
         h.rpc.source(&id.cell, store, id)
     }
 
+    /// The published §8.8 base of the cell (§8.8.3): the verified durable head and this host
+    /// incarnation's `target`, `m` and 32 hex digits that no other launch reuses.
+    pub fn navigation_base(&mut self) -> io::Result<NavigationBase> {
+        use sha2::{Digest, Sha256};
+        let launch = self.launches;
+        let digest = Sha256::new_with_prefix(format!("agentlang.managed-target/1:{}:{launch}", self.instance));
+        let target = format!("m{}", &format!("{:x}", digest.finalize())[..32]);
+        let (h, store, id) = self.running()?;
+        let (commit_id, generation, ir_hash) = h.rpc.published(&id.cell, store, id)?;
+        Ok(NavigationBase { target, generation, ir_hash: ir_hash.to_string(), commit_id: Some(commit_id) })
+    }
+
+    /// The active generation's canonical IR, checked against `ir_hash` (§8.8.3). `Unsupported`
+    /// on a private wire 3 link, which lists no IR read.
+    pub fn source_ir(&mut self, ir_hash: &Hash) -> io::Result<Vec<u8>> {
+        let (h, _, _) = self.running()?;
+        h.rpc.source_ir(ir_hash)
+    }
+
     pub fn checkpoint(&mut self) -> io::Result<Result<CheckpointResult, RpcError>> {
         let (h, _, _) = self.running()?;
         h.rpc.checkpoint()
@@ -359,6 +476,59 @@ impl ManagedHost {
         h.rpc.patch(so_path, ir_hash, base_ir_hash, note, added_caps)
     }
 
+    /// Wire 3: pin the active generation's canonical source, its commit, IR hash and grants.
+    /// The caller downloads with [`ManagedHost::receive`] and must [`ManagedHost::transfer_close`].
+    pub fn source_open(&mut self) -> io::Result<Result<SourceOpened, RpcError>> {
+        let (h, _, _) = self.running()?;
+        h.rpc.source_open()
+    }
+
+    /// Wire 3: download a pinned object into a private file, validated whole.
+    pub fn receive(&mut self, transfer_id: &TransferId, artifact: &Artifact, kind: Kind, dest: &fs::File)
+        -> io::Result<Result<(), RpcError>>
+    {
+        let (h, _, _) = self.running()?;
+        h.rpc.receive(transfer_id, artifact, kind, dest)
+    }
+
+    pub fn transfer_close(&mut self, transfer_id: &TransferId) -> io::Result<()> {
+        let (h, _, _) = self.running()?;
+        h.rpc.transfer_close(transfer_id)
+    }
+
+    /// Hold room for the host's reservation and outcome rows under the cell store quota.
+    /// Release immediately before dispatch so the host remains the only writer of its journal.
+    pub(crate) fn reserve_patch_records(&self) -> io::Result<fs::File> {
+        let file = fs::OpenOptions::new().write(true).mode(0o600)
+            .custom_flags(libc::O_TMPFILE).open(&self.store)?;
+        // SAFETY: a valid descriptor for a newly allocated file.
+        let rc = unsafe { libc::posix_fallocate(file.as_raw_fd(), 0, (2 * rpc::JOURNAL_LINE_LIMIT) as libc::off_t) };
+        if rc != 0 { return Err(io::Error::from_raw_os_error(rc)); }
+        Ok(file)
+    }
+
+    /// Wire 3: upload and seal a validated native candidate before the dispatch is recorded.
+    pub fn prepare_code(&mut self, native: &fs::File, artifact: &Artifact) -> io::Result<Result<TransferId, RpcError>> {
+        let (h, _, _) = self.running()?;
+        h.rpc.upload_code(native, artifact)
+    }
+
+    /// Wire 3 dispatch of prepared code. The caller holds the mutation gate, has rechecked the
+    /// exact base and authorization and durably recorded `dispatching`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn patch_prepared(&mut self, transfer_id: &TransferId, proposal_id: &Hash, base_commit: u64, base_ir_hash: &Hash,
+        ir_hash: &Hash, added_caps: &[String]) -> io::Result<Result<PatchCommitted, RpcError>>
+    {
+        let (h, _, _) = self.running()?;
+        h.rpc.patch_wire3(transfer_id, proposal_id, base_commit, base_ir_hash, ir_hash, added_caps)
+    }
+
+    /// `checkpoint {}` without the private file path, on either link.
+    pub fn checkpoint_brief(&mut self) -> io::Result<Result<CheckpointBrief, RpcError>> {
+        let (h, _, _) = self.running()?;
+        h.rpc.checkpoint_brief()
+    }
+
     /// Verified host facts for live acknowledgement under the mutation gate.
     pub fn commits(&mut self) -> io::Result<Vec<CommitFact>> {
         let (h, store, id) = self.running()?;
@@ -369,7 +539,7 @@ impl ManagedHost {
 impl Launch {
     fn anchor(&self) -> io::Result<Option<CommitFact>> {
         match rpc::preflight(&self.store, &self.identity)? {
-            None if self.root.is_none() && self.seed.is_some() => Ok(None),
+            None if self.root.is_none() && (self.seed.is_some() || self.native_seed.is_some()) => Ok(None),
             None => Err(invalid("managed root missing or replaced")),
             Some(journal) => Ok(Some(self.validate_head(&journal)?.1.clone())),
         }
@@ -427,6 +597,10 @@ impl Launch {
             .arg("--store").arg(&self.store).args(["--step-deadline-ms", "200", "--mem-limit", "67108864", "--on-fault", "park"]);
         if let Some(h) = &head {
             cmd.args(["--restore", "--expect-cell", &identity.cell, "--grant", &h.grants.join(",")]);
+        } else if self.wire3 {
+            // The host negotiates and receives its initial code before creating the cell.
+            self.native_seed.as_ref().ok_or_else(|| invalid("verified seed required"))?;
+            cmd.args(["--await-seed", "--grant", &identity.seed_grants.join(",")]);
         } else {
             let seed = self.seed.as_ref().ok_or_else(|| invalid("verified seed required"))?;
             cmd.arg(fs::canonicalize(&seed.binary)?).arg("--grant").arg(identity.seed_grants.join(","));
@@ -448,6 +622,21 @@ impl Launch {
         let writer = Writer(child, gen_dir);
         drop(cmd);
         drop(child_fd);
+        let mut control = Some(control);
+        let mut installed = None;
+        let mut negotiated = None;
+        if self.wire3 && head.is_none() {
+            let mut rpc = Rpc::negotiate(control.take().expect("unused control stream"))?;
+            let seed = self.native_seed.as_ref().ok_or_else(|| invalid("verified seed required"))?;
+            let refused = |e: RpcError| io::Error::other(format!("{}: {}", e.code, e.message));
+            let id = rpc.upload_code(seed.open()?, &seed.artifact)?.map_err(refused)?;
+            let root = rpc.install_seed(&id, &identity.seed_hash, &identity.seed_grants)?.map_err(refused)?;
+            if root.ir_hash != identity.seed_hash || root.generation == 0 || root.commit_id == 0 {
+                return Err(invalid("host installed a different seed"));
+            }
+            installed = Some(root);
+            negotiated = Some(rpc);
+        }
         let line = read_response_line(&mut ready).map_err(io::Error::other)?
             .ok_or_else(|| invalid("host exited without ready"))?;
         let ready: Ready = rpc::object(&line)?;
@@ -455,8 +644,14 @@ impl Launch {
         if !ready.ready || ready.pid != writer.0.id() || ready.cell_name != identity.cell || r.dir != self.store
             || r.new != head.is_none() || r.restored != head.is_some() || r.reinitialized || r.generation == 0
             || head.as_ref().is_some_and(|h| (h.commit_id, h.generation) != (r.commit_id, r.generation))
+            || installed.as_ref().is_some_and(|i| (i.commit_id, i.generation) != (r.commit_id, r.generation))
         { return Err(invalid("unexpected ready/store identity")); }
-        let mut rpc = Rpc::new(control)?;
+        let mut rpc = match (negotiated, control) {
+            (Some(rpc), _) => rpc,
+            (None, Some(control)) if self.wire3 => Rpc::negotiate(control)?,
+            (None, Some(control)) => Rpc::new(control)?,
+            (None, None) => unreachable!("the control stream is used exactly once"),
+        };
         let journal = rpc.confirm_ready(&self.store, identity, (r.commit_id, r.generation))?;
         let (root, live) = self.validate_head(journal)?;
         if head.as_ref().is_some_and(|h| h != live) {

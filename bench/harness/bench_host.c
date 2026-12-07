@@ -1,8 +1,8 @@
 /* bench_host: the in-process measurement harness of the steady-state benchmarks (tk-fe5ae0).
  *
- *   bench_host step  CELL.so --steps N --samples K [--warmup W] [--validate V] [--post-validate P] [--size N]
+ *   bench_host step  CELL.so --steps N --samples K [--warmup W] [--validate V] [--post-validate P] [--size N] [--pmu]
  *   bench_host domain CELL.so --steps N --samples K [--warmup W] [--validate V]
- *   bench_host ref   REF.so  --steps N --samples K [--warmup W] [--validate V] [--size N]
+ *   bench_host ref   REF.so  --steps N --samples K [--warmup W] [--validate V] [--size N] [--pmu]
  *   bench_host guard CELL.so --calls N --samples K [--freq-file PATH]
  *   bench_host clone CELL.so --runs R
  *
@@ -26,8 +26,9 @@
  *        and al_reflect_clone of the live state timed alone; reports the clone domain's bytes
  *        (al_domain_bytes) and checks that the clone has the same content as the source.
  *
- * Prints exactly one JSON object on stdout, {"error": ...} with exit status 2 on failure. */
-#define _DEFAULT_SOURCE
+ * Prints one JSON result on stdout, {"error": ...} with exit status 2 on failure.
+ * With step --report-first, it also emits a flushed line after the first validated step. */
+#define _GNU_SOURCE
 #define _XOPEN_SOURCE 700
 #include "agentlang_guard.h"
 #include "agentlang_host.h"
@@ -50,13 +51,16 @@
 #include <unistd.h>
 #ifdef __linux__
 #include <linux/perf_event.h>
+#include <sched.h>
 #include <sys/syscall.h>
+#if defined(__i386__) || defined(__x86_64__)
+#include <cpuid.h>
+#endif
 #endif
 
 #define DT 0.016
 
-typedef struct { uint64_t cycles, enabled_ns, running_ns; } cycle_count_t;
-typedef struct { uint64_t value, enabled_ns, running_ns; } event_count_t;
+typedef struct { uint64_t value, enabled_ns, running_ns; } counter_t;
 
 enum { EVENT_CYCLES, EVENT_INSTRUCTIONS, EVENT_BRANCHES, EVENT_BRANCH_MISSES,
        EVENT_CACHE_MISSES, EVENT_COUNT };
@@ -64,7 +68,131 @@ static const char *const event_names[] = {
     "cycles", "instructions", "branches", "branch_misses", "cache_misses",
 };
 
+enum { INSTRUCTIONS, CYCLES, CONDITIONAL_BRANCHES, BRANCH_MISSES,
+       L1D_LOADS, L1D_LOAD_MISSES, LLC_LOAD_MISSES, PMU_EVENTS };
+static const char *const pmu_names[PMU_EVENTS] = {
+    "instructions", "cycles", "conditional_branches", "branch_misses",
+    "l1d_loads", "l1d_load_misses", "llc_load_misses",
+};
+typedef struct { counter_t events[PMU_EVENTS]; } pmu_sample_t;
+
 /* Count only the calling cell thread. Counter access is optional (e.g. VM or perf policy). */
+#ifdef __linux__
+static int open_user_counter(uint32_t type, uint64_t config)
+{
+    struct perf_event_attr attr = {
+        .type = type, .size = sizeof attr, .config = config,
+        .exclude_kernel = 1, .exclude_hv = 1,
+        .read_format = PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING,
+    };
+    return (int)syscall(SYS_perf_event_open, &attr, 0, -1, -1, PERF_FLAG_FD_CLOEXEC);
+}
+
+#if defined(__i386__) || defined(__x86_64__)
+/* A hybrid CPU exposes the CPUs served by each core PMU as a sysfs CPU list. */
+static bool pmu_contains_cpu(const char *path, unsigned cpu)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) return false;
+    bool found = false;
+    unsigned first, last;
+    while (fscanf(f, "%u", &first) == 1) {
+        int next = fgetc(f);
+        last = first;
+        if (next == '-') {
+            if (fscanf(f, "%u", &last) != 1) break;
+            next = fgetc(f);
+        }
+        found = first <= cpu && cpu <= last;
+        if (found || next != ',') break;
+    }
+    fclose(f);
+    return found;
+}
+
+static unsigned hybrid_pmu_type(const char *name, unsigned cpu)
+{
+    char path[128];
+    snprintf(path, sizeof path, "/sys/bus/event_source/devices/%s/cpus", name);
+    if (!pmu_contains_cpu(path, cpu)) return 0;
+    snprintf(path, sizeof path, "/sys/bus/event_source/devices/%s/type", name);
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    unsigned type = 0;
+    if (fscanf(f, "%u", &type) != 1) type = 0;
+    fclose(f);
+    return type;
+}
+
+static uint64_t conditional_branch_config(unsigned *pmu_type)
+{
+    cpu_set_t affinity;
+    int cpu = sched_getcpu();
+    if (cpu < 0 || sched_getaffinity(0, sizeof affinity, &affinity) != 0 ||
+        CPU_COUNT(&affinity) != 1 || !CPU_ISSET(cpu, &affinity))
+        return 0;
+
+    unsigned eax, ebx, ecx, edx;
+    if (!__get_cpuid(0, &eax, &ebx, &ecx, &edx)) return 0;
+    bool intel = ebx == signature_INTEL_ebx && edx == signature_INTEL_edx && ecx == signature_INTEL_ecx;
+    bool amd = ebx == signature_AMD_ebx && edx == signature_AMD_edx && ecx == signature_AMD_ecx;
+    if (!__get_cpuid(1, &eax, &ebx, &ecx, &edx)) return 0;
+    unsigned family = (eax >> 8) & 0xf;
+    if (family == 0xf) family += (eax >> 20) & 0xff;
+    unsigned model = ((eax >> 4) & 0xf) | ((eax >> 12) & 0xf0);
+
+    /* AMD Zen through Zen 5: RETIRED_CONDITIONAL_BRANCH_INSTRUCTIONS. */
+    if (amd && (family == 0x17 || family == 0x19 || family == 0x1a)) return 0xd1;
+    if (!intel || family != 6) return 0;
+
+    unsigned core = hybrid_pmu_type("cpu_core", (unsigned)cpu);
+    unsigned atom = hybrid_pmu_type("cpu_atom", (unsigned)cpu);
+    unsigned lowpower = hybrid_pmu_type("cpu_lowpower", (unsigned)cpu);
+    *pmu_type = core ? core : (atom ? atom : lowpower);
+    /* Intel BR_INST_RETIRED.COND (or .CONDITIONAL on older cores). */
+    switch (model) {
+    case 0x4e: case 0x5e: case 0x55: case 0x8e: case 0x9e: /* Skylake through Coffee Lake */
+        return 0x01c4;
+    case 0x6a: case 0x6c: case 0x7d: case 0x7e: /* Ice Lake */
+        return 0x11c4;
+    case 0x97: case 0x9a: case 0xb7: case 0xba: case 0xbf: /* Alder/Raptor Lake */
+    case 0xaa: case 0xac: /* Meteor Lake */
+    case 0xc5: case 0xc6: /* Arrow Lake */
+        if (core) return 0x11c4;
+        if (atom || lowpower) return 0x7ec4;
+        break;
+    }
+    return 0;
+}
+#endif
+
+#define CACHE_READ(cache, result) ((cache) | (PERF_COUNT_HW_CACHE_OP_READ << 8) | ((result) << 16))
+#endif
+
+static void open_pmu(int fds[PMU_EVENTS])
+{
+    for (size_t i = 0; i < PMU_EVENTS; i++) fds[i] = -1;
+#ifdef __linux__
+    unsigned pmu_type = 0;
+#if defined(__i386__) || defined(__x86_64__)
+    uint64_t branches = conditional_branch_config(&pmu_type);
+    if (branches)
+        fds[CONDITIONAL_BRANCHES] = open_user_counter(pmu_type ? pmu_type : PERF_TYPE_RAW, branches);
+#endif
+    /* Open independently so unsupported events and limited counter slots do not block the rest. */
+    uint64_t pmu = (uint64_t)pmu_type << PERF_PMU_TYPE_SHIFT;
+    fds[INSTRUCTIONS] = open_user_counter(PERF_TYPE_HARDWARE, pmu | PERF_COUNT_HW_INSTRUCTIONS);
+    fds[CYCLES] = open_user_counter(PERF_TYPE_HARDWARE, pmu | PERF_COUNT_HW_CPU_CYCLES);
+    fds[BRANCH_MISSES] = open_user_counter(PERF_TYPE_HARDWARE, pmu | PERF_COUNT_HW_BRANCH_MISSES);
+    fds[L1D_LOADS] = open_user_counter(PERF_TYPE_HW_CACHE,
+        pmu | CACHE_READ(PERF_COUNT_HW_CACHE_L1D, PERF_COUNT_HW_CACHE_RESULT_ACCESS));
+    fds[L1D_LOAD_MISSES] = open_user_counter(PERF_TYPE_HW_CACHE,
+        pmu | CACHE_READ(PERF_COUNT_HW_CACHE_L1D, PERF_COUNT_HW_CACHE_RESULT_MISS));
+    fds[LLC_LOAD_MISSES] = open_user_counter(PERF_TYPE_HW_CACHE,
+        pmu | CACHE_READ(PERF_COUNT_HW_CACHE_LL, PERF_COUNT_HW_CACHE_RESULT_MISS));
+#endif
+}
+
 static int open_user_event(unsigned event, uint32_t pmu_type)
 {
 #ifdef __linux__
@@ -72,19 +200,35 @@ static int open_user_event(unsigned event, uint32_t pmu_type)
         PERF_COUNT_HW_CPU_CYCLES, PERF_COUNT_HW_INSTRUCTIONS, PERF_COUNT_HW_BRANCH_INSTRUCTIONS,
         PERF_COUNT_HW_BRANCH_MISSES, PERF_COUNT_HW_CACHE_MISSES,
     };
-    struct perf_event_attr attr = {
-        .type = PERF_TYPE_HARDWARE, .size = sizeof attr,
-        .config = configs[event] | (uint64_t)pmu_type << PERF_PMU_TYPE_SHIFT,
-        .exclude_kernel = 1, .exclude_hv = 1,
-        .read_format = PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING,
-    };
-    return (int)syscall(SYS_perf_event_open, &attr, 0, -1, -1, PERF_FLAG_FD_CLOEXEC);
+    return open_user_counter(PERF_TYPE_HARDWARE, configs[event] | (uint64_t)pmu_type << PERF_PMU_TYPE_SHIFT);
 #else
     (void)event;
     (void)pmu_type;
     errno = ENOSYS;
     return -1;
 #endif
+}
+
+static counter_t counter_delta(counter_t start, counter_t end)
+{
+    if (end.value < start.value || end.enabled_ns < start.enabled_ns ||
+        end.running_ns <= start.running_ns)
+        return (counter_t){0};
+    counter_t delta = {end.value - start.value, end.enabled_ns - start.enabled_ns,
+                       end.running_ns - start.running_ns};
+    return delta.running_ns <= delta.enabled_ns ? delta : (counter_t){0};
+}
+
+typedef struct {
+    counter_t events[PMU_EVENTS];
+    bool read_ok[PMU_EVENTS];
+} pmu_snapshot_t;
+
+static void read_pmu(const int fds[PMU_EVENTS], pmu_snapshot_t *sample)
+{
+    for (size_t i = 0; i < PMU_EVENTS; i++)
+        sample->read_ok[i] = fds[i] >= 0 &&
+            read(fds[i], &sample->events[i], sizeof(counter_t)) == sizeof(counter_t);
 }
 
 typedef struct {
@@ -95,6 +239,7 @@ typedef struct {
     bool has_oracle;
     bool counters;
     uint32_t pmu_type;
+    bool report_first;
     double expected, tolerance;
 
     const al_cell_descriptor_t *d;
@@ -116,9 +261,10 @@ typedef struct {
     double *ns;          /* per sample, or per run in clone mode */
     unsigned long *khz;  /* guard mode: the CPU clock read after each sample, 0 if unknown */
     double *wall_ns;     /* guard mode: per sample, from CLOCK_MONOTONIC */
-    cycle_count_t *counts;
-    event_count_t (*events)[EVENT_COUNT];
+    counter_t *counts;
+    counter_t (*events)[EVENT_COUNT];
     int event_errors[EVENT_COUNT];
+    pmu_sample_t *pmu;
     size_t clone_bytes;
 } bench_t;
 
@@ -357,6 +503,17 @@ static uint64_t digest(uint64_t h, const al_type_desc_t *types, uint32_t type, c
 
 /* ---- Modes ------------------------------------------------------------------------------ */
 
+static bool step_batch(bench_t *b, al_guard_t *g)
+{
+    if (g) {
+        for (unsigned long n = 0; n < b->steps; n++)
+            if (!guarded(b, g, call_step, "timed step")) return false;
+    } else {
+        for (unsigned long n = 0; n < b->steps; n++) b->ref->step(b->state, DT);
+    }
+    return true;
+}
+
 static void time_steps(bench_t *b, al_guard_t *g)
 {
     if (!check_oracle(b, b->result)) return;
@@ -370,30 +527,38 @@ static void time_steps(bench_t *b, al_guard_t *g)
         fds[e] = open_user_event(e, b->pmu_type);
         if (fds[e] < 0) b->event_errors[e] = errno;
     }
+    int pmu_fds[PMU_EVENTS];
+    if (b->pmu) open_pmu(pmu_fds);
     for (unsigned long k = 0; k < b->samples; k++) {
-        event_count_t start[EVENT_COUNT];
+        counter_t start[EVENT_COUNT];
         bool counted[EVENT_COUNT];
         for (unsigned e = 0; b->counters && e < EVENT_COUNT; e++)
             counted[e] = fds[e] >= 0 && read(fds[e], &start[e], sizeof start[e]) == sizeof start[e];
+        pmu_snapshot_t pmu_start, pmu_end;
+        if (b->pmu) read_pmu(pmu_fds, &pmu_start);
         uint64_t t0 = now_ns();
-        if (g) {
-            for (unsigned long n = 0; n < b->steps; n++)
-                if (!guarded(b, g, call_step, "timed step")) break;
-        } else {
-            for (unsigned long n = 0; n < b->steps; n++) b->ref->step(b->state, DT);
+        if (!step_batch(b, g)) break;
+        uint64_t t1 = now_ns();
+        if (b->pmu) {
+            read_pmu(pmu_fds, &pmu_end);
+            for (size_t i = 0; i < PMU_EVENTS; i++)
+                if (pmu_start.read_ok[i] && pmu_end.read_ok[i])
+                    b->pmu[k].events[i] = counter_delta(pmu_start.events[i], pmu_end.events[i]);
         }
-        b->ns[k] = (double)(now_ns() - t0) / (double)b->steps;
-        if (b->error) break;
+        b->ns[k] = (double)(t1 - t0) / (double)b->steps;
         for (unsigned e = 0; b->counters && e < EVENT_COUNT; e++) {
-            event_count_t end;
+            counter_t end;
             if (counted[e] && read(fds[e], &end, sizeof end) == sizeof end)
-                b->events[k][e] = (event_count_t){end.value - start[e].value,
+                b->events[k][e] = (counter_t){end.value - start[e].value,
                     end.enabled_ns - start[e].enabled_ns, end.running_ns - start[e].running_ns};
         }
         if (!check_batch(b)) break;
     }
     for (unsigned e = 0; b->counters && e < EVENT_COUNT; e++)
         if (fds[e] >= 0) close(fds[e]);
+    if (b->pmu)
+        for (size_t i = 0; i < PMU_EVENTS; i++)
+            if (pmu_fds[i] >= 0) close(pmu_fds[i]);
 }
 
 static bool cell_start(bench_t *b, al_guard_t *g)
@@ -475,7 +640,7 @@ static void cell_mode(bench_t *b, al_guard_t *g)
             if (!guarded(b, g, call_step, "warm-up guarded call")) return;
         int fd = open_user_event(EVENT_CYCLES, 0);
         for (unsigned long k = 0; k < b->samples; k++) {
-            cycle_count_t start, end;
+            counter_t start, end;
             bool counted = fd >= 0 && read(fd, &start, sizeof start) == sizeof start;
             uint64_t t0 = now_ns(), c0 = clock_ns(CLOCK_THREAD_CPUTIME_ID);
             for (unsigned long n = 0; n < b->steps; n++)
@@ -483,9 +648,7 @@ static void cell_mode(bench_t *b, al_guard_t *g)
             uint64_t c1 = clock_ns(CLOCK_THREAD_CPUTIME_ID), t1 = now_ns();
             if (b->error) break;
             if (counted && read(fd, &end, sizeof end) == sizeof end)
-                b->counts[k] = (cycle_count_t){end.cycles - start.cycles,
-                                               end.enabled_ns - start.enabled_ns,
-                                               end.running_ns - start.running_ns};
+                b->counts[k] = counter_delta(start, end);
             b->ns[k] = (double)(c1 - c0) / (double)b->steps;
             b->wall_ns[k] = (double)(t1 - t0) / (double)b->steps;
             b->khz[k] = read_khz(b->freq_file);
@@ -508,7 +671,9 @@ static void cell_mode(bench_t *b, al_guard_t *g)
             uint64_t t0 = now_ns();
             bool ok = al_reflect_clone(types, root, b->state, dst, dom);
             b->ns[r] = (double)(now_ns() - t0);
-            if (ok && r == 0 && digest(UINT64_C(14695981039346656037), types, root, dst) != want) {
+            /* Check every clone outside the timed interval: a later sample can fail
+             * even when the first one happened to be correct. */
+            if (ok && digest(UINT64_C(14695981039346656037), types, root, dst) != want) {
                 b->error = "the clone differs from its source";
                 ok = false;
             } else if (!ok) {
@@ -520,11 +685,18 @@ static void cell_mode(bench_t *b, al_guard_t *g)
         }
         return;
     }
+    uint64_t first_start = b->report_first ? now_ns() : 0;
     for (unsigned long v = 0; v < b->validate; v++)
         if (!guarded(b, g, call_step, "validation step")) return;
+    uint64_t first_ns = b->report_first ? now_ns() - first_start : 0;
     if (!cell_result(b, b->result, sizeof b->result)) {
         b->error = "the state has no u64 or f64 field named checksum";
         return;
+    }
+    if (b->report_first) {
+        if (!check_oracle(b, b->result)) return;
+        printf("{\"result\":%s,\"first_ns\":%" PRIu64 "}\n", b->result, first_ns);
+        fflush(stdout);
     }
     time_steps(b, g);
     for (unsigned long v = 0; !b->error && v < b->post_validate; v++)
@@ -618,12 +790,40 @@ static void print_ns(const double *v, size_t n)
     putchar(']');
 }
 
+static double scaled_count(counter_t count)
+{
+    return (double)count.value * (double)count.enabled_ns / (double)count.running_ns;
+}
+
+static void print_pmu(const pmu_sample_t *samples, size_t n)
+{
+    printf(",\"pmu\":[");
+    for (size_t k = 0; k < n; k++) {
+        const counter_t *events = samples[k].events;
+        printf("%s{", k ? "," : "");
+        for (size_t i = 0; i < PMU_EVENTS; i++) {
+            counter_t count = events[i];
+            printf("%s\"%s\":", i ? "," : "", pmu_names[i]);
+            if (!count.running_ns) printf("null");
+            else printf("{\"raw\":%" PRIu64 ",\"enabled_ns\":%" PRIu64 ",\"running_ns\":%" PRIu64
+                        ",\"scaled\":%.17g}", count.value, count.enabled_ns, count.running_ns, scaled_count(count));
+        }
+        printf(",\"ipc\":");
+        if (events[INSTRUCTIONS].running_ns && events[CYCLES].running_ns && events[CYCLES].value)
+            printf("%.17g", scaled_count(events[INSTRUCTIONS]) / scaled_count(events[CYCLES]));
+        else printf("null");
+        putchar('}');
+    }
+    putchar(']');
+}
+
 int main(int argc, char **argv)
 {
     static const char usage[] = "bench_host step|domain|ref|guard|clone SO [--steps N] [--calls N] [--samples K] "
                                 "[--warmup W] [--validate V] [--post-validate P] [--runs R] [--freq-file PATH] [--size N] "
-                                "[--expect-f64 EXPECTED TOLERANCE] [--counters [--pmu-type N]]";
+                                "[--expect-f64 EXPECTED TOLERANCE] [--counters [--pmu-type N]] [--report-first] [--pmu]";
     bench_t b = {.steps = 10, .samples = 5, .warmup = 2, .validate = 3, .runs = 5, .invariant = -1};
+    bool pmu = false;
     if (argc < 3) return fail("usage", usage);
     b.mode = argv[1];
     b.so_path = argv[2];
@@ -631,6 +831,14 @@ int main(int argc, char **argv)
         const char *a = argv[i];
         if (!strcmp(a, "--counters")) {
             b.counters = true;
+            continue;
+        }
+        if (!strcmp(a, "--report-first")) {
+            b.report_first = true;
+            continue;
+        }
+        if (!strcmp(a, "--pmu")) {
+            pmu = true;
             continue;
         }
         if (i + 1 >= argc) return fail("usage", a);
@@ -677,9 +885,12 @@ int main(int argc, char **argv)
     if (b.has_size && strcmp(b.mode, "step") && !is_ref) return fail("usage", "--size requires step or ref");
     if (b.counters && strcmp(b.mode, "step") && !is_ref) return fail("usage", "--counters requires step or ref");
     if (b.pmu_type && !b.counters) return fail("usage", "--pmu-type requires --counters");
+    if (pmu && strcmp(b.mode, "step") && !is_ref) return fail("usage", "--pmu requires step or ref");
     if (b.post_validate && strcmp(b.mode, "step")) return fail("usage", "--post-validate requires step");
     if (b.has_oracle && ((strcmp(b.mode, "step") && !is_ref) || !b.validate || b.steps != 1))
         return fail("usage", "--expect-f64 requires step or ref, validation, and --steps 1");
+    if (b.report_first && (strcmp(b.mode, "step") || b.validate != 1 || !b.has_oracle))
+        return fail("usage", "--report-first requires step, --validate 1, and an oracle");
     if (!b.steps || !b.samples || !b.runs || (!strcmp(b.mode, "domain") && !b.validate))
         return fail("usage", "counts must be positive");
     size_t n_ns = is_clone ? b.runs : b.samples;
@@ -690,6 +901,8 @@ int main(int argc, char **argv)
         return fail("alloc", "counter samples");
     if (b.counters && !(b.events = calloc(n_ns, sizeof *b.events)))
         return fail("alloc", "hardware event samples");
+    if (pmu && !(b.pmu = calloc(n_ns, sizeof *b.pmu)))
+        return fail("alloc", "PMU samples");
 
     void *dl = dlopen(b.so_path, RTLD_NOW | RTLD_LOCAL);
     if (!dl) return fail("dlopen", "cannot load the shared object");
@@ -727,17 +940,18 @@ int main(int argc, char **argv)
         putchar(']');
         printf(",\"user_cycles\":[");
         for (size_t i = 0; i < n_ns; i++) {
-            cycle_count_t c = b.counts[i];
+            counter_t c = b.counts[i];
             if (i) putchar(',');
             if (!c.running_ns) printf("null");
             else printf("{\"cycles\":%" PRIu64 ",\"enabled_ns\":%" PRIu64 ",\"running_ns\":%" PRIu64 "}",
-                        c.cycles, c.enabled_ns, c.running_ns);
+                        c.value, c.enabled_ns, c.running_ns);
         }
         putchar(']');
     } else {
         printf(",\"steps\":%lu,\"samples\":%lu,\"validate_steps\":%lu,\"result\":%s,\"result_final\":%s,"
                "\"ns_per_step\":", b.steps, b.samples, b.validate, b.result, b.result_final);
         print_ns(b.ns, n_ns);
+        if (b.pmu) print_pmu(b.pmu, n_ns);
     }
     if (b.counters) {
         printf(",\"counter_open_errno\":{");
@@ -747,7 +961,7 @@ int main(int argc, char **argv)
         for (size_t i = 0; i < n_ns; i++) {
             printf("%s{", i ? "," : "");
             for (unsigned e = 0; e < EVENT_COUNT; e++) {
-                event_count_t c = b.events[i][e];
+                counter_t c = b.events[i][e];
                 printf("%s\"%s\":", e ? "," : "", event_names[e]);
                 if (!c.running_ns) printf("null");
                 else printf("{\"value\":%" PRIu64 ",\"enabled_ns\":%" PRIu64 ",\"running_ns\":%" PRIu64 "}",
@@ -769,6 +983,7 @@ int main(int argc, char **argv)
     free(b.wall_ns);
     free(b.counts);
     free(b.events);
+    free(b.pmu);
     if (b.ref) free(b.state);
     dlclose(dl);
     return 0;

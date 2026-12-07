@@ -137,11 +137,13 @@ func main() {
 		kernel, maxSize = func(int) int { return listKernel() }, 15
 	case "towers":
 		kernel, maxSize = func(int) int { return towersKernel() }, 13
+	case "bounce":
+		kernel, maxSize = func(int) int { return bounceKernel() }, bounceBallCount
 	default:
 		panic(fmt.Sprintf("unknown Go workload %q", name))
 	}
 	minSize := 1
-	if name == "storage" || name == "towers" || name == "list" {
+	if name == "storage" || name == "towers" || name == "list" || name == "bounce" {
 		minSize = maxSize
 	}
 	size := integer(args[0], minSize, maxSize)

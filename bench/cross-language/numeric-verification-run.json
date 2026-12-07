@@ -1,0 +1,1235 @@
+{
+  "bundles": {
+    "clang": {
+      "build": {
+        "cc": "clang 23.1.5",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "bundle_hash": "76fb68b6363602da7b8e09f9bddd87cee9e1907de7165fc5bba657071283364d",
+      "compiler_version": "0.6.0",
+      "ir_hash": "0cd99014a8cccb55450576e7715f4937f644b5f1b765b4b1bd8bb73c20ade45d"
+    },
+    "gcc": {
+      "build": {
+        "cc": "gcc 16.2.1",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "bundle_hash": "76fb68b6363602da7b8e09f9bddd87cee9e1907de7165fc5bba657071283364d",
+      "compiler_version": "0.6.0",
+      "ir_hash": "0cd99014a8cccb55450576e7715f4937f644b5f1b765b4b1bd8bb73c20ade45d"
+    }
+  },
+  "cases": {
+    "fft/65536": {
+      "implementations": {
+        "C": {
+          "median_ns": 5675950,
+          "ratio_to_c": 1.0,
+          "runs": [
+            {
+              "elapsed_ns": 5675950,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        },
+        "C++": {
+          "median_ns": 4217009,
+          "ratio_to_c": 0.7429609140320123,
+          "runs": [
+            {
+              "elapsed_ns": 4217009,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        },
+        "Go": {
+          "median_ns": 6773963,
+          "ratio_to_c": 1.1934500832459765,
+          "runs": [
+            {
+              "elapsed_ns": 6773963,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        },
+        "Java": {
+          "median_ns": 66684059,
+          "ratio_to_c": 11.74852826399105,
+          "runs": [
+            {
+              "elapsed_ns": 66684059,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        },
+        "Node.js": {
+          "median_ns": 61173978,
+          "ratio_to_c": 10.777751389635215,
+          "runs": [
+            {
+              "elapsed_ns": 61173978,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        },
+        "Python": {
+          "median_ns": 518740054,
+          "ratio_to_c": 91.39263982240858,
+          "runs": [
+            {
+              "elapsed_ns": 518740054,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        },
+        "Rust": {
+          "median_ns": 4196354,
+          "ratio_to_c": 0.7393218756331539,
+          "runs": [
+            {
+              "elapsed_ns": 4196354,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        },
+        "Zig": {
+          "median_ns": 10137952,
+          "ratio_to_c": 1.7861242611369021,
+          "runs": [
+            {
+              "elapsed_ns": 10137952,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        },
+        "agentlang (clang)": {
+          "median_ns": 6685178,
+          "ratio_to_c": 1.1778077678626486,
+          "runs": [
+            {
+              "elapsed_ns": 6685178,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        },
+        "agentlang (gcc)": {
+          "median_ns": 6076625,
+          "ratio_to_c": 1.0705917071151085,
+          "runs": [
+            {
+              "elapsed_ns": 6076625,
+              "verification": {
+                "energy": 2645032668.0021644,
+                "expected_l2_norm": 51429.881080943596,
+                "l2_norm": 51429.88108096464,
+                "max_selected_bin_error": 4.248337130228033e-12
+              }
+            }
+          ]
+        }
+      },
+      "input_sha256": "c5566f81a92fe51a77fe2f12745e1b6b1904e3a4cbb762031fa57ea55fc5d35b",
+      "order": [
+        [
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "gemm/128": {
+      "implementations": {
+        "C": {
+          "median_ns": 427074,
+          "ratio_to_c": 1.0,
+          "runs": [
+            {
+              "elapsed_ns": 427074,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "C++": {
+          "median_ns": 408838,
+          "ratio_to_c": 0.9573001400225722,
+          "runs": [
+            {
+              "elapsed_ns": 408838,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Go": {
+          "median_ns": 2264790,
+          "ratio_to_c": 5.303038817628795,
+          "runs": [
+            {
+              "elapsed_ns": 2264790,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Java": {
+          "median_ns": 13656505,
+          "ratio_to_c": 31.976905641645242,
+          "runs": [
+            {
+              "elapsed_ns": 13656505,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Node.js": {
+          "median_ns": 10398509,
+          "ratio_to_c": 24.348260488814585,
+          "runs": [
+            {
+              "elapsed_ns": 10398509,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Python": {
+          "median_ns": 233231876,
+          "ratio_to_c": 546.1158394095637,
+          "runs": [
+            {
+              "elapsed_ns": 233231876,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Rust": {
+          "median_ns": 355070,
+          "ratio_to_c": 0.8314015838004655,
+          "runs": [
+            {
+              "elapsed_ns": 355070,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Zig": {
+          "median_ns": 2273523,
+          "ratio_to_c": 5.3234872645021705,
+          "runs": [
+            {
+              "elapsed_ns": 2273523,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "agentlang (clang)": {
+          "median_ns": 3952135,
+          "ratio_to_c": 9.253981745552293,
+          "runs": [
+            {
+              "elapsed_ns": 3952135,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "agentlang (gcc)": {
+          "median_ns": 2139227,
+          "ratio_to_c": 5.00903122175548,
+          "runs": [
+            {
+              "elapsed_ns": 2139227,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 228.0346868464343,
+                "frobenius_norm": 228.0346868464343,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "input_sha256": "7fc7a74c01541d724cd6a8adf8b57fcc29a6c8047ec5ee0fa05d70d1d1bcbec9",
+      "order": [
+        [
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "gemm/256": {
+      "implementations": {
+        "C": {
+          "median_ns": 5322358,
+          "ratio_to_c": 1.0,
+          "runs": [
+            {
+              "elapsed_ns": 5322358,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "C++": {
+          "median_ns": 3948157,
+          "ratio_to_c": 0.7418059814841467,
+          "runs": [
+            {
+              "elapsed_ns": 3948157,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Go": {
+          "median_ns": 16697560,
+          "ratio_to_c": 3.137248565391505,
+          "runs": [
+            {
+              "elapsed_ns": 16697560,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Java": {
+          "median_ns": 118016536,
+          "ratio_to_c": 22.173731267231553,
+          "runs": [
+            {
+              "elapsed_ns": 118016536,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Node.js": {
+          "median_ns": 35652975,
+          "ratio_to_c": 6.6987179366739324,
+          "runs": [
+            {
+              "elapsed_ns": 35652975,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Python": {
+          "median_ns": 1989990699,
+          "ratio_to_c": 373.8926804623064,
+          "runs": [
+            {
+              "elapsed_ns": 1989990699,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Rust": {
+          "median_ns": 6273370,
+          "ratio_to_c": 1.178682456159469,
+          "runs": [
+            {
+              "elapsed_ns": 6273370,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Zig": {
+          "median_ns": 9470430,
+          "ratio_to_c": 1.7793673405659671,
+          "runs": [
+            {
+              "elapsed_ns": 9470430,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "agentlang (clang)": {
+          "median_ns": 30672516,
+          "ratio_to_c": 5.762956193476651,
+          "runs": [
+            {
+              "elapsed_ns": 30672516,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "agentlang (gcc)": {
+          "median_ns": 19953218,
+          "ratio_to_c": 3.7489432315526314,
+          "runs": [
+            {
+              "elapsed_ns": 19953218,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 728.8578972063542,
+                "frobenius_norm": 728.8578972063542,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "input_sha256": "aa4c75ce51294870c8a4421a0f4dd24b3c6ff79fe0a96c7bf687182db5766563",
+      "order": [
+        [
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "gemm/512": {
+      "implementations": {
+        "C": {
+          "median_ns": 35283410,
+          "ratio_to_c": 1.0,
+          "runs": [
+            {
+              "elapsed_ns": 35283410,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "C++": {
+          "median_ns": 34381237,
+          "ratio_to_c": 0.9744306743594228,
+          "runs": [
+            {
+              "elapsed_ns": 34381237,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Go": {
+          "median_ns": 98415760,
+          "ratio_to_c": 2.789292758267979,
+          "runs": [
+            {
+              "elapsed_ns": 98415760,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Java": {
+          "median_ns": 138855551,
+          "ratio_to_c": 3.9354345569206606,
+          "runs": [
+            {
+              "elapsed_ns": 138855551,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Node.js": {
+          "median_ns": 168348488,
+          "ratio_to_c": 4.771321366047102,
+          "runs": [
+            {
+              "elapsed_ns": 168348488,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Python": {
+          "median_ns": 25872034099,
+          "ratio_to_c": 733.263426040737,
+          "runs": [
+            {
+              "elapsed_ns": 25872034099,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Rust": {
+          "median_ns": 37327520,
+          "ratio_to_c": 1.0579340262179875,
+          "runs": [
+            {
+              "elapsed_ns": 37327520,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Zig": {
+          "median_ns": 71554072,
+          "ratio_to_c": 2.0279806288564513,
+          "runs": [
+            {
+              "elapsed_ns": 71554072,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "agentlang (clang)": {
+          "median_ns": 274696688,
+          "ratio_to_c": 7.78543479782708,
+          "runs": [
+            {
+              "elapsed_ns": 274696688,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "agentlang (gcc)": {
+          "median_ns": 206026324,
+          "ratio_to_c": 5.839184024446617,
+          "runs": [
+            {
+              "elapsed_ns": 206026324,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 1708.3638849693023,
+                "frobenius_norm": 1708.3638849693023,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "input_sha256": "f00671a31069151c88e7a0456ea6f6d2e55ecf1a8b92dc72a8c18eb263ed0cad",
+      "order": [
+        [
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "gemm/64": {
+      "implementations": {
+        "C": {
+          "median_ns": 37830,
+          "ratio_to_c": 1.0,
+          "runs": [
+            {
+              "elapsed_ns": 37830,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "C++": {
+          "median_ns": 37692,
+          "ratio_to_c": 0.9963521015067407,
+          "runs": [
+            {
+              "elapsed_ns": 37692,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Go": {
+          "median_ns": 379062,
+          "ratio_to_c": 10.020142743854084,
+          "runs": [
+            {
+              "elapsed_ns": 379062,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Java": {
+          "median_ns": 4448148,
+          "ratio_to_c": 117.58255352894528,
+          "runs": [
+            {
+              "elapsed_ns": 4448148,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Node.js": {
+          "median_ns": 6495650,
+          "ratio_to_c": 171.70631773724557,
+          "runs": [
+            {
+              "elapsed_ns": 6495650,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Python": {
+          "median_ns": 30191153,
+          "ratio_to_c": 798.074358974359,
+          "runs": [
+            {
+              "elapsed_ns": 30191153,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Rust": {
+          "median_ns": 42600,
+          "ratio_to_c": 1.12609040444092,
+          "runs": [
+            {
+              "elapsed_ns": 42600,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Zig": {
+          "median_ns": 55132,
+          "ratio_to_c": 1.45736188210415,
+          "runs": [
+            {
+              "elapsed_ns": 55132,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "agentlang (clang)": {
+          "median_ns": 238886,
+          "ratio_to_c": 6.3147237642083,
+          "runs": [
+            {
+              "elapsed_ns": 238886,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "agentlang (gcc)": {
+          "median_ns": 195823,
+          "ratio_to_c": 5.176394395982025,
+          "runs": [
+            {
+              "elapsed_ns": 195823,
+              "verification": {
+                "error_norm": 0.0,
+                "expected_norm": 80.12890215579743,
+                "frobenius_norm": 80.12890215579743,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "input_sha256": "b6771cec7b64fd8afaa4a0774779febbf7fc5a72dfe8c73a3e8e4e7783e38140",
+      "order": [
+        [
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "raster/512": {
+      "implementations": {
+        "C": {
+          "median_ns": 4546874,
+          "ratio_to_c": 1.0,
+          "runs": [
+            {
+              "elapsed_ns": 4546874,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        },
+        "C++": {
+          "median_ns": 3179266,
+          "ratio_to_c": 0.699220167526085,
+          "runs": [
+            {
+              "elapsed_ns": 3179266,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        },
+        "Go": {
+          "median_ns": 8545866,
+          "ratio_to_c": 1.8795035886193459,
+          "runs": [
+            {
+              "elapsed_ns": 8545866,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        },
+        "Java": {
+          "median_ns": 56609559,
+          "ratio_to_c": 12.450215026851415,
+          "runs": [
+            {
+              "elapsed_ns": 56609559,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        },
+        "Node.js": {
+          "median_ns": 100775572,
+          "ratio_to_c": 22.16370455834052,
+          "runs": [
+            {
+              "elapsed_ns": 100775572,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        },
+        "Python": {
+          "median_ns": 630206781,
+          "ratio_to_c": 138.60220912213535,
+          "runs": [
+            {
+              "elapsed_ns": 630206781,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        },
+        "Rust": {
+          "median_ns": 4365231,
+          "ratio_to_c": 0.9600510152689518,
+          "runs": [
+            {
+              "elapsed_ns": 4365231,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        },
+        "Zig": {
+          "median_ns": 10090887,
+          "ratio_to_c": 2.2193020963413543,
+          "runs": [
+            {
+              "elapsed_ns": 10090887,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        },
+        "agentlang (clang)": {
+          "median_ns": 22253304,
+          "ratio_to_c": 4.894198519686272,
+          "runs": [
+            {
+              "elapsed_ns": 22253304,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        },
+        "agentlang (gcc)": {
+          "median_ns": 15711983,
+          "ratio_to_c": 3.455557158610509,
+          "runs": [
+            {
+              "elapsed_ns": 15711983,
+              "verification": {
+                "sha256": "187c1675ede5754f1061500b01f7f7467e906ccf4268564449df2f32ac18b16e"
+              }
+            }
+          ]
+        }
+      },
+      "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "order": [
+        [
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "ray/512": {
+      "implementations": {
+        "C": {
+          "median_ns": 4704940,
+          "ratio_to_c": 1.0,
+          "runs": [
+            {
+              "elapsed_ns": 4704940,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        },
+        "C++": {
+          "median_ns": 3697532,
+          "ratio_to_c": 0.7858829230553418,
+          "runs": [
+            {
+              "elapsed_ns": 3697532,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        },
+        "Go": {
+          "median_ns": 4688304,
+          "ratio_to_c": 0.9964641419444243,
+          "runs": [
+            {
+              "elapsed_ns": 4688304,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        },
+        "Java": {
+          "median_ns": 33334066,
+          "ratio_to_c": 7.084907777782501,
+          "runs": [
+            {
+              "elapsed_ns": 33334066,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        },
+        "Node.js": {
+          "median_ns": 35992296,
+          "ratio_to_c": 7.649894791431985,
+          "runs": [
+            {
+              "elapsed_ns": 35992296,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        },
+        "Python": {
+          "median_ns": 220442945,
+          "ratio_to_c": 46.85350822752256,
+          "runs": [
+            {
+              "elapsed_ns": 220442945,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        },
+        "Rust": {
+          "median_ns": 2505852,
+          "ratio_to_c": 0.5326002031906889,
+          "runs": [
+            {
+              "elapsed_ns": 2505852,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        },
+        "Zig": {
+          "median_ns": 4247695,
+          "ratio_to_c": 0.9028159763992739,
+          "runs": [
+            {
+              "elapsed_ns": 4247695,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        },
+        "agentlang (clang)": {
+          "median_ns": 7287109,
+          "ratio_to_c": 1.548820813867977,
+          "runs": [
+            {
+              "elapsed_ns": 7287109,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        },
+        "agentlang (gcc)": {
+          "median_ns": 3770572,
+          "ratio_to_c": 0.8014070317581096,
+          "runs": [
+            {
+              "elapsed_ns": 3770572,
+              "verification": {
+                "sha256": "12637e9f346ff66d57ce9cf26416b1a7d9c0b62f3b976720a6e550ca6cfd8cb1"
+              }
+            }
+          ]
+        }
+      },
+      "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "order": [
+        [
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    }
+  },
+  "conditions_after": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 5,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "conditions_before": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 5,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "cpu": 5,
+  "flags": {
+    "c_cpp": [
+      "-O2",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror"
+    ],
+    "go": [
+      "GOAMD64=v1",
+      "explicit product rounding"
+    ],
+    "rust": [
+      "--edition=2024",
+      "-C",
+      "opt-level=2",
+      "-C",
+      "target-feature=-fma",
+      "-C",
+      "llvm-args=--fp-contract=off",
+      "--crate-type=staticlib"
+    ],
+    "zig": [
+      "-O",
+      "ReleaseFast",
+      "-mcpu",
+      "baseline",
+      "strict float mode"
+    ]
+  },
+  "revision": "4cb2770cb7d737561193005c935febaf109978ba",
+  "rounds": 1,
+  "schema_version": 1,
+  "source_sha256": {
+    "bench/cross-language/numeric/NumericJava.java": "7d5bd157351ce20a09fde144e930c68fab5c6a4645298d758dde10e8ffed21b9",
+    "bench/cross-language/numeric/README.md": "981c3cd64344ec756586a087694de34d073b8865ea30afb1d7c53f85192621b0",
+    "bench/cross-language/numeric/agent_host.c": "7a259f0b67b32e54824514a8c8fd0a5e53fd8c6a5b32119f4d81bcc96bad823f",
+    "bench/cross-language/numeric/bench.py": "1534caf2dfb9adae29550fdb5c321bdf4cefa4ab05481e762be22c3960baf13b",
+    "bench/cross-language/numeric/native.c": "1b6b178b9382c1284bbd559acbee8c7d3042d8b6f2bf3dc88843871926b46db1",
+    "bench/cross-language/numeric/native.go": "256fcf392d58950072b2ce443a07a4984fc1043970f9ccbbd55db59cda9d29d2",
+    "bench/cross-language/numeric/native.js": "9ea4102442d97993320525d5a5610e7840bb5c1fef9465fb98949da6e6e47a9c",
+    "bench/cross-language/numeric/native.py": "c4f54fc4d620ea7ced593596313716de1f3ceaf9de60d44c8b479c878aad7e9b",
+    "bench/cross-language/numeric/native.rs": "c86e7e950c187c16637a4995ff1cd1eff7b53d0ece79ee4272b9f3574783c0ed",
+    "bench/cross-language/numeric/native.zig": "cd463cd669e3a3827d26f4b464f08339fedcdba7ce8648b8c20d9a6c4665de2c",
+    "bench/cross-language/numeric/native_host.c": "e35f28260c94e81948612b4be630067567bda641ee60656eb4df5d00616724ea",
+    "bench/cross-language/numeric/oracle.py": "de7edf47b9fe99d41204f8437e41df7a1d775552f8808dc11f055dabf3edde5b",
+    "bench/cross-language/numeric/workload.al": "410e45236b77d01814e6ec10858f4c83c70b35fcdd6c4c4153c0152ddbd2b7d2",
+    "bench/cross-language/run.py": "59758592c52666edf18bc8ee6778ef819f2e3d9fc70271b0dff873faa7f351df",
+    "bench/harness/bench_host.c": "a1c9af1c5a423991a41b74e3c4d3228404ed0781a455f0055ede2dcb1badb89d",
+    "bench/steady/steady.py": "002aa0152bc2c775e4b481f6f2355d8d14854f8019ed7b11bdbb0e1d785e0ec0"
+  },
+  "started_utc": "2026-12-07T06:46:32.788647+00:00",
+  "tools": {
+    "clang": "clang version 23.1.5",
+    "g++": "g++ (GCC) 16.2.1 20260810",
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64",
+    "java": "openjdk version \"27.0.1.1\" 2026-11-17",
+    "javac": "javac 27.0.1.1",
+    "node": "v26.14.0",
+    "python": "CPython 3.14.10",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)",
+    "zig": "0.17.1"
+  }
+}

@@ -1,0 +1,3150 @@
+{
+  "schema": "agentlang.startup-size-compile/v1",
+  "git_revision": "b1e6851985757903083064cf004c70e7e6886f0c",
+  "worktree_dirty": false,
+  "started_utc": "2026-12-07T13:05:03.807282+00:00",
+  "cpu": 4,
+  "cpu_model": "Intel(R) Core(TM) Ultra 7 255H",
+  "conditions": {
+    "governor": "powersave",
+    "energy_performance_preference": "power"
+  },
+  "kernel": "7.3.6-11-omarchy",
+  "machine": "x86_64",
+  "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.44",
+  "compile_rounds": 3,
+  "native_image_rounds": 1,
+  "startup_samples": 20,
+  "seed": 42,
+  "agentlang_cli_sha256": "d24f0df67abb5e1edff8038e4eeb01b511bf59ef876178a983cf3be70d02add9",
+  "benchmark_source_sha256": {
+    "bench/cross-language/startup_size_compile_bench.py": "e8acde4199ff72ea7c7c8cddb73745a7009dcc0ace98577a5eaa14b4f69c09df",
+    "bench/cross-language/startup_size_compile/measure.c": "a81af734264d4344f46be976b3f202005437bfd80347c1fb1bf0a8672e2af45c",
+    "bench/cross-language/startup_size_compile/programs.py": "a5d82283d5ba96d7dea1e731e3973b93fb5741aa0a60ec10354aa593415e2fa6"
+  },
+  "tool_versions": {
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "clang": "clang version 23.1.5",
+    "g++": "g++ (GCC) 16.2.1 20260810",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64",
+    "javac": "javac 27.0.1.1",
+    "java": "openjdk version \"27.0.1.1\" 2026-11-17",
+    "graalvm_javac": "javac 25.0.2",
+    "native_image": "native-image 25.0.2 2026-01-20",
+    "zig": "0.17.1",
+    "node": "v26.14.0",
+    "python3": "Python 3.14.10",
+    "strip": "GNU strip (GNU Binutils) 2.47"
+  },
+  "dockerfile_sha256": "8f2870e75db944f21c4c9cfdd96a60852a93b86c127b9cd6521ab02470386361",
+  "method": {
+    "timing": "monotonic wall clock via native C17 fork/execvp/wait4 launcher (measure.c); p95 is nearest rank",
+    "rss": "Linux wait4 rusage.ru_maxrss in KiB (largest process in waited child tree, not summed); native parent avoids inheriting Python RSS",
+    "compile": "clean build compiles all project files; incremental edits one function in the leaf module (m7 for medium, main for small) and verifies the changed oracle output; Go and Zig standard-library caches are pre-warmed outside timed rounds",
+    "strip": "every stripped binary/bundle/jar is re-verified against the numerical oracle before reporting its size",
+    "cold_startup": "fresh process per sample in balanced rotated order across implementations; runtime seed passed on CLI prevents constant folding"
+  },
+  "sizes": {
+    "small": {
+      "target_loc": 50,
+      "module_count": 1,
+      "function_count": 4,
+      "seed": 42,
+      "expected_base": 166772,
+      "expected_edited": 168083,
+      "startup_order": [
+        [
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python"
+        ],
+        [
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)"
+        ],
+        [
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)"
+        ],
+        [
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)"
+        ],
+        [
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)"
+        ],
+        [
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)"
+        ],
+        [
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)"
+        ],
+        [
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)"
+        ],
+        [
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go"
+        ],
+        [
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)"
+        ],
+        [
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)"
+        ],
+        [
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig"
+        ],
+        [
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js"
+        ],
+        [
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)"
+        ],
+        [
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)"
+        ],
+        [
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)"
+        ],
+        [
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)"
+        ],
+        [
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)"
+        ],
+        [
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)"
+        ],
+        [
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)"
+        ]
+      ],
+      "implementations": {
+        "agentlang (gcc)": {
+          "source_loc": 50,
+          "source_bytes": 1782,
+          "source_files": 1,
+          "source_sha256": "d780792a27b1180ca92adc163434154008de47d41e047bc24ff247e869cf39e0",
+          "edited_file": "main.al",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              551.702773,
+              665.450764,
+              861.341399
+            ],
+            "median_ms": 665.450764,
+            "p95_ms": 861.341399,
+            "min_ms": 551.702773,
+            "max_ms": 861.341399,
+            "peak_rss_kib": 51840
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              566.879999,
+              762.182599,
+              811.385363
+            ],
+            "median_ms": 762.182599,
+            "p95_ms": 811.385363,
+            "min_ms": 566.879999,
+            "max_ms": 811.385363,
+            "peak_rss_kib": 51748,
+            "ratio_vs_clean": 1.14536287315766
+          },
+          "artifact_size": {
+            "kind": "bundle+so",
+            "unstripped_bytes": 163550,
+            "stripped_bytes": 161742,
+            "so_unstripped_bytes": 48896,
+            "so_stripped_bytes": 47088,
+            "strip_method": "strip --strip-unneeded (on cell .so)",
+            "breakdown": {
+              "agentlang_rt.h": 42569,
+              "cell-8266974c2bda5528.so": 48896,
+              "generated.c": 46964,
+              "ir.json": 18328,
+              "manifest.json": 4819,
+              "source.al": 1974
+            }
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              15138206,
+              15111376,
+              15303190,
+              15509690,
+              15708843,
+              14916144,
+              17014476,
+              17204502,
+              14759451,
+              15956263,
+              14760113,
+              15124197,
+              14947700,
+              15647056,
+              15446654,
+              15288764,
+              15538984,
+              17114781,
+              14770002,
+              15613579
+            ],
+            "wall_ms": {
+              "median": 15.374922000000002,
+              "p95": 17.114781,
+              "min": 14.759451,
+              "max": 17.204502
+            },
+            "peak_rss_kib": {
+              "raw": [
+                4356,
+                4204,
+                4264,
+                4264,
+                4212,
+                4260,
+                4352,
+                4496,
+                4372,
+                4264,
+                4260,
+                4268,
+                4376,
+                4424,
+                4260,
+                4256,
+                4472,
+                4276,
+                4128,
+                4556
+              ],
+              "median": 4266.0,
+              "p95": 4496,
+              "min": 4128,
+              "max": 4556
+            }
+          }
+        },
+        "agentlang (clang)": {
+          "source_loc": 50,
+          "source_bytes": 1782,
+          "source_files": 1,
+          "source_sha256": "d780792a27b1180ca92adc163434154008de47d41e047bc24ff247e869cf39e0",
+          "edited_file": "main.al",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              738.19916,
+              794.991877,
+              686.770132
+            ],
+            "median_ms": 738.19916,
+            "p95_ms": 794.991877,
+            "min_ms": 686.770132,
+            "max_ms": 794.991877,
+            "peak_rss_kib": 112904
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              806.398921,
+              721.127765,
+              777.811446
+            ],
+            "median_ms": 777.811446,
+            "p95_ms": 806.398921,
+            "min_ms": 721.127765,
+            "max_ms": 806.398921,
+            "peak_rss_kib": 112800,
+            "ratio_vs_clean": 1.053660703163087
+          },
+          "artifact_size": {
+            "kind": "bundle+so",
+            "unstripped_bytes": 159280,
+            "stripped_bytes": 157592,
+            "so_unstripped_bytes": 44624,
+            "so_stripped_bytes": 42936,
+            "strip_method": "strip --strip-unneeded (on cell .so)",
+            "breakdown": {
+              "agentlang_rt.h": 42569,
+              "cell-8266974c2bda5528.so": 44624,
+              "generated.c": 46964,
+              "ir.json": 18328,
+              "manifest.json": 4821,
+              "source.al": 1974
+            }
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              15044651,
+              16401262,
+              16623715,
+              15721096,
+              15887657,
+              14965049,
+              15765274,
+              15084235,
+              15787765,
+              15512541,
+              15259802,
+              16058474,
+              14968923,
+              15692027,
+              14861738,
+              15079271,
+              15970180,
+              16086550,
+              15803696,
+              15273485
+            ],
+            "wall_ms": {
+              "median": 15.7065615,
+              "p95": 16.401262,
+              "min": 14.861738,
+              "max": 16.623715
+            },
+            "peak_rss_kib": {
+              "raw": [
+                4264,
+                4372,
+                4228,
+                4200,
+                4144,
+                4336,
+                4144,
+                4268,
+                4240,
+                4428,
+                4204,
+                4440,
+                4396,
+                4316,
+                4256,
+                4260,
+                4276,
+                4188,
+                4284,
+                4292
+              ],
+              "median": 4266.0,
+              "p95": 4428,
+              "min": 4144,
+              "max": 4440
+            }
+          }
+        },
+        "agentlang-host (gcc)": {
+          "source_loc": 50,
+          "source_bytes": 1782,
+          "source_files": 1,
+          "source_sha256": "d780792a27b1180ca92adc163434154008de47d41e047bc24ff247e869cf39e0",
+          "edited_file": "main.al",
+          "shared_build_from": "agentlang (gcc)",
+          "clean_compile": null,
+          "incremental_rebuild": null,
+          "artifact_size": {
+            "kind": "shared_object",
+            "unstripped_bytes": 48896,
+            "stripped_bytes": 47088,
+            "strip_method": "strip --strip-unneeded",
+            "breakdown": {
+              "cell_so_unstripped": 48896,
+              "cell_so_stripped": 47088
+            }
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              12242774,
+              13061996,
+              12221895,
+              12801109,
+              13216357,
+              12747979,
+              13052312,
+              12741703,
+              12775751,
+              13035834,
+              12754745,
+              12816056,
+              12190493,
+              12424358,
+              12222062,
+              12204729,
+              12415148,
+              12149187,
+              12492715,
+              12144429
+            ],
+            "wall_ms": {
+              "median": 12.617208999999999,
+              "p95": 13.061996,
+              "min": 12.144429,
+              "max": 13.216357
+            },
+            "peak_rss_kib": {
+              "raw": [
+                3304,
+                3284,
+                3284,
+                3284,
+                3284,
+                3284,
+                3112,
+                3120,
+                3304,
+                3132,
+                3284,
+                3136,
+                3284,
+                3284,
+                3188,
+                3132,
+                3120,
+                3284,
+                3284,
+                3236
+              ],
+              "median": 3284.0,
+              "p95": 3304,
+              "min": 3112,
+              "max": 3304
+            }
+          }
+        },
+        "C (GCC)": {
+          "source_loc": 56,
+          "source_bytes": 1421,
+          "source_files": 1,
+          "source_sha256": "fd197ef57454b1df06cce3dde93e6298a7c4a44dcf810b01b1f0ea315dc2f2a2",
+          "edited_file": "main.c",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              179.869404,
+              165.237072,
+              174.638112
+            ],
+            "median_ms": 174.638112,
+            "p95_ms": 179.869404,
+            "min_ms": 165.237072,
+            "max_ms": 179.869404,
+            "peak_rss_kib": 41856
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              166.404781,
+              166.537617,
+              161.651844
+            ],
+            "median_ms": 166.404781,
+            "p95_ms": 166.537617,
+            "min_ms": 161.651844,
+            "max_ms": 166.537617,
+            "peak_rss_kib": 41988,
+            "ratio_vs_clean": 0.9528549014547295
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 16024,
+            "stripped_bytes": 14480,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              1082853,
+              1211074,
+              1020875,
+              1323020,
+              1199905,
+              1138181,
+              1157205,
+              1521613,
+              1378991,
+              1221926,
+              1127885,
+              1442812,
+              986391,
+              877338,
+              863752,
+              1109133,
+              822036,
+              745141,
+              1004373,
+              783097
+            ],
+            "wall_ms": {
+              "median": 1.118509,
+              "p95": 1.442812,
+              "min": 0.745141,
+              "max": 1.521613
+            },
+            "peak_rss_kib": {
+              "raw": [
+                1668,
+                1728,
+                1800,
+                1740,
+                1676,
+                1732,
+                1740,
+                1804,
+                1848,
+                1792,
+                1728,
+                1804,
+                1676,
+                1728,
+                1804,
+                1740,
+                1676,
+                1800,
+                1676,
+                1792
+              ],
+              "median": 1740.0,
+              "p95": 1804,
+              "min": 1668,
+              "max": 1848
+            }
+          }
+        },
+        "C (Clang)": {
+          "source_loc": 56,
+          "source_bytes": 1421,
+          "source_files": 1,
+          "source_sha256": "fd197ef57454b1df06cce3dde93e6298a7c4a44dcf810b01b1f0ea315dc2f2a2",
+          "edited_file": "main.c",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              239.227928,
+              199.168902,
+              199.203075
+            ],
+            "median_ms": 199.203075,
+            "p95_ms": 239.227928,
+            "min_ms": 199.168902,
+            "max_ms": 239.227928,
+            "peak_rss_kib": 106372
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              212.257467,
+              195.586383,
+              194.785696
+            ],
+            "median_ms": 195.586383,
+            "p95_ms": 212.257467,
+            "min_ms": 194.785696,
+            "max_ms": 212.257467,
+            "peak_rss_kib": 106488,
+            "ratio_vs_clean": 0.9818441959292044
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 16040,
+            "stripped_bytes": 14496,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              1071656,
+              982704,
+              1002321,
+              1257412,
+              1048750,
+              1189746,
+              891144,
+              1094978,
+              5315100,
+              1213937,
+              1314528,
+              1536449,
+              944587,
+              1245529,
+              911853,
+              1011585,
+              1011001,
+              835127,
+              936020,
+              758850
+            ],
+            "wall_ms": {
+              "median": 1.0301675000000001,
+              "p95": 1.536449,
+              "min": 0.75885,
+              "max": 5.3151
+            },
+            "peak_rss_kib": {
+              "raw": [
+                1788,
+                1740,
+                1804,
+                1804,
+                1804,
+                1788,
+                1740,
+                1784,
+                1788,
+                1668,
+                1804,
+                1676,
+                1788,
+                1740,
+                1788,
+                1792,
+                1792,
+                1736,
+                1792,
+                1676
+              ],
+              "median": 1788.0,
+              "p95": 1804,
+              "min": 1668,
+              "max": 1804
+            }
+          }
+        },
+        "C++ (G++)": {
+          "source_loc": 56,
+          "source_bytes": 1449,
+          "source_files": 1,
+          "source_sha256": "ab698ea7f2e18546ac7e2b66bf42923e66255c062a667ccd9bb05a355a5d2f28",
+          "edited_file": "main.cpp",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              856.732313,
+              930.593477,
+              871.535283
+            ],
+            "median_ms": 871.535283,
+            "p95_ms": 930.593477,
+            "min_ms": 856.732313,
+            "max_ms": 930.593477,
+            "peak_rss_kib": 87860
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              874.087233,
+              849.223541,
+              856.631264
+            ],
+            "median_ms": 856.631264,
+            "p95_ms": 874.087233,
+            "min_ms": 849.223541,
+            "max_ms": 874.087233,
+            "peak_rss_kib": 87868,
+            "ratio_vs_clean": 0.982899121480547
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 17360,
+            "stripped_bytes": 14672,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              2629699,
+              2587486,
+              2494889,
+              2524055,
+              2667919,
+              2558847,
+              2229170,
+              2252502,
+              2617458,
+              2054576,
+              2830286,
+              2869809,
+              2256062,
+              2583101,
+              2623526,
+              2513801,
+              2474375,
+              2205549,
+              2293893,
+              2036181
+            ],
+            "wall_ms": {
+              "median": 2.518928,
+              "p95": 2.830286,
+              "min": 2.036181,
+              "max": 2.869809
+            },
+            "peak_rss_kib": {
+              "raw": [
+                3948,
+                4044,
+                3976,
+                4096,
+                3768,
+                3944,
+                4084,
+                3972,
+                3976,
+                3876,
+                4084,
+                3988,
+                4000,
+                3848,
+                3972,
+                4044,
+                4076,
+                4096,
+                3972,
+                3988
+              ],
+              "median": 3982.0,
+              "p95": 4096,
+              "min": 3768,
+              "max": 4096
+            }
+          }
+        },
+        "Rust (rustc)": {
+          "source_loc": 51,
+          "source_bytes": 1165,
+          "source_files": 1,
+          "source_sha256": "87d74e8f1a1dc5212a699500a98dddc034dac623b9b253327700ff951f345891",
+          "edited_file": "main.rs",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              373.758953,
+              324.931664,
+              406.750671
+            ],
+            "median_ms": 373.758953,
+            "p95_ms": 406.750671,
+            "min_ms": 324.931664,
+            "max_ms": 406.750671,
+            "peak_rss_kib": 162672
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              323.274473,
+              310.814371,
+              428.308965
+            ],
+            "median_ms": 323.274473,
+            "p95_ms": 428.308965,
+            "min_ms": 310.814371,
+            "max_ms": 428.308965,
+            "peak_rss_kib": 161564,
+            "ratio_vs_clean": 0.8649277038187765
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 448728,
+            "stripped_bytes": 340888,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              2114953,
+              1519427,
+              1634124,
+              1322439,
+              1318538,
+              1269713,
+              1351076,
+              1294753,
+              1435510,
+              1066944,
+              1450279,
+              1408295,
+              1176121,
+              1426003,
+              1704109,
+              1348648,
+              1321339,
+              1414466,
+              1271003,
+              1342258
+            ],
+            "wall_ms": {
+              "median": 1.349862,
+              "p95": 1.704109,
+              "min": 1.066944,
+              "max": 2.114953
+            },
+            "peak_rss_kib": {
+              "raw": [
+                2380,
+                2280,
+                2104,
+                2284,
+                2284,
+                2284,
+                2024,
+                2084,
+                2284,
+                2196,
+                2080,
+                2292,
+                2100,
+                2352,
+                2096,
+                2108,
+                2116,
+                2068,
+                1924,
+                2124
+              ],
+              "median": 2120.0,
+              "p95": 2352,
+              "min": 1924,
+              "max": 2380
+            }
+          }
+        },
+        "Go": {
+          "source_loc": 58,
+          "source_bytes": 1123,
+          "source_files": 1,
+          "source_sha256": "962897f3b5aceae8a3b2ee4bc7bf5e60f8af20d9572627ab7c01042972f0d834",
+          "edited_file": "main.go",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              627.922895,
+              506.763039,
+              564.449331
+            ],
+            "median_ms": 564.449331,
+            "p95_ms": 627.922895,
+            "min_ms": 506.763039,
+            "max_ms": 627.922895,
+            "peak_rss_kib": 63708
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              594.800588,
+              511.065836,
+              553.536578
+            ],
+            "median_ms": 553.536578,
+            "p95_ms": 594.800588,
+            "min_ms": 511.065836,
+            "max_ms": 594.800588,
+            "peak_rss_kib": 63640,
+            "ratio_vs_clean": 0.9806665498554731
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 2415490,
+            "stripped_bytes": 1515680,
+            "strip_method": "go build -ldflags=-s -w"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              1955896,
+              2191134,
+              15127991,
+              2383015,
+              2085275,
+              1983941,
+              9005789,
+              2083949,
+              2027020,
+              1938406,
+              1973496,
+              2186221,
+              1926517,
+              2597169,
+              2385229,
+              2480037,
+              2475557,
+              2400092,
+              2046968,
+              2090660
+            ],
+            "wall_ms": {
+              "median": 2.1384405,
+              "p95": 9.005789,
+              "min": 1.926517,
+              "max": 15.127991
+            },
+            "peak_rss_kib": {
+              "raw": [
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788,
+                1788
+              ],
+              "median": 1788.0,
+              "p95": 1788,
+              "min": 1788,
+              "max": 1788
+            }
+          }
+        },
+        "Java (HotSpot)": {
+          "source_loc": 53,
+          "source_bytes": 1379,
+          "source_files": 1,
+          "source_sha256": "ceeb317c2f341468c7b7a43e27ea1787558de771fcea0735817107052fc6426c",
+          "edited_file": "Main.java",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              3139.793177,
+              2159.462293,
+              1818.395202
+            ],
+            "median_ms": 2159.462293,
+            "p95_ms": 3139.793177,
+            "min_ms": 1818.395202,
+            "max_ms": 3139.793177,
+            "peak_rss_kib": 92068
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              2751.750258,
+              1922.03909,
+              1945.16585
+            ],
+            "median_ms": 1945.16585,
+            "p95_ms": 2751.750258,
+            "min_ms": 1922.03909,
+            "max_ms": 2751.750258,
+            "peak_rss_kib": 92168,
+            "ratio_vs_clean": 0.9007639801377166
+          },
+          "artifact_size": {
+            "kind": "jar+classes",
+            "unstripped_bytes": 1617,
+            "stripped_bytes": 1447,
+            "classes_unstripped_bytes": 1786,
+            "classes_stripped_bytes": 1488,
+            "strip_method": "javac -g:none"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              75018186,
+              75443422,
+              73281344,
+              75046255,
+              70252434,
+              71393871,
+              73143904,
+              69216869,
+              70964758,
+              68528791,
+              70295491,
+              69646360,
+              71092258,
+              69331576,
+              69855210,
+              69292897,
+              70137962,
+              69748230,
+              70703218,
+              70251690
+            ],
+            "wall_ms": {
+              "median": 70.2739625,
+              "p95": 75.046255,
+              "min": 68.528791,
+              "max": 75.443422
+            },
+            "peak_rss_kib": {
+              "raw": [
+                39220,
+                39264,
+                39416,
+                39188,
+                39096,
+                39428,
+                39396,
+                39416,
+                39300,
+                39588,
+                39000,
+                39380,
+                39036,
+                39288,
+                39388,
+                39060,
+                39036,
+                39256,
+                39380,
+                39272
+              ],
+              "median": 39280.0,
+              "p95": 39428,
+              "min": 39000,
+              "max": 39588
+            }
+          }
+        },
+        "Java (GraalVM native-image)": {
+          "source_loc": 53,
+          "source_bytes": 1379,
+          "source_files": 1,
+          "source_sha256": "ceeb317c2f341468c7b7a43e27ea1787558de771fcea0735817107052fc6426c",
+          "edited_file": "Main.java",
+          "clean_compile": {
+            "rounds": 1,
+            "samples_ms": [
+              388067.967916
+            ],
+            "median_ms": 388067.967916,
+            "p95_ms": 388067.967916,
+            "min_ms": 388067.967916,
+            "max_ms": 388067.967916,
+            "peak_rss_kib": 1106936
+          },
+          "incremental_rebuild": {
+            "rounds": 1,
+            "samples_ms": [
+              344750.271715
+            ],
+            "median_ms": 344750.271715,
+            "p95_ms": 344750.271715,
+            "min_ms": 344750.271715,
+            "max_ms": 344750.271715,
+            "peak_rss_kib": 1108960,
+            "ratio_vs_clean": 0.8883760068278131
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 14499696,
+            "stripped_bytes": 13765000,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              8163570,
+              7312585,
+              7704562,
+              8586599,
+              8606333,
+              8598685,
+              8230396,
+              7627062,
+              7953811,
+              7015665,
+              8498004,
+              7404283,
+              8281037,
+              7019083,
+              7207721,
+              7367589,
+              7623575,
+              7454344,
+              7150996,
+              7131752
+            ],
+            "wall_ms": {
+              "median": 7.6253185,
+              "p95": 8.598685,
+              "min": 7.015665,
+              "max": 8.606333
+            },
+            "peak_rss_kib": {
+              "raw": [
+                9848,
+                9788,
+                9772,
+                9840,
+                9652,
+                9852,
+                9788,
+                9900,
+                9784,
+                9776,
+                9776,
+                9844,
+                9808,
+                9816,
+                9872,
+                9816,
+                9840,
+                9900,
+                9788,
+                9908
+              ],
+              "median": 9816.0,
+              "p95": 9900,
+              "min": 9652,
+              "max": 9908
+            }
+          }
+        },
+        "Zig": {
+          "source_loc": 59,
+          "source_bytes": 1358,
+          "source_files": 1,
+          "source_sha256": "f9c7eb1a9c39b1e980635fe5b5d79f9302e16b61d7c4c387280cc8f1ad9daa20",
+          "edited_file": "main.zig",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              42022.795386,
+              29563.156755,
+              41227.679125
+            ],
+            "median_ms": 41227.679125,
+            "p95_ms": 42022.795386,
+            "min_ms": 29563.156755,
+            "max_ms": 42022.795386,
+            "peak_rss_kib": 297672
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              25928.810403,
+              45241.582517,
+              32985.259443
+            ],
+            "median_ms": 32985.259443,
+            "p95_ms": 45241.582517,
+            "min_ms": 25928.810403,
+            "max_ms": 45241.582517,
+            "peak_rss_kib": 297988,
+            "ratio_vs_clean": 0.8000755837598947
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 4020136,
+            "stripped_bytes": 353512,
+            "strip_method": "zig build-exe -fstrip"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              938429,
+              1077302,
+              1038329,
+              1250056,
+              1006736,
+              1019294,
+              936249,
+              979232,
+              998793,
+              1062052,
+              1188842,
+              1046474,
+              1151040,
+              1054555,
+              1056185,
+              1183011,
+              1211727,
+              1089595,
+              1098542,
+              997235
+            ],
+            "wall_ms": {
+              "median": 1.05537,
+              "p95": 1.211727,
+              "min": 0.936249,
+              "max": 1.250056
+            },
+            "peak_rss_kib": {
+              "raw": [
+                740,
+                708,
+                696,
+                716,
+                696,
+                696,
+                696,
+                696,
+                740,
+                740,
+                696,
+                696,
+                696,
+                740,
+                696,
+                696,
+                696,
+                696,
+                696,
+                696
+              ],
+              "median": 696.0,
+              "p95": 740,
+              "min": 696,
+              "max": 740
+            }
+          }
+        },
+        "Node.js": {
+          "source_loc": 50,
+          "source_bytes": 1123,
+          "source_files": 1,
+          "source_sha256": "152f7a7f848897c5464e3c3289695d9d5efbc17b2ed0cbcb73d262289e02b1f9",
+          "edited_file": "main.js",
+          "clean_compile": null,
+          "incremental_rebuild": null,
+          "artifact_size": {
+            "kind": "source",
+            "unstripped_bytes": 1123,
+            "stripped_bytes": null,
+            "strip_method": "none (interpreted source)"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              62229233,
+              58080292,
+              64197748,
+              60119353,
+              72582067,
+              65760669,
+              66253790,
+              59072565,
+              56655579,
+              60884533,
+              61531704,
+              57325894,
+              58323139,
+              62593337,
+              71114112,
+              66526299,
+              58941862,
+              60975878,
+              61390811,
+              57813537
+            ],
+            "wall_ms": {
+              "median": 61.183344500000004,
+              "p95": 71.114112,
+              "min": 56.655579,
+              "max": 72.582067
+            },
+            "peak_rss_kib": {
+              "raw": [
+                45536,
+                45468,
+                45672,
+                45384,
+                45540,
+                45512,
+                45656,
+                45440,
+                45456,
+                45752,
+                45328,
+                45576,
+                45664,
+                45364,
+                45844,
+                45800,
+                45380,
+                45632,
+                45432,
+                45632
+              ],
+              "median": 45538.0,
+              "p95": 45800,
+              "min": 45328,
+              "max": 45844
+            }
+          }
+        },
+        "Python": {
+          "source_loc": 46,
+          "source_bytes": 1011,
+          "source_files": 1,
+          "source_sha256": "9e5942b34856add12710b0f0840812ef87a73ceb33a4f4b433727b7b0d43a3b3",
+          "edited_file": "main.py",
+          "clean_compile": null,
+          "incremental_rebuild": null,
+          "artifact_size": {
+            "kind": "source",
+            "unstripped_bytes": 1011,
+            "stripped_bytes": null,
+            "strip_method": "none (interpreted source)"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              25669221,
+              25110175,
+              27586559,
+              26912170,
+              28224982,
+              25875468,
+              25813657,
+              26941869,
+              24669550,
+              26400476,
+              25420006,
+              24203144,
+              22365970,
+              23874755,
+              25266573,
+              24648484,
+              24420983,
+              24095234,
+              24078260,
+              23098212
+            ],
+            "wall_ms": {
+              "median": 25.188374000000003,
+              "p95": 27.586559,
+              "min": 22.36597,
+              "max": 28.224982
+            },
+            "peak_rss_kib": {
+              "raw": [
+                9236,
+                9048,
+                9424,
+                9344,
+                9328,
+                9300,
+                9380,
+                9224,
+                9172,
+                9220,
+                9420,
+                9048,
+                9424,
+                9504,
+                9036,
+                9324,
+                9044,
+                9424,
+                9328,
+                9380
+              ],
+              "median": 9326.0,
+              "p95": 9424,
+              "min": 9036,
+              "max": 9504
+            }
+          }
+        }
+      }
+    },
+    "medium": {
+      "target_loc": 2000,
+      "module_count": 9,
+      "function_count": 158,
+      "seed": 42,
+      "expected_base": 7120451838587034241,
+      "expected_edited": 1089505515637883466,
+      "startup_order": [
+        [
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python"
+        ],
+        [
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)"
+        ],
+        [
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)"
+        ],
+        [
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)"
+        ],
+        [
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)"
+        ],
+        [
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)"
+        ],
+        [
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)"
+        ],
+        [
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)"
+        ],
+        [
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go"
+        ],
+        [
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)"
+        ],
+        [
+          "Zig",
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)"
+        ],
+        [
+          "Node.js",
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig"
+        ],
+        [
+          "Python",
+          "agentlang (gcc)",
+          "agentlang (clang)",
+          "agentlang-host (gcc)",
+          "C (GCC)",
+          "C (Clang)",
+          "C++ (G++)",
+          "Rust (rustc)",
+          "Go",
+          "Java (HotSpot)",
+          "Java (GraalVM native-image)",
+          "Zig",
+          "Node.js"
+        ],
+        [
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)"
+        ],
+        [
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)"
+        ],
+        [
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)"
+        ],
+        [
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)"
+        ],
+        [
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)",
+          "C (Clang)"
+        ],
+        [
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)",
+          "C++ (G++)"
+        ],
+        [
+          "C++ (G++)",
+          "C (Clang)",
+          "C (GCC)",
+          "agentlang-host (gcc)",
+          "agentlang (clang)",
+          "agentlang (gcc)",
+          "Python",
+          "Node.js",
+          "Zig",
+          "Java (GraalVM native-image)",
+          "Java (HotSpot)",
+          "Go",
+          "Rust (rustc)"
+        ]
+      ],
+      "implementations": {
+        "agentlang (gcc)": {
+          "source_loc": 2000,
+          "source_bytes": 42585,
+          "source_files": 9,
+          "source_sha256": "efaf0e4d73cbadcdf23f23d178825cddc1e09d8613b2375d838e02aa6113c84f",
+          "edited_file": "m7.al",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              1273.857475,
+              1288.737086,
+              1434.4893
+            ],
+            "median_ms": 1288.737086,
+            "p95_ms": 1434.4893,
+            "min_ms": 1273.857475,
+            "max_ms": 1434.4893,
+            "peak_rss_kib": 81792
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              1288.904397,
+              1310.100284,
+              1452.272498
+            ],
+            "median_ms": 1310.100284,
+            "p95_ms": 1452.272498,
+            "min_ms": 1288.904397,
+            "max_ms": 1452.272498,
+            "peak_rss_kib": 81808,
+            "ratio_vs_clean": 1.0165768473896468
+          },
+          "artifact_size": {
+            "kind": "bundle+so",
+            "unstripped_bytes": 1961237,
+            "stripped_bytes": 1959093,
+            "so_unstripped_bytes": 565328,
+            "so_stripped_bytes": 563184,
+            "strip_method": "strip --strip-unneeded (on cell .so)",
+            "breakdown": {
+              "agentlang_rt.h": 42569,
+              "cell-c3bf857a63bd0812.so": 565328,
+              "generated.c": 840257,
+              "ir.json": 429541,
+              "manifest.json": 39952,
+              "source.al": 43590
+            }
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              16805686,
+              16500584,
+              16584687,
+              16441939,
+              16354175,
+              16201352,
+              18423779,
+              16988852,
+              30046087,
+              17142420,
+              16746768,
+              16905915,
+              23700253,
+              18018111,
+              19628684,
+              20347849,
+              16655858,
+              16484912,
+              16714833,
+              16144744
+            ],
+            "wall_ms": {
+              "median": 16.776227,
+              "p95": 23.700253,
+              "min": 16.144744,
+              "max": 30.046087
+            },
+            "peak_rss_kib": {
+              "raw": [
+                4520,
+                4468,
+                4640,
+                4524,
+                4464,
+                4572,
+                4632,
+                4564,
+                4528,
+                4684,
+                4640,
+                4600,
+                4460,
+                4636,
+                4760,
+                4516,
+                4612,
+                4628,
+                4660,
+                4812
+              ],
+              "median": 4606.0,
+              "p95": 4760,
+              "min": 4460,
+              "max": 4812
+            }
+          }
+        },
+        "agentlang (clang)": {
+          "source_loc": 2000,
+          "source_bytes": 42585,
+          "source_files": 9,
+          "source_sha256": "efaf0e4d73cbadcdf23f23d178825cddc1e09d8613b2375d838e02aa6113c84f",
+          "edited_file": "m7.al",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              1174.684704,
+              1284.867075,
+              1309.176554
+            ],
+            "median_ms": 1284.867075,
+            "p95_ms": 1309.176554,
+            "min_ms": 1174.684704,
+            "max_ms": 1309.176554,
+            "peak_rss_kib": 124400
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              1222.31299,
+              1314.292015,
+              1627.126058
+            ],
+            "median_ms": 1314.292015,
+            "p95_ms": 1627.126058,
+            "min_ms": 1222.31299,
+            "max_ms": 1627.126058,
+            "peak_rss_kib": 124468,
+            "ratio_vs_clean": 1.0229011549696687
+          },
+          "artifact_size": {
+            "kind": "bundle+so",
+            "unstripped_bytes": 1956671,
+            "stripped_bytes": 1954943,
+            "so_unstripped_bytes": 560760,
+            "so_stripped_bytes": 559032,
+            "strip_method": "strip --strip-unneeded (on cell .so)",
+            "breakdown": {
+              "agentlang_rt.h": 42569,
+              "cell-c3bf857a63bd0812.so": 560760,
+              "generated.c": 840257,
+              "ir.json": 429541,
+              "manifest.json": 39954,
+              "source.al": 43590
+            }
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              16448097,
+              16574047,
+              16664811,
+              16122117,
+              15830968,
+              15866522,
+              19440867,
+              17544379,
+              16680391,
+              17398242,
+              17115084,
+              17409527,
+              26283416,
+              19395575,
+              20320169,
+              18169022,
+              23386397,
+              17366597,
+              16818200,
+              16708027
+            ],
+            "wall_ms": {
+              "median": 17.240840499999997,
+              "p95": 23.386397,
+              "min": 15.830968,
+              "max": 26.283416
+            },
+            "peak_rss_kib": {
+              "raw": [
+                4628,
+                4552,
+                4564,
+                4752,
+                4528,
+                4564,
+                4484,
+                4568,
+                4656,
+                4768,
+                4652,
+                4612,
+                4520,
+                4640,
+                4384,
+                4564,
+                4464,
+                4468,
+                4620,
+                4532
+              ],
+              "median": 4564.0,
+              "p95": 4752,
+              "min": 4384,
+              "max": 4768
+            }
+          }
+        },
+        "agentlang-host (gcc)": {
+          "source_loc": 2000,
+          "source_bytes": 42585,
+          "source_files": 9,
+          "source_sha256": "efaf0e4d73cbadcdf23f23d178825cddc1e09d8613b2375d838e02aa6113c84f",
+          "edited_file": "m7.al",
+          "shared_build_from": "agentlang (gcc)",
+          "clean_compile": null,
+          "incremental_rebuild": null,
+          "artifact_size": {
+            "kind": "shared_object",
+            "unstripped_bytes": 565328,
+            "stripped_bytes": 563184,
+            "strip_method": "strip --strip-unneeded",
+            "breakdown": {
+              "cell_so_unstripped": 565328,
+              "cell_so_stripped": 563184
+            }
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              12970098,
+              12913014,
+              13027285,
+              12707097,
+              12691581,
+              12842355,
+              14877993,
+              13206214,
+              14371523,
+              14653430,
+              13214475,
+              13158239,
+              21021859,
+              14183077,
+              14471883,
+              13384396,
+              14275912,
+              13306070,
+              13250376,
+              13032896
+            ],
+            "wall_ms": {
+              "median": 13.2324255,
+              "p95": 14.877993,
+              "min": 12.691581,
+              "max": 21.021859
+            },
+            "peak_rss_kib": {
+              "raw": [
+                3340,
+                3140,
+                3140,
+                3012,
+                3420,
+                3300,
+                3116,
+                3144,
+                3428,
+                3132,
+                3128,
+                3120,
+                3012,
+                3436,
+                3432,
+                3396,
+                3260,
+                3420,
+                3116,
+                3120
+              ],
+              "median": 3142.0,
+              "p95": 3432,
+              "min": 3012,
+              "max": 3436
+            }
+          }
+        },
+        "C (GCC)": {
+          "source_loc": 1980,
+          "source_bytes": 41823,
+          "source_files": 10,
+          "source_sha256": "407ae4d871c519f4fa423d8df49dab9c9a6dc444eda832e6619e40d9c00561a5",
+          "edited_file": "m7.c",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              1471.273778,
+              1626.869246,
+              1984.356583
+            ],
+            "median_ms": 1626.869246,
+            "p95_ms": 1984.356583,
+            "min_ms": 1471.273778,
+            "max_ms": 1984.356583,
+            "peak_rss_kib": 42520
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              278.243533,
+              332.570039,
+              261.238153
+            ],
+            "median_ms": 278.243533,
+            "p95_ms": 332.570039,
+            "min_ms": 261.238153,
+            "max_ms": 332.570039,
+            "peak_rss_kib": 42472,
+            "ratio_vs_clean": 0.17103005277413671
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 20872,
+            "stripped_bytes": 18576,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              1293599,
+              1241756,
+              1185678,
+              1455050,
+              1168008,
+              1527137,
+              1169286,
+              1358987,
+              6453428,
+              1292581,
+              1338881,
+              1251935,
+              1557222,
+              1417539,
+              1293346,
+              1346369,
+              1283687,
+              1308657,
+              1219535,
+              1292480
+            ],
+            "wall_ms": {
+              "median": 1.2934725,
+              "p95": 1.557222,
+              "min": 1.168008,
+              "max": 6.453428
+            },
+            "peak_rss_kib": {
+              "raw": [
+                1804,
+                1668,
+                1804,
+                1676,
+                1676,
+                1804,
+                1784,
+                1740,
+                1788,
+                1792,
+                1804,
+                1800,
+                1728,
+                1784,
+                1740,
+                1728,
+                1792,
+                1728,
+                1804,
+                1804
+              ],
+              "median": 1786.0,
+              "p95": 1804,
+              "min": 1668,
+              "max": 1804
+            }
+          }
+        },
+        "C (Clang)": {
+          "source_loc": 1980,
+          "source_bytes": 41823,
+          "source_files": 10,
+          "source_sha256": "407ae4d871c519f4fa423d8df49dab9c9a6dc444eda832e6619e40d9c00561a5",
+          "edited_file": "m7.c",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              1235.53694,
+              1301.326428,
+              1272.403536
+            ],
+            "median_ms": 1272.403536,
+            "p95_ms": 1301.326428,
+            "min_ms": 1235.53694,
+            "max_ms": 1301.326428,
+            "peak_rss_kib": 104832
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              252.120257,
+              227.533637,
+              333.216595
+            ],
+            "median_ms": 252.120257,
+            "p95_ms": 333.216595,
+            "min_ms": 227.533637,
+            "max_ms": 333.216595,
+            "peak_rss_kib": 105908,
+            "ratio_vs_clean": 0.19814488868254765
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 20888,
+            "stripped_bytes": 18592,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              1231121,
+              1240443,
+              1232269,
+              1282630,
+              1131364,
+              1231527,
+              1163611,
+              1189119,
+              1266019,
+              1230394,
+              1396986,
+              1284772,
+              1713754,
+              2867770,
+              1887775,
+              1333967,
+              1507024,
+              1202541,
+              1234024,
+              1263575
+            ],
+            "wall_ms": {
+              "median": 1.252009,
+              "p95": 1.887775,
+              "min": 1.131364,
+              "max": 2.86777
+            },
+            "peak_rss_kib": {
+              "raw": [
+                1804,
+                1800,
+                1740,
+                1736,
+                1676,
+                1740,
+                1792,
+                1668,
+                1676,
+                1804,
+                1784,
+                1804,
+                1728,
+                1804,
+                1784,
+                1804,
+                1736,
+                1792,
+                1728,
+                1792
+              ],
+              "median": 1784.0,
+              "p95": 1804,
+              "min": 1668,
+              "max": 1804
+            }
+          }
+        },
+        "C++ (G++)": {
+          "source_loc": 1980,
+          "source_bytes": 44463,
+          "source_files": 10,
+          "source_sha256": "996ad9d76fc08dc2f83097c6a8e9e3c2b5407d5c435bc1f07923861c0239cfe9",
+          "edited_file": "m7.cpp",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              3495.132501,
+              3279.220219,
+              2700.041951
+            ],
+            "median_ms": 3279.220219,
+            "p95_ms": 3495.132501,
+            "min_ms": 2700.041951,
+            "max_ms": 3495.132501,
+            "peak_rss_kib": 85760
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              552.61431,
+              372.275164,
+              363.107195
+            ],
+            "median_ms": 372.275164,
+            "p95_ms": 552.61431,
+            "min_ms": 363.107195,
+            "max_ms": 552.61431,
+            "peak_rss_kib": 45080,
+            "ratio_vs_clean": 0.11352551495108967
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 22288,
+            "stripped_bytes": 18768,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              3013871,
+              3477539,
+              3230774,
+              3018643,
+              2907784,
+              2960160,
+              3025274,
+              2927714,
+              8862922,
+              2897729,
+              3247906,
+              3195697,
+              3594261,
+              5647136,
+              3435842,
+              3407356,
+              3507618,
+              2958577,
+              3223565,
+              2839870
+            ],
+            "wall_ms": {
+              "median": 3.209631,
+              "p95": 5.647136,
+              "min": 2.83987,
+              "max": 8.862922
+            },
+            "peak_rss_kib": {
+              "raw": [
+                4092,
+                4084,
+                3944,
+                4084,
+                3880,
+                3768,
+                3976,
+                4084,
+                4052,
+                4044,
+                4000,
+                4044,
+                3876,
+                3976,
+                4000,
+                4080,
+                3880,
+                3880,
+                3876,
+                4080
+              ],
+              "median": 4000.0,
+              "p95": 4084,
+              "min": 3768,
+              "max": 4092
+            }
+          }
+        },
+        "Rust (rustc)": {
+          "source_loc": 1963,
+          "source_bytes": 36085,
+          "source_files": 9,
+          "source_sha256": "be680d45378f284b2e54d3d655e657077b9029ede9b86992f7597e6cb3a77581",
+          "edited_file": "m7.rs",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              805.586491,
+              770.381999,
+              798.742134
+            ],
+            "median_ms": 798.742134,
+            "p95_ms": 805.586491,
+            "min_ms": 770.381999,
+            "max_ms": 805.586491,
+            "peak_rss_kib": 168716
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              292.475513,
+              407.20211,
+              343.270734
+            ],
+            "median_ms": 343.270734,
+            "p95_ms": 407.20211,
+            "min_ms": 292.475513,
+            "max_ms": 407.20211,
+            "peak_rss_kib": 151672,
+            "ratio_vs_clean": 0.4297641496398136
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 454232,
+            "stripped_bytes": 346392,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              1732441,
+              1847118,
+              1778436,
+              1415222,
+              1577897,
+              1479874,
+              2329200,
+              1658714,
+              1676775,
+              1841524,
+              1801360,
+              1615385,
+              2230936,
+              1722720,
+              1900799,
+              1888908,
+              2097379,
+              1808994,
+              1783024,
+              1762145
+            ],
+            "wall_ms": {
+              "median": 1.78073,
+              "p95": 2.230936,
+              "min": 1.415222,
+              "max": 2.3292
+            },
+            "peak_rss_kib": {
+              "raw": [
+                2120,
+                2288,
+                2296,
+                2384,
+                2148,
+                2280,
+                2136,
+                2144,
+                2120,
+                2128,
+                1924,
+                2128,
+                2096,
+                2384,
+                2284,
+                1948,
+                2088,
+                2076,
+                2060,
+                2248
+              ],
+              "median": 2132.0,
+              "p95": 2384,
+              "min": 1924,
+              "max": 2384
+            }
+          }
+        },
+        "Go": {
+          "source_loc": 1989,
+          "source_bytes": 28948,
+          "source_files": 9,
+          "source_sha256": "ac2a89fd75c3f76f24d1874d7a41cffe3fca5e54a3f0615807a4f852b5463b77",
+          "edited_file": "m7/m7.go",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              940.076172,
+              1097.505266,
+              1042.595488
+            ],
+            "median_ms": 1042.595488,
+            "p95_ms": 1097.505266,
+            "min_ms": 940.076172,
+            "max_ms": 1097.505266,
+            "peak_rss_kib": 64928
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              590.873834,
+              642.452181,
+              553.155791
+            ],
+            "median_ms": 590.873834,
+            "p95_ms": 642.452181,
+            "min_ms": 553.155791,
+            "max_ms": 642.452181,
+            "peak_rss_kib": 63896,
+            "ratio_vs_clean": 0.5667335422038581
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 2440146,
+            "stripped_bytes": 1532064,
+            "strip_method": "go build -ldflags=-s -w"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              2791553,
+              2695650,
+              2686385,
+              2313773,
+              2465167,
+              2351684,
+              2962866,
+              2597084,
+              2335527,
+              2806004,
+              2513951,
+              2726731,
+              2650065,
+              5192534,
+              3018207,
+              2897010,
+              2856089,
+              2557449,
+              2770448,
+              2838572
+            ],
+            "wall_ms": {
+              "median": 2.7111905,
+              "p95": 3.018207,
+              "min": 2.313773,
+              "max": 5.192534
+            },
+            "peak_rss_kib": {
+              "raw": [
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868,
+                1868
+              ],
+              "median": 1868.0,
+              "p95": 1868,
+              "min": 1868,
+              "max": 1868
+            }
+          }
+        },
+        "Java (HotSpot)": {
+          "source_loc": 1973,
+          "source_bytes": 39308,
+          "source_files": 9,
+          "source_sha256": "2202cd85c95d1a0be667dda874418498c3fc80b37da2773f51a6880d3012ba6f",
+          "edited_file": "Module7.java",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              4400.587164,
+              5043.373919,
+              3762.701649
+            ],
+            "median_ms": 4400.587164,
+            "p95_ms": 5043.373919,
+            "min_ms": 3762.701649,
+            "max_ms": 5043.373919,
+            "peak_rss_kib": 108620
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              3339.272746,
+              2958.501172,
+              2843.987107
+            ],
+            "median_ms": 2958.501172,
+            "p95_ms": 3339.272746,
+            "min_ms": 2843.987107,
+            "max_ms": 3339.272746,
+            "peak_rss_kib": 89524,
+            "ratio_vs_clean": 0.6722969144214866
+          },
+          "artifact_size": {
+            "kind": "jar+classes",
+            "unstripped_bytes": 12880,
+            "stripped_bytes": 8540,
+            "classes_unstripped_bytes": 28496,
+            "classes_stripped_bytes": 21286,
+            "strip_method": "javac -g:none"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              98629670,
+              98282544,
+              92542302,
+              91721595,
+              90449267,
+              89924200,
+              93195911,
+              89385528,
+              98694486,
+              104130236,
+              97794864,
+              98262973,
+              106813826,
+              106872879,
+              106734648,
+              107420856,
+              113531331,
+              103188677,
+              99101614,
+              95085166
+            ],
+            "wall_ms": {
+              "median": 98.456107,
+              "p95": 107.420856,
+              "min": 89.385528,
+              "max": 113.531331
+            },
+            "peak_rss_kib": {
+              "raw": [
+                39652,
+                39716,
+                39596,
+                39700,
+                39928,
+                39596,
+                39832,
+                39820,
+                39672,
+                39772,
+                39880,
+                39788,
+                39864,
+                39880,
+                39724,
+                39816,
+                39776,
+                39732,
+                39760,
+                39568
+              ],
+              "median": 39766.0,
+              "p95": 39880,
+              "min": 39568,
+              "max": 39928
+            }
+          }
+        },
+        "Java (GraalVM native-image)": {
+          "source_loc": 1973,
+          "source_bytes": 39308,
+          "source_files": 9,
+          "source_sha256": "2202cd85c95d1a0be667dda874418498c3fc80b37da2773f51a6880d3012ba6f",
+          "edited_file": "Module7.java",
+          "clean_compile": {
+            "rounds": 1,
+            "samples_ms": [
+              387840.447557
+            ],
+            "median_ms": 387840.447557,
+            "p95_ms": 387840.447557,
+            "min_ms": 387840.447557,
+            "max_ms": 387840.447557,
+            "peak_rss_kib": 1109852
+          },
+          "incremental_rebuild": {
+            "rounds": 1,
+            "samples_ms": [
+              433835.953525
+            ],
+            "median_ms": 433835.953525,
+            "p95_ms": 433835.953525,
+            "min_ms": 433835.953525,
+            "max_ms": 433835.953525,
+            "peak_rss_kib": 1109692,
+            "ratio_vs_clean": 1.1185938863718958
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 14500168,
+            "stripped_bytes": 13765000,
+            "strip_method": "strip --strip-all"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              9425671,
+              9400647,
+              8944272,
+              9409847,
+              9041076,
+              8774970,
+              14875544,
+              9404198,
+              51534570,
+              14295997,
+              9253453,
+              9805756,
+              17124492,
+              9629350,
+              9729226,
+              10007556,
+              9689963,
+              9467674,
+              9262176,
+              8919346
+            ],
+            "wall_ms": {
+              "median": 9.4466725,
+              "p95": 17.124492,
+              "min": 8.77497,
+              "max": 51.53457
+            },
+            "peak_rss_kib": {
+              "raw": [
+                9932,
+                9928,
+                9732,
+                9868,
+                9924,
+                9896,
+                9864,
+                9896,
+                9928,
+                9924,
+                9928,
+                9868,
+                9868,
+                9920,
+                9864,
+                9864,
+                9924,
+                9880,
+                9864,
+                9932
+              ],
+              "median": 9896.0,
+              "p95": 9932,
+              "min": 9732,
+              "max": 9932
+            }
+          }
+        },
+        "Zig": {
+          "source_loc": 1978,
+          "source_bytes": 31322,
+          "source_files": 9,
+          "source_sha256": "c68387e3114aa9c105ed13bd43741d8975e8e134687012c7594a4f90b40698a1",
+          "edited_file": "m7.zig",
+          "clean_compile": {
+            "rounds": 3,
+            "samples_ms": [
+              29601.001132,
+              45128.686759,
+              30570.848752
+            ],
+            "median_ms": 30570.848752,
+            "p95_ms": 45128.686759,
+            "min_ms": 29601.001132,
+            "max_ms": 45128.686759,
+            "peak_rss_kib": 300860
+          },
+          "incremental_rebuild": {
+            "rounds": 3,
+            "samples_ms": [
+              44403.53873,
+              33473.755706,
+              39394.797214
+            ],
+            "median_ms": 39394.797214,
+            "p95_ms": 44403.53873,
+            "min_ms": 33473.755706,
+            "max_ms": 44403.53873,
+            "peak_rss_kib": 300896,
+            "ratio_vs_clean": 1.288639302545459
+          },
+          "artifact_size": {
+            "kind": "executable",
+            "unstripped_bytes": 4068200,
+            "stripped_bytes": 359016,
+            "strip_method": "zig build-exe -fstrip"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              1133573,
+              1204831,
+              1238010,
+              1027161,
+              1311313,
+              1200098,
+              3576823,
+              1172991,
+              17750045,
+              1225385,
+              1370019,
+              1497626,
+              1399142,
+              1407514,
+              1196620,
+              1406154,
+              1359927,
+              1387130,
+              1530053,
+              1348642
+            ],
+            "wall_ms": {
+              "median": 1.3542845,
+              "p95": 3.576823,
+              "min": 1.027161,
+              "max": 17.750045
+            },
+            "peak_rss_kib": {
+              "raw": [
+                732,
+                740,
+                732,
+                732,
+                732,
+                740,
+                740,
+                740,
+                740,
+                732,
+                732,
+                740,
+                732,
+                736,
+                732,
+                740,
+                740,
+                740,
+                740,
+                732
+              ],
+              "median": 738.0,
+              "p95": 740,
+              "min": 732,
+              "max": 740
+            }
+          }
+        },
+        "Node.js": {
+          "source_loc": 1993,
+          "source_bytes": 37112,
+          "source_files": 9,
+          "source_sha256": "1960adf42cb88ef0141c773cd78b7aca80183ce72ef3909c2615954da33fbac5",
+          "edited_file": "m7.js",
+          "clean_compile": null,
+          "incremental_rebuild": null,
+          "artifact_size": {
+            "kind": "source",
+            "unstripped_bytes": 37112,
+            "stripped_bytes": null,
+            "strip_method": "none (interpreted source)"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              102151570,
+              94459309,
+              88065197,
+              96814814,
+              88096170,
+              101279802,
+              95914430,
+              90106902,
+              145701887,
+              98610050,
+              98132454,
+              94350004,
+              123262794,
+              103481375,
+              110296605,
+              101118351,
+              106165264,
+              94330409,
+              96687636,
+              97860538
+            ],
+            "wall_ms": {
+              "median": 97.99649600000001,
+              "p95": 123.262794,
+              "min": 88.065197,
+              "max": 145.701887
+            },
+            "peak_rss_kib": {
+              "raw": [
+                49308,
+                49804,
+                49416,
+                49564,
+                49732,
+                49100,
+                49288,
+                49312,
+                49340,
+                48956,
+                49472,
+                49328,
+                49500,
+                49264,
+                49112,
+                49288,
+                49220,
+                49088,
+                49464,
+                49636
+              ],
+              "median": 49320.0,
+              "p95": 49732,
+              "min": 48956,
+              "max": 49804
+            }
+          }
+        },
+        "Python": {
+          "source_loc": 1657,
+          "source_bytes": 30286,
+          "source_files": 9,
+          "source_sha256": "6630f3450cb6f3b8e2453474474203117e714df90603e4602dbaf495f720a829",
+          "edited_file": "m7.py",
+          "clean_compile": null,
+          "incremental_rebuild": null,
+          "artifact_size": {
+            "kind": "source",
+            "unstripped_bytes": 30286,
+            "stripped_bytes": null,
+            "strip_method": "none (interpreted source)"
+          },
+          "cold_startup": {
+            "samples": 20,
+            "wall_ns": [
+              54959121,
+              50471583,
+              51090893,
+              50242924,
+              50840814,
+              50709273,
+              50712078,
+              54011956,
+              55203683,
+              56115466,
+              55348892,
+              54277932,
+              60298009,
+              60907677,
+              61416202,
+              60029788,
+              58452235,
+              53957897,
+              53839366,
+              54340493
+            ],
+            "wall_ms": {
+              "median": 54.3092125,
+              "p95": 60.907677,
+              "min": 50.242924,
+              "max": 61.416202
+            },
+            "peak_rss_kib": {
+              "raw": [
+                10508,
+                10552,
+                10720,
+                10576,
+                10236,
+                10456,
+                10144,
+                10496,
+                10284,
+                10288,
+                10540,
+                10328,
+                10232,
+                10576,
+                10480,
+                10388,
+                10444,
+                10292,
+                10248,
+                10496
+              ],
+              "median": 10450.0,
+              "p95": 10576,
+              "min": 10144,
+              "max": 10720
+            }
+          }
+        }
+      }
+    }
+  },
+  "runtime_sizes": {
+    "agentlang_cli_bytes": 9713480,
+    "agentlang_host_unstripped_bytes": 336616,
+    "agentlang_host_stripped_bytes": 305376
+  },
+  "agentlang_host_sha256": "c2a3baae6f28d7dfe5ecf6570db0ff981f0402d195e7265e7edf737de8a19709"
+}

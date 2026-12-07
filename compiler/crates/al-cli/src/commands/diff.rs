@@ -37,7 +37,7 @@ fn base(ctx: &mut Ctx, path: &str) -> Result<Live, Failure> {
 pub(super) fn checked_base(checked: FinalIr) -> Result<Live, Failure> {
     let ir = al_ir::parse(&checked.ir_json)
         .map_err(|e| Failure::internal(format!("cannot decode the base program's ir.json: {e}")))?;
-    Ok(Live { cell_name: checked.manifest.cell_name, ir, ir_hash: checked.ir_hash, granted: Vec::new(), generation: Value::Null })
+    Ok(Live { cell_name: checked.manifest.cell_name, ir, ir_hash: checked.ir_hash, granted: Vec::new(), generation: Value::Null, base: None })
 }
 
 /// The capabilities a checked edited program declares: a hypothetical ceiling for verifying the

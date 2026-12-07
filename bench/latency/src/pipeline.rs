@@ -1,6 +1,6 @@
-//! The in-process compiler pipeline, split into the phases the benchmark times: verify (parse +
-//! `al_check::verify_patch`), C generation (`PatchBuild::new` + `generate_patch`) and C compile
-//! (`build_patch_bundle` minus its generation share), exactly as `agentlang patch` runs them.
+//! The in-process compiler pipeline, split into the phases the benchmark times: cold verification
+//! (parse + `al_check::verify_patch`), C generation (`PatchBuild::new` + `generate_patch`) and C
+//! compilation (`build_patch_bundle` minus its generation share). The CLI may reuse verified work.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -52,6 +52,24 @@ impl Prog {
 /// Parses, lowers and verifies a complete program.
 pub fn program(source: &str, label: &str) -> Result<(Prog, ProgramIr), String> {
     let (ast, ds) = al_syntax::parse_program(source.as_bytes(), label);
+    checked_program(ast, ds, label)
+}
+
+/// Compose the real u64 specialization of the text map into a benchmark program.
+pub fn program_with_textmap(source: &str, label: &str) -> Result<(Prog, ProgramIr), String> {
+    use al_syntax::{Primitive, ProjectUnit, TypeKind};
+    let units = [
+        ProjectUnit { name: None, members: vec![(label.into(), source.as_bytes().to_vec())],
+            libraries: vec![1], commands: false, element_type: None },
+        ProjectUnit { name: Some("textmap".into()),
+            members: vec![("stdlib/textmap/map.al".into(), include_bytes!("../../../stdlib/textmap/map.al").to_vec())],
+            libraries: vec![], commands: false, element_type: Some(TypeKind::Primitive(Primitive::U64)) },
+    ];
+    let (ast, ds) = al_syntax::parse_modules(&units, 0);
+    checked_program(ast, ds, label)
+}
+
+fn checked_program(ast: Option<al_syntax::Program>, ds: Vec<Diagnostic>, label: &str) -> Result<(Prog, ProgramIr), String> {
     if let Some(e) = errors(&ds) { return Err(format!("{label}: {e}")); }
     let ast = ast.ok_or_else(|| format!("{label}: no program"))?;
     let (mut ir, ds) = al_ir::lower(ast);

@@ -330,13 +330,20 @@ fn renews(checked: &BTreeSet<&str>, symbol: &str) -> bool {
 }
 
 impl Walk<'_> {
-    /// The reported frame of a symbol. GCC names some clones without their number in the report
-    /// (`f.isra` for the symbol `f.isra.0`); clones sharing a report name get the larger frame.
+    /// The reported frame of a symbol. GCC names clones without their numbers in the report
+    /// (`f.isra` for the symbol `f.isra.0`, `f.constprop.isra` for `f.constprop.0.isra.0`); clones
+    /// sharing a report name get the larger frame.
     fn frame(&self, symbol: &str) -> Option<u64> {
+        let numbered = |c: &str| !c.is_empty() && c.bytes().all(|b| b.is_ascii_digit());
         self.frames.get(symbol).copied().or_else(|| {
             let (base, n) = symbol.rsplit_once('.')?;
-            if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) { return None; }
-            self.frames.get(base).copied()
+            if !numbered(n) { return None; }
+            self.frames.get(base).copied().or_else(|| {
+                let mut parts = symbol.split('.');
+                let name = parts.next()?;
+                let suffix: Vec<&str> = parts.filter(|c| !numbered(c)).collect();
+                self.frames.get([name].into_iter().chain(suffix).collect::<Vec<_>>().join(".").as_str()).copied()
+            })
         })
     }
 
@@ -619,6 +626,15 @@ mod tests {
         let g = graph("0000000000001000 <f>:\n    1000:\tcall   1100 <g.isra.0>\n0000000000001100 <g.isra.0>:\n    1100:\tret\n");
         let r = qualify_graph(&frames(&[("f", 32), ("g.isra", 40)]), &g, &names(&["f"]), "t").unwrap();
         assert_eq!(r.unchecked, [FrameBound { function: "g.isra.0".into(), frame: 40, bound: 56 }]);
+        // GCC 16 reports `f.constprop.0.isra.0` as `f.constprop.isra` (tk-6b3944).
+        let g = graph("0000000000001000 <f>:\n    1000:\tcall   1100 <f.constprop.0.isra.0>\n\
+            0000000000001100 <f.constprop.0.isra.0>:\n    1100:\tcall   1200 <u.constprop.0.isra.0>\n\
+            0000000000001200 <u.constprop.0.isra.0>:\n    1200:\tret\n");
+        let fr = frames(&[("f", 32), ("f.constprop.isra", 48), ("u.constprop.isra", 24)]);
+        let r = qualify_graph(&fr, &g, &names(&["f"]), "t").unwrap();
+        assert_eq!(r.checked.iter().map(|c| (c.function.as_str(), c.frame)).collect::<Vec<_>>(),
+            [("f", 32), ("f.constprop.0.isra.0", 48)]);
+        assert_eq!(r.unchecked, [FrameBound { function: "u.constprop.0.isra.0".into(), frame: 24, bound: 40 }]);
     }
 
     #[test]

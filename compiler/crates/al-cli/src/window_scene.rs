@@ -6,6 +6,7 @@
 //! results without passing that connection or the application socket to the reader.
 
 mod query;
+mod record;
 mod transport;
 
 use std::collections::BTreeSet;
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::navigation_index::{Base, Def};
 
 pub use query::VisibleDrawable;
+pub use record::RecordedFrames;
 
 const FRAME_DIM_MAX: u32 = 128;
 const EVIDENCE_MAX: usize = 32768;
@@ -49,6 +51,17 @@ impl Bounds {
             width: self.width.min(w.saturating_sub(self.x)),
             height: self.height.min(h.saturating_sub(self.y)),
         }
+    }
+
+    /// Whether the center of these bounds lies in `region`, compared in doubled coordinates
+    /// so that no rounding decides membership.
+    pub fn center_in(self, region: Bounds) -> bool {
+        let center = |offset: u32, extent: u32| 2 * u64::from(offset) + u64::from(extent);
+        let within = |c: u64, offset: u32, extent: u32| {
+            c >= 2 * u64::from(offset) && c < 2 * (u64::from(offset) + u64::from(extent))
+        };
+        within(center(self.x, self.width), region.x, region.width)
+            && within(center(self.y, self.height), region.y, region.height)
     }
 
     fn contains(self, at: Point) -> bool {
@@ -106,10 +119,13 @@ pub struct Drawable {
 struct DrawEvidence {
     bounds: Bounds,
     opaque: bool,
+    /// The color the renderer drew, so that a color filter selects by the renderer's
+    /// own output rather than by sampling a screenshot (DESIGN.md §8.8.2).
+    rgba: [u8; 4],
     binding: Option<Binding>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Evidence {
     base: Base,
     draws: Vec<DrawEvidence>,
@@ -267,6 +283,38 @@ impl SceneWindow {
         draws: &[Drawable],
         published: Option<&Base>,
     ) -> io::Result<()> {
+        let capture = self.view.strong_count() > 0;
+        let (pixels, evidence) = compose(size, background, draws, published.filter(|_| capture))?;
+        let evidence = evidence
+            .and_then(|e| query::encode_evidence(&e))
+            .unwrap_or_default();
+        transport::present(&self.app, size, &pixels, &evidence)
+    }
+
+    /// Queue opaque RGBA pixels through the same window and scaling path, without attribution.
+    pub fn present_rgba(&self, size: [u32; 2], pixels: &[u8]) -> io::Result<()> {
+        if size.into_iter().any(|d| !(1..=FRAME_DIM_MAX).contains(&d))
+            || pixels.len() != (size[0] * size[1] * 4) as usize
+        {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        }
+        transport::present(&self.app, size, pixels, &[])
+    }
+
+    /// Read the existing window protocol's fixed-size input/resize/error event.
+    pub fn next_event(&self) -> io::Result<Option<[u32; 3]>> {
+        transport::next_event(&self.app)
+    }
+}
+
+/// Rasterize a scene and record its clipped draw evidence for `published`. Malformed or
+/// unbounded evidence is dropped as a whole; the pixels are still produced.
+fn compose(
+    size: [u32; 2],
+    background: [u8; 3],
+    draws: &[Drawable],
+    published: Option<&Base>,
+) -> io::Result<(Vec<u8>, Option<Evidence>)> {
         let [w, h] = size;
         if size.into_iter().any(|d| !(1..=FRAME_DIM_MAX).contains(&d)) {
             return Err(io::Error::from(io::ErrorKind::InvalidInput));
@@ -274,7 +322,7 @@ impl SceneWindow {
         let mut pixels =
             [background[0], background[1], background[2], 255].repeat((w * h) as usize);
         let mut evidence = published
-            .filter(|_| self.view.strong_count() > 0 && draws.len() <= DRAWABLES_MAX)
+            .filter(|_| draws.len() <= DRAWABLES_MAX)
             .map(|base| Evidence {
                 base: base.clone(),
                 draws: Vec::new(),
@@ -306,29 +354,105 @@ impl SceneWindow {
                 evidence.draws.push(DrawEvidence {
                     bounds,
                     opaque: alpha == 255,
+                    rgba: draw.rgba,
                     binding: draw.binding.clone(),
                 });
             }
         }
-        let evidence = evidence
-            .and_then(|e| query::encode_evidence(&e))
-            .unwrap_or_default();
-        transport::present(&self.app, size, &pixels, &evidence)
+        // Keep only evidence that also fits the provider's byte budget.
+        let evidence = evidence.filter(|e| query::encode_evidence(e).is_some());
+        Ok((pixels, evidence))
+}
+
+/// One draw of an observed frame, as the renderer recorded it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObservedDraw {
+    pub bounds: Bounds,
+    pub rgba: [u8; 4],
+    pub opaque: bool,
+    pub binding: Option<Binding>,
+}
+
+/// The immutable semantic evidence of one presented frame under one published base.
+#[derive(Debug, Clone)]
+pub struct ObservedFrame {
+    size: [u32; 2],
+    evidence: Evidence,
+}
+
+impl ObservedFrame {
+    /// The framebuffer size in pixels.
+    pub fn size(&self) -> [u32; 2] {
+        self.size
     }
 
-    /// Queue opaque RGBA pixels through the same window and scaling path, without attribution.
-    pub fn present_rgba(&self, size: [u32; 2], pixels: &[u8]) -> io::Result<()> {
-        if size.into_iter().any(|d| !(1..=FRAME_DIM_MAX).contains(&d))
-            || pixels.len() != (size[0] * size[1] * 4) as usize
-        {
-            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    fn observed(draw: &DrawEvidence) -> ObservedDraw {
+        ObservedDraw {
+            bounds: draw.bounds,
+            rgba: draw.rgba,
+            opaque: draw.opaque,
+            binding: draw.binding.clone(),
         }
-        transport::present(&self.app, size, pixels, &[])
     }
 
-    /// Read the existing window protocol's fixed-size input/resize/error event.
-    pub fn next_event(&self) -> io::Result<Option<[u32; 3]>> {
-        transport::next_event(&self.app)
+    /// Draws with proven visible coverage somewhere in the frame, in draw order.
+    pub fn visible_draws(&self) -> Vec<ObservedDraw> {
+        self.evidence
+            .visible(self.size, None)
+            .into_iter()
+            .map(Self::observed)
+            .collect()
+    }
+
+    /// Draws with proven visible coverage at `at`, from the topmost down.
+    pub fn draws_at(&self, at: Point) -> Vec<ObservedDraw> {
+        self.evidence
+            .contributors(at)
+            .map(|(_, draw)| Self::observed(draw))
+            .collect()
+    }
+}
+
+/// The outcome of looking up one pinned presentation.
+#[derive(Debug, Clone)]
+pub enum Lookup {
+    /// The window is recognized but its semantic observations are disabled.
+    Unsupported,
+    /// Missing, dropped, pending, evicted or captured under a different base.
+    Missed,
+    Found(ObservedFrame),
+}
+
+/// Serve one read-only §8.8 visual request from any retained frame source.
+pub fn query_source(
+    source: &mut dyn FrameSource,
+    request: &[u8],
+    current: &Base,
+    authorized: impl FnOnce(&str) -> bool,
+) -> Result<serde_json::Value, crate::navigation_index::Refusal> {
+    query::serve(source, request, current, authorized)
+}
+
+/// A source of retained presentations: the provider's frame view, or recorded frames.
+pub trait FrameSource {
+    fn window_id(&self) -> &str;
+    /// The evidence of `frame` exactly, never the nearest or latest presentation.
+    fn lookup(&mut self, frame: &FrameId, base: &Base) -> Lookup;
+}
+
+impl FrameSource for FrameView {
+    fn window_id(&self) -> &str {
+        &self.window
+    }
+
+    fn lookup(&mut self, frame: &FrameId, base: &Base) -> Lookup {
+        if frame.window == self.window && !self.opted_in && self.app.strong_count() > 0 {
+            return Lookup::Unsupported;
+        }
+        match self.frame_evidence(frame, base) {
+            Some((size, evidence)) => Lookup::Found(ObservedFrame { size, evidence }),
+            None => Lookup::Missed,
+        }
     }
 }
 

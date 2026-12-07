@@ -113,7 +113,7 @@ invalid_open() {
     assert_field "$AL_OUT" result.value.index 0
     assert_field "$AL_OUT" result.value.gen 0
 }
-for dimension in 0 8193; do
+for dimension in 0 16777216; do
     invalid_open "$dimension" 240
     invalid_open 320 "$dimension"
 done

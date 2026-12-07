@@ -32,6 +32,29 @@ fn queue_push(inout q: QueueState, job: i64) -> bool {
     }
 ";
 
+#[test]
+fn diff_charges_both_project_operands_to_one_byte_quota() {
+    let tmp = Tmp::new("quota");
+    tmp.project("base/app.alproj", &[("all.al", ORACLE)]);
+    tmp.project("edit/app.alproj", &[("all.al", &edit(ORACLE, PUSH_OLD, PUSH_NEW))]);
+    let total_bytes = tmp.files().values().map(Vec::len).sum::<usize>();
+    let details = |limit| json!({"path":"edit/all.al", "reason":"quota", "kind":"input_bytes",
+        "limit":limit, "observed":limit + 1, "index":0});
+    let before = tmp.files();
+    let run = |limit: usize, exit| {
+        let out = Command::new(BIN).current_dir(&tmp.0)
+            .args(["--json", "diff", "base/app.alproj", "edit/app.alproj"])
+            .env("AGENTLANG_PROJECT_INPUT_BYTES", limit.to_string()).output().unwrap();
+        assert_eq!(out.status.code(), Some(exit), "{out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    assert_eq!(run(total_bytes, 0)["result"]["ir_hash"], EDITED_HASH);
+    let failure = run(total_bytes - 1, 3);
+    assert_eq!(failure["error"]["code"], "E_INPUT_RESOURCE");
+    assert_eq!(failure["error"]["details"], details(total_bytes - 1));
+    assert_eq!(tmp.files(), before);
+}
+
 fn edit(text: &str, old: &str, new: &str) -> String {
     assert_eq!(text.matches(old).count(), 1, "{old}");
     text.replace(old, new)

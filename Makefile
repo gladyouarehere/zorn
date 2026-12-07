@@ -17,8 +17,10 @@ test: test-runtime
 	$(MAKE) test-e2e
 	@if [ -f tests/model/patch_queue.py ]; then python3 tests/model/patch_queue.py; fi
 	python3 -B -m unittest discover -s bench -p test_report.py
+	python3 -B -m unittest discover -s bench -p test_history.py
 	python3 -B -m unittest discover -s bench -p test_linux_application.py
 	python3 -IB bench/harness/tests/run.py
+	python3 -B -m unittest discover -s bench -p test_managed_latency.py
 	$(MAKE) bench BENCH_ARGS=--quick
 
 test-runtime:
@@ -45,6 +47,18 @@ AGENTLANG_COMPAT_OLD ?= $(CURDIR)/build/compat-v0.3.0
 test-array-extents: all
 	@test -f '$(AGENTLANG_COMPAT_OLD)/provenance.json' || python3 -B tests/projects/work_queue/compat/run.py prepare --old '$(AGENTLANG_COMPAT_OLD)'
 	AGENTLANG_COMPAT_OLD='$(AGENTLANG_COMPAT_OLD)' python3 -B tests/e2e/array_extents/run.py
+
+# Bounded smoke fuzzing (compiler/crates/al-fuzz, runtime/fuzz): FUZZ_SECONDS per target.
+# Needs clang with libFuzzer for the runtime targets. Findings make the target fail.
+FUZZ_SECONDS ?= 60
+.PHONY: fuzz-smoke fuzz-smoke-compiler fuzz-smoke-runtime
+fuzz-smoke: fuzz-smoke-compiler fuzz-smoke-runtime
+
+fuzz-smoke-compiler:
+	cd compiler && $(CARGO) run --release --locked -p al-fuzz -- all --seconds $(FUZZ_SECONDS)
+
+fuzz-smoke-runtime:
+	$(MAKE) -C runtime fuzz-smoke FUZZ_SECONDS=$(FUZZ_SECONDS)
 
 .PHONY: test-managed
 test-managed:

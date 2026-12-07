@@ -5,11 +5,12 @@ members = [
     "crates/al-check",
     "crates/al-codegen-c",
     "crates/al-cli",
+    "crates/al-fuzz",
 ]
 resolver = "3"
 
 [workspace.package]
-version = "0.6.0"
+version = "1.0.0"
 edition = "2024"
 
 [workspace.dependencies]

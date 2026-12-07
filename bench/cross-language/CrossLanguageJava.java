@@ -14,7 +14,7 @@ public final class CrossLanguageJava {
     // Eleven elements make 823,059,745 calls, the largest Permute count that fits an int.
     private static final int PERMUTE_CAPACITY = 11;
     private static volatile int inputSize;
-    private static volatile long blackhole;
+    static volatile long blackhole;
     private static Benchmark upstream;
     private static MethodHandle mandelbrot;
     private static String name;
@@ -28,7 +28,7 @@ public final class CrossLanguageJava {
                 case "sieve": return (int) upstream.benchmark();
                 case "queens": return (boolean) upstream.benchmark() ? 1 : 0;
                 case "mandelbrot": return (int) mandelbrot.invokeExact((Mandelbrot) upstream, size);
-                case "storage", "towers", "list", "permute": return (int) upstream.benchmark();
+                case "storage", "towers", "list", "permute", "bounce": return (int) upstream.benchmark();
                 case "richards": return (long) upstream.benchmark();
                 default: throw new IllegalArgumentException(name);
             }
@@ -48,7 +48,7 @@ public final class CrossLanguageJava {
         }
     }
 
-    private static long measure() throws Throwable {
+    static long measure() throws Throwable {
         long start = System.nanoTime();
         long result = invoke();
         long elapsed = System.nanoTime() - start;
@@ -184,17 +184,16 @@ public final class CrossLanguageJava {
         return text.append('"').toString();
     }
 
-    public static void main(String[] args) throws Throwable {
-        name = args[0];
-        matched = args[1].equals("matched");
-        inputSize = Integer.parseInt(args[2]);
-        expected = Long.parseLong(args[3]);
-        int maxWarmup = Integer.parseInt(args[4]);
-        int samples = Integer.parseInt(args[5]);
-        if (inputSize <= 0 || maxWarmup <= 0 || samples <= 0 ||
+    static void prepare(String workload, boolean useMatched, int size, long oracle) throws Throwable {
+        name = workload;
+        matched = useMatched;
+        inputSize = size;
+        expected = oracle;
+        if (inputSize <= 0 ||
             (!matched && ((name.equals("sieve") && inputSize != 5000) ||
                           (name.equals("queens") && inputSize != 8) ||
                           (name.equals("towers") && inputSize != 13) ||
+                          (name.equals("bounce") && inputSize != 100) ||
                           (name.equals("list") && inputSize != 15) ||
                           (name.equals("permute") && inputSize != 6))) ||
             (name.equals("permute") && inputSize > PERMUTE_CAPACITY)) {
@@ -213,11 +212,21 @@ public final class CrossLanguageJava {
                 break;
             case "storage": upstream = (Benchmark) Class.forName("Storage").getConstructor().newInstance(); break;
             case "towers": upstream = (Benchmark) Class.forName("Towers").getConstructor().newInstance(); break;
+            case "bounce": upstream = (Benchmark) Class.forName("Bounce").getConstructor().newInstance(); break;
             case "list": upstream = (Benchmark) Class.forName("List").getConstructor().newInstance(); break;
             case "permute": upstream = (Benchmark) Class.forName("Permute").getConstructor().newInstance(); break;
             case "richards": upstream = (Benchmark) Class.forName("Richards").getConstructor().newInstance(); break;
             default: throw new IllegalArgumentException(name);
         }
+    }
+
+    public static void main(String[] args) throws Throwable {
+        int maxWarmup = Integer.parseInt(args[4]);
+        int samples = Integer.parseInt(args[5]);
+        if (maxWarmup <= 0 || samples <= 0) {
+            throw new IllegalArgumentException("invalid iteration count");
+        }
+        prepare(args[0], args[1].equals("matched"), Integer.parseInt(args[2]), Long.parseLong(args[3]));
 
         long first = measure();
         System.out.println("{\"result\":" + blackhole + ",\"first_ns\":" + first + "}");

@@ -4,6 +4,7 @@ mod layout;
 mod lower;
 mod manifest;
 mod migrate;
+mod reuse;
 mod run_once;
 mod walk;
 mod wire;
@@ -15,7 +16,8 @@ pub use lower::{FrameSlot, lower, qname, signature, type_name};
 pub use manifest::*;
 pub use migrate::{MigrateFn, lower_migrate};
 pub use run_once::*;
-pub use walk::{visit_block_exprs, visit_exprs};
+pub use reuse::{BaseIr, FinalizeReport, TOOLCHAIN, finalize_reusing, item_key, rebuild};
+pub use walk::{item_expression_count, visit_block_exprs, visit_exprs};
 use al_syntax::{Diagnostic, FileKind, ItemKind, Program, Span, SpanMap, diag::{DiagCodeInfo, Severity}};
 use std::{collections::{BTreeMap, BTreeSet}, fmt::Write};
 
@@ -59,6 +61,9 @@ pub struct FinalIr {
     pub spans: SpanMap,
 }
 
+/// The lowercase hexadecimal SHA-256 of `bytes`, as in `ir_hash`.
+pub fn digest_bytes(bytes: &[u8]) -> String { digest(bytes) }
+
 pub fn ir_to_ast(ir: &ProgramIr) -> Program { ir.ast.clone() }
 
 pub fn render_source(ir: &ProgramIr) -> (String, SpanMap) {
@@ -84,9 +89,16 @@ pub fn parse(bytes: &[u8]) -> Result<ProgramIr, String> {
     let value = parse_json(bytes)?;
     let (tree, slots) = wire::decode(&value)?;
     let source = al_syntax::fmt_program(&tree);
-    let (mut ast, _) = al_syntax::parse_program(&source, "source.al");
+    let ir = from_source(&source, slots, Some(&tree))?;
+    if wire::encode(&ir)? != value { return Err("non-canonical or inconsistent IR fields".into()); }
+    Ok(ir)
+}
+
+/// The program of a canonical source and its expression type slots, as `parse` derives it.
+fn from_source(source: &str, slots: Vec<Option<String>>, tree: Option<&Program>) -> Result<ProgramIr, String> {
+    let (mut ast, _) = al_syntax::parse_program(source, "source.al");
     if let Some(ast) = &mut ast { al_syntax::resolve_module_calls(ast); }
-    let ast = ast.filter(|ast| ast == &tree).ok_or("IR tree has no canonical surface representation")?;
+    let ast = ast.filter(|ast| tree.is_none_or(|tree| ast == tree)).ok_or("IR tree has no canonical surface representation")?;
     let (mut ir, errors) = lower(ast);
     if let Some(e) = errors.first() { return Err(format!("{}: {}", e.code, e.message)); }
     if ir.expression_types.len() != slots.len() { return Err("incorrect number of expression types".into()); }
@@ -103,7 +115,6 @@ pub fn parse(bytes: &[u8]) -> Result<ProgramIr, String> {
         intern_type(&mut ir.types, ty)?;
     }
     ir.expression_types = slots;
-    if wire::encode(&ir)? != value { return Err("non-canonical or inconsistent IR fields".into()); }
     Ok(ir)
 }
 

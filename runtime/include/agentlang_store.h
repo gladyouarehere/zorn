@@ -179,10 +179,20 @@ bool al_store_attach(al_store_t *store, al_host_t *host, al_host_error_t *err);
 bool al_store_report(const al_store_t *store, al_json_t *json);
 /* The store directory in use (absolute). */
 const char *al_store_dir(const al_store_t *store);
+/* The commit id of the active commit; false before the root commit. */
+bool al_store_head_commit(const al_store_t *store, uint64_t *commit_id);
+/* Learns the cell name (malloc'ed) and ir_hash of a cell .so from a private
+ * copy in gen_dir, as al_store_open does before creating a store. */
+bool al_store_probe(const char *so_path, const char *gen_dir, char **name, char ir_hash[65],
+                    al_host_error_t *err);
 /* After al_host_destroy (or when creation failed): releases the lock and frees. */
 void al_store_close(al_store_t *store);
 
 /* The agentlang-host extension (runtime/src/main.c). */
 extern const al_host_ext_t al_ext_store;
+/* The extension's store once its pre_create opened one, else NULL. */
+al_store_t *al_store_ext_instance(void);
+/* The directory given with --store DIR (or --store=DIR), else NULL. */
+const char *al_store_ext_dir(void);
 
 #endif

@@ -1392,6 +1392,18 @@ fail:
 
 const char *al_store_dir(const al_store_t *s) { return s->dir; }
 
+bool al_store_head_commit(const al_store_t *s, uint64_t *commit_id)
+{
+    if (!s || s->head == SIZE_MAX) return false;
+    *commit_id = s->recs[s->head].seq;
+    return true;
+}
+
+bool al_store_probe(const char *so_path, const char *gen_dir, char **name, char ir[65], al_host_error_t *err)
+{
+    return probe_cell(so_path, gen_dir, name, ir, err);
+}
+
 void al_store_close(al_store_t *s)
 {
     if (!s) return;
@@ -2169,7 +2181,6 @@ static void store_on_event(void *user, al_host_t *host, const al_host_event_t *e
 
 static void m_checkpoint(al_host_t *host, const al_host_req_t *req, al_host_reply_t *reply, void *user)
 {
-    (void)req;
     al_store_t *s = user;
     if (!s) {
         al_host_reply_error(reply, "E_NO_STORE", "the host was started without --store");
@@ -2182,9 +2193,11 @@ static void m_checkpoint(al_host_t *host, const al_host_req_t *req, al_host_repl
         al_host_reply_host_error(reply, &err);
         return;
     }
-    char *path = ckpt_path(s, seq);
+    /* Managed wire 3 never discloses the private file path (DESIGN.md §8.5.1). */
+    char *path = req->wire == 3 ? NULL : ckpt_path(s, seq);
     al_json_t *j = al_host_reply_result(reply);
-    (void)(kv_str(j, "path", path) && kv_u64(j, "bytes", bytes) && kv_u64(j, "tick", al_host_tick_count(host)));
+    (void)((req->wire == 3 || kv_str(j, "path", path)) && kv_u64(j, "bytes", bytes) &&
+           kv_u64(j, "tick", al_host_tick_count(host)));
     free(path);
 }
 
@@ -2426,6 +2439,10 @@ static bool ext_post_create(al_host_t *host, al_host_error_t *err)
         return failf(err, "E_OOM", "cannot register the checkpoint method");
     return true;
 }
+
+al_store_t *al_store_ext_instance(void) { return ext_store; }
+
+const char *al_store_ext_dir(void) { return ext_opts.on ? ext_opts.dir : NULL; }
 
 static bool ext_ready(al_json_t *ready)
 {

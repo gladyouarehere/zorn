@@ -27,6 +27,7 @@ mod package;
 mod patch;
 mod prepare;
 mod prepare_base;
+mod query;
 mod repl;
 mod pause;
 mod resume;
@@ -61,6 +62,7 @@ pub const COMMANDS: &[&Command] = &[
     &managed::OPERATOR,
     &inspect::COMMAND,
     &source::COMMAND,
+    &query::COMMAND,
     &state::COMMAND,
     &unit::EVAL,
     &unit::EXEC,

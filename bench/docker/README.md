@@ -30,14 +30,15 @@ The Dockerfile pins the Arch base digest, package repository date and AWFY revis
 The wrapper tags the image by Dockerfile hash and builds it on first use. Installed:
 - C/C++: `gcc`, `g++`, `clang`, `clang++`, `lld`, `binutils`
 - Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
-- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `luajit`, `lua`, `ruby`
+- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `pypy3`, `luajit`, `lua`, `ruby`
+- Live-code comparison: Erlang/BEAM (`erl`/`erlc`)
+- Java Native Image: checksum-pinned GraalVM CE 25.0.2 (`GRAALVM_HOME`) and
+  Oracle GraalVM 25.0.2 (`GRAALVM_G1_HOME`)
 - Java HTTP comparison: checksum-pinned Netty 4.1.68.Final at `/opt/netty-all.jar`
 - Pinned *Are We Fast Yet?* checkout pre-cloned at `/opt/awfy` (`AWFY_CHECKOUT=/opt/awfy`)
 
-When implementing a ticket that requires an additional runtime or SDK (such as
-GraalVM, .NET, PyPy, OCaml, SBCL, or Erlang/BEAM), add it to
-`bench/docker/Dockerfile` rather than installing it on the host or skipping
-tests.
+Add new runtimes and SDKs to `bench/docker/Dockerfile` so they are available
+for container tests and timed runs.
 
 ## Commands
 
@@ -59,6 +60,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --workload permute --sweep
 
+# Compare HotSpot, GraalVM CE JIT, Serial/G1 Native Image and native agentlang
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/graal_bench.py /opt/awfy --cpu 5 > graal-run.json
+
 # Run the AWFY Storage allocation benchmark across all 7 languages on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/storage_bench.py /opt/awfy --cpu 5
@@ -66,6 +71,10 @@ taskset -pc $$
 # Measure multi-module compiler and patch scaling with all five reference compilers
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/check_scaling.py --cpu 5 > compiler-scaling.json
+
+# Measure mixed owned-state patches, restart, JVM HotSwap and BEAM loading
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/latency/owned_bench.py --runs 5 > owned-latency.json
 
 # Run the AWFY Json parser comparison on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
@@ -83,6 +92,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
 
+# Run the AWFY CD collision detector at 100 and 250 aircraft on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/cd_bench.py /opt/awfy --cpu 5
+
 # Run AWFY Havlak loop recognition with allocation profiles on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/havlak_bench.py /opt/awfy --cpu 5 > havlak-run.json
@@ -94,6 +107,10 @@ taskset -pc $$
 # Run graph and pathfinding comparisons with hardware cache and branch counters
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters
+
+# Run dense GEMM, FFT and software graphics across all ten implementations
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/numeric/bench.py --cpu 5 --rounds 1 > numeric-run.json
 
 # Run sustained HTTP/1.1 load and tail latency across all implementations
 ./bench/docker/run.sh --cpu 5 -- \
@@ -114,3 +131,26 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/bytes_bench.py --cpu 5
 ```
+
+```sh
+# Cold startup, artifact/bundle size, and clean/incremental compile times (50 & 2,000 LOC)
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/startup_size_compile_bench.py --cpu 5 > startup-size-compile.json
+```
+
+```sh
+# Process spawn/wait, pipe streaming, poll fan-in and Unix RPC across six implementations
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/sysio_bench.py --cpu 5 > sysio.json
+```
+
+## Native portability image
+
+Use `run.sh --portable` on x86-64 or ARM64 Linux for the steady-state and AWFY
+kernel benchmarks. The portable Debian image installs GCC, Clang, C++, Rust,
+Zig, Go, OpenJDK, Node.js, TypeScript and CPython on both architectures. It
+builds the verified C fixture emitter in the container before timing. The
+full Arch image handles `run.sh test` and the broader adapter suite on x86-64.
+
+See the [history and portability commands](../README.md#benchmark-history-and-native-arm64-measurements)
+to capture, publish and compare the measurements.

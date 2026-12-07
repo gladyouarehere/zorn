@@ -238,6 +238,26 @@ fn native_window_frame_pick() {
     let out = property(&first.frame, Point { x: FRAME[0], y: 0 });
     assert_eq!(query(&mut view, &current, out)["status"], "no_match");
 
+    // A structured role/region/color request on the same presented frame (DESIGN.md §8.8.2):
+    // the drawn colors travel with the evidence through the provider. The right piece's center
+    // is on the middle line, so "left" alone is ambiguous; the unattributed blue draw leaves
+    // "right" ambiguous; adding the drawn red selects the left piece.
+    let mut select = |filters: Value| {
+        let mut selection = json!({"role": "fill_color"});
+        selection.as_object_mut().unwrap().extend(filters.as_object().unwrap().clone());
+        let request = json!({"schema": crate::observation_edit::SCHEMA, "base": current, "frame": first.frame, "select": selection});
+        crate::observation_edit::select_frame(&mut view, &serde_json::to_vec(&request).unwrap(), &current, |_| true).unwrap()
+    };
+    assert_eq!(select(json!({"region": "left"}))["status"], "ambiguous");
+    assert_eq!(select(json!({"region": "right"}))["status"], "ambiguous");
+    let chosen = select(json!({"region": "left", "color": "#ff0000"}));
+    assert_eq!(chosen["status"], "ok", "{chosen}");
+    assert_eq!(chosen["target"]["object"], json!(object(9, 1)));
+    assert_eq!(chosen["target"]["rgba"], json!(red));
+    assert_eq!(chosen["scope"], "instance");
+    let chosen = select(json!({"region": "right", "color": "#00ff00"}));
+    assert_eq!(chosen["target"]["object"], json!(object(3, 1)), "{chosen}");
+
     // A view scope is checked before looking up the frame or comparing the base.
     let denied = json!({"schema": SCHEMA, "base": Base { generation: 99, ..current.clone() }, "query": property(&first.frame, frame_x)});
     let refusal = view

@@ -14,6 +14,15 @@ const TYPES: &str = include_str!("../../../../examples/work-queue/types.al");
 const OPS: &str = include_str!("../../../../examples/work-queue/queue/operations.al");
 const CELL: &str = include_str!("../../../../examples/work-queue/cell.al");
 
+#[test]
+fn large_checkout_uses_the_same_ir_and_applies_against_the_exact_live_base() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tests/projects/large-input-contract/checkout.py");
+    let out = Command::new("python3").arg("-B").arg(fixture).arg(BIN).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    print!("{}", String::from_utf8_lossy(&out.stdout));
+}
+
 fn run(cwd: &Path, args: &[&str], json: bool, exit: i32) -> Output {
     let mut cmd = Command::new(BIN);
     if json { cmd.arg("--json"); }

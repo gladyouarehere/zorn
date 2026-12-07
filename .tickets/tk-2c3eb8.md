@@ -1,11 +1,11 @@
 ---
 id: tk-2c3eb8
 type: bug
-status: open
+status: done
 priority: medium
 title: Fix suite-level skip diagnostics in tests/e2e/run.sh and add sound-playback preflight checks to release.sh
 created_at: 2026-12-06T18:23:54Z
-updated_at: 2026-12-06T18:23:54Z
+updated_at: 2026-12-07T08:08:11Z
 created_by: agent
 tags: tests, e2e, release
 depends_on:
@@ -21,3 +21,5 @@ Acceptance criteria:
 
 ## Log
 - 2026-12-06T18:23:54Z [agent] created
+- 2026-12-07T07:57:35Z [omp] claimed (ttl=45m)
+- 2026-12-07T08:08:11Z [omp] done: Integrated caff140bd6 into origin/main. Passed shell syntax checks and the four focused runner regressions, including each missing audio prerequisite. Full make test/asan not run.

@@ -5,11 +5,25 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 hash=$(sha256sum "$here/Dockerfile")
 image="agentlang-bench:${hash%% *}"
-usage() { echo 'usage: run.sh build | [test|shell] [--cpu N] [--pmu] [--io-dir DIR] [-- COMMAND ARG...]' >&2; exit 2; }
+usage() { echo 'usage: run.sh [--portable] build | [test|shell] [--cpu N] [--pmu] [--io-dir DIR] [-- COMMAND ARG...]' >&2; exit 2; }
+
+portable=
+if [ "${1:-}" = --portable ]; then
+    portable=1
+    shift
+    image="$image-portable"
+fi
+build_image() {
+    if [ -n "$portable" ]; then
+        docker build --target portable -t "$image" "$here"
+    else
+        docker build -t "$image" "$here"
+    fi
+}
 
 mode=${1:-}
 case $mode in
-    build) [ "$#" = 1 ] || usage; exec docker build -t "$image" "$here" ;;
+    build) [ "$#" = 1 ] || usage; build_image; exit ;;
     test|shell) shift ;;
     *) mode=command ;;
 esac
@@ -26,7 +40,7 @@ done
 case $mode in
     command) [ "$#" -gt 0 ] || usage ;;
     shell) [ "$#" = 0 ] || usage; set -- bash ;;
-    test) [ "$#" = 0 ] || usage; set -- python3 -IB -c '
+    test) [ "$#" = 0 ] && [ -z "$portable" ] || usage; set -- python3 -IB -c '
 import sys, unittest
 suite = unittest.defaultTestLoader.discover("bench/cross-language")
 result = unittest.TextTestRunner(verbosity=2).run(suite)
@@ -34,18 +48,38 @@ sys.exit(not (result.testsRun and result.wasSuccessful() and not result.skipped)
 esac
 
 if ! docker image inspect "$image" >/dev/null 2>&1; then
-    docker build -t "$image" "$here" >&2
+    build_image >&2
 fi
 # Distinct target directories: a concurrent build in another worktree must not
 # replace the executable under measurement or reuse compiled-in source paths.
 target="/cache/target$repo"
-set -- "$image" sh -ec '
+cache_suffix=
+if [ -n "$portable" ]; then
+    arch=$(docker image inspect --format '{{.Architecture}}' "$image")
+    cache_suffix="portable-$arch-"
+    native=$(docker info --format '{{.Architecture}}')
+    case "$native/$arch" in
+        x86_64/amd64|aarch64/arm64) ;;
+        *) echo "Portability measurements require native hardware ($native host, $arch image)" >&2; exit 1 ;;
+    esac
+    set -- "$image" sh -ec '
+        mkdir -p "$HOME"
+        for tool in gcc g++ clang rustc zig java javac go node tsc python3; do
+            command -v "$tool" >/dev/null || { echo "missing benchmark tool: $tool" >&2; exit 1; }
+        done
+        cargo build --manifest-path bench/latency/Cargo.toml --release --locked --bin al-bench-fixture
+        export BENCH_FIXTURE_CODEGEN="$CARGO_TARGET_DIR/release/al-bench-fixture"
+        exec "$@"' sh "$@"
+else
+    set -- "$image" sh -ec '
     mkdir -p "$HOME"
-    for tool in gcc g++ clang rustc zig java javac go node bun deno tsc python3; do
+    for tool in gcc g++ clang rustc zig java javac go node bun deno tsc python3 pypy3 luajit lua ruby; do
         command -v "$tool" >/dev/null || { echo "missing benchmark tool: $tool" >&2; exit 1; }
     done
+    [ -x "$GRAALVM_HOME/bin/native-image" ] || { echo "missing GraalVM native-image" >&2; exit 1; }
     cargo build --manifest-path compiler/Cargo.toml --release --locked -p al-cli --bin agentlang
     exec "$@"' sh "$@"
+fi
 [ "$mode" != shell ] || set -- -it "$@"
 [ -z "$cpu" ] || set -- --cpuset-cpus="$cpu" -e BENCH_CPU="$cpu" "$@"
 [ -z "$pmu" ] || set -- --cap-add=PERFMON "$@"
@@ -53,6 +87,6 @@ set -- "$image" sh -ec '
 common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)
 [ "$common" = "$repo/.git" ] || set -- -v "$common:$common:ro" "$@"
 exec docker run --rm --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,exec,nosuid,nodev \
-    -v "$repo:$repo:ro" -w "$repo" -v "agentlang-bench-cargo-$(id -u):/cache/cargo" \
-    -v "agentlang-bench-target-$(id -u):/cache/target" -e CARGO_TARGET_DIR="$target" \
+    -v "$repo:$repo:ro" -w "$repo" -v "agentlang-bench-cargo-$cache_suffix$(id -u):/cache/cargo" \
+    -v "agentlang-bench-target-$cache_suffix$(id -u):/cache/target" -e CARGO_TARGET_DIR="$target" \
     -e AGENTLANG="$target/release/agentlang" -e AL_STORAGE_TEST_BIN="$target/release/agentlang" "$@"

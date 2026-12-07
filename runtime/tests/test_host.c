@@ -764,6 +764,8 @@ static void test_gates(void)
         {"cell_counter_clock", IR_CK, IR_C1, NULL, "E_CAP_NOT_GRANTED"},
         {"cell_counter_clockcap", IR_CK2, IR_C1, NULL, "E_CAP_NOT_GRANTED"},
         {"cell_counter_v2", IR_C2, IR_C1, "\"snapshot\":\"none\"", "E_BAD_REQUEST"},
+        /* A pinned base from another generation (A92), checked before loading the bundle. */
+        {"cell_counter_v2", IR_C2, IR_C1, "\"base_generation\":5", "E_PATCH_STALE_BASE"},
         {"cell_counter_invtrap", IR_C6, IR_C1, NULL, "E_INVARIANT_VIOLATION"},
         {"cell_counter_badtype", IR_CT, IR_C1, NULL, "E_LOAD_FAILED"},
     };
@@ -817,7 +819,12 @@ static void test_gates(void)
     EXPECT(r, is_str(&r, "result.caps.granted[0]", "clock") && is_str(&r, "result.ir_hash", IR_CK));
     drop(&r);
     r = call(h, "history", NULL);
-    EXPECT(r, is_str(&r, "result.entries[19].grant[0]", "clock") && num(&r, "result.entries[19].gen") == 2);
+    /* The committed retry is the last entry, after one rejection per gate case. */
+    char grant_path[64], gen_path[64];
+    snprintf(grant_path, sizeof(grant_path), "result.entries[%zu].grant[0]", entries);
+    snprintf(gen_path, sizeof(gen_path), "result.entries[%zu].gen", entries);
+    EXPECT(r, count(&r, "result.entries") == entries + 1);
+    EXPECT(r, is_str(&r, grant_path, "clock") && num(&r, gen_path) == 2);
     drop(&r);
     free(before);
     stop(&l);
@@ -3627,6 +3634,13 @@ static void test_tick_timeout(void)
  * catching a wrong unit. max and avg are checked exactly against the three
  * last_step_ns values observed after each single step. */
 #define TM_SLACK_NS (250 * 1000000LL)
+static int64_t monotonic_ns(void)
+{
+    struct timespec t;
+    CHECK(clock_gettime(CLOCK_MONOTONIC, &t) == 0);
+    return (int64_t)t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
 static void test_step_timing(void)
 {
     live_host_t l = start_default("cell_counter_v1");
@@ -3634,10 +3648,16 @@ static void test_step_timing(void)
     patch_ok(h, "cell_tm_sched", IR_TM_SCHED, IR_C1, "\"grant\":[\"clock\"],\"probation_ticks\":0");
     call_ok(h, "pause", NULL);
     CHECK(timing_steps(h) == 0); /* init and a zero-tick patch run no step */
+    reply_t none = inspect(h);
+    EXPECT(none, num(&none, "result.timing.last_step_start_ns") == 0 &&
+                 num(&none, "result.timing.last_step_end_ns") == 0);
+    drop(&none);
     const int64_t want_ms[3] = {TM_SCHED_MS_1, TM_SCHED_MS_2, TM_SCHED_MS_3};
-    int64_t seen[3], max = 0, total = 0;
+    int64_t seen[3], max = 0, total = 0, previous_end = 0;
     for (int i = 0; i < 3; i++) {
+        int64_t before = monotonic_ns();
         call_ok(h, "tick", NULL);
+        int64_t after = monotonic_ns();
         reply_t r = inspect(h);
         EXPECT(r, num(&r, "result.timing.steps") == i + 1);
         seen[i] = num(&r, "result.timing.last_step_ns");
@@ -3645,6 +3665,12 @@ static void test_step_timing(void)
         if (seen[i] < want || seen[i] >= want + TM_SLACK_NS)
             FAIL("step %d: last_step_ns %lld, expected [%lld, %lld)", i + 1, (long long)seen[i],
                  (long long)want, (long long)(want + TM_SLACK_NS));
+        /* The step's monotonic bounds lie within the tick request and contain its guarded run. */
+        int64_t start = num(&r, "result.timing.last_step_start_ns");
+        int64_t end = num(&r, "result.timing.last_step_end_ns");
+        EXPECT(r, before <= start && start <= end && end <= after && end - start >= seen[i] &&
+                  start >= previous_end);
+        previous_end = end;
         drop(&r);
         if (seen[i] > max) max = seen[i];
         total += seen[i];

@@ -59,7 +59,17 @@ pub(super) fn derive(ctx: &mut Ctx, base: &Live, edited: &ProgramIr, migrate: Op
         Some(path) => migrations::load(path, &base.cell_name, &base.ir_hash, inputs)?,
         None => Vec::new(),
     };
-    let DerivedPatch { patch, changed, added, removed } = derive_patch(&base.ir, edited, &blocks).map_err(|ds| {
+    derive_with_migrations(ctx, base, edited, &blocks, label, extra_grants)
+}
+
+pub(super) fn migration_from_bytes(source: &[u8], path: &str, base: &Live) -> Result<Vec<al_syntax::PatchItem>, Failure> {
+    migrations::parse(source, path, &base.cell_name, &base.ir_hash)
+}
+
+pub(super) fn derive_with_migrations(ctx: &mut Ctx, base: &Live, edited: &ProgramIr, blocks: &[al_syntax::PatchItem],
+    label: &str, extra_grants: &[String],
+) -> Result<Derivation, Failure> {
+    let DerivedPatch { patch, changed, added, removed } = derive_patch(&base.ir, edited, blocks).map_err(|ds| {
         ctx.extend(ds);
         Failure::diagnostics(&ctx.diagnostics)
     })?;

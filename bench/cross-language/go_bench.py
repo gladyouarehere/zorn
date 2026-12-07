@@ -7,7 +7,7 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
-SOURCES = ("runner.go", "kernels.go", "nbody.go", "storage.go", "towers.go", "list.go", "word_count.go", "http.go")
+SOURCES = ("runner.go", "kernels.go", "nbody.go", "storage.go", "towers.go", "list.go", "word_count.go", "http.go", "bounce.go")
 FLAGS = ["-trimpath", "-buildvcs=false"]
 RSS_MARKER = "__AL_PEAK_RSS_KIB__="
 
