@@ -564,7 +564,8 @@ checks complete visitation orders and collects time, hardware counters and
 peak RSS.
 
 A recorded comparison on 7 December 2026 used CPU 0 of an Intel Core Ultra 7
-255H in the shared container, with 18 balanced rounds per case. AC was offline;
+255H in the shared container at revision `5b256eb`, before the later Netty HTTP
+addition to the image. It used 18 balanced rounds per case. AC was offline;
 the governor was `powersave` and the energy preference `performance`. The core
 was pinned but not isolated from other work. Each A* sample also checked the
 complete reconstructed path. The table shows median wall time in milliseconds
