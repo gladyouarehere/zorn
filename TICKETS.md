@@ -32,14 +32,13 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | al-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
 | [tk-54fc62](.tickets/tk-54fc62.md) | open | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-46e519](.tickets/tk-46e519.md) | open | medium | bug | Make isolated audio playback sink setup resilient to asynchronous readiness |  |
-| [tk-2ac910](.tickets/tk-2ac910.md) | open | medium | bug | Distinguish malformed-frame rejection timeouts from acceptance in the render test |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-5da729](.tickets/tk-5da729.md) | open | medium | bug | Make test&#95;timed&#95;process&#95;reaps&#95;timed&#95;out&#95;child independent of the child's startup time |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-dabdbc](.tickets/tk-dabdbc.md) | open | medium | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
-| [tk-888264](.tickets/tk-888264.md) | open | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-329396](.tickets/tk-329396.md) | open | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
 | [tk-98f75a](.tickets/tk-98f75a.md) | open | medium | bug | process broker refuses starts and loses child exit statuses (-EBUSY/-ECONNRESET/-EPIPE) under rapid start/reap |  |
+| [tk-bb8995](.tickets/tk-bb8995.md) | open | medium | bug | al&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-76484b](.tickets/tk-76484b.md) | open | low | bug | Wire 3 managed build test can miss its 10 s build-job wall deadline on a loaded host |  |
@@ -387,6 +386,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-9c7165](.tickets/tk-9c7165.md) | done | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
 | [tk-4d8092](.tickets/tk-4d8092.md) | done | medium | bug | Correct inherited RSS high-water mark in the existing Java benchmark |  |
 | [tk-63436d](.tickets/tk-63436d.md) | done | medium | task | Run cross-language benchmark verification in a shared Docker image without skips |  |
+| [tk-2ac910](.tickets/tk-2ac910.md) | done | medium | bug | Distinguish malformed-frame rejection timeouts from acceptance in the render test |  |
+| [tk-888264](.tickets/tk-888264.md) | cancelled | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-6b3944](.tickets/tk-6b3944.md) | done | medium | bug | al-codegen-c: E&#95;CC&#95;FAILED 'no stack-usage entry' for a GCC .constprop.isra clone of a checked function |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |

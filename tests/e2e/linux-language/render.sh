@@ -215,29 +215,93 @@ e2e_stop "$E2E_ID"
 
 # The provider validates packets independently of the trusted host bridge. These are the
 # single-packet frames of protocol 1, which the provider refuses at the open with a terminal
-# EPROTO event (protocol 2 frame checks: frame-transport.sh). Closing with the frame packet
-# still unread resets the connection instead of a plain end of stream.
-python3 - "$AGENTLANG_WINDOW_SOCKET" <<'PY' || e2e_fail 'malformed frame packet accepted'
-import errno, socket, struct, sys
+# EPROTO event (protocol 2 frame checks: frame-transport.sh). The provider may close before the
+# frame packet is sent (EPIPE) or with it unread (the next recv reports ECONNRESET once); the
+# queued event is still read after either. Unread bytes in our send queue (SIOCOUTQ) tell a
+# provider that never got to the packet (timeout) from one that consumed it and stayed silent.
+python3 - "$AGENTLANG_WINDOW_SOCKET" 30 2>"$E2E_TMP/malformed.log" <<'PY' ||
+import errno, fcntl, socket, struct, sys, termios, time
+path, limit = sys.argv[1], float(sys.argv[2])
+EPROTO_EVENT = (5, errno.EPROTO, 0)
+
+def unread(sock):
+    return struct.unpack('i', fcntl.ioctl(sock.fileno(), termios.TIOCOUTQ, bytes(4)))[0]
+
+def check(packet):
+    """Returns None, or (category, detail) with category timeout, provider or accepted."""
+    deadline = time.monotonic() + limit
+    events, errors, ended = [], [], False
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    try:
+        sock.settimeout(limit)
+        try:
+            sock.connect(path)
+            sock.sendall(struct.pack('=III', 0, 32, 32))
+        except TimeoutError:
+            return 'timeout', f'connect and open not accepted within {limit:g} s'
+        except OSError as e:
+            return 'provider', f'open failed: {e!r}'
+        try:
+            sock.sendall(packet)
+        except (BrokenPipeError, ConnectionResetError) as e:
+            errors.append(type(e).__name__)
+        while len(errors) <= 3:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            sock.settimeout(remaining)
+            try:
+                data = sock.recv(256)
+            except (BrokenPipeError, ConnectionResetError) as e:
+                errors.append(type(e).__name__)
+                continue
+            except TimeoutError:
+                break
+            except OSError as e:
+                return 'provider', f'recv failed: {e!r}, events {events}'
+            if not data:
+                ended = True
+                break
+            if len(data) != 12:
+                return 'provider', f'malformed event {data[:16]!r}, events {events}'
+            events.append(struct.unpack('=III', data))
+        left = None if ended else unread(sock)
+    finally:
+        sock.close()
+    state = f'events {events}, socket errors {errors}'
+    if any(kind != 5 for kind, _, _ in events):
+        return 'accepted', f'provider answered with window events: {state}'
+    if ended:
+        if events == [EPROTO_EVENT]:
+            return None
+        return 'provider', f'provider closed without a lone terminal EPROTO: {state}'
+    if events:
+        return 'provider', f'provider kept the connection open after its terminal event: {state}'
+    if len(errors) > 3:
+        return 'provider', f'repeated socket errors without end of stream: {state}'
+    if left == 0:
+        return 'accepted', f'provider consumed the packet and kept the connection open for {limit:g} s: {state}'
+    return 'timeout', f'no response within {limit:g} s, {left} bytes still unread by the provider: {state}'
+
 for packet in (b'\x06', struct.pack('=III', 6, 0, 2),
                struct.pack('=III', 6, 129, 1) + bytes(516),
                struct.pack('=III', 6, 2, 2) + bytes(15),
                struct.pack('=III', 6, 1, 1) + bytes(5)):
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-    sock.settimeout(8)
-    sock.connect(sys.argv[1])
-    sock.sendall(struct.pack('=III', 0, 32, 32))
-    events = []
-    try:
-        sock.sendall(packet)
-        while data := sock.recv(256):
-            events.append(struct.unpack('=III', data))
-    except (BrokenPipeError, ConnectionResetError):
-        pass
-    sock.close()
-    if (5, errno.EPROTO, 0) not in events:
-        sys.exit(f'no terminal EPROTO for {packet[:16]!r}: {events}')
+    failure = check(packet)
+    if failure:
+        category, detail = failure
+        print(f'{category}: {packet[:16]!r}: {detail}', file=sys.stderr)
+        sys.exit(1)
 PY
+{
+    detail=$(cat "$E2E_TMP/malformed.log")
+    case $detail in
+        accepted:*) e2e_fail "malformed frame packet accepted${detail#accepted}";;
+        timeout:*) e2e_fail "timed out waiting for the malformed-packet rejection${detail#timeout}";;
+        provider:*) e2e_fail "window provider failed the malformed-packet check${detail#provider}";;
+        *) e2e_fail "malformed-packet check failed: $detail";;
+    esac
+}
 
 e2e_assert_clean
 echo 'PASS render: native 4K, 8K and wide RGBA pixels, resize redraw, live edit, backend refusal, validation and backpressure'
