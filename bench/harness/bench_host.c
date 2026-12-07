@@ -1,6 +1,6 @@
 /* bench_host: the in-process measurement harness of the steady-state benchmarks (tk-fe5ae0).
  *
- *   bench_host step  CELL.so --steps N --samples K [--warmup W] [--validate V] [--size N]
+ *   bench_host step  CELL.so --steps N --samples K [--warmup W] [--validate V] [--post-validate P] [--size N]
  *   bench_host domain CELL.so --steps N --samples K [--warmup W] [--validate V]
  *   bench_host ref   REF.so  --steps N --samples K [--warmup W] [--validate V] [--size N]
  *   bench_host guard CELL.so --calls N --samples K [--freq-file PATH]
@@ -14,6 +14,7 @@
  *        (default 3) and reads the state field "checksum" (u64 or f64): that is the validated
  *        "result". Then W warm-up steps and K samples of N steps, each step called through
  *        al_guard_run with no deadline, exactly as the host's hot path (DESIGN.md §7.2).
+ *        P further untimed steps can inspect the resulting state after measurement.
  * domain: like step, but create and initialize a fresh domain for each invocation and
  *         destroy it inside the timer. The checksum is read before destroying the domain.
  * ref:   the same protocol for a hand-written C reference (bench/ref/bench_ref.h), whose
@@ -72,7 +73,7 @@ static int open_user_cycles(void)
 
 typedef struct {
     const char *mode, *so_path, *freq_file;
-    unsigned long steps, samples, warmup, validate, runs;
+    unsigned long steps, samples, warmup, validate, post_validate, runs;
     uint32_t input_size;
     bool has_size;
     bool has_oracle;
@@ -488,6 +489,8 @@ static void cell_mode(bench_t *b, al_guard_t *g)
         return;
     }
     time_steps(b, g);
+    for (unsigned long v = 0; !b->error && v < b->post_validate; v++)
+        if (!guarded(b, g, call_step, "post-validation step")) return;
     if (!b->error) cell_result(b, b->result_final, sizeof b->result_final);
 }
 
@@ -580,7 +583,7 @@ static void print_ns(const double *v, size_t n)
 int main(int argc, char **argv)
 {
     static const char usage[] = "bench_host step|domain|ref|guard|clone SO [--steps N] [--calls N] [--samples K] "
-                                "[--warmup W] [--validate V] [--runs R] [--freq-file PATH] [--size N] "
+                                "[--warmup W] [--validate V] [--post-validate P] [--runs R] [--freq-file PATH] [--size N] "
                                 "[--expect-f64 EXPECTED TOLERANCE]";
     bench_t b = {.steps = 10, .samples = 5, .warmup = 2, .validate = 3, .runs = 5, .invariant = -1};
     if (argc < 3) return fail("usage", usage);
@@ -617,6 +620,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--samples")) b.samples = v;
         else if (!strcmp(a, "--warmup")) b.warmup = v;
         else if (!strcmp(a, "--validate")) b.validate = v;
+        else if (!strcmp(a, "--post-validate")) b.post_validate = v;
         else if (!strcmp(a, "--runs")) b.runs = v;
         else return fail("usage", a);
     }
@@ -624,6 +628,7 @@ int main(int argc, char **argv)
     if (!is_ref && !is_clone && strcmp(b.mode, "step") && strcmp(b.mode, "domain") &&
         strcmp(b.mode, "guard")) return fail("usage", usage);
     if (b.has_size && strcmp(b.mode, "step") && !is_ref) return fail("usage", "--size requires step or ref");
+    if (b.post_validate && strcmp(b.mode, "step")) return fail("usage", "--post-validate requires step");
     if (b.has_oracle && ((strcmp(b.mode, "step") && !is_ref) || !b.validate || b.steps != 1))
         return fail("usage", "--expect-f64 requires step or ref, validation, and --steps 1");
     if (!b.steps || !b.samples || !b.runs || (!strcmp(b.mode, "domain") && !b.validate))
