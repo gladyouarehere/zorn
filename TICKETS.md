@@ -45,11 +45,9 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6d2550](.tickets/tk-6d2550.md) | open | high | task | Package and rebuild large authoring projects offline with no second size ceiling |  |
 | [tk-8484f2](.tickets/tk-8484f2.md) | open | high | task | Build and live-apply projects larger than 8 MiB across many members and libraries |  |
 | [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
-| [tk-c257c8](.tickets/tk-c257c8.md) | open | high | task | Specify streaming large managed programs without unbounded control messages |  |
 | [tk-f54f67](.tickets/tk-f54f67.md) | open | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
 | [tk-390235](.tickets/tk-390235.md) | open | high | task | Build a deterministic artifact index of symbols, property owners and reverse references |  |
 | [tk-5575b0](.tickets/tk-5575b0.md) | open | high | task | Reuse unaffected type and verifier results without weakening whole-program checks |  |
-| [tk-7b7659](.tickets/tk-7b7659.md) | open | high | task | Admit generation-scoped source slices and frame-to-property lookup for agents |  |
 | [tk-8cef43](.tickets/tk-8cef43.md) | open | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
 | [tk-a7f6cc](.tickets/tk-a7f6cc.md) | open | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
 | [tk-b770bc](.tickets/tk-b770bc.md) | open | high | task | Query running definitions and reference slices without transferring the full program |  |
@@ -63,13 +61,9 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
 | [tk-89eb7d](.tickets/tk-89eb7d.md) | open | medium | task | Compare binary I/O and text processing across languages on a shared corpus |  |
-| [tk-b8d307](.tickets/tk-b8d307.md) | open | medium | task | Attribute the gaps in the Sieve, Queens and Mandelbrot comparisons |  |
 | [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
-| [tk-195677](.tickets/tk-195677.md) | open | medium | task | Port AWFY Havlak macro-benchmark (CFG loop recognition) across languages |  |
 | [tk-37f6ce](.tickets/tk-37f6ce.md) | open | medium | task | Port AWFY CD macro-benchmark (aircraft collision detector with red-black tree) |  |
-| [tk-3f13e8](.tickets/tk-3f13e8.md) | open | medium | task | Port AWFY Permute benchmark across agentlang and reference languages |  |
 | [tk-46066e](.tickets/tk-46066e.md) | open | medium | task | Add LuaJIT, Lua, PyPy, and Ruby (YJIT) runners to cross-language benchmarks |  |
-| [tk-70baf6](.tickets/tk-70baf6.md) | open | medium | task | Port AWFY DeltaBlue macro-benchmark (incremental constraint solver) across languages |  |
 | [tk-9710d2](.tickets/tk-9710d2.md) | open | medium | task | Add cross-language cold startup, binary size, and compile-time benchmark suite |  |
 | [tk-a8f435](.tickets/tk-a8f435.md) | open | medium | task | Port AWFY Bounce benchmark (100 bouncing balls) across languages |  |
 | [tk-d7ba4f](.tickets/tk-d7ba4f.md) | open | medium | improvement | Add Linux perf&#95;event&#95;open hardware PMU counters to bench&#95;host and cross-language runner |  |
@@ -253,6 +247,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-16ab53](.tickets/tk-16ab53.md) | done | high | task | Add Java (OpenJDK/HotSpot) runner to cross-language benchmark harness |  |
 | [tk-23674d](.tickets/tk-23674d.md) | done | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
 | [tk-3ea687](.tickets/tk-3ea687.md) | done | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
+| [tk-c257c8](.tickets/tk-c257c8.md) | done | high | task | Specify streaming large managed programs without unbounded control messages |  |
+| [tk-7b7659](.tickets/tk-7b7659.md) | done | high | task | Admit generation-scoped source slices and frame-to-property lookup for agents |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
@@ -368,6 +364,10 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-2299cb](.tickets/tk-2299cb.md) | done | medium | bug | linux-language guide.sh fails make test without Xvfb instead of skipping |  |
 | [tk-dde641](.tickets/tk-dde641.md) | done | medium | bug | Game input-to-visible tail reaches &#126;65 ms under concurrent load and can miss the 50 ms p95 budget |  |
 | [tk-3cf5ae](.tickets/tk-3cf5ae.md) | cancelled | medium | idea | Explain generated declarations at their source before a live edit |  |
+| [tk-b8d307](.tickets/tk-b8d307.md) | done | medium | task | Attribute the gaps in the Sieve, Queens and Mandelbrot comparisons |  |
+| [tk-195677](.tickets/tk-195677.md) | done | medium | task | Port AWFY Havlak macro-benchmark (CFG loop recognition) across languages |  |
+| [tk-3f13e8](.tickets/tk-3f13e8.md) | done | medium | task | Port AWFY Permute benchmark across agentlang and reference languages |  |
+| [tk-70baf6](.tickets/tk-70baf6.md) | done | medium | task | Port AWFY DeltaBlue macro-benchmark (incremental constraint solver) across languages |  |
 | [tk-63436d](.tickets/tk-63436d.md) | done | medium | task | Run cross-language benchmark verification in a shared Docker image without skips |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
