@@ -33,9 +33,9 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-061460](.tickets/tk-061460.md) | open | high | bug | Verify rebuilt ir&#95;hash and bundle&#95;hash against package.json on package rebuild and agentlang run |  |
 | [tk-2e192e](.tickets/tk-2e192e.md) | open | high | task | Admit resource-based project and package input sizes instead of format-wide caps |  |
 | [tk-45b545](.tickets/tk-45b545.md) | done | high | task | Transfer generation-pinned source and candidate blobs in bounded managed frames |  |
+| [tk-857884](.tickets/tk-857884.md) | done | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-6d2550](.tickets/tk-6d2550.md) | open | high | task | Package and rebuild large authoring projects offline with no second size ceiling |  |
 | [tk-8484f2](.tickets/tk-8484f2.md) | open | high | task | Build and live-apply projects larger than 8 MiB across many members and libraries |  |
-| [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-f54f67](.tickets/tk-f54f67.md) | done | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
