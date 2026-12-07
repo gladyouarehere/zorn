@@ -152,7 +152,7 @@ class NativeBenchmarkTests(unittest.TestCase):
 class RunnerReportTests(unittest.TestCase):
     def test_report_contains_same_compiler_ratios(self):
         compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
-        rounds = 3 * len(compilers) + 4 + len(runner.ZIG_MODES)
+        rounds = 3 * len(compilers) + 5 + len(runner.ZIG_MODES)
         java = all(runner.java_tools().values())
         if java:
             rounds += 2  # upstream and matched
@@ -176,6 +176,9 @@ class RunnerReportTests(unittest.TestCase):
             report = json.loads(stdout.getvalue())
         finally:
             os.sched_setaffinity(0, affinity)
+        self.assertEqual(report["go"]["goarch"], runner.output("go", "env", "GOARCH"))
+        self.assertGreater(report["go"]["build_ns"], 0)
+        self.assertGreater(report["go"]["binary_bytes"], 0)
         for name in sizes:
             workload = report["workloads"][name]
             self.assertEqual(set(workload["scripts"]), set(script_languages))
@@ -184,6 +187,14 @@ class RunnerReportTests(unittest.TestCase):
                 self.assertGreater(workload["scripts"][label]["peak_rss_kib"]["min"], 0)
             for position in range(rounds):
                 self.assertEqual(len({order[position] for order in workload["order"]}), rounds)
+            self.assertEqual(len(workload["go"]["runs"]), rounds)
+            for position in range(rounds):
+                self.assertEqual(sum(order[position] == "Go" for order in workload["order"]), 1)
+            for sample in workload["go"]["runs"]:
+                self.assertGreater(sample["cold_startup_ns"], 0)
+                self.assertGreaterEqual(sample["cold_process_ns"], sample["cold_startup_ns"])
+                self.assertGreater(sample["peak_rss_kib"], 0)
+                self.assertIn("total_alloc_bytes", sample["memstats"])
             if java:
                 for variant in ("Java (upstream)", "Java (matched)"):
                     self.assertEqual(len(workload["java"][variant]["runs"]), rounds)

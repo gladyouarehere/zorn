@@ -1,8 +1,8 @@
 # Are We Fast Yet? source notices
 
-The Agentlang, C, Go, Rust and Zig ports in this directory follow revision `715573ac44d59a449eea593ceb3709fcb6b0cbf1` of [Are We Fast Yet?](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1).
+The Agentlang, C, C++, Go, Rust and Zig ports in this directory follow revision `715573ac44d59a449eea593ceb3709fcb6b0cbf1` of [Are We Fast Yet?](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1).
 
-## Sieve, Queens and Storage
+## Sieve, Queens, Storage and Towers
 
 This code is based on the SOM class library.
 
