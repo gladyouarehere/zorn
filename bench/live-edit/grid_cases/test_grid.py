@@ -3,15 +3,17 @@ import unittest
 
 import score
 from grid_baseline import MS, Reading
-from grid_cases.grader import (EDITED, ORIGINAL, PARTIAL, PROTECTED, TONE, WRONG,
+from grid_cases.grader import (EDITED, ORIGINAL, PARTIAL, PROTECTED, SCANS, TONE, WRONG,
                                Grader, advance, half_volume, make_frame)
 
 
 class OracleTests(unittest.TestCase):
     def reading(self, player=(2, 6), points=0, frame=None, pcm=b"", tone=TONE, key=None):
         state = dict(player=dict(zip(("x", "y"), player)), score=points, input_count=0,
-                     tone=dict(len=len(tone), hex=tone.hex()))
-        return Reading(0, 0, 0, {}, state, frame or make_frame(player, points), pcm, key)
+                     tone=dict(len=len(tone), hex=tone.hex()),
+                     last_key=SCANS[key] if key else 0, display_error=0, sound_error=0, closed=False)
+        state["input_count"] = int(bool(key))
+        return Reading(0, 0, 0, {}, state, frame or make_frame(player, points), pcm, ((0, key),) if key else ())
 
     def test_wall_masks_only_wall_tiles(self):
         initial = self.reading()
@@ -32,20 +34,20 @@ class OracleTests(unittest.TestCase):
         initial = self.reading()
         self.assertEqual(grader.observe(
             self.reading(frame=make_frame((2, 6), 0, "8b4513")), initial, True), (PARTIAL, True))
-        grader.player = (4, 6)
+        grader.player = grader.original_player = (4, 6)
         picked = self.reading((5, 6), 1, pcm=TONE * 4, key="Right")
         purple = self.reading((5, 6), 1, make_frame((5, 6), 1, "800080"), TONE * 4, key="Right")
         self.assertEqual(grader.observe(purple, picked, True), (EDITED, True))
 
     def test_audio_needs_real_changed_pcm(self):
         grader = Grader(dict(channel="audio"))
-        grader.player = (4, 6)
+        grader.player = grader.original_player = (4, 6)
         quiet = half_volume(TONE)
         baseline = self.reading((5, 6), 1, pcm=TONE * 4, key="Right")
         actual = self.reading((5, 6), 1, pcm=quiet * 4, tone=quiet, key="Right")
         self.assertEqual(grader.observe(actual, baseline, True), (EDITED, True))
         grader = Grader(dict(channel="audio"))
-        grader.player = (4, 6)
+        grader.player = grader.original_player = (4, 6)
         actual.pcm = baseline.pcm
         self.assertEqual(grader.observe(actual, baseline, True), (ORIGINAL, False))
         self.assertEqual(struct.unpack("<hh", half_volume(struct.pack("<hh", -5, 5))), (-2, 2))

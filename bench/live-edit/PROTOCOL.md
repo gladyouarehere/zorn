@@ -197,7 +197,12 @@ the sound provider's PCM capture mode. The X11 helper sends actual keys on
 scheduled ticks and reads the original provider window. The observer joins
 frames, PCM and state to corresponding ticks and checks the host start time,
 window ID, provider workers, resource handles and capture inode throughout the
-trial. It gives the asynchronous framebuffer up to 60 ms to catch up with the
+trial. Input is sent when its scheduled tick is first observed. The observer
+records coherent samples at matching counterfactual ticks and requires at least
+90% matched tick coverage. It can skip a frame whose read crosses a tick. The
+first qualifying effect still needs a matching counterfactual tick, and a
+missing input or a stall fails grading. It gives the asynchronous framebuffer
+up to 60 ms to catch up with the
 tick's submitted pixels. Grading uses the captured X11 pixels. It checks every
 tile and latches protected-output violations. The scoring tone may arrive in
 several packets over several ticks, so the oracle checks exact PCM prefixes

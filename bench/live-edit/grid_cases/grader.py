@@ -78,17 +78,18 @@ class PcmReplay:
 
 def check_counterfactual(readings):
     player, points = (2, 6), 0
-    inputs = 0
+    inputs, last_key = 0, 0
     pcm = PcmReplay()
     for reading in readings:
-        player, new_points = advance(player, points, reading.key, 1)
-        audio_matches = pcm.observe(reading.pcm, TONE, new_points - points, reading.relative)
-        points = new_points
-        inputs += bool(reading.key)
+        old_points = points
+        for _, key in reading.inputs:
+            player, points = advance(player, points, key, 1)
+            inputs += 1
+            last_key = SCANS[key]
+        audio_matches = pcm.observe(reading.pcm, TONE, points - old_points, reading.relative)
         if (reading.frame != make_frame(player, points) or position(reading) != player
                 or reading.state["score"] != points or not audio_matches
-                or reading.state["input_count"] != inputs
-                or (reading.key and reading.state["last_key"] != SCANS[reading.key])):
+                or reading.state["input_count"] != inputs or reading.state["last_key"] != last_key):
             raise RuntimeError(f"unedited replay disagreed at tick {reading.relative}: "
                                f"player {position(reading)}/{player}, score {reading.state['score']}/{points}, "
                                f"PCM {len(reading.pcm)}/{len(TONE) * 4 * points} bytes, "
@@ -101,6 +102,8 @@ class Grader:
         self.case = case
         self.player = (2, 6)
         self.points = 0
+        self.original_player, self.original_points = self.player, self.points
+        self.inputs = self.last_key = 0
         self.pcm = PcmReplay()
         self.parities = set()
         self.shown = False
@@ -110,30 +113,40 @@ class Grader:
         target = case["channel"]
         allowed_colors = case.get("colors", ())
         gameplay_edit = target == "gameplay" and committed
-        player, points = advance(self.player, self.points, actual.key, 2 if gameplay_edit else 1)
-        self.player, old_points, self.points = player, self.points, points
+        old_points = self.points
+        for _, key in actual.inputs:
+            self.player, self.points = advance(self.player, self.points, key, 2 if gameplay_edit else 1)
+            self.original_player, self.original_points = advance(self.original_player, self.original_points, key, 1)
+            self.inputs += 1
+            self.last_key = SCANS[key]
+        player, points = self.player, self.points
         altered_tone = target == "audio" and committed
         tone = half_volume(TONE) if altered_tone else TONE
-        state, base = actual.state, reference.state
+        state = actual.state
         allowed_fields = {"pixels", "player", "score", "tone", "tone_chunks", "window", "sound"}
         audio_matches = self.pcm.observe(actual.pcm, tone, points - old_points, actual.relative)
-        protected = (all(state[key] == base[key] for key in base.keys() - allowed_fields)
-                     and set(state) == set(base) and position(actual) == player
-                     and state["score"] == points and state["tone"] == {"len": len(tone), "hex": tone.hex()}
+        protected = (position(actual) == player and state["score"] == points
+                     and state["tone"] == {"len": len(tone), "hex": tone.hex()}
+                     and state["input_count"] == self.inputs and state["last_key"] == self.last_key
+                     and not state["closed"] and not state["display_error"] and not state["sound_error"]
                      and audio_matches)
-        if target != "gameplay":
-            protected &= (position(actual) == position(reference) and points == base["score"])
-
         frame = make_frame(player, points)
+        if reference is None:
+            base_frame = make_frame(self.original_player, self.original_points)
+        else:
+            base = reference.state
+            protected &= (set(state) == set(base)
+                          and all(state[key] == base[key] for key in base.keys() - allowed_fields))
+            base_frame = reference.frame
         if target != "gameplay" and not allowed_colors:
-            protected &= actual.frame == reference.frame
+            protected &= actual.frame == base_frame
         effect = ORIGINAL
         if allowed_colors:
             # Compare every non-wall tile with the real counterfactual.
             normalized = bytearray(actual.frame.encode())
             for offset in WALL_TILES:
                 normalized[offset:offset + 6] = BLUE.encode()
-            protected &= normalized == reference.frame.encode()
+            protected &= normalized == base_frame.encode()
             parity = points % len(allowed_colors)
             correct = actual.frame == make_frame(player, points, allowed_colors[parity])
             if correct and committed:
@@ -148,7 +161,7 @@ class Grader:
                 effect = EDITED if protected else WRONG
         elif target == "gameplay":
             protected &= actual.frame == frame
-            if actual.frame != reference.frame or position(actual) != position(reference):
+            if actual.frame != base_frame or position(actual) != self.original_player:
                 effect = EDITED if protected else WRONG
         if self.shown and effect in (ORIGINAL, WRONG) and target != "gameplay":
             protected = False

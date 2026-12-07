@@ -21,7 +21,7 @@ import time
 import unittest
 
 import score
-from grid_cases.grader import EDITED, ORIGINAL, PROTECTED, WRONG, Grader, check_counterfactual
+from grid_cases.grader import EDITED, ORIGINAL, PARTIAL, PROTECTED, WRONG, Grader, check_counterfactual
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -31,6 +31,7 @@ GAME = "examples/grid-runner/game.al"
 BASE_REVISION = "9d85688a3d9928a954b86017df8c3eeef0cba6a5"
 X11 = ROOT / "tests/e2e/linux-language/game-x11.c"
 MS = 1_000_000
+MATCHED_TICK_PERCENT = 90
 
 
 def now():
@@ -168,6 +169,7 @@ wait "$xvfb_pid"
         stack.callback(self.x11.stdin.close)
         stack.callback(stop, self.x11)
         self.settings = settings
+        self.input_events = []
 
     def identity(self):
         return {
@@ -186,7 +188,7 @@ wait "$xvfb_pid"
             raise RuntimeError("original X11 window did not yield a uniform frame or accept input")
         return result
 
-    def probe(self, tick, info, relative, key):
+    def probe(self, tick, info, relative, inputs):
         state = self.host.call("state", limit=768)["value"]
         state["tone"] = self.host.call("state", path="tone", limit=4096)["value"]
         # The provider consumes a queued presentation asynchronously. A short
@@ -204,15 +206,13 @@ wait "$xvfb_pid"
         final = self.host.call("inspect", brief=True)
         if final["tick"] != tick or final["generation"] != info["generation"] or (
                 final["history"]["last_seq"] != info["history"]["last_seq"]):
-            # The edit raced this observation. Retry the same tick using the
-            # newly published state. Advancing past it is a coverage failure.
+            # The host advanced during the read. Keep only coherent samples.
             return None
-        return Reading(relative, tick, at, final, state, frame, pcm, key)
+        return Reading(relative, tick, at, final, state, frame, pcm, inputs)
 
     def play(self, replay, count, on_start=None, timed_out=None):
         keys = dict(replay)
-        previous = None
-        anchor = None
+        previous_tick = anchor = None
         last_tick = now()
         stalled = False
         stalls = dropped = 0
@@ -232,32 +232,37 @@ wait "$xvfb_pid"
             if info["status"] != "running":
                 raise RuntimeError(f"expected advancing ticks, got {info['status']}")
             tick = info["tick"]
-            if anchor is None:
-                anchor = tick + 1
+            relative = tick - anchor if anchor is not None else 0
             if now() - last_tick > self.settings["stall_ms"] * MS and not stalled:
                 stalls += 1
                 stalled = True
-            if tick < anchor or tick == previous:
+            if tick != previous_tick:
+                last_tick, stalled = now(), False
+                previous_tick = tick
+                # Deliver input when this tick first advances, before a slow
+                # X11 read can take the observation across another tick.
+                if relative in keys:
+                    if self.x11_call(f"key {keys[relative]}") != "ok":
+                        raise RuntimeError("X11 keyboard delivery failed")
+                    self.input_events.append(dict(tick=tick, relative=relative, key=keys[relative], at_ns=now()))
+            if readings and tick == readings[-1].tick:
                 time.sleep(self.settings["poll_ms"] / 1000)
                 continue
-            relative = tick - anchor
-            if (previous is None and relative) or (previous is not None and tick != previous + 1):
-                raise RuntimeError(f"missed a tick of observation at relative tick {relative}")
-            reading = self.probe(tick, info, relative, keys.get(relative - 1))
+            previous = readings[-1].relative if readings else 0
+            inputs = tuple((index + 1, keys[index]) for index in range(previous, relative) if index in keys)
+            reading = self.probe(tick, info, relative, inputs)
             if not reading:
                 continue
-            previous = tick
-            last_tick, stalled = now(), False
             if readings:
                 delivered = reading.state["input_count"] - readings[-1].state["input_count"]
-                dropped += abs(bool(reading.key) - delivered)
+                dropped += abs(len(inputs) - delivered)
+            else:
+                anchor = tick
+                if on_start:
+                    on_start(reading)
             readings.append(reading)
-            if on_start and relative == 0:
-                on_start(reading)
             if relative >= count or (timed_out and timed_out(reading.at)):
                 return readings, stalls, dropped, restarts
-            if relative in keys and self.x11_call(f"key {keys[relative]}") != "ok":
-                raise RuntimeError("X11 keyboard delivery failed")
         raise RuntimeError(f"observer lost tick coverage or original session: {restarts}")
 
 
@@ -270,13 +275,13 @@ class Reading:
     state: dict
     frame: str
     pcm: bytes
-    key: str | None
+    inputs: tuple[tuple[int, str], ...]
 
     def evidence(self):
         # The full PCM stream is retained once in the corresponding .pcm file.
         return dict(relative=self.relative, tick=self.tick, observed_ns=self.at,
                     generation=self.info["generation"], ir_hash=self.info["ir_hash"],
-                    history_seq=self.info["history"]["last_seq"], key=self.key, frame=self.frame,
+                    history_seq=self.info["history"]["last_seq"], inputs=self.inputs, frame=self.frame,
                     state=self.state, pcm_bytes=len(self.pcm), pcm_sha256=digest(self.pcm))
 
 
@@ -457,6 +462,7 @@ def prepare(work, output, cases, requests):
     settings = {key: value for key, value in cases.items() if key.endswith("_ms")}
     settings.update(probation_ticks=0, snapshot="full", dt="nominal", capture="Xvfb 640x480x24; S16LE stereo",
                     peak_rss_scope="original host VmHWM", base_revision=BASE_REVISION,
+                    matched_tick_percent=MATCHED_TICK_PERCENT,
                     base_sha256=digest(game_file.read_bytes()),
                     compiler_version=checked([*cc, "--version"]).decode().splitlines()[0],
                     binaries={path.name: digest(path.read_bytes()) for path in
@@ -538,11 +544,20 @@ def make_sample(trial, case, game, editor, reads, references, stalls, dropped, r
     protected_changes = int(not integrity) + dropped + stalls
     grader = Grader(case)
     normalized = []
-    for actual, reference in zip(reads, references[:len(reads)], strict=True):
-        if actual.relative != reference.relative:
-            raise RuntimeError("counterfactual tick mismatch")
+    reference_ticks = {reading.relative: reading for reading in references}
+    matched = sum(actual.relative in reference_ticks for actual in reads)
+    if matched * 100 < (reads[-1].relative + 1) * MATCHED_TICK_PERCENT:
+        raise RuntimeError(f"only {matched} matched tick observations through tick {reads[-1].relative}")
+    previously_committed = False
+    for actual in reads:
+        reference = reference_ticks.get(actual.relative)
         committed = commit is not None and actual.at >= commit
         effect, protected = grader.observe(actual, reference, committed)
+        if committed and not previously_committed and case["channel"] in ("audio", "gameplay"):
+            protected &= all(tick == actual.relative for tick, _ in actual.inputs)
+        previously_committed = committed
+        if reference is None and effect == EDITED:
+            effect = PARTIAL
         for key in ("sound", "window"):
             protected &= actual.state[key] == reads[0].state[key]
         protected_changes += not protected
@@ -589,7 +604,7 @@ def capture_trial(work, folder, helper, settings, game_file, case, trial, reques
         first = next((tool for tool in editor.tools if tool["tool"] == "source"), None)
         discovery = editor.tools[1]["start_ns"] - first["end_ns"] if first and "end_ns" in first and len(editor.tools) > 1 else None
         write(folder / "runner.json", dict(session=game.session, tools=editor.tools, wire=proxy.events,
-                                            history=history, source_search_ns=discovery,
+                                            history=history, source_search_ns=discovery, input_events=game.input_events,
                                             failure=getattr(editor, "failure", None),
                                             stderr=getattr(editor, "stderr", "")))
         return sample
@@ -616,7 +631,7 @@ def smoke(work, output):
             check_counterfactual(readings)
             if name == "score" and readings[-1].state["score"] < 4:
                 raise RuntimeError("score replay must expose both parities again after the early pickups")
-            write(folder / "session.json", game.session)
+            write(folder / "session.json", dict(session=game.session, input_events=game.input_events))
             reference[name] = readings
     failures = {}
     for index, (case, trial) in enumerate(zip(cases["trials"], plan["trials"])):
