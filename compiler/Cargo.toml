@@ -5,6 +5,7 @@ members = [
     "crates/al-check",
     "crates/al-codegen-c",
     "crates/al-cli",
+    "crates/al-fuzz",
 ]
 resolver = "3"
 

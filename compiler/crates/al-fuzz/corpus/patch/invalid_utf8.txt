@@ -1,0 +1,2 @@
+code_only
+patch counter base #{{ir_hash}} { fn ÿ() -> void {} }
