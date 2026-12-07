@@ -79,6 +79,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
 
+# Run graph and pathfinding comparisons with hardware cache and branch counters
+./bench/docker/run.sh --cpu 5 --pmu -- \
+  python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters
+
 # Run sustained HTTP/1.1 load and tail latency across all implementations
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/http_load_bench.py --cpu 5 > http-load.json
