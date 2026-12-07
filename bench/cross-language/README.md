@@ -565,7 +565,8 @@ peak RSS.
 
 A recorded comparison on 7 December 2026 used CPU 0 of an Intel Core Ultra 7
 255H in the shared container at revision `5b256eb`, before the later Netty HTTP
-addition to the image. It used 18 balanced rounds per case. AC was offline;
+image addition and graph oracle import isolation. It used 18 balanced rounds
+per case. AC was offline;
 the governor was `powersave` and the energy preference `performance`. The core
 was pinned but not isolated from other work. Each A* sample also checked the
 complete reconstructed path. The table shows median wall time in milliseconds
@@ -666,3 +667,14 @@ requests in each of 232 supported tiers. The implementations ran once in a
 fixed order. The pinned CPU was not isolated, other host work was active, and
 the clients shared the CPU with the server; interpret the results accordingly.
 The recorded revision and source hashes identify the measured code.
+
+## Binary trees and DNA
+
+The [binary-trees, FASTA, and reverse-complement suite](benchgame_dna/README.md)
+compares fresh tree allocation and exact DNA output across agentlang, native
+languages, Java's G1GC/ZGC/SerialGC, Go, Node.js, and Python in the shared
+container.
+A one-round [verification run](benchgame-dna-verification-run.json) records
+all requested sizes, raw wall times, node throughput, process peak RSS, source
+hashes, and output digests; it is a smoke run, not a steady-state comparison.
+The CPU was not isolated, other work was active, and AC power was reported offline.

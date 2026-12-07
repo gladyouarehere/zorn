@@ -1,0 +1,1634 @@
+{
+  "benchmark": "Benchmarks Game trees and DNA",
+  "bundle": {
+    "build": {
+      "cc": "gcc 16.2.1",
+      "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+    },
+    "bundle_hash": "bf7a19684c0d0376ad7ebcc42e1013f9c83e12df62afd20029b81b5426fc477b",
+    "compiler_version": "0.6.0",
+    "ir_hash": "c9bfe6c4e098ccf1074051c44550443a175ae05595898bd08aa5bab741cb9cd6"
+  },
+  "cases": [
+    {
+      "expected": 8191,
+      "implementations": {
+        "C": [
+          {
+            "allocation_throughput_nodes_per_second": 33142979.92831355,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 2296,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 16558499
+          }
+        ],
+        "C++": [
+          {
+            "allocation_throughput_nodes_per_second": 29451600.400860924,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 4524,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 18633894
+          }
+        ],
+        "Go": [
+          {
+            "allocation_throughput_nodes_per_second": 35324806.601128444,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 6600,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 15535768
+          }
+        ],
+        "Java G1GC": [
+          {
+            "allocation_throughput_nodes_per_second": 10603192.059323994,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 44268,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 51757810
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "allocation_throughput_nodes_per_second": 11709326.100436898,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 41176,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 46868453
+          }
+        ],
+        "Java ZGC": [
+          {
+            "allocation_throughput_nodes_per_second": 9294321.968273595,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 53668,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 59046588
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "allocation_throughput_nodes_per_second": 9030426.19686164,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 58604,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 60772104
+          }
+        ],
+        "Python": [
+          {
+            "allocation_throughput_nodes_per_second": 4082636.129667079,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 10552,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 134422462
+          }
+        ],
+        "Rust": [
+          {
+            "allocation_throughput_nodes_per_second": 29680254.66270496,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 3108,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 18490340
+          }
+        ],
+        "Zig": [
+          {
+            "allocation_throughput_nodes_per_second": 30844462.409635738,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 3240,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 17792432
+          }
+        ],
+        "agentlang": [
+          {
+            "allocation_throughput_nodes_per_second": 16159925.89963825,
+            "checksum_per_tree": 8191,
+            "nodes": 548798,
+            "peak_rss_kib": 3144,
+            "short_lived_trees": 64,
+            "stretch_checksum": 16383,
+            "trees": 66,
+            "wall_ns": 33960428
+          }
+        ]
+      },
+      "iterations": 64,
+      "order": [
+        [
+          "agentlang",
+          "C",
+          "C++",
+          "Rust",
+          "Zig",
+          "Go",
+          "Java G1GC",
+          "Java ZGC",
+          "Java SerialGC",
+          "Node.js (V8)",
+          "Python"
+        ]
+      ],
+      "size": 12,
+      "size_unit": "depth",
+      "workload": "trees"
+    },
+    {
+      "expected": 16383,
+      "implementations": {
+        "C": [
+          {
+            "allocation_throughput_nodes_per_second": 34322826.81136613,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 2788,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 16706258
+          }
+        ],
+        "C++": [
+          {
+            "allocation_throughput_nodes_per_second": 29381814.425397594,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 5140,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 19515677
+          }
+        ],
+        "Go": [
+          {
+            "allocation_throughput_nodes_per_second": 31151130.89536725,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 6728,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 18407229
+          }
+        ],
+        "Java G1GC": [
+          {
+            "allocation_throughput_nodes_per_second": 11248305.39108138,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 44812,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 50977101
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "allocation_throughput_nodes_per_second": 12846090.87956358,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 41256,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 44636614
+          }
+        ],
+        "Java ZGC": [
+          {
+            "allocation_throughput_nodes_per_second": 9986271.893418092,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 54500,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 57419426
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "allocation_throughput_nodes_per_second": 9803145.69635209,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 62752,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 58492041
+          }
+        ],
+        "Python": [
+          {
+            "allocation_throughput_nodes_per_second": 3804142.577692281,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 10940,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 150731995
+          }
+        ],
+        "Rust": [
+          {
+            "allocation_throughput_nodes_per_second": 29234593.431054574,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 3628,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 19613955
+          }
+        ],
+        "Zig": [
+          {
+            "allocation_throughput_nodes_per_second": 30101722.704509117,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 3732,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 19048943
+          }
+        ],
+        "agentlang": [
+          {
+            "allocation_throughput_nodes_per_second": 18725335.286617257,
+            "checksum_per_tree": 16383,
+            "nodes": 573406,
+            "peak_rss_kib": 3636,
+            "short_lived_trees": 32,
+            "stretch_checksum": 32767,
+            "trees": 34,
+            "wall_ns": 30621935
+          }
+        ]
+      },
+      "iterations": 32,
+      "order": [
+        [
+          "C",
+          "C++",
+          "Rust",
+          "Zig",
+          "Go",
+          "Java G1GC",
+          "Java ZGC",
+          "Java SerialGC",
+          "Node.js (V8)",
+          "Python",
+          "agentlang"
+        ]
+      ],
+      "size": 13,
+      "size_unit": "depth",
+      "workload": "trees"
+    },
+    {
+      "expected": 32767,
+      "implementations": {
+        "C": [
+          {
+            "allocation_throughput_nodes_per_second": 32915736.47806473,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 3712,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 18914175
+          }
+        ],
+        "C++": [
+          {
+            "allocation_throughput_nodes_per_second": 29285250.58209571,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 6164,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 21258961
+          }
+        ],
+        "Go": [
+          {
+            "allocation_throughput_nodes_per_second": 27382773.545693427,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 7600,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 22735973
+          }
+        ],
+        "Java G1GC": [
+          {
+            "allocation_throughput_nodes_per_second": 11635644.678921385,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 45820,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 53505759
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "allocation_throughput_nodes_per_second": 13383663.110231364,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 41464,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 46517459
+          }
+        ],
+        "Java ZGC": [
+          {
+            "allocation_throughput_nodes_per_second": 10222077.924252914,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 55456,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 60904838
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "allocation_throughput_nodes_per_second": 9111236.007609854,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 65480,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 68330356
+          }
+        ],
+        "Python": [
+          {
+            "allocation_throughput_nodes_per_second": 3455426.4671634194,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 12852,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 180172840
+          }
+        ],
+        "Rust": [
+          {
+            "allocation_throughput_nodes_per_second": 28218820.391355995,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 4836,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 22062368
+          }
+        ],
+        "Zig": [
+          {
+            "allocation_throughput_nodes_per_second": 29460076.8293728,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 4816,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 21132803
+          }
+        ],
+        "agentlang": [
+          {
+            "allocation_throughput_nodes_per_second": 20326471.921182234,
+            "checksum_per_tree": 32767,
+            "nodes": 622574,
+            "peak_rss_kib": 4432,
+            "short_lived_trees": 16,
+            "stretch_checksum": 65535,
+            "trees": 18,
+            "wall_ns": 30628729
+          }
+        ]
+      },
+      "iterations": 16,
+      "order": [
+        [
+          "C++",
+          "Rust",
+          "Zig",
+          "Go",
+          "Java G1GC",
+          "Java ZGC",
+          "Java SerialGC",
+          "Node.js (V8)",
+          "Python",
+          "agentlang",
+          "C"
+        ]
+      ],
+      "size": 14,
+      "size_unit": "depth",
+      "workload": "trees"
+    },
+    {
+      "expected": 65535,
+      "implementations": {
+        "C": [
+          {
+            "allocation_throughput_nodes_per_second": 32210209.275254875,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 5936,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 22380668
+          }
+        ],
+        "C++": [
+          {
+            "allocation_throughput_nodes_per_second": 28605572.484849147,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 8104,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 25200894
+          }
+        ],
+        "Go": [
+          {
+            "allocation_throughput_nodes_per_second": 24444741.942064464,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 9800,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 29490432
+          }
+        ],
+        "Java G1GC": [
+          {
+            "allocation_throughput_nodes_per_second": 11974394.397236664,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 47888,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 60202293
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "allocation_throughput_nodes_per_second": 15234768.559949758,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 43280,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 47318474
+          }
+        ],
+        "Java ZGC": [
+          {
+            "allocation_throughput_nodes_per_second": 11693375.602460202,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 57924,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 61649093
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "allocation_throughput_nodes_per_second": 8214689.407945387,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 78036,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 87755722
+          }
+        ],
+        "Python": [
+          {
+            "allocation_throughput_nodes_per_second": 3106675.446488439,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 15548,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 232044194
+          }
+        ],
+        "Rust": [
+          {
+            "allocation_throughput_nodes_per_second": 27271263.931681678,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 6668,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 26433905
+          }
+        ],
+        "Zig": [
+          {
+            "allocation_throughput_nodes_per_second": 28780160.219456878,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 6880,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 25048019
+          }
+        ],
+        "agentlang": [
+          {
+            "allocation_throughput_nodes_per_second": 21764395.854497977,
+            "checksum_per_tree": 65535,
+            "nodes": 720886,
+            "peak_rss_kib": 6308,
+            "short_lived_trees": 8,
+            "stretch_checksum": 131071,
+            "trees": 10,
+            "wall_ns": 33122261
+          }
+        ]
+      },
+      "iterations": 8,
+      "order": [
+        [
+          "Rust",
+          "Zig",
+          "Go",
+          "Java G1GC",
+          "Java ZGC",
+          "Java SerialGC",
+          "Node.js (V8)",
+          "Python",
+          "agentlang",
+          "C",
+          "C++"
+        ]
+      ],
+      "size": 15,
+      "size_unit": "depth",
+      "workload": "trees"
+    },
+    {
+      "expected": 131071,
+      "implementations": {
+        "C": [
+          {
+            "allocation_throughput_nodes_per_second": 29343763.595507026,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 9852,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 31267223
+          }
+        ],
+        "C++": [
+          {
+            "allocation_throughput_nodes_per_second": 26317161.758335587,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 12316,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 34863106
+          }
+        ],
+        "Go": [
+          {
+            "allocation_throughput_nodes_per_second": 23333244.23871698,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 14536,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 39321493
+          }
+        ],
+        "Java G1GC": [
+          {
+            "allocation_throughput_nodes_per_second": 10666320.259480808,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 56480,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 86018231
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "allocation_throughput_nodes_per_second": 16525688.576961659,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 47264,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 55519502
+          }
+        ],
+        "Java ZGC": [
+          {
+            "allocation_throughput_nodes_per_second": 14248597.30212821,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 62480,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 64392163
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "allocation_throughput_nodes_per_second": 8698677.972513976,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 93268,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 105475568
+          }
+        ],
+        "Python": [
+          {
+            "allocation_throughput_nodes_per_second": 2514036.0652042255,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 22188,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 364950214
+          }
+        ],
+        "Rust": [
+          {
+            "allocation_throughput_nodes_per_second": 25644199.05710756,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 11056,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 35777994
+          }
+        ],
+        "Zig": [
+          {
+            "allocation_throughput_nodes_per_second": 26074173.013527337,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 10900,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 35188000
+          }
+        ],
+        "agentlang": [
+          {
+            "allocation_throughput_nodes_per_second": 20928460.14008116,
+            "checksum_per_tree": 131071,
+            "nodes": 917498,
+            "peak_rss_kib": 9844,
+            "short_lived_trees": 4,
+            "stretch_checksum": 262143,
+            "trees": 6,
+            "wall_ns": 43839728
+          }
+        ]
+      },
+      "iterations": 4,
+      "order": [
+        [
+          "Zig",
+          "Go",
+          "Java G1GC",
+          "Java ZGC",
+          "Java SerialGC",
+          "Node.js (V8)",
+          "Python",
+          "agentlang",
+          "C",
+          "C++",
+          "Rust"
+        ]
+      ],
+      "size": 16,
+      "size_unit": "depth",
+      "workload": "trees"
+    },
+    {
+      "expected": 262143,
+      "implementations": {
+        "C": [
+          {
+            "allocation_throughput_nodes_per_second": 27056413.53337564,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 18100,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 48443819
+          }
+        ],
+        "C++": [
+          {
+            "allocation_throughput_nodes_per_second": 25102777.54524109,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 20508,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 52213983
+          }
+        ],
+        "Go": [
+          {
+            "allocation_throughput_nodes_per_second": 21024047.739516594,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 15560,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 62343656
+          }
+        ],
+        "Java G1GC": [
+          {
+            "allocation_throughput_nodes_per_second": 10912780.910967547,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 68956,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 120108340
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "allocation_throughput_nodes_per_second": 19176064.584115196,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 55776,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 68351668
+          }
+        ],
+        "Java ZGC": [
+          {
+            "allocation_throughput_nodes_per_second": 18103565.10604524,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 71444,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 72400988
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "allocation_throughput_nodes_per_second": 8866518.083667602,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 116244,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 147827590
+          }
+        ],
+        "Python": [
+          {
+            "allocation_throughput_nodes_per_second": 2383129.9701492023,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 34088,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 549997699
+          }
+        ],
+        "Rust": [
+          {
+            "allocation_throughput_nodes_per_second": 24259153.970898513,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 19012,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 54029749
+          }
+        ],
+        "Zig": [
+          {
+            "allocation_throughput_nodes_per_second": 24492650.2951546,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 19088,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 53514666
+          }
+        ],
+        "agentlang": [
+          {
+            "allocation_throughput_nodes_per_second": 20309964.675007652,
+            "checksum_per_tree": 262143,
+            "nodes": 1310716,
+            "peak_rss_kib": 17056,
+            "short_lived_trees": 2,
+            "stretch_checksum": 524287,
+            "trees": 4,
+            "wall_ns": 64535612
+          }
+        ]
+      },
+      "iterations": 2,
+      "order": [
+        [
+          "Go",
+          "Java G1GC",
+          "Java ZGC",
+          "Java SerialGC",
+          "Node.js (V8)",
+          "Python",
+          "agentlang",
+          "C",
+          "C++",
+          "Rust",
+          "Zig"
+        ]
+      ],
+      "size": 17,
+      "size_unit": "depth",
+      "workload": "trees"
+    },
+    {
+      "expected": 524287,
+      "implementations": {
+        "C": [
+          {
+            "allocation_throughput_nodes_per_second": 24699846.34418662,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 34560,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 84905346
+          }
+        ],
+        "C++": [
+          {
+            "allocation_throughput_nodes_per_second": 23393311.59006818,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 36760,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 89647376
+          }
+        ],
+        "Go": [
+          {
+            "allocation_throughput_nodes_per_second": 18979149.424010165,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 35400,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 110497523
+          }
+        ],
+        "Java G1GC": [
+          {
+            "allocation_throughput_nodes_per_second": 11877904.676239535,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 90368,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 176558834
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "allocation_throughput_nodes_per_second": 19233911.336574458,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 77084,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 109033933
+          }
+        ],
+        "Java ZGC": [
+          {
+            "allocation_throughput_nodes_per_second": 23713171.831685122,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 89956,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 88438148
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "allocation_throughput_nodes_per_second": 8404486.867589764,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 175296,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 249527310
+          }
+        ],
+        "Python": [
+          {
+            "allocation_throughput_nodes_per_second": 1516757.506765847,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 58812,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 1382652791
+          }
+        ],
+        "Rust": [
+          {
+            "allocation_throughput_nodes_per_second": 22234875.633495197,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 35684,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 94318000
+          }
+        ],
+        "Zig": [
+          {
+            "allocation_throughput_nodes_per_second": 22864602.7390175,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 35348,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 91720334
+          }
+        ],
+        "agentlang": [
+          {
+            "allocation_throughput_nodes_per_second": 20090656.550304398,
+            "checksum_per_tree": 524287,
+            "nodes": 2097149,
+            "peak_rss_kib": 31560,
+            "short_lived_trees": 1,
+            "stretch_checksum": 1048575,
+            "trees": 3,
+            "wall_ns": 104384294
+          }
+        ]
+      },
+      "iterations": 1,
+      "order": [
+        [
+          "Java G1GC",
+          "Java ZGC",
+          "Java SerialGC",
+          "Node.js (V8)",
+          "Python",
+          "agentlang",
+          "C",
+          "C++",
+          "Rust",
+          "Zig",
+          "Go"
+        ]
+      ],
+      "size": 18,
+      "size_unit": "depth",
+      "workload": "trees"
+    },
+    {
+      "expected": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+      "implementations": {
+        "C": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 2688,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 20144541
+          }
+        ],
+        "C++": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 4912,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 21073806
+          }
+        ],
+        "Go": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 2888,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 25055345
+          }
+        ],
+        "Java G1GC": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 45288,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 117344361
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 43764,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 114001420
+          }
+        ],
+        "Java ZGC": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 46980,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 126407958
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 57244,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 83987991
+          }
+        ],
+        "Python": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 10948,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 311676553
+          }
+        ],
+        "Rust": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 3388,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 23781798
+          }
+        ],
+        "Zig": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 3628,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 22330653
+          }
+        ],
+        "agentlang": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 4944,
+            "sha256": "0d3fe5001badd550086b9db03e3a85e02d760f0ebad369dd05a7069cd60fc5a7",
+            "wall_ns": 25667189
+          }
+        ]
+      },
+      "iterations": 1,
+      "order": [
+        [
+          "Java ZGC",
+          "Java SerialGC",
+          "Node.js (V8)",
+          "Python",
+          "agentlang",
+          "C",
+          "C++",
+          "Rust",
+          "Zig",
+          "Go",
+          "Java G1GC"
+        ]
+      ],
+      "size": 1,
+      "size_unit": "MiB of DNA bases",
+      "workload": "fasta"
+    },
+    {
+      "expected": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+      "implementations": {
+        "C": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 3832,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 4165186
+          }
+        ],
+        "C++": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 5912,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 4896883
+          }
+        ],
+        "Go": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 6728,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 7153201
+          }
+        ],
+        "Java G1GC": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 48016,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 67601389
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 46524,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 62462238
+          }
+        ],
+        "Java ZGC": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 51036,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 85711234
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 56296,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 59009996
+          }
+        ],
+        "Python": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 12136,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 222078580
+          }
+        ],
+        "Rust": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 4744,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 4428926
+          }
+        ],
+        "Zig": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 4604,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 4314470
+          }
+        ],
+        "agentlang": [
+          {
+            "output_bytes": 1066131,
+            "peak_rss_kib": 6020,
+            "sha256": "55b5fc0ff783b2de4e6bd5918384437027254e3070130526214255f826636fd8",
+            "wall_ns": 12163620
+          }
+        ]
+      },
+      "iterations": 1,
+      "order": [
+        [
+          "Java SerialGC",
+          "Node.js (V8)",
+          "Python",
+          "agentlang",
+          "C",
+          "C++",
+          "Rust",
+          "Zig",
+          "Go",
+          "Java G1GC",
+          "Java ZGC"
+        ]
+      ],
+      "size": 1,
+      "size_unit": "MiB of DNA bases",
+      "workload": "revcomp"
+    },
+    {
+      "expected": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+      "implementations": {
+        "C": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 27632,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 468082002
+          }
+        ],
+        "C++": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 29872,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 473114479
+          }
+        ],
+        "Go": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 28104,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 591951512
+          }
+        ],
+        "Java G1GC": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 121376,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 816854795
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 118664,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 892324187
+          }
+        ],
+        "Java ZGC": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 121628,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 897984252
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 81224,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 761121874
+          }
+        ],
+        "Python": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 36152,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 7531429907
+          }
+        ],
+        "Rust": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 28548,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 557208517
+          }
+        ],
+        "Zig": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 28480,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 523518275
+          }
+        ],
+        "agentlang": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 35492,
+            "sha256": "0dfb314ce6cb2685ceb02dc3dc386b3cc2ff00198aaba90a925c3c6b4aac8a72",
+            "wall_ns": 586363722
+          }
+        ]
+      },
+      "iterations": 1,
+      "order": [
+        [
+          "Node.js (V8)",
+          "Python",
+          "agentlang",
+          "C",
+          "C++",
+          "Rust",
+          "Zig",
+          "Go",
+          "Java G1GC",
+          "Java ZGC",
+          "Java SerialGC"
+        ]
+      ],
+      "size": 25,
+      "size_unit": "MiB of DNA bases",
+      "workload": "fasta"
+    },
+    {
+      "expected": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+      "implementations": {
+        "C": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 53828,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 79707815
+          }
+        ],
+        "C++": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 56032,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 77501595
+          }
+        ],
+        "Go": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 83944,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 132284224
+          }
+        ],
+        "Java G1GC": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 196516,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 328793818
+          }
+        ],
+        "Java SerialGC": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 219632,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 304292514
+          }
+        ],
+        "Java ZGC": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 212932,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 329156990
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 131532,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 246603011
+          }
+        ],
+        "Python": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 61988,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 5440127842
+          }
+        ],
+        "Rust": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 54672,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 86141723
+          }
+        ],
+        "Zig": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 54596,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 85854936
+          }
+        ],
+        "agentlang": [
+          {
+            "output_bytes": 26651385,
+            "peak_rss_kib": 61752,
+            "sha256": "da568d7edd5d20395582ca6c870730b094aca7c5f2a321600676e2eeb6784a12",
+            "wall_ns": 151891132
+          }
+        ]
+      },
+      "iterations": 1,
+      "order": [
+        [
+          "Python",
+          "agentlang",
+          "C",
+          "C++",
+          "Rust",
+          "Zig",
+          "Go",
+          "Java G1GC",
+          "Java ZGC",
+          "Java SerialGC",
+          "Node.js (V8)"
+        ]
+      ],
+      "size": 25,
+      "size_unit": "MiB of DNA bases",
+      "workload": "revcomp"
+    }
+  ],
+  "conditions_after": {
+    "ac_online": "0",
+    "arch": "x86_64",
+    "cpu": 12,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "conditions_before": {
+    "ac_online": "0",
+    "arch": "x86_64",
+    "cpu": 12,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "cpu": 12,
+  "flags": {
+    "c": "-std=c17 -O2",
+    "cpp": "-std=c++17 -O2",
+    "java": "selected collector; default heap",
+    "rust": [
+      "--edition=2024",
+      "-C",
+      "opt-level=2",
+      "-C",
+      "relocation-model=pic",
+      "--crate-type=staticlib"
+    ],
+    "zig": [
+      "-target",
+      "native",
+      "-mcpu",
+      "baseline",
+      "-fPIC",
+      "-fcompiler-rt",
+      "-O",
+      "ReleaseSafe"
+    ]
+  },
+  "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.44",
+  "revision": "a197ac201f254100c1cd4f5d6c381508d32de634",
+  "rounds": 1,
+  "sources_sha256": {
+    "bench/cross-language/benchgame_dna/BenchDNA.java": "202960307cff10d962c81c81f02891423de55e581663c2d0dd6516dd951c6655",
+    "bench/cross-language/benchgame_dna/README.md": "dd4a1dbb98c8dbdd1384629b6fc674b9d092e03295cc54e38c17fc534517f7a9",
+    "bench/cross-language/benchgame_dna/agent_host.c": "639512c304e2b55620091130b631cda6a15aef10eae0cba287fff20bfc871dfc",
+    "bench/cross-language/benchgame_dna/bench.go": "f02b171ba7be3c29d92394c3aa39ab7d81090fbeaf6e631a7aa0ae1ee8d34777",
+    "bench/cross-language/benchgame_dna/bench.js": "222d15c3af4c43c1ea6a01f58baa5facca9f441b51be4445393ba6a50b261ff5",
+    "bench/cross-language/benchgame_dna/bench.py": "4ec21fd32604835532785b431263a0d2c691c51cdbccf92dff2fe7b8be319715",
+    "bench/cross-language/benchgame_dna/kernels.c": "bbe9bc9c6a229b981cfc0c53b663617eae4a74859b6b6da32267bad8ab332728",
+    "bench/cross-language/benchgame_dna/kernels.cpp": "51a7035ae51bdb05ed446e594f79de5907e9d2513bc1850e23441fe7c79baf7a",
+    "bench/cross-language/benchgame_dna/kernels.rs": "70fa11a2ec26f6966c4c7d05c75c27630f4df4c338ef0cfb9c9a414d718308d6",
+    "bench/cross-language/benchgame_dna/kernels.zig": "5f37319bf1df49d1fbc91c69f1d36f5a162f83b86b74ad2fcb591d0ff01cdde7",
+    "bench/cross-language/benchgame_dna/native.c": "1e5dc051402b7cd9de176b707a73cdc7665957653d66f55b3bd88e448822556d",
+    "bench/cross-language/benchgame_dna/native.h": "3d766b595ded2e067d05b20cb978321e3b9ff9dfc727deb34a5bdd46f8fb4f87",
+    "bench/cross-language/benchgame_dna/oracle.py": "be3158185a5a4e4f76d33f942798014374fa2872351dc18c1314868bddddf9fd",
+    "bench/cross-language/benchgame_dna/workload.al": "f25471870914727799386d683576687f9bb116d9b6a1a432650d810da07bd1ed",
+    "bench/cross-language/benchgame_dna_bench.py": "3f1747ce9b0d25465459d90cfd569574967b256bf279851457342da8e72d15e6",
+    "bench/cross-language/storage_rss.c": "476712bf4181b79f760d37808d04e69138026a3cdccfeb9c2d81d9758d166e9d",
+    "bench/cross-language/test_benchgame_dna.py": "7fed976ca3d01df2d1f8a91d2c4452270939ece8d13c5a72c3f012f7b4852da8"
+  },
+  "tool_versions": {
+    "g++": "g++ (GCC) 16.2.1 20260810",
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64",
+    "java": "openjdk version \"27.0.1.1\" 2026-11-17",
+    "javac": "javac 27.0.1.1",
+    "node": "v26.14.0",
+    "python3": "Python 3.14.10",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)",
+    "zig": "0.17.1"
+  },
+  "worktree_dirty": true
+}

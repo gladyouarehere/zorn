@@ -9,12 +9,22 @@ import unittest
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE / "graph"))
+graph_dir = str(HERE / "graph")
+sys.path.insert(0, graph_dir)
 import graph_bench
-import oracle
+sys.path.remove(graph_dir)
+
+oracle = graph_bench.oracle
 
 
 class GraphOracleTests(unittest.TestCase):
+    def test_graph_oracle_does_not_reuse_another_suite_module(self):
+        other = object()
+        with mock.patch.dict(sys.modules, {"oracle": other}):
+            loaded = graph_bench.load_oracle()
+            self.assertEqual(loaded.solve(16, "dijkstra")["checksum"], 1420)
+            self.assertIs(sys.modules["oracle"], other)
+
     def test_shortest_paths_against_bellman_ford_and_grid_bfs(self):
         n = 16
         graph = oracle.neighbors(n, "dijkstra")

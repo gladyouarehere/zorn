@@ -2,6 +2,7 @@
 """Build and compare deterministic graph algorithms in the shared container."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -15,9 +16,21 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
-sys.path.insert(0, str(HERE))
 import run as common
-import oracle
+
+
+def load_oracle():
+    # Other benchmark suites also have an oracle.py. Load this one by path so
+    # shared unittest discovery cannot reuse a different module from sys.modules.
+    spec = importlib.util.spec_from_file_location("graph_benchmark_oracle", HERE / "oracle.py")
+    if spec is None or spec.loader is None:
+        raise ImportError("cannot load the graph oracle")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+oracle = load_oracle()
 
 IMPLEMENTATIONS = ("agentlang (gcc)", "agentlang (clang)", "C++", "Rust", "Go", "Zig", "Java", "Node.js", "Python")
 
