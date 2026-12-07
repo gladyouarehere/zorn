@@ -82,3 +82,9 @@ taskset -pc $$
 # Open an interactive shell inside the container
 ./bench/docker/run.sh shell
 ```
+
+```sh
+# Run the sorting and binary-search matrix on a pinned CPU
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/sort_bench.py --cpu 5
+```
