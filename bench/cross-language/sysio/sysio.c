@@ -416,8 +416,8 @@ static int json_string(struct json *j, const char **start, size_t *len)
             if (++j->p >= j->end) return 0;
             if (*j->p == 'u') {
                 for (int k = 0; k < 4; ++k)
-                    if (++j->p >= j->end || !strchr("0123456789abcdefABCDEF", *j->p)) return 0;
-            } else if (!strchr("\"\\/bfnrt", *j->p)) {
+                    if (++j->p >= j->end || !*j->p || !strchr("0123456789abcdefABCDEF", *j->p)) return 0;
+            } else if (!*j->p || !strchr("\"\\/bfnrt", *j->p)) {
                 return 0;
             }
         }
@@ -484,7 +484,7 @@ static int json_value(struct json *j, int depth)
         const char *start = j->p;
         if (*j->p == '-') ++j->p;
         if (j->p >= j->end || *j->p < '0' || *j->p > '9') return 0;
-        while (j->p < j->end && strchr("0123456789.eE+-", *j->p)) ++j->p;
+        while (j->p < j->end && *j->p && strchr("0123456789.eE+-", *j->p)) ++j->p;
         return j->p > start;
     }
     }

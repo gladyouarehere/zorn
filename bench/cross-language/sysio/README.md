@@ -42,7 +42,7 @@ median, minimum and maximum of the timed rounds, and the throughput at the media
   every implementation process (and of the agentlang host and its process broker)
   when it reports ready. After the work it requires the same descriptors again,
   allowing only an epoll or eventfd instance that a language runtime opens once
-  (Go's netpoller, the JVM's selector); those are listed under `runtime_fds`.
+  (Go's netpoller starts on the first pipe); those are listed under `runtime_fds`.
   Pipes, sockets and pidfds must all be closed. The process must have no child
   process at all (no zombie and no unreaped child), and after it exits no process
   may remain in its session.
@@ -140,7 +140,8 @@ connection's order:
 
 The first answers `"method":"ping"`. The second answers `"method":"state"` with
 `"params":{"path":"mode"}`; another path is an `E_PATH_INVALID` error. An unknown
-method gets an `E_UNKNOWN_METHOD` error, and an unparsable line gets
+method gets an `E_UNKNOWN_METHOD` error. A line that is not one JSON object with
+`"v":1`, a string `id`, a string `method` and an object `params` gets
 `E_BAD_REQUEST` with `"id":null`. Member order and whitespace are free. `ID`
 echoes the request's id string. Count every answered line. `stats` on stdin prints
 `{"requests":COUNT}`; `exit` closes every socket, unlinks SOCKET_PATH and exits 0.
