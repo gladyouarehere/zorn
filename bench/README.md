@@ -28,6 +28,9 @@ output, or a workload that does not reach the result of its C reference. Budgets
 and are reported as `within_budget`, never enforced. Every exceeded budget has a follow-up
 ticket (see RESULTS.md).
 
+The [cross-language ECS simulation](cross-language/ecs/README.md) compares tick latency
+and peak memory for 100,000 and 1,000,000 entities in the shared benchmark container.
+
 ## Parts
 
 | Part | Entry point | Measures | Method |
@@ -35,6 +38,7 @@ ticket (see RESULTS.md).
 | Steady state | `steady/steady.py` with `harness/bench_host.c`, `programs/*.al`, `ref/*.c` | ticket items 1–3 and the snapshot clone of item 6 | [steady/NOTES.md](steady/NOTES.md) |
 | Latency | `latency/` (standalone Cargo package `al-bench-latency`, linked against the compiler crates) | items 4, 5 and `eval` / checkpoint of item 6, against real `agentlang-host` processes | [latency/NOTES.md](latency/NOTES.md) |
 | Merge and report | `run.sh`, `report.py` | machine description, schema validation, table | below |
+| Stereo audio DSP | `cross-language/audio_bench.py` | cross-language rendering throughput and 2.67 ms callback budget | [Audio benchmark](cross-language/audio/README.md) |
 
 **Project authoring.** Run `cargo build --manifest-path compiler/Cargo.toml --release --locked -p al-cli --bin agentlang`, then `python3 -B bench/project_authoring.py` (or set `AGENTLANG` to that binary). It times fresh CLI processes over warm files: `check` of one file vs. its three-member project, `pack`, offline `diff` of the documented FIFO edit, and a native project `build` into a private output directory. One warm-up and 21 measured samples per case, rotating order, monotonic wall time through stdout receipt; oracle checks are outside the timed interval. No daemon, live patch, latency threshold or claim about other machines.
 

@@ -32,8 +32,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-8d7f96](.tickets/tk-8d7f96.md) | open | high | task | Add continuous fuzzing and property-based testing harness for compiler frontend, verifier, reflection, and checkpoints |  |
 | [tk-d35040](.tickets/tk-d35040.md) | open | high | improvement | Optimize stdlib/textmap remove() from O(cap + n) full-table rehash to amortized O(1) |  |
 | [tk-d9c714](.tickets/tk-d9c714.md) | open | high | task | Add live hot-reload and state-migration latency benchmark for Linux 1.0 owned types |  |
-| [tk-79dbee](.tickets/tk-79dbee.md) | open | high | task | Add real-time audio DSP synthesis and biquad/FIR filtering jitter benchmark across languages |  |
-| [tk-ec9f9c](.tickets/tk-ec9f9c.md) | open | high | task | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
 | [tk-061460](.tickets/tk-061460.md) | open | high | bug | Verify rebuilt ir&#95;hash and bundle&#95;hash against package.json on package rebuild and agentlang run |  |
 | [tk-84c7e8](.tickets/tk-84c7e8.md) | open | high | task | Admit native frame and window sizes determined by resources, not 128 or 8192 |  |
 | [tk-996a5a](.tickets/tk-996a5a.md) | open | high | task | Move full-size frames across the provider boundary without giant socket packets |  |
@@ -242,6 +240,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-23674d](.tickets/tk-23674d.md) | done | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
 | [tk-3ea687](.tickets/tk-3ea687.md) | done | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
 | [tk-436a5b](.tickets/tk-436a5b.md) | done | high | improvement | Eliminate redundant safepoint polls on array-repeat initializers and coalesce safe leaf-helper checks |  |
+| [tk-79dbee](.tickets/tk-79dbee.md) | done | high | task | Add real-time audio DSP synthesis and biquad/FIR filtering jitter benchmark across languages |  |
+| [tk-ec9f9c](.tickets/tk-ec9f9c.md) | done | high | task | Add discrete-event simulation and ECS (Entity-Component-System) benchmark across languages |  |
 | [tk-2c8ebf](.tickets/tk-2c8ebf.md) | done | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
 | [tk-79ec9f](.tickets/tk-79ec9f.md) | done | high | bug | Fix GCC-optimized nested counted loop that never terminates |  |
 | [tk-c257c8](.tickets/tk-c257c8.md) | done | high | task | Specify streaming large managed programs without unbounded control messages |  |
