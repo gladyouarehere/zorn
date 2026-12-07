@@ -42,7 +42,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-f54f67](.tickets/tk-f54f67.md) | open | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
 | [tk-5575b0](.tickets/tk-5575b0.md) | open | high | task | Reuse unaffected type and verifier results without weakening whole-program checks |  |
-| [tk-8cef43](.tickets/tk-8cef43.md) | open | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
 | [tk-a7f6cc](.tickets/tk-a7f6cc.md) | open | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
 | [tk-b770bc](.tickets/tk-b770bc.md) | open | high | task | Query running definitions and reference slices without transferring the full program |  |
 | [tk-db70de](.tickets/tk-db70de.md) | open | high | task | Expose authorized navigation on a delegated managed stream without host access |  |
@@ -246,6 +245,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-c257c8](.tickets/tk-c257c8.md) | done | high | task | Specify streaming large managed programs without unbounded control messages |  |
 | [tk-390235](.tickets/tk-390235.md) | done | high | task | Build a deterministic artifact index of symbols, property owners and reverse references |  |
 | [tk-7b7659](.tickets/tk-7b7659.md) | done | high | task | Admit generation-scoped source slices and frame-to-property lookup for agents |  |
+| [tk-8cef43](.tickets/tk-8cef43.md) | done | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
 | [tk-bab7e5](.tickets/tk-bab7e5.md) | done | high | task | Specify sound reuse of verified work for small edits to large live programs |  |
 | [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
