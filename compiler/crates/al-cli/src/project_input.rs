@@ -256,7 +256,7 @@ fn open_at(dir: &File, name: &str, flags: libc::c_int) -> io::Result<File> {
 }
 
 // Pin each directory before looking up its child, and the leaf before opening it for I/O.
-fn pin_regular(root: &File, mut name: &str) -> io::Result<(File, Metadata)> {
+pub(crate) fn pin_regular(root: &File, mut name: &str) -> io::Result<(File, Metadata)> {
     let mut dir = root;
     let mut child;
     while let Some((part, rest)) = name.split_once('/') {
@@ -273,17 +273,8 @@ fn pin_regular(root: &File, mut name: &str) -> io::Result<(File, Metadata)> {
 }
 
 // O_PATH does not open a device or FIFO for I/O. Reopen only the pinned regular file.
-fn open_pinned(entry: &File) -> io::Result<File> {
+pub(crate) fn open_pinned(entry: &File) -> io::Result<File> {
     File::open(format!("/proc/self/fd/{}", entry.as_raw_fd()))
-}
-
-// The package reader still uses its own legacy budgets.
-pub(crate) fn read_at(root: &File, name: &str, budget: usize) -> io::Result<(Vec<u8>, Metadata)> {
-    let (entry, metadata) = pin_regular(root, name)?;
-    let file = open_pinned(&entry)?;
-    let mut bytes = Vec::new();
-    file.take(budget as u64 + 1).read_to_end(&mut bytes)?;
-    Ok((bytes, metadata))
 }
 
 const BYTE_QUOTA: &str = "AGENTLANG_PROJECT_INPUT_BYTES";
@@ -293,11 +284,11 @@ fn input_resource(path: &str, reason: &str, kind: &str, message: impl Display) -
         json!({"path": path, "reason": reason, "kind": kind}))
 }
 
-pub(crate) fn allocation(path: &str, error: TryReserveError) -> Failure {
+pub fn allocation(path: &str, error: TryReserveError) -> Failure {
     input_resource(path, "resource", "memory", error)
 }
 
-fn input_io(path: &str, error: io::Error) -> Failure {
+pub(crate) fn input_io(path: &str, error: io::Error) -> Failure {
     match error.raw_os_error() {
         Some(libc::EMFILE | libc::ENFILE) => input_resource(path, "resource", "file_descriptors", error),
         Some(libc::ENOMEM) => input_resource(path, "resource", "memory", error),
@@ -305,14 +296,15 @@ fn input_io(path: &str, error: io::Error) -> Failure {
     }
 }
 
-fn at_index(mut failure: Failure, index: usize) -> Failure {
+pub(crate) fn at_index(mut failure: Failure, index: usize) -> Failure {
     if failure.code == "E_INPUT_RESOURCE" {
         failure = failure.with_detail("index", index.into());
     }
     failure
 }
 
-/// The byte quota is shared by every checkout project read by one command.
+/// The byte quota is shared across the checkout or offline package inputs read by a command.
+#[derive(Default)]
 pub(crate) struct InputBudget {
     limit: Option<u64>,
     observed: u64,
@@ -330,7 +322,7 @@ impl InputBudget {
         Ok(Self { limit, observed: 0 })
     }
 
-    fn read(&mut self, entry: &File, path: &str) -> Result<Vec<u8>, Failure> {
+    pub(crate) fn read(&mut self, entry: &File, path: &str) -> Result<Vec<u8>, Failure> {
         self.read_at_most(entry, path, None)
     }
 

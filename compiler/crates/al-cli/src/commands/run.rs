@@ -90,8 +90,7 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let source = (stored.is_none() && (pipeline::is_project(target) || (!p.is_dir() && !target.ends_with(".so"))))
         .then(|| pipeline::check_file(ctx, target)).transpose()?;
     // Validate the recorded program and generated C before using the package.
-    let packaged = if crate::package::descriptor(p)?.is_some() {
-        let (package, project) = crate::package::read(p)?;
+    let packaged = if let Some((package, project)) = crate::package::read(p)? {
         let ast = pipeline::parse_project(ctx, &project)?;
         let ir = pipeline::check(ctx, ast)?;
         package.verify_run_once(p, al_ir::is_run_once(&ir.ast))?;
