@@ -41,7 +41,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-766373](.tickets/tk-766373.md) | open | high | task | Run a no-model controller on held-out visual requests without paths or patch hints |  |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
-| [tk-b80757](.tickets/tk-b80757.md) | open | high | task | Implement managed wire 3 private host and worker transfer prerequisites |  |
 | [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
 | [tk-46066e](.tickets/tk-46066e.md) | open | medium | task | Add LuaJIT, Lua, PyPy, and Ruby (YJIT) runners to cross-language benchmarks |  |
 | [tk-9710d2](.tickets/tk-9710d2.md) | open | medium | task | Add cross-language cold startup, binary size, and compile-time benchmark suite |  |
@@ -83,6 +82,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-54fc62](.tickets/tk-54fc62.md) | open | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
+| [tk-888264](.tickets/tk-888264.md) | open | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-7f848c](.tickets/tk-7f848c.md) | open | low | bug | Replace hardcoded clang 23.1.3 patch version check in bench/steady/steady.py |  |
 | [tk-15a252](.tickets/tk-15a252.md) | open | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
@@ -251,6 +251,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-630bb5](.tickets/tk-630bb5.md) | done | high | task | Make Grid Runner walls, player, pickup and HUD inspectable from the rendered scene |  |
 | [tk-d785ba](.tickets/tk-d785ba.md) | done | high | task | Freeze and score intent-to-observed-effect latency before the target is known |  |
 | [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
+| [tk-b80757](.tickets/tk-b80757.md) | done | high | task | Implement managed wire 3 private host and worker transfer prerequisites |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
