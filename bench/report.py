@@ -21,7 +21,7 @@ VARIANTS = ["checked", "no_overflow", "no_bounds", "no_backedge_safepoint", "no_
 SHARES = ["overflow", "bounds", "backedge_safepoint", "entry_check", "unattributed"]
 PAUSE_CASES = ["code_only_full_p0", "code_only_none_p0", "code_only_full_p1", "migrating_p0", "migrating_p1"]
 PHASES = ["verify", "generate", "compile", "submit_to_commit", "total"]
-META = ("mode", "elapsed_s", "machine")
+META = ("mode", "elapsed_s", "machine", "cli_build_profile")
 
 
 class Invalid(Exception):
@@ -60,6 +60,8 @@ def check_budget(row, key, where, target, measured, *, exact=False):
 
 
 def validate(doc, mode):
+    if need(doc, "cli_build_profile", "document") not in ("debug", "release", "unknown"):
+        raise Invalid("document.cli_build_profile must be debug, release or unknown")
     rows = need(doc, "steady_state", "document")
     compilers = sorted({r.get("compiler") for r in rows})
     if not compilers:
@@ -183,8 +185,8 @@ def ok(flag):
 def table(doc):
     out = []
     m = doc["machine"]
-    out.append("agentlang benchmarks (%s mode, %s s) on %s, %s cores; %s; %s" % (
-        doc["mode"], doc["elapsed_s"], m["cpu"], m["cores"], m["gcc"], m["clang"]))
+    out.append("agentlang benchmarks (%s mode, CLI %s, %s s) on %s, %s cores; %s; %s" % (
+        doc["mode"], doc["cli_build_profile"], doc["elapsed_s"], m["cpu"], m["cores"], m["gcc"], m["clang"]))
     out.append("")
     out.append("Steady state: ns per step (median); share of the overhead over C per check")
     out.append("%-10s %-14s %12s %12s %7s %8s %8s %8s %8s  %s" % (
@@ -241,11 +243,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--format", choices=["table", "json"], default="table")
     ap.add_argument("--mode", choices=["quick", "full"], required=True)
+    ap.add_argument("--cli-build-profile", choices=["debug", "release", "unknown"], default="unknown")
     ap.add_argument("--elapsed-s", type=int, default=0)
     ap.add_argument("--root", default=".")
     ap.add_argument("parts", nargs="+")
     args = ap.parse_args()
-    doc = {"mode": args.mode, "elapsed_s": args.elapsed_s, "machine": machine(args.root)}
+    doc = {"mode": args.mode, "elapsed_s": args.elapsed_s, "machine": machine(args.root),
+           "cli_build_profile": args.cli_build_profile}
     seen = set()
     for path in args.parts:
         try:

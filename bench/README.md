@@ -15,11 +15,13 @@ bench/run.sh --json        # the same, one JSON document on stdout
 bench/run.sh --quick       # small run (under 60 s); part of `make test`
 ```
 
-`bench/run.sh` needs a built `agentlang` and `agentlang-host` (`make all`), gcc and/or clang,
-python3 and cargo (offline). Environment: `AGENTLANG` (default
-`compiler/target/debug/agentlang`; the reference run used the release build), `AGENTLANG_HOST`
-(default `runtime/build/agentlang-host`), `BENCH_BUILD` (private build directory, default the
-ignored `build/bench`), `BENCH_CPU` (CPU to pin steady-state runs to).
+`bench/run.sh` needs a built `agentlang-host` (`make all`), gcc and/or clang, python3 and
+cargo (offline). Quick mode uses the debug CLI built by `make all`; full mode builds and uses
+`compiler/target/release/agentlang`. `AGENTLANG` overrides the CLI in either mode; since the
+build profile of an arbitrary executable is not known, the report records it as `unknown`.
+Other environment settings: `AGENTLANG_HOST` (default `runtime/build/agentlang-host`),
+`BENCH_BUILD` (private build directory, default the ignored `build/bench`), and `BENCH_CPU`
+(CPU to pin steady-state runs to).
 
 **Policy.** Benchmarks fail only on errors: a build or run error, a missing row or unit in the
 output, or a workload that does not reach the result of its C reference. Budgets are targets
@@ -79,7 +81,7 @@ pairs are over the stated number of runs.
 
 | Key | Content |
 |---|---|
-| `mode`, `elapsed_s`, `machine` | `quick` or `full`; wall time; CPU model, cores, OS, gcc / clang / rustc versions, commit |
+| `mode`, `cli_build_profile`, `elapsed_s`, `machine` | `quick` or `full`; CLI build profile (`debug`, `release`, or `unknown` for an override); wall time; CPU model, cores, OS, gcc / clang / rustc versions, commit |
 | `steady_state[]` | per workload × compiler: `result`, `result_matches_reference`, `ns_per_step` for `checked`, `no_overflow`, `no_bounds`, `no_backedge_safepoint`, `no_entry_check`, `unchecked`, `c_reference`; `ratio_vs_c`; `overhead_share` per check and `unattributed`; `budget_ratio`, `within_budget` |
 | `guard[]` | per compiler: CPU `ns_per_call` and `wall_ns_per_call` (median, p95, min, max); batch size/count, ABI and reference conditions; optional endpoint kHz and hardware user-cycle samples. Only reference runs set a Boolean `within_budget`. |
 | `snapshot_clone[]` | per state size: `clone_ns_median`, `clone_ns_p95`, `clone_bytes` |

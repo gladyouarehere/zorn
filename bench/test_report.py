@@ -1,5 +1,10 @@
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from report import Invalid, validate
@@ -9,6 +14,7 @@ from steady.steady import guard_row
 class ReportValidation(unittest.TestCase):
     def setUp(self):
         self.doc = json.loads(Path(__file__).with_name("reference-run.json").read_text())
+        self.doc["cli_build_profile"] = "unknown"  # The saved run predates this metadata.
         # Synthetic guard samples: the saved run predates separate wall and CPU timings.
         self.conditions = dict(cpu=5, model="Intel(R) Core(TM) Ultra 7 255H", arch="x86_64", os="Linux",
                                ac_online="1", driver="intel_pstate", governor="powersave", epp="performance",
@@ -30,6 +36,108 @@ class ReportValidation(unittest.TestCase):
         for key in ("pause", "snapshot_clone", "patch_latency", "checkpoint"):
             self.doc[key] = [row for row in self.doc[key] if row["state"] != "100MiB"]
         validate(self.doc, "quick")
+
+    def test_cli_build_profile_is_required_and_recognized(self):
+        for profile in ("debug", "release", "unknown"):
+            self.doc["cli_build_profile"] = profile
+            validate(self.doc, "full")
+        for profile in (None, "optimized", ""):
+            self.doc["cli_build_profile"] = profile
+            with self.subTest(profile=profile), self.assertRaisesRegex(Invalid, "cli_build_profile"):
+                validate(self.doc, "full")
+        del self.doc["cli_build_profile"]
+        with self.assertRaisesRegex(Invalid, "cli_build_profile"):
+            validate(self.doc, "full")
+
+    def test_runner_selects_and_reports_the_cli_profile(self):
+        # Exercise the real shell runner and report merger without timing workloads in unit tests.
+        # The fake producers record the executable they received and return valid measurements.
+        for quick, override in ((True, False), (False, False), (True, True), (False, True)):
+            with self.subTest(quick=quick, override=override), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                bench = root / "bench"
+                (bench / "steady").mkdir(parents=True)
+                (bench / "latency").mkdir()
+                for name in ("run.sh", "report.py"):
+                    shutil.copy2(Path(__file__).with_name(name), bench / name)
+
+                doc = json.loads(json.dumps(self.doc))
+                if quick:
+                    for key in ("pause", "snapshot_clone", "patch_latency", "checkpoint"):
+                        doc[key] = [row for row in doc[key] if row["state"] != "100MiB"]
+                    for row in doc["guard"]:
+                        row["reference"], row["budget_ns"], row["within_budget"] = False, None, None
+                steady_keys = ("steady_state", "guard", "snapshot_clone")
+                latency_keys = ("patch_latency", "pause", "eval", "checkpoint")
+                for name, keys in (("steady", steady_keys), ("latency", latency_keys)):
+                    (root / (name + ".json")).write_text(json.dumps({key: doc[key] for key in keys}))
+
+                producer = '''import json, os, sys
+from pathlib import Path
+with open(os.environ["BENCH_TRACE"], "a") as trace:
+    trace.write(json.dumps([os.environ["BENCH_PART"], sys.argv[sys.argv.index("--agentlang") + 1]]) + "\\n")
+print(Path(os.environ["BENCH_FIXTURE"]).read_text())
+'''
+                # The two producers have distinct fixture and trace labels.
+                for name, target in (("steady", bench / "steady/steady.py"),
+                                     ("latency", root / "latency_stub")):
+                    target.write_text("#!" + sys.executable + "\n" +
+                                      'import os\nos.environ["BENCH_PART"] = ' + repr(name) + "\n" +
+                                      'os.environ["BENCH_FIXTURE"] = ' + repr(str(root / (name + ".json"))) + "\n" +
+                                      producer)
+                    target.chmod(0o755)
+
+                cargo = root / "cargo"
+                cargo.write_text("#!" + sys.executable + '''
+import json, os, shutil, sys
+from pathlib import Path
+with open(os.environ["BENCH_TRACE"], "a") as trace:
+    trace.write(json.dumps(["cargo", *sys.argv[1:]]) + "\\n")
+profile = "release" if "--release" in sys.argv else "debug"
+out = Path(os.environ["CARGO_TARGET_DIR"]) / profile
+out.mkdir(parents=True, exist_ok=True)
+if "--bin" in sys.argv:
+    cli = out / "agentlang"
+    cli.write_text("#!/bin/sh\\nexit 0\\n")
+    cli.chmod(0o755)
+shutil.copy2(os.environ["BENCH_LATENCY_STUB"], out / "al-bench-latency")
+''')
+                cargo.chmod(0o755)
+                host = root / "host"
+                host.write_text("#!/bin/sh\nexit 0\n")
+                host.chmod(0o755)
+                debug_cli = root / "compiler/target/debug/agentlang"
+                debug_cli.parent.mkdir(parents=True)
+                debug_cli.write_text("#!/bin/sh\nexit 0\n")
+                debug_cli.chmod(0o755)
+                custom_cli = root / "custom cli"
+                custom_cli.write_text("#!/bin/sh\nexit 0\n")
+                custom_cli.chmod(0o755)
+                env = dict(os.environ, CARGO=str(cargo), AGENTLANG_HOST=str(host),
+                           BENCH_BUILD=str(root / "build"), BENCH_TRACE=str(root / "trace"),
+                           BENCH_LATENCY_STUB=str(root / "latency_stub"))
+                env.pop("AGENTLANG", None)
+                if override:
+                    env["AGENTLANG"] = str(custom_cli)
+                run = subprocess.run([str(bench / "run.sh"), *(["--quick"] if quick else []), "--json"],
+                                     env=env, text=True, capture_output=True, check=True)
+                result = json.loads(run.stdout)
+                expected_profile = "unknown" if override else ("debug" if quick else "release")
+                expected_cli = custom_cli if override else root / "compiler/target" / expected_profile / "agentlang"
+                self.assertEqual(result["cli_build_profile"], expected_profile)
+                saved = root / "report.json"
+                saved.write_text(run.stdout)
+                rendered = subprocess.run([sys.executable, "-I", str(bench / "report.py"), "--format", "json",
+                                           "--mode", "quick" if quick else "full", str(saved)],
+                                          text=True, capture_output=True, check=True)
+                self.assertEqual(json.loads(rendered.stdout)["cli_build_profile"], expected_profile)
+                trace = [json.loads(line) for line in (root / "trace").read_text().splitlines()]
+                self.assertEqual([entry for entry in trace if entry[0] in ("steady", "latency")],
+                                 [["steady", str(expected_cli)], ["latency", str(expected_cli)]])
+                cli_builds = [entry for entry in trace if entry[0] == "cargo" and "--bin" in entry]
+                self.assertEqual(len(cli_builds), int(not quick and not override))
+                if cli_builds:
+                    self.assertIn("--release", cli_builds[0])
 
     def test_full_requires_each_large_pause(self):
         rows = self.doc["pause"]

@@ -7,7 +7,7 @@
 #   --quick   small run (under 60 s once built) used by `make test`; fails only on errors
 #   --json    print one JSON document instead of the table
 #
-#   AGENTLANG       the agentlang binary (default: compiler/target/debug/agentlang)
+#   AGENTLANG       override the agentlang binary (profile is then reported as unknown)
 #   AGENTLANG_HOST  the host binary (default: runtime/build/agentlang-host)
 #   BENCH_BUILD     private build directory (default: build/bench, gitignored)
 #   CARGO           cargo (default: cargo)
@@ -26,7 +26,21 @@ for arg in "$@"; do
     esac
 done
 
-: "${AGENTLANG:=$root/compiler/target/debug/agentlang}"
+# Keep the latency tool and the default CLI on the same build profile. An overridden
+# executable may have been built anywhere, so its profile cannot be inferred safely.
+profile=debug
+cargo_profile=
+if [ "$quick" -eq 0 ]; then
+    profile=release
+    cargo_profile=--release
+fi
+cli_profile=unknown
+build_cli=0
+if [ -z "${AGENTLANG:-}" ]; then
+    AGENTLANG=$root/compiler/target/$profile/agentlang
+    cli_profile=$profile
+    [ "$quick" -eq 0 ] && build_cli=1
+fi
 : "${AGENTLANG_HOST:=$root/runtime/build/agentlang-host}"
 : "${BENCH_BUILD:=$root/build/bench}"
 : "${CARGO:=cargo}"
@@ -35,13 +49,20 @@ case $AGENTLANG_HOST in /*) ;; *) AGENTLANG_HOST=$(pwd)/$AGENTLANG_HOST ;; esac
 case $BENCH_BUILD in /*) ;; *) BENCH_BUILD=$(pwd)/$BENCH_BUILD ;; esac
 export AGENTLANG AGENTLANG_HOST BENCH_BUILD
 
-for bin in "$AGENTLANG" "$AGENTLANG_HOST"; do
-    if [ ! -x "$bin" ]; then
-        echo "bench: $bin is not built (run make all)" >&2
-        exit 1
-    fi
-done
 command -v python3 >/dev/null || { echo "bench: python3 is required" >&2; exit 1; }
+if [ ! -x "$AGENTLANG_HOST" ]; then
+    echo "bench: $AGENTLANG_HOST is not built (run make all)" >&2
+    exit 1
+fi
+if [ "$build_cli" -eq 1 ]; then
+    echo "bench: building the agentlang CLI ($profile)" >&2
+    CARGO_TARGET_DIR=$root/compiler/target "$CARGO" build --offline --locked --quiet --release \
+        --manifest-path "$root/compiler/Cargo.toml" -p al-cli --bin agentlang >&2
+fi
+if [ ! -x "$AGENTLANG" ]; then
+    echo "bench: $AGENTLANG is not built (run make all)" >&2
+    exit 1
+fi
 
 mkdir -p "$BENCH_BUILD"
 out=$(mktemp -d "$BENCH_BUILD/run.XXXXXX")
@@ -51,14 +72,7 @@ trap 'exit 130' INT TERM
 mode_flag=
 [ "$quick" -eq 1 ] && mode_flag=--quick
 
-# The latency tool links the compiler crates; it is built into the compiler's (ignored) target
-# directory so the already compiled dependencies are reused. Full runs use the release profile.
-profile=debug
-cargo_profile=
-if [ "$quick" -eq 0 ]; then
-    profile=release
-    cargo_profile=--release
-fi
+# The latency tool links the compiler crates; reuse the compiler's (ignored) target directory.
 echo "bench: building the latency tool ($profile)" >&2
 CARGO_TARGET_DIR=$root/compiler/target "$CARGO" build --offline --locked --quiet $cargo_profile \
     --manifest-path "$here/latency/Cargo.toml" >&2
@@ -74,4 +88,5 @@ elapsed=$(( $(date +%s) - started ))
 format=table
 [ "$json" -eq 1 ] && format=json
 python3 -I "$here/report.py" --format "$format" --mode "$([ "$quick" -eq 1 ] && echo quick || echo full)" \
-    --elapsed-s "$elapsed" --root "$root" "$out/steady.json" "$out/latency.json"
+    --cli-build-profile "$cli_profile" --elapsed-s "$elapsed" --root "$root" \
+    "$out/steady.json" "$out/latency.json"
