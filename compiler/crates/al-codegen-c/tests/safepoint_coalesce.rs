@@ -7,10 +7,10 @@ use std::process::Command;
 
 use common::*;
 
-fn probe(dir: &TempDir, cc: &str, source: &str) {
+fn probe(dir: &TempDir, cc: &str, opt: &str, source: &str) {
     fs::write(dir.path().join("probe.c"), source).unwrap();
     let output = Command::new(cc).current_dir(dir.path())
-        .args(["-std=c17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "probe.c", "-o", "probe"])
+        .args(["-std=c17", opt, "-Wall", "-Wextra", "-Wpedantic", "-Werror", "probe.c", "-o", "probe"])
         .output().unwrap();
     assert!(output.status.success(), "{cc}: {}", String::from_utf8_lossy(&output.stderr));
     let output = Command::new(dir.path().join("probe")).output().unwrap();
@@ -105,7 +105,7 @@ fn entry_poll_covers_first_chunk_and_the_next_chunk_is_interruptible() {
             let built = build(&ir, dir.path(), cc, opt, &[]).unwrap_or_else(|e| panic!("{cc} {opt}: {e}: {}", e.details));
             assert!(built.generated.c_source.contains("/* al_entry_safepoint_for_counted_loop */"));
             assert!(built.generated.c_source.contains("goto al_g_first"));
-            probe(&dir, cc, LOOP_PROBE);
+            probe(&dir, cc, opt, LOOP_PROBE);
         }
     }
 }
@@ -177,7 +177,7 @@ fn constant_repeats_keep_a_poll_between_live_assignments() {
         let dir = TempDir::new("literal-repeat-poll");
         let built = build(&ir, dir.path(), cc, "-O2", &[]).unwrap_or_else(|e| panic!("{cc}: {e}: {}", e.details));
         assert!(built.generated.c_source.contains("/* al_constant_repeat_chunk */"));
-        probe(&dir, cc, REPEAT_PROBE);
+        probe(&dir, cc, "-O2", REPEAT_PROBE);
     }
 }
 
@@ -249,7 +249,7 @@ fn inlined_leaf_still_polls_every_entry_and_recursive_functions_remain_checked()
             assert!(built.generated.c_source.contains("static inline __attribute__((always_inline)) uint64_t al_fn_leaf("));
             assert!(!built.generated.c_source.contains("static inline __attribute__((always_inline)) uint64_t al_fn_recursive("));
             assert!(built.generated.checked_functions.iter().any(|name| name == "al_fn_recursive"));
-            probe(&dir, cc, LEAF_PROBE);
+            probe(&dir, cc, opt, LEAF_PROBE);
         }
     }
 }
@@ -313,7 +313,7 @@ fn inlined_leaf_checks_the_current_stack_limit_after_a_host_callback() {
         for opt in ["-O0", "-O2"] {
             let dir = TempDir::new("inline-leaf-stack-limit");
             build(&ir, dir.path(), cc, opt, &[]).unwrap_or_else(|e| panic!("{cc} {opt}: {e}: {}", e.details));
-            probe(&dir, cc, LEAF_LIMIT_PROBE);
+            probe(&dir, cc, opt, LEAF_LIMIT_PROBE);
         }
     }
 }
@@ -376,6 +376,6 @@ fn effectful_loop_bound_runs_before_its_own_poll() {
     for cc in compilers() {
         let dir = TempDir::new("effectful-loop-bound");
         build(&ir, dir.path(), cc, "-O2", &[]).unwrap_or_else(|e| panic!("{cc}: {e}: {}", e.details));
-        probe(&dir, cc, EFFECTFUL_BOUND_PROBE);
+        probe(&dir, cc, "-O2", EFFECTFUL_BOUND_PROBE);
     }
 }
