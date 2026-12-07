@@ -91,7 +91,7 @@ __attribute__((noinline)) AL_SERVICE static long window_connect(void)
 
 AL_SERVICE static al_handle_t al_window_open(al_ctx_t *ctx, uint32_t width, uint32_t height)
 {
-    if (!window_address_len || !window_capacity || !width || width > 8192 || !height || height > 8192)
+    if (!window_address_len || !window_capacity || !width || width > 0xffffffu || !height || height > 0xffffffu)
         return (al_handle_t){0};
     long arena = window_arena();
     if (arena < 0) return (al_handle_t){0};
