@@ -247,6 +247,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-23674d](.tickets/tk-23674d.md) | done | high | task | Add matched ISO C17 (GCC and Clang -O2/-O3) baseline runner to cross-language benchmarks |  |
 | [tk-3ea687](.tickets/tk-3ea687.md) | done | high | task | Port AWFY Storage benchmark (recursive tree allocation stress) across languages |  |
 | [tk-2c8ebf](.tickets/tk-2c8ebf.md) | done | high | bug | Recognize run-once .albundle and .so artifacts in agentlang run |  |
+| [tk-79ec9f](.tickets/tk-79ec9f.md) | done | high | bug | Fix GCC-optimized nested counted loop that never terminates |  |
 | [tk-c257c8](.tickets/tk-c257c8.md) | done | high | task | Specify streaming large managed programs without unbounded control messages |  |
 | [tk-7b7659](.tickets/tk-7b7659.md) | done | high | task | Admit generation-scoped source slices and frame-to-property lookup for agents |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
