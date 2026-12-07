@@ -204,6 +204,9 @@ static const al_trap_site_t counter_sites[S_SITES] = {
     [S_DESTROY] = {"counter.destroy", 20, 1, "fn counter.destroy"},
 };
 
+#if defined(COUNTER_SOURCE)
+static const char counter_source[] = COUNTER_SOURCE;
+#else
 static const char counter_source[] =
     "struct CounterState { count: i64, step_size: i64, last_dt: f64, ticks: i64 }\n"
     "cell counter {\n    state: CounterState;\n    invariant: state.step_size > 0;\n}\n"
@@ -211,6 +214,7 @@ static const char counter_source[] =
     "    return CounterState { count: 0, step_size: 1, last_dt: 0.0, ticks: 0 };\n}\n\n"
     "fn counter.step(inout s: CounterState, dt: f64) -> void {\n"
     "    s.count += s.step_size * k;\n    s.ticks += 1;\n    s.last_dt = dt;\n}\n";
+#endif
 static const char counter_manifest[] =
     "{\"abi_version\":1,\"cell_name\":\"" COUNTER_NAME "\",\"ir_hash\":\"" COUNTER_IR "\","
     "\"state_type\":\"CounterState\",\"trap_site_count\":14}";

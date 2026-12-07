@@ -83,12 +83,18 @@ pub(super) struct Daemon {
 
 /// Starts `agentlangd`; `Err` carries the startup error line and exit status.
 pub(super) fn launch(f: &Fixture, cell: &str, store: &str, runtime: &str, extra: &[&str]) -> Result<Daemon, (Value, i32)> {
+    launch_with_env(f, cell, store, runtime, extra, &[])
+}
+
+pub(super) fn launch_with_env(f: &Fixture, cell: &str, store: &str, runtime: &str, extra: &[&str], env: &[(&str, &str)])
+    -> Result<Daemon, (Value, i32)>
+{
     let (agent, theirs) = UnixStream::pair().unwrap();
     let fd = theirs.as_raw_fd();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentlangd"));
     cmd.args(["--cell", cell]).arg("--store").arg(f.path(store)).arg("--runtime-dir").arg(f.path(runtime))
         .args(["--agent-fd", &fd.to_string()]).args(extra)
-        .env("AGENTLANG_HOST", host_binary())
+        .env("AGENTLANG_HOST", host_binary()).env_remove("AGENTLANG_MANAGED_WIRE").envs(env.iter().copied())
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     unsafe {
         cmd.pre_exec(move || {

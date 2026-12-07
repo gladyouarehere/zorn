@@ -41,7 +41,7 @@ fi
 target="/cache/target$repo"
 set -- "$image" sh -ec '
     mkdir -p "$HOME"
-    for tool in gcc g++ clang rustc zig java javac go node bun deno tsc python3; do
+    for tool in gcc g++ clang rustc zig java javac go node bun deno tsc python3 pypy3 luajit lua ruby; do
         command -v "$tool" >/dev/null || { echo "missing benchmark tool: $tool" >&2; exit 1; }
     done
     [ -x "$GRAALVM_HOME/bin/native-image" ] || { echo "missing GraalVM native-image" >&2; exit 1; }

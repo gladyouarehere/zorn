@@ -30,17 +30,15 @@ The Dockerfile pins the Arch base digest, package repository date and AWFY revis
 The wrapper tags the image by Dockerfile hash and builds it on first use. Installed:
 - C/C++: `gcc`, `g++`, `clang`, `clang++`, `lld`, `binutils`
 - Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
-- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `luajit`, `lua`, `ruby`
+- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `pypy3`, `luajit`, `lua`, `ruby`
 - Live-code comparison: Erlang/BEAM (`erl`/`erlc`)
 - Java Native Image: checksum-pinned GraalVM CE 25.0.2 (`GRAALVM_HOME`) and
   Oracle GraalVM 25.0.2 (`GRAALVM_G1_HOME`)
 - Java HTTP comparison: checksum-pinned Netty 4.1.68.Final at `/opt/netty-all.jar`
 - Pinned *Are We Fast Yet?* checkout pre-cloned at `/opt/awfy` (`AWFY_CHECKOUT=/opt/awfy`)
 
-When implementing a ticket that requires an additional runtime or SDK (such as
-.NET, PyPy, OCaml, SBCL, or Erlang/BEAM), add it to
-`bench/docker/Dockerfile` rather than installing it on the host or skipping
-tests.
+Add new runtimes and SDKs to `bench/docker/Dockerfile` so they are available
+for container tests and timed runs.
 
 ## Commands
 

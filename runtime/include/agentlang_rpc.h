@@ -26,7 +26,10 @@
  * the outcome however long it takes.
  *
  * ping reports, besides pid, cell_name, status and step_running_ms (0 when no
- * guarded call runs), "queued": the requests waiting for the cell thread. */
+ * guarded call runs), "queued": the requests waiting for the cell thread.
+ *
+ * A managed stream may negotiate private wire 3 instead (agentlang_transfer.h);
+ * its shared transfer verbs run on the RPC thread like ping. */
 
 #include "agentlang_host.h"
 
@@ -84,6 +87,12 @@ typedef struct al_rpc_config {
     const char *project_dir;     /* sidecar: working directory at launch */
     const char *store_dir;       /* sidecar: NULL without a store */
     void (*after_tick)(al_host_t *host); /* optional: cell thread, after each loop tick */
+    /* Managed wire 3 (agentlang_transfer.h); NULL: the stream speaks wire 1 only. */
+    struct al_transfer *transfers;
+    bool wire3;                  /* the stream already negotiated wire 3 (--await-seed) */
+    const char *initial_reply;   /* a reply line (without LF) sent before anything else, or NULL */
+    const char *initial_input;   /* bytes already read from the stream past the last served line */
+    size_t initial_input_len;
 } al_rpc_config_t;
 
 /* On the cell thread after al_host_create: starts the RPC thread after publishing

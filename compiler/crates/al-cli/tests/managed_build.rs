@@ -343,3 +343,229 @@ fn failed_symbol_qualification_publishes_nothing() {
     assert_eq!(r.failure.details["tool"], "nm", "{:?}", r.failure);
     nothing_published(&dest);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Private wire 3 jobs through the same sandbox.
+
+mod wire3 {
+    use std::fs::{self, File};
+    use std::os::unix::fs::FileExt;
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
+
+    use al_cli::managed_build::{JobInput, Limits, Profile, Rejected, WIRE3_MIN_REPLY, probe_wire3, run_wire3};
+    use al_cli::managed_transfer::Artifact;
+    use al_cli::managed_wire::{Hash, SOURCE_LIMIT};
+    use al_cli::pipeline::Scratch;
+
+    use super::{MIGRATE, SEED, profile, reason, script, standalone, survivors, template};
+
+    fn text(dir: &Path, name: &str, text: &str) -> (File, Artifact) {
+        let path = dir.join(name);
+        fs::write(&path, text).unwrap();
+        let file = File::open(path).unwrap();
+        let artifact = Artifact::of_file(&file).unwrap();
+        (file, artifact)
+    }
+
+    fn hash(s: &str) -> Hash { s.parse().unwrap() }
+
+    fn seed(p: &Profile, files: &Path, src: &str, native: Option<&Path>) -> Result<al_cli::managed_build::BuiltWire3, Rejected> {
+        let (file, artifact) = text(files, "seed.al", src);
+        run_wire3(p, JobInput::Seed { seed: (&file, &artifact) }, &[], native, &[])
+    }
+
+    fn patch(p: &Profile, files: &Path, base: &str, base_ir_hash: &str, src: &str, native: Option<&Path>)
+        -> Result<al_cli::managed_build::BuiltWire3, Rejected>
+    {
+        let (bf, ba) = text(files, "base.al", base);
+        let (pf, pa) = text(files, "patch.al", src);
+        let h = hash(base_ir_hash);
+        run_wire3(p, JobInput::Patch { base: (&bf, &ba), base_commit: 3, base_ir_hash: &h, patch: (&pf, &pa) }, &[], native, &[])
+    }
+
+    fn empty(dir: &Path) {
+        let left: Vec<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+
+    /// The release profile with the directory of the real worker readable in the sandbox, for
+    /// wrapper scripts that run it differently.
+    fn with_real_worker(p: &Profile) -> (Profile, PathBuf) {
+        let real = PathBuf::from(env!("CARGO_BIN_EXE_agentlang-build-worker"));
+        let mut p = p.clone();
+        p.roots.push(real.parent().unwrap().to_owned());
+        (p, real)
+    }
+
+    #[test]
+    fn wire3_seed_and_migration_verify_and_build() {
+        let Some(p) = profile() else { return };
+        assert_eq!(p.limits, Limits::default());
+        probe_wire3(&p, &[]).unwrap();
+        let files = Scratch::new("w3b-files").unwrap();
+        let native = Scratch::new("w3b-native").unwrap();
+        let (ir, base) = standalone(SEED);
+
+        let verified = seed(&p, &files.0, SEED, None).unwrap();
+        assert!(verified.native.is_none());
+        let c = &verified.checked;
+        assert_eq!((c.cell.as_str(), c.ir_hash.as_str(), c.state_type_hash.as_str()),
+            ("counter", base.ir_hash.as_str(), base.manifest.state_type_hash.as_str()));
+        assert!(c.added_caps.is_empty());
+        assert_eq!(c.diagnostics[0]["code"], "W_UNUSED_PARAM");
+
+        let built = seed(&p, &files.0, SEED, Some(&native.0)).unwrap();
+        assert_eq!(built.checked, verified.checked);
+        let (so, artifact) = built.native.unwrap();
+        assert_eq!(Artifact::of_file(&so).unwrap(), artifact);
+        let mut magic = [0u8; 4];
+        so.read_exact_at(&mut magic, 0).unwrap();
+        assert_eq!(&magic, b"\x7fELF");
+        empty(&native.0);
+
+        let text = template(MIGRATE, &base);
+        let (ast, _) = al_syntax::parse_program(text.as_bytes(), "<patch>");
+        let al_syntax::FileKind::Patch(decl) = ast.unwrap().kind else { unreachable!() };
+        let expected = al_check::verify_patch(&ir, &[], &[], &decl, al_check::Platform::base(), &Default::default()).merged.unwrap();
+        let verified = patch(&p, &files.0, &base.source, &base.ir_hash, &text, None).unwrap();
+        assert_eq!(verified.checked.ir_hash.as_str(), expected.ir_hash);
+        assert_eq!(verified.checked.state_type_hash.as_str(), expected.manifest.state_type_hash);
+        assert_ne!(expected.manifest.state_type_hash, base.manifest.state_type_hash, "the fixture migrates");
+        let built = patch(&p, &files.0, &base.source, &base.ir_hash, &text, Some(&native.0)).unwrap();
+        assert_eq!(built.checked, verified.checked);
+        let (so, artifact) = built.native.unwrap();
+        assert_eq!(Artifact::of_file(&so).unwrap(), artifact);
+        empty(&native.0);
+    }
+
+    #[test]
+    fn wire3_has_no_one_mib_program_policy() {
+        let Some(p) = profile() else { return };
+        let files = Scratch::new("w3b-large").unwrap();
+        let (_, base) = standalone(SEED);
+        let large = base.source.replacen("/// ", &format!("/// {} ", "x".repeat(SOURCE_LIMIT)), 1);
+        let (_, finalized) = standalone(&large);
+        assert!(finalized.source.len() > SOURCE_LIMIT);
+        let verified = seed(&p, &files.0, &large, None).unwrap();
+        assert_eq!(verified.checked.ir_hash.as_str(), finalized.ir_hash);
+    }
+
+    #[test]
+    fn wire3_refusals_keep_diagnostics_and_return_no_native() {
+        let Some(mut p) = profile() else { return };
+        let files = Scratch::new("w3b-reject").unwrap();
+        let native = Scratch::new("w3b-reject-native").unwrap();
+        let (_, base) = standalone(SEED);
+        let bad = template(MIGRATE, &base).replace("multiplier: 2, ..old", "multiplier: false, ..old");
+        let r = patch(&p, &files.0, &base.source, &base.ir_hash, &bad, Some(&native.0)).unwrap_err();
+        assert_eq!(r.failure.exit, 1);
+        assert!(!r.diagnostics.is_empty());
+        assert_eq!(r.diagnostics[0]["code"], r.failure.code.as_str());
+        assert!(r.failure.details.get("diagnostics").is_none());
+        let diagnostics_bytes = serde_json::to_vec(&r.diagnostics).unwrap().len();
+        let r = patch(&p, &files.0, &base.source, &"0".repeat(64), &template(MIGRATE, &base), Some(&native.0)).unwrap_err();
+        assert_eq!((r.failure.code.as_str(), r.failure.exit), ("E_PATCH_STALE_BASE", 4));
+        assert_eq!(r.failure.details["expected"], base.ir_hash);
+        let r = seed(&p, &files.0, &SEED.replace("caps: [];", "caps: [log];"), Some(&native.0)).unwrap_err();
+        assert_eq!((r.failure.code.as_str(), r.failure.exit), ("E_CAP_NOT_GRANTED", 4));
+        empty(&native.0);
+
+        // Over-budget diagnostics: the worker's reply ceiling is the profile's.
+        p.limits.reply = diagnostics_bytes / 2;
+        let r = patch(&p, &files.0, &base.source, &base.ir_hash, &bad, None).unwrap_err();
+        assert_eq!(reason(&r), ("E_CC_FAILED", "build_limit", "reply"), "{:?}", r.failure);
+        // A build job needs room for one full download chunk per reply.
+        p.limits.reply = WIRE3_MIN_REPLY - 1;
+        let r = seed(&p, &files.0, SEED, Some(&native.0)).unwrap_err();
+        assert_eq!(reason(&r).1, "isolation_unavailable", "{:?}", r.failure);
+        empty(&native.0);
+    }
+
+    #[test]
+    fn wire3_scratch_ceiling_fails_the_build() {
+        let Some(mut p) = profile() else { return };
+        let files = Scratch::new("w3b-scratch").unwrap();
+        let native = Scratch::new("w3b-scratch-native").unwrap();
+        p.limits.scratch = 64 << 10;
+        let r = seed(&p, &files.0, SEED, Some(&native.0)).unwrap_err();
+        assert_eq!(reason(&r), ("E_CC_FAILED", "build_limit", "scratch"), "{:?}", r.failure);
+        empty(&native.0);
+        seed(&p, &files.0, SEED, None).unwrap();
+        // Inputs that cannot fit the scratch filesystem never start a job.
+        let r = seed(&p, &files.0, &format!("{SEED}{}", " ".repeat(64 << 10)), None).unwrap_err();
+        assert_eq!(reason(&r), ("E_CC_FAILED", "build_limit", "scratch"), "{:?}", r.failure);
+    }
+
+    const NEGOTIATED: &str = r#"read -r line; printf '%s\n' '{"v":2,"id":"n","ok":true,"result":{"version":3}}'"#;
+
+    #[test]
+    fn wire3_wall_deadline_kills_and_reaps_the_whole_job() {
+        let Some(mut p) = profile() else { return };
+        let t = Scratch::new("w3b-wall").unwrap();
+        let native = Scratch::new("w3b-wall-native").unwrap();
+        let marker = format!("agentlang-w3wall-{}", std::process::id());
+        p.worker = script(&t.0, "probe", &format!("{NEGOTIATED}\n(exec -a {marker} sleep 1000) & setsid bash -c 'exec -a {marker} sleep 1000' & exec -a {marker} sleep 1000"));
+        p.limits.wall = Duration::from_millis(1500);
+        let start = Instant::now();
+        let r = seed(&p, &t.0, SEED, Some(&native.0)).unwrap_err();
+        assert_eq!(reason(&r), ("E_CC_FAILED", "build_limit", "wall"), "{:?}", r.failure);
+        assert!(start.elapsed() < Duration::from_secs(5));
+        empty(&native.0);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !survivors(&marker).is_empty() && Instant::now() < deadline { std::thread::sleep(Duration::from_millis(20)); }
+        assert_eq!(survivors(&marker), Vec::<String>::new());
+    }
+
+    #[test]
+    fn wire3_worker_eof_or_foreign_ids_abort_the_job() {
+        let Some(p) = profile() else { return };
+        let t = Scratch::new("w3b-eof").unwrap();
+        let native = Scratch::new("w3b-eof-native").unwrap();
+        let unavailable = |p: &Profile, why: &str| {
+            let r = seed(p, &t.0, SEED, Some(&native.0)).unwrap_err();
+            assert_eq!(reason(&r).1, "isolation_unavailable", "{:?}", r.failure);
+            assert!(r.failure.message.contains(why), "{:?}", r.failure);
+            empty(&native.0);
+        };
+        let opened = |result: &str| format!(
+            "{NEGOTIATED}\nread -r line; printf '%s\\n' '{{\"v\":3,\"id\":\"r1\",\"ok\":true,\"result\":{result}}}'\nread -r line; exit 0");
+        // EOF in the middle of the input upload.
+        unavailable(&Profile { worker: script(&t.0, "eof", &opened(r#"{"seed":"0123456789abcdef0123456789abcdef"}"#)), ..p.clone() },
+            "before its output was collected");
+        // Upload IDs for roles this job did not supply.
+        unavailable(&Profile { worker: script(&t.0, "foreign", &opened(
+            r#"{"seed":"0123456789abcdef0123456789abcdef","patch":"0123456789abcdef0123456789abcdee"}"#)), ..p.clone() },
+            "do not belong to this job");
+        // EOF in the middle of the native download: the real worker behind a truncating pipe.
+        let (q, real) = with_real_worker(&p);
+        // Relay whole reply lines until the first large one, a download chunk: forward part of it,
+        // then kill the worker (`$$` is the shell that exec'd it).
+        let relay = r#"while IFS= read -r line; do if [ ${#line} -gt 4096 ]; then printf '%s' "${line:0:100}"; kill -KILL $$; exit 0; fi; printf '%s\n' "$line"; done"#;
+        let worker = script(&t.0, "truncate", &format!("exec {} \"$@\" > >({relay})", real.display()));
+        unavailable(&Profile { worker, ..q }, "before its output was collected");
+    }
+
+    #[test]
+    fn a_worker_without_wire3_fails_negotiation_without_downgrade() {
+        let Some(p) = profile() else { return };
+        let t = Scratch::new("w3b-legacy").unwrap();
+        let native = Scratch::new("w3b-legacy-native").unwrap();
+        let (mut q, real) = with_real_worker(&p);
+        // The legacy one-shot worker reads one whole-text job through EOF and never answers.
+        q.worker = script(&t.0, "legacy", &format!("exec {}", real.display()));
+        q.limits.wall = Duration::from_millis(1500);
+        let r = seed(&q, &t.0, SEED, Some(&native.0)).unwrap_err();
+        assert_eq!(reason(&r).1, "isolation_unavailable", "{:?}", r.failure);
+        let r = probe_wire3(&q, &[]).unwrap_err();
+        assert_eq!(reason(&r).1, "isolation_unavailable", "{:?}", r.failure);
+        // A peer that answers with something else than a wire 3 selection.
+        q.worker = script(&t.0, "garbage", r#"read -r line; printf '%s\n' '{"ok":false,"diagnostics":[]}'"#);
+        let r = probe_wire3(&q, &[]).unwrap_err();
+        assert_eq!(reason(&r).1, "isolation_unavailable", "{:?}", r.failure);
+        q.worker = script(&t.0, "refuse", r#"read -r line; printf '%s\n' '{"v":2,"id":"n","ok":false,"error":{"code":"E_PROTOCOL_VERSION","message":"no","details":{"supported":[2]}}}'"#);
+        let r = seed(&q, &t.0, SEED, None).unwrap_err();
+        assert_eq!(reason(&r).1, "isolation_unavailable", "{:?}", r.failure);
+        empty(&native.0);
+    }
+}

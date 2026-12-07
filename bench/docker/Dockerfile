@@ -94,3 +94,6 @@ ENV GRAALVM_HOME=/opt/graalvm-ce \
 # Erlang's compiler and BEAM runtime for the live-code loading comparison.
 RUN pacman -S --noconfirm --needed erlang-core && pacman -Scc --noconfirm
 
+
+# PyPy JIT runtime for Python cross-language benchmarks.
+RUN pacman -S --noconfirm --needed pypy3 && pacman -Scc --noconfirm

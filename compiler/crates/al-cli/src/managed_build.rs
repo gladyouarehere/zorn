@@ -9,18 +9,27 @@
 //! - the toolchain roots, the job runner and the worker are bound read-only; the only writable
 //!   location is a private, size-limited tmpfs at `/job`, gone when the job ends; no store,
 //!   runtime directory, home or operator descriptor is ever bound or inherited;
-//! - each process inherits a 1 GiB address-space ceiling, the whole job a 10 s wall deadline.
+//! - each process inherits an address-space ceiling and the whole job a wall deadline
+//!   (1 GiB and 10 s in the legacy profile).
 //!
 //! Inside the sandbox [`job_main`] runs the worker and returns its bounded reply and the verified
 //! bundle over stdout. The supervisor publishes that bundle into private transient staging
 //! by temporary directory + `rename`, only after the job succeeded completely. A
 //! missing namespace, tool or profile refuses the job (`isolation_unavailable`); there is no
 //! unconfined fallback.
+//!
+//! [`run_wire3`] runs the private wire 3 job in the same sandbox: the runner hands the sandbox's
+//! stdin/stdout to `agentlang-build-worker --wire3` as its bidirectional job channel, the supervisor
+//! negotiates `[3]`, opens exactly one job, streams the inputs in bounded chunks and downloads the
+//! one qualified native binary. Wire 3 has no fixed program-size policy; the profile's finite
+//! budgets (scratch, address space, wall deadline, reply frame) are the limits. [`probe_wire3`]
+//! confirms worker support at startup. Neither path downgrades to the other.
 
 use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
@@ -33,10 +42,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::managed_wire::{Hash, RESPONSE_FRAME_LIMIT, RpcError, SOURCE_LIMIT, encode_frame};
+use crate::managed_transfer::{Artifact, Call, Client, Kind, MoveError, TransferId, receive_file, send_file};
+use crate::managed_wire::{Hash, RESPONSE_FRAME_LIMIT, RpcError, SOURCE_LIMIT, WireError, encode_frame};
 use crate::output::{EXIT_DIAGNOSTICS, EXIT_REFUSED, EXIT_TARGET, Failure};
 
-/// Job limits; [`Limits::default`] is the §8.5.1 release profile. Tests may only lower them.
+/// Job limits. [`Limits::default`] is the legacy §8.5.1 profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     /// `RLIMIT_AS` of every process of the job.
@@ -117,6 +127,10 @@ impl Profile {
     /// Checks the profile before anything runs. `excluded` lists trees no bind may contain or lie
     /// in: the store, the runtime directory, the operator's home.
     pub fn validate(&self, excluded: &[&Path]) -> Result<(), Failure> {
+        self.validate_for_wire(excluded, false)
+    }
+
+    pub(crate) fn validate_for_wire(&self, excluded: &[&Path], wire3: bool) -> Result<(), Failure> {
         let refuse = |what: &str, path: &Path| Err(unavailable(format!("managed build profile: {what}"), json!({"path": path})));
         let absolute = |path: &Path| path.is_absolute()
             && !path.components().any(|c| matches!(c, Component::ParentDir));
@@ -126,8 +140,9 @@ impl Profile {
         let default = Limits::default();
         let l = &self.limits;
         if l.address_space == 0 || l.scratch == 0 || l.reply == 0 || l.wall.is_zero()
-            || l.address_space > default.address_space || l.scratch > default.scratch || l.reply > default.reply || l.wall > default.wall {
-            return Err(unavailable("managed build limits must be positive and within the release ceilings",
+            || l.reply > default.reply || Instant::now().checked_add(l.wall).is_none()
+            || (!wire3 && (l.address_space > default.address_space || l.scratch > default.scratch || l.wall > default.wall)) {
+            return Err(unavailable("invalid managed build budgets for the selected wire version",
                 json!({"limits": format!("{l:?}")})));
         }
         if self.roots.is_empty() { return refuse("no read-only toolchain root", Path::new("")); }
@@ -169,7 +184,7 @@ impl Profile {
         Ok(())
     }
 
-    fn bwrap_args(&self) -> Vec<std::ffi::OsString> {
+    fn bwrap_args(&self, wire3: bool) -> Vec<std::ffi::OsString> {
         let mut a: Vec<std::ffi::OsString> = Vec::new();
         let mut push = |items: &[&std::ffi::OsStr]| a.extend(items.iter().map(|s| s.to_os_string()));
         let s = |x: &'static str| std::ffi::OsStr::new(x);
@@ -187,7 +202,9 @@ impl Profile {
         push(&[s("--proc"), s("/proc"), s("--dev"), s("/dev"), s("--size"), std::ffi::OsStr::new(&size), s("--tmpfs"), s(JOB_ROOT),
             s("--dir"), s(JOB_WORK), s("--dir"), s(JOB_TMP), s("--remount-ro"), s("/proc"), s("--remount-ro"), s("/dev"),
             s("--remount-ro"), s("/"),
-            s("--chdir"), s(JOB_WORK), s(IN_RUNNER), s(IN_WORKER)]);
+            s("--chdir"), s(JOB_WORK), s(IN_RUNNER)]);
+        if wire3 { push(&[s("--wire3")]); }
+        push(&[s(IN_WORKER)]);
         a.push(self.limits.reply.to_string().into());
         a
     }
@@ -314,7 +331,7 @@ fn reader(mut src: impl Read + Send + 'static, limit: u64, over: Option<Arc<Atom
 fn spawn_and_wait(profile: &Profile, request: Vec<u8>) -> Result<Output, Rejected> {
     let limits = profile.limits;
     let mut cmd = Command::new(&profile.bwrap);
-    cmd.env_clear().args(profile.bwrap_args()).current_dir("/")
+    cmd.env_clear().args(profile.bwrap_args(false)).current_dir("/")
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // SAFETY: only async-signal-safe calls run between fork and exec.
     unsafe { cmd.pre_exec(move || confine_child(&limits)); }
@@ -532,6 +549,7 @@ fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
 /// error record. All lengths are little-endian; byte strings carry a `u64` length.
 pub fn job_main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--wire3") { return wire3_runner(&args[1..]); }
     let mut out = io::stdout().lock();
     if out.write_all(MAGIC).and_then(|_| out.flush()).is_err() { return ExitCode::FAILURE; }
     let parsed = match args.as_slice() {
@@ -626,6 +644,451 @@ fn runner(out: &mut impl Write, worker: &Path, reply_limit: usize) -> Result<(),
         }
     }
     out.write_all(b"E").and_then(|_| out.flush()).map_err(io)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Private wire 3 jobs (DESIGN.md §8.5.1, "Private wire 3").
+//
+// The same sandbox, profile, rlimits and descriptor hygiene as the legacy job. The runner
+// (`agentlang-build-job --wire3 WORKER REPLY_LIMIT`) starts the worker with the sandbox's stdin and
+// stdout as its job channel, gives up its own copies, and reports only how the worker ended, in
+// its exit status. The supervisor negotiates `[3]`, opens exactly one job, uploads and seals the
+// inputs, finishes the job and downloads the one native binary, all under the job's wall deadline.
+
+/// The runner could not start the worker.
+const RUNNER_SPAWN_FAILED: u8 = 120;
+/// The worker exceeded the file-size ceiling (`SIGXFSZ`).
+const RUNNER_SCRATCH: u8 = 121;
+/// The allocator or stack guard ended the worker (`SIGABRT`, `SIGSEGV`), as at the address-space limit.
+const RUNNER_RESOURCE: u8 = 122;
+/// Any other signal or an unrepresentable status.
+const RUNNER_SIGNAL: u8 = 123;
+
+/// Smallest worker reply budget that carries a full `get_chunk` reply of a native download.
+pub const WIRE3_MIN_REPLY: usize = 128 << 10;
+
+/// The text inputs of one wire 3 job: open private files with their validated descriptors. The
+/// supervisor takes the base and grants from one authoritative host commit.
+#[derive(Debug, Clone, Copy)]
+pub enum JobInput<'a> {
+    Seed { seed: (&'a fs::File, &'a Artifact) },
+    Patch { base: (&'a fs::File, &'a Artifact), base_commit: u64, base_ir_hash: &'a Hash, patch: (&'a fs::File, &'a Artifact) },
+}
+
+/// The worker's checked facts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    pub cell: String,
+    pub ir_hash: Hash,
+    pub state_type_hash: Hash,
+    /// Sorted, disjoint from the job's grants; empty for a seed.
+    pub added_caps: Vec<String>,
+    /// Compiler diagnostics (warnings) of the checked program.
+    pub diagnostics: Vec<Value>,
+}
+
+/// A completed wire 3 job.
+#[derive(Debug)]
+pub struct BuiltWire3 {
+    pub checked: Checked,
+    /// For a build job: the qualified native binary, validated whole (length, digest, ELF magic),
+    /// in a private file created under `native_dir` and already unlinked, so the descriptor is
+    /// its only reference and a failed job leaves nothing behind.
+    pub native: Option<(fs::File, Artifact)>,
+}
+
+/// One disposable worker per job: negotiate `[3]`, `job_open`, upload and seal the inputs,
+/// `job_finish {}`, download the native binary into `native_dir` (only when given, which also
+/// makes the job build). The whole exchange runs under the profile's wall deadline; on any failure
+/// the job is killed and reaped and no output is returned.
+pub fn run_wire3(profile: &Profile, input: JobInput<'_>, granted: &[String], native_dir: Option<&Path>, excluded: &[&Path])
+    -> Result<BuiltWire3, Rejected>
+{
+    profile.validate_for_wire(excluded, true)?;
+    if !granted.windows(2).all(|p| p[0] < p[1]) {
+        return Err(Failure::internal("managed grants are not a sorted set").into());
+    }
+    let build = native_dir.is_some();
+    if build && profile.limits.reply < WIRE3_MIN_REPLY {
+        return Err(unavailable("managed build reply budget cannot carry a native download",
+            json!({"reply": profile.limits.reply, "minimum": WIRE3_MIN_REPLY})).into());
+    }
+    let (params, inputs) = match input {
+        JobInput::Seed { seed } => (json!({"kind": "seed", "seed": seed.1, "granted": granted, "build": build}),
+            vec![("seed", seed.0, seed.1)]),
+        JobInput::Patch { base, base_commit, base_ir_hash, patch } => (json!({"kind": "patch", "base": base.1,
+            "base_commit": base_commit, "base_ir_hash": base_ir_hash, "patch": patch.1, "granted": granted, "build": build}),
+            vec![("base", base.0, base.1), ("patch", patch.0, patch.1)]),
+    };
+    // The staged inputs share the job's only writable filesystem with the build.
+    let total = inputs.iter().try_fold(0u64, |sum, (_, _, a)| sum.checked_add(a.length));
+    if total.is_none_or(|t| t > profile.limits.scratch) {
+        return Err(limit("scratch", "build job inputs exceed the scratch limit", json!({"bytes": profile.limits.scratch})).into());
+    }
+    let (job, stream) = Wire3Job::spawn(profile)?;
+    let mut client = match Client::negotiate(stream, profile.limits.reply) {
+        Ok(client) => client,
+        // No downgrade to the whole-text job: an incompatible worker fails the job.
+        Err(e) => {
+            let stderr = job.abort();
+            return Err(unavailable(format!("build worker did not negotiate wire 3: {e}"), json!({"stderr": stderr})).into());
+        }
+    };
+    let outcome = exchange(&mut client, params, &inputs, native_dir, granted, profile.limits);
+    client.close();
+    let wall = profile.limits.wall;
+    match outcome {
+        Ok(built) => match job.reap() {
+            (Some(status), _) if status.success() => Ok(built),
+            (status, stderr) => Err(ended(status, &stderr, wall, "abnormally after its output").into()),
+        },
+        Err(Abort::Refused(r)) => {
+            let _ = job.abort();
+            Err(r)
+        }
+        Err(Abort::Protocol(message)) => {
+            let stderr = job.abort();
+            Err(unavailable(format!("build worker broke the job protocol: {message}"), json!({"stderr": stderr})).into())
+        }
+        Err(Abort::Io(e)) if e.kind() == io::ErrorKind::TimedOut => {
+            let _ = job.abort();
+            Err(wall_limit(wall).into())
+        }
+        Err(Abort::Io(e)) if wire_error(&e).is_some_and(|w| matches!(w, WireError::Limit)) => {
+            let _ = job.abort();
+            Err(limit("reply", "worker reply exceeds its limit", json!({"bytes": profile.limits.reply})).into())
+        }
+        Err(Abort::Io(e)) if channel_closed(&e) => {
+            // The worker went away: learn how the job ended (a budget breach or a failure).
+            let (status, stderr) = job.reap();
+            Err(ended(status, &stderr, wall, "before its output was collected").into())
+        }
+        Err(Abort::Io(e)) => {
+            let stderr = job.abort();
+            Err(unavailable(format!("build worker broke the job channel: {e}"), json!({"stderr": stderr})).into())
+        }
+    }
+}
+
+/// Startup readiness: start a worker under the profile, negotiate `[3]` and close.
+pub fn probe_wire3(profile: &Profile, excluded: &[&Path]) -> Result<(), Rejected> {
+    profile.validate_for_wire(excluded, true)?;
+    let (job, stream) = Wire3Job::spawn(profile)?;
+    match Client::negotiate(stream, profile.limits.reply) {
+        Ok(mut client) => {
+            client.close();
+            match job.reap() {
+                (Some(status), _) if status.success() => Ok(()),
+                (status, stderr) => Err(unavailable("startup build worker failed after negotiation",
+                    json!({"status": status.and_then(|s| s.code()), "stderr": stderr})).into()),
+            }
+        }
+        Err(e) => {
+            let stderr = job.abort();
+            Err(unavailable(format!("build worker does not support wire 3: {e}"), json!({"stderr": stderr})).into())
+        }
+    }
+}
+
+enum Abort {
+    /// The worker's structured refusal, or a budget breach the supervisor detected.
+    Refused(Rejected),
+    /// The worker violated the job protocol.
+    Protocol(String),
+    /// The channel failed (including the deadline).
+    Io(io::Error),
+}
+
+fn wall_limit(wall: Duration) -> Failure {
+    limit("wall", "build job exceeded its wall deadline", json!({"ms": wall.as_millis() as u64}))
+}
+
+fn wire_error(e: &io::Error) -> Option<&WireError> {
+    e.get_ref().and_then(|inner| inner.downcast_ref::<WireError>())
+}
+
+fn channel_closed(e: &io::Error) -> bool {
+    matches!(e.kind(), io::ErrorKind::UnexpectedEof | io::ErrorKind::BrokenPipe)
+        || wire_error(e).is_some_and(|w| matches!(w, WireError::Incomplete))
+}
+
+/// How a job whose channel closed ended: `None` means it outlived the deadline and was killed.
+fn ended(status: Option<ExitStatus>, stderr: &str, wall: Duration, when: &str) -> Failure {
+    let Some(status) = status else { return wall_limit(wall) };
+    match status.code() {
+        Some(c) if c == i32::from(RUNNER_SCRATCH) => limit("scratch", "worker exceeded the file size limit", json!({})),
+        Some(c) if c == i32::from(RUNNER_RESOURCE) => limit("resource", "worker terminated by a signal", json!({})),
+        _ => unavailable(format!("build job ended {when}"),
+            json!({"status": status.code(), "signal": status.signal(), "stderr": stderr})),
+    }
+}
+
+/// A worker refusal of `job_finish`: compiler diagnostics move to [`Rejected::diagnostics`] as in
+/// the legacy job; the exit follows the error class.
+fn refusal(mut e: RpcError) -> Rejected {
+    let diagnostics = match e.details.remove("diagnostics") {
+        Some(Value::Array(d)) => d,
+        _ => Vec::new(),
+    };
+    let exit = if e.code == "E_CC_FAILED" || diagnostics.iter().any(|d| d["severity"] == "error") {
+        EXIT_DIAGNOSTICS
+    } else if e.code == "E_IO" {
+        EXIT_TARGET
+    } else {
+        EXIT_REFUSED
+    };
+    Rejected { failure: Failure::new(exit, e.code, e.message, Value::Object(e.details)), diagnostics }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NativeRef {
+    transfer_id: TransferId,
+    artifact: Artifact,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Finished {
+    cell: String,
+    ir_hash: Hash,
+    state_type_hash: Hash,
+    added_caps: Vec<String>,
+    diagnostics: Vec<Value>,
+    #[serde(default)]
+    native: Option<NativeRef>,
+}
+
+fn exchange(client: &mut impl Call, params: Value, inputs: &[(&str, &fs::File, &Artifact)], native_dir: Option<&Path>,
+    granted: &[String], limits: Limits) -> Result<BuiltWire3, Abort>
+{
+    let protocol = |m: &str| Abort::Protocol(m.to_string());
+    let opened = match client.call_value("job_open", params).map_err(Abort::Io)? {
+        Ok(Value::Object(opened)) => opened,
+        Ok(_) => return Err(protocol("job_open returned no upload map")),
+        Err(e) => return Err(Abort::Protocol(format!("worker refused job_open: {}: {}", e.code, e.message))),
+    };
+    // Exactly the supplied roles, each a distinct upload of this job.
+    let mut ids: Vec<TransferId> = Vec::new();
+    for (role, _, _) in inputs {
+        let id = opened.get(*role).and_then(|v| serde_json::from_value::<TransferId>(v.clone()).ok())
+            .filter(|id| !ids.contains(id))
+            .ok_or_else(|| protocol("job_open returned upload IDs that do not belong to this job"))?;
+        ids.push(id);
+    }
+    if opened.len() != inputs.len() {
+        return Err(protocol("job_open returned upload IDs that do not belong to this job"));
+    }
+    for ((_, file, artifact), id) in inputs.iter().zip(&ids) {
+        send_file(client, id, file, artifact).map_err(|e| match e {
+            MoveError::Io(e) => Abort::Io(e),
+            MoveError::Refused(e) if e.code == "E_STORE_WRITE" => Abort::Refused(
+                limit("scratch", "build job exhausted its scratch space", json!({"error": e.message})).into()),
+            MoveError::Refused(e) => Abort::Protocol(format!("worker refused an input upload: {}: {}", e.code, e.message)),
+            MoveError::Invalid(e) => Abort::Protocol(e.to_string()),
+        })?;
+    }
+    let finished = match client.call_value("job_finish", json!({})).map_err(Abort::Io)? {
+        Ok(finished) => finished,
+        Err(e) => return Err(Abort::Refused(refusal(e))),
+    };
+    let f: Finished = serde_json::from_value(finished)
+        .map_err(|e| Abort::Protocol(format!("invalid job_finish result: {e}")))?;
+    let seed = inputs.len() == 1;
+    if f.cell.is_empty() || !f.added_caps.windows(2).all(|p| p[0] < p[1])
+        || f.added_caps.iter().any(|c| granted.contains(c)) || (seed && !f.added_caps.is_empty()) {
+        return Err(protocol("job_finish facts contradict the job"));
+    }
+    let native = match (native_dir, &f.native) {
+        (None, None) => None,
+        (Some(dir), Some(native)) if !ids.contains(&native.transfer_id) => Some(download(client, dir, native, limits)?),
+        _ => return Err(protocol("job_finish native output contradicts the job")),
+    };
+    let checked = Checked { cell: f.cell, ir_hash: f.ir_hash, state_type_hash: f.state_type_hash, added_caps: f.added_caps,
+        diagnostics: f.diagnostics };
+    Ok(BuiltWire3 { checked, native })
+}
+
+static NATIVE: AtomicU64 = AtomicU64::new(0);
+
+fn download(client: &mut impl Call, dir: &Path, native: &NativeRef, limits: Limits) -> Result<(fs::File, Artifact), Abort> {
+    let artifact = &native.artifact;
+    if artifact.length < 4 || artifact.length > limits.scratch {
+        return Err(Abort::Protocol("native artifact size is outside the job budget".into()));
+    }
+    let path = dir.join(format!(".native-{}-{}", std::process::id(), NATIVE.fetch_add(1, Ordering::Relaxed)));
+    let local = |path: &Path, action: &str, e: io::Error| Abort::Refused(Failure::io(path, action, &e).into());
+    let file = fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW).open(&path).map_err(|e| local(&path, "create", e))?;
+    // Unlinked at once: nothing else can name it, and an aborted download leaves nothing behind.
+    fs::remove_file(&path).map_err(|e| local(&path, "unlink", e))?;
+    receive_file(client, &native.transfer_id, artifact, Kind::Binary, &file).map_err(|e| match e {
+        MoveError::Io(e) => Abort::Io(e),
+        MoveError::Refused(e) => Abort::Protocol(format!("worker refused the native download: {}: {}", e.code, e.message)),
+        MoveError::Invalid(e) => Abort::Protocol(format!("worker returned an invalid native artifact: {e}")),
+    })?;
+    let mut magic = [0u8; 4];
+    file.read_exact_at(&mut magic, 0).map_err(|e| local(&path, "read", e))?;
+    if &magic != b"\x7fELF" {
+        return Err(Abort::Protocol("native artifact is not an ELF object".into()));
+    }
+    match client.call_value("transfer_close", json!({"transfer_id": native.transfer_id})).map_err(Abort::Io)? {
+        Ok(_) => Ok((file, artifact.clone())),
+        Err(e) => Err(Abort::Protocol(format!("worker refused transfer_close: {}: {}", e.code, e.message))),
+    }
+}
+
+/// The job channel: the sandbox's stdin and stdout, non-blocking, every wait bounded by the job's
+/// wall deadline (`TimedOut` after it).
+struct JobStream {
+    stdin: std::process::ChildStdin,
+    stdout: std::process::ChildStdout,
+    deadline: Instant,
+}
+
+fn set_nonblocking(fd: std::os::fd::RawFd) -> io::Result<()> {
+    // SAFETY: plain fcntl calls on a descriptor this process owns.
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+fn wait_ready(fd: std::os::fd::RawFd, events: libc::c_short, deadline: Instant) -> io::Result<()> {
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "build job exceeded its wall deadline"));
+        }
+        let ms = remaining.as_millis().clamp(1, i32::MAX as u128) as libc::c_int;
+        let mut pfd = libc::pollfd { fd, events, revents: 0 };
+        // SAFETY: one valid pollfd.
+        match unsafe { libc::poll(&mut pfd, 1, ms) } {
+            r if r > 0 => return Ok(()),
+            0 => {}
+            _ => {
+                let e = io::Error::last_os_error();
+                if e.kind() != io::ErrorKind::Interrupted { return Err(e); }
+            }
+        }
+    }
+}
+
+impl Read for JobStream {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        loop {
+            match self.stdout.read(buf) {
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => wait_ready(self.stdout.as_raw_fd(), libc::POLLIN, self.deadline)?,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                r => return r,
+            }
+        }
+    }
+}
+
+impl Write for JobStream {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        loop {
+            match self.stdin.write(buf) {
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => wait_ready(self.stdin.as_raw_fd(), libc::POLLOUT, self.deadline)?,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                r => return r,
+            }
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> { Ok(()) }
+}
+
+/// The sandbox of one wire 3 job.
+struct Wire3Job {
+    child: Child,
+    stderr: JoinHandle<io::Result<Vec<u8>>>,
+    deadline: Instant,
+}
+
+impl Wire3Job {
+    fn spawn(profile: &Profile) -> Result<(Wire3Job, JobStream), Rejected> {
+        let limits = profile.limits;
+        let mut cmd = Command::new(&profile.bwrap);
+        cmd.env_clear().args(profile.bwrap_args(true)).current_dir("/")
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        // SAFETY: only async-signal-safe calls run between fork and exec.
+        unsafe { cmd.pre_exec(move || confine_child(&limits)); }
+        let deadline = Instant::now() + limits.wall;
+        let mut child = cmd.spawn().map_err(|e| unavailable(format!("cannot start bubblewrap: {e}"), json!({"path": profile.bwrap})))?;
+        let stdin = child.stdin.take().expect("piped");
+        let stdout = child.stdout.take().expect("piped");
+        let stderr = reader(child.stderr.take().expect("piped"), STDERR_LIMIT as u64, None);
+        let job = Wire3Job { child, stderr, deadline };
+        if let Err(e) = set_nonblocking(stdin.as_raw_fd()).and_then(|_| set_nonblocking(stdout.as_raw_fd())) {
+            let _ = job.abort();
+            return Err(unavailable(format!("cannot configure the build job channel: {e}"), json!({})).into());
+        }
+        Ok((job, JobStream { stdin, stdout, deadline }))
+    }
+
+    fn stderr(self) -> String {
+        let bytes = self.stderr.join().ok().and_then(Result::ok).unwrap_or_default();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    /// Kill and reap the whole job (bubblewrap's PID namespace dies with it); returns the bounded stderr.
+    fn abort(mut self) -> String {
+        kill(&mut self.child);
+        self.stderr()
+    }
+
+    /// After the channel closed: wait for the job to end within the deadline, else kill it
+    /// (`None`). Returns the exit status and the bounded stderr.
+    fn reap(mut self) -> (Option<ExitStatus>, String) {
+        let status = loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if Instant::now() < self.deadline => std::thread::sleep(Duration::from_millis(5)),
+                _ => {
+                    kill(&mut self.child);
+                    break None;
+                }
+            }
+        };
+        (status, self.stderr())
+    }
+}
+
+/// `agentlang-build-job --wire3 WORKER REPLY_LIMIT`: run the worker on the sandbox's stdin and
+/// stdout and exit with a status that says how it ended.
+fn wire3_runner(args: &[std::ffi::OsString]) -> ExitCode {
+    let [worker, reply] = args else {
+        eprintln!("agentlang-build-job: usage: --wire3 WORKER REPLY_LIMIT");
+        return ExitCode::from(RUNNER_SPAWN_FAILED);
+    };
+    let spawned = Command::new(worker).arg("--wire3").arg(reply).current_dir(JOB_WORK)
+        .stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit()).spawn();
+    let mut child = match spawned {
+        Ok(child) => child,
+        Err(e) => {
+            eprintln!("agentlang-build-job: cannot start the worker: {e}");
+            return ExitCode::from(RUNNER_SPAWN_FAILED);
+        }
+    };
+    // Only the worker holds the job channel, so its exit is the supervisor's EOF.
+    // SAFETY: the runner never uses its standard input or output again.
+    unsafe {
+        libc::close(0);
+        libc::close(1);
+    }
+    let code = match child.wait() {
+        Err(_) => RUNNER_SIGNAL,
+        Ok(status) => match status.signal() {
+            Some(libc::SIGXFSZ) => RUNNER_SCRATCH,
+            Some(libc::SIGABRT | libc::SIGSEGV) => RUNNER_RESOURCE,
+            Some(_) => RUNNER_SIGNAL,
+            None => status.code().and_then(|c| u8::try_from(c).ok()).filter(|&c| c < RUNNER_SPAWN_FAILED).unwrap_or(RUNNER_SIGNAL),
+        },
+    };
+    ExitCode::from(code)
 }
 
 #[cfg(test)]
