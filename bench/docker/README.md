@@ -31,6 +31,7 @@ The wrapper tags the image by Dockerfile hash and builds it on first use. Instal
 - C/C++: `gcc`, `g++`, `clang`, `clang++`, `lld`, `binutils`
 - Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
 - Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `luajit`, `lua`, `ruby`
+- Java HTTP comparison: checksum-pinned Netty 4.1.68.Final at `/opt/netty-all.jar`
 - Pinned *Are We Fast Yet?* checkout pre-cloned at `/opt/awfy` (`AWFY_CHECKOUT=/opt/awfy`)
 
 When implementing a ticket that requires an additional runtime or SDK (such as
@@ -77,6 +78,10 @@ taskset -pc $$
 # Run graph and pathfinding comparisons with hardware cache and branch counters
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters
+
+# Run sustained HTTP/1.1 load and tail latency across all implementations
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/http_load_bench.py --cpu 5 > http-load.json
 
 # Open an interactive shell inside the container
 ./bench/docker/run.sh shell
