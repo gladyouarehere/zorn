@@ -39,7 +39,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-8484f2](.tickets/tk-8484f2.md) | open | high | task | Build and live-apply projects larger than 8 MiB across many members and libraries |  |
 | [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-f54f67](.tickets/tk-f54f67.md) | open | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
-| [tk-a7f6cc](.tickets/tk-a7f6cc.md) | open | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
 | [tk-b770bc](.tickets/tk-b770bc.md) | done | high | task | Query running definitions and reference slices without transferring the full program |  |
 | [tk-db70de](.tickets/tk-db70de.md) | open | high | task | Expose authorized navigation on a delegated managed stream without host access |  |
 | [tk-766373](.tickets/tk-766373.md) | open | high | task | Run a no-model controller on held-out visual requests without paths or patch hints |  |
@@ -245,6 +244,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-5575b0](.tickets/tk-5575b0.md) | done | high | task | Reuse unaffected type and verifier results without weakening whole-program checks |  |
 | [tk-7b7659](.tickets/tk-7b7659.md) | done | high | task | Admit generation-scoped source slices and frame-to-property lookup for agents |  |
 | [tk-8cef43](.tickets/tk-8cef43.md) | done | high | task | Ship the existing live-edit skill and retain the authorized target from launch |  |
+| [tk-a7f6cc](.tickets/tk-a7f6cc.md) | done | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
 | [tk-bab7e5](.tickets/tk-bab7e5.md) | done | high | task | Specify sound reuse of verified work for small edits to large live programs |  |
 | [tk-ed92b3](.tickets/tk-ed92b3.md) | done | high | task | Pick a visible object and property from the frame actually presented |  |
 | [tk-630bb5](.tickets/tk-630bb5.md) | done | high | task | Make Grid Runner walls, player, pickup and HUD inspectable from the rendered scene |  |
