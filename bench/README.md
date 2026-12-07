@@ -91,6 +91,10 @@ isolate a single instruction-level privilege-switch cost.
 measure the game, HTTP server, CLI startup, word count and a live handler edit. Run
 `sh tests/e2e/linux-language/perf.sh` to print the checked measurements.
 
+**Checkpoints.** The [durable checkpoint benchmark](checkpoint/README.md) measures ALSTATE1
+write/read throughput, `fsync`, journal replay, cold restore and peak RSS for String, Bytes, Seq,
+payload-enum and Arena states from 1 KiB to 100 MiB on tmpfs and a real filesystem.
+
 **Cross-language kernels.** The [Are We Fast Yet? comparison](cross-language/README.md) runs
 Sieve, Queens, Mandelbrot and Permute in agentlang, C++, Rust, Zig, optional Java and Python on one pinned CPU.
 
