@@ -36,7 +36,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6d2550](.tickets/tk-6d2550.md) | open | high | task | Package and rebuild large authoring projects offline with no second size ceiling |  |
 | [tk-8484f2](.tickets/tk-8484f2.md) | open | high | task | Build and live-apply projects larger than 8 MiB across many members and libraries |  |
 | [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
-| [tk-f54f67](.tickets/tk-f54f67.md) | open | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
+| [tk-f54f67](.tickets/tk-f54f67.md) | done | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
 | [tk-db70de](.tickets/tk-db70de.md) | open | high | task | Expose authorized navigation on a delegated managed stream without host access |  |
 | [tk-766373](.tickets/tk-766373.md) | open | high | task | Run a no-model controller on held-out visual requests without paths or patch hints |  |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
