@@ -1,0 +1,18 @@
+{
+  "schema": "agentlang.live-edit-corpus/v1",
+  "seed": 20261207,
+  "tiers": {
+    "small": {
+      "program_sha256": "984a5673c6730b2abdeab51ce8772dfbea9fde5ea8d20986576374b596de0b1f",
+      "workload_sha256": "8edea5eb9bfd30b37d2a7beb417e958e403eb4727770b423e8c5174ec4c9dd4c"
+    },
+    "100k": {
+      "program_sha256": "36602f83ddf965e1776176b879362f7b38c41674c26e0668e4a249c1348adac8",
+      "workload_sha256": "c8412d0c7368df03c9449d27ac9302077167397306d2d5c51e79a380afe50d60"
+    },
+    "million": {
+      "program_sha256": "73e39056257f7030fe902412136c37b659dff89f89fef7f396425dcfe2741ee5",
+      "workload_sha256": "0c279485e7635fd067d643b2fa9850407f17e86b8160a436c1d87c0a452d164d"
+    }
+  }
+}
