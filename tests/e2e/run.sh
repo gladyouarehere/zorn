@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs every sub-suite tests/e2e/*/run.sh in name order, one result line each, and fails if any
-# sub-suite failed. A sub-suite that exits 77 is reported as skipped (with its last stderr line).
+# Runs every sub-suite tests/e2e/*/run.sh in name order and fails if any sub-suite failed.
+# A sub-suite that exits 77 is reported as skipped, including any named sub-script skips.
 #
 #   E2E_SUITES_DIR  directory holding the sub-suites (default: this directory)
 #   AGENTLANG       the agentlang binary (default: compiler/target/debug/agentlang)
@@ -35,7 +35,16 @@ for script in "$suites"/*/run.sh; do
         echo "PASS $name"
         passed=$((passed + 1))
     elif [ "$status" -eq 77 ]; then
-        echo "SKIP $name ($(tail -n 1 "$log"))"
+        details=$(awk -v suite="$name" '
+            /^SKIP / { lines = lines "SKIP " suite "/" substr($0, 6) "\n"; next }
+            { lines = "" }
+            END { printf "%s", lines }
+        ' "$log")
+        if [ -n "$details" ]; then
+            printf '%s\n' "$details"
+        else
+            echo "SKIP $name ($(tail -n 1 "$log"))"
+        fi
         skipped=$((skipped + 1))
     else
         echo "FAIL $name (exit $status)"
