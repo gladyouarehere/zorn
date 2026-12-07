@@ -9,6 +9,12 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
+| [tk-13b10c](.tickets/tk-13b10c.md) | open | high | task | Land the showcase edits on the moving sandbox without pausing its frames |  |
+| [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in agentlang for the 3D sandbox |  |
+| [tk-5b5e38](.tickets/tk-5b5e38.md) | open | high | task | Add a deterministic 3D math library to stdlib |  |
+| [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
+| [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
+| [tk-dc4d07](.tickets/tk-dc4d07.md) | open | high | task | Start the 3D sandbox world with named entities, a day sky and a keyboard camera |  |
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
 | [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Build a Language Server Protocol (LSP) prototype reusing al-syntax and al-check |  |
@@ -37,6 +43,10 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-329396](.tickets/tk-329396.md) | open | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
 | [tk-98f75a](.tickets/tk-98f75a.md) | open | medium | bug | process broker refuses starts and loses child exit statuses (-EBUSY/-ECONNRESET/-EPIPE) under rapid start/reap |  |
 | [tk-bb8995](.tickets/tk-bb8995.md) | open | medium | bug | al&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
+| [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
+| [tk-66972f](.tickets/tk-66972f.md) | open | medium | task | Deliver mouse motion, buttons and wheel through the window capability |  |
+| [tk-7e301b](.tickets/tk-7e301b.md) | open | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
+| [tk-a51df9](.tickets/tk-a51df9.md) | open | medium | task | Load a 3D model into the running sandbox |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-76484b](.tickets/tk-76484b.md) | open | low | bug | Wire 3 managed build test can miss its 10 s build-job wall deadline on a loaded host |  |
