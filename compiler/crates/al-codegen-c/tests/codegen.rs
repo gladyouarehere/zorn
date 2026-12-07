@@ -656,6 +656,43 @@ fn recursive_programs_qualify_at_every_optimization_level() {
 }
 
 #[test]
+fn constprop_isra_clones_of_checked_activations_qualify() {
+    // GCC 16 -O2 clones `finish_round` with both constant propagation and IPA-SRA and names the
+    // clone `finish_round.constprop.isra` in its stack-usage report (tk-6b3944).
+    let src = "\
+extern \"C\" fn al_clock_now_ns() caps [clock] -> u64;
+struct Round { count: u64, bytes: u64, elapsed_ns: u64 }
+struct S { round: u64, started_ns: u64, mode: u8, results: [Round; 4] }
+cell repro { state: S; caps: [clock]; }
+fn finish_round(inout s: S, r: Round) caps [clock] -> void {
+    let mut done = r;
+    done.elapsed_ns = al_clock_now_ns() - s.started_ns;
+    s.results[cast<usize>(s.round % 4)] = done;
+    s.round += 1;
+}
+fn repro.init() -> S {
+    let z = Round { count: 0, bytes: 0, elapsed_ns: 0 };
+    return S { round: 0, started_ns: 0, mode: 1, results: [z; 4] };
+}
+fn repro.step(inout s: S, _dt: f64) caps [clock] -> void {
+    if s.mode == 1 { finish_round(inout s, Round { count: s.round, bytes: 0, elapsed_ns: 0 }); }
+    else { finish_round(inout s, Round { count: 1, bytes: s.round, elapsed_ns: 0 }); }
+}
+";
+    let ir = program(src);
+    for cc in compilers() {
+        let dir = TempDir::new("constprop-isra");
+        let r = build(&ir, dir.path(), cc, "-O2", &[]).unwrap_or_else(|e| panic!("{cc}: {e} {}", e.details));
+        let s = r.stack.expect("qualified build");
+        assert!(s.max_bound <= s.limit, "{cc}");
+        let clones: Vec<&str> = s.checked.iter().map(|c| c.function.as_str())
+            .filter(|f| f.contains(".constprop.") && f.contains(".isra.")).collect();
+        // The pinned GCC makes the clone; without it this test would no longer cover tk-6b3944.
+        assert!(cc != "gcc" || !clones.is_empty(), "gcc no longer clones finish_round; update the reproducer");
+    }
+}
+
+#[test]
 fn diag_codes_are_registered() {
     let tables = [al_codegen_c::DIAG_CODES, al_ir::DIAG_CODES, al_check::DIAG_CODES];
     for code in ["E_CC_FAILED", "E_TARGET_UNSUPPORTED", "E_INTERNAL"] {
