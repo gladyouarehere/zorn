@@ -132,10 +132,11 @@ def script_sample(command):
     return sample
 
 
-def java_sample(command):
+def java_sample(command, launcher=None):
     with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as stderr:
         start = time.perf_counter_ns()
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=stderr, text=True)
+        process = subprocess.Popen([launcher, "--report-child-signal", *command] if launcher else command,
+                                   stdout=subprocess.PIPE, stderr=stderr, text=True)
         first = process.stdout.readline()
         cold_ns = time.perf_counter_ns() - start
         rest = process.stdout.read()
@@ -144,12 +145,22 @@ def java_sample(command):
         process.returncode = os.waitstatus_to_exitcode(status)
         stderr.seek(0)
         log = stderr.read()
+    if launcher:
+        child_log, marker, rss = log.rpartition("\n" + go_bench.RSS_MARKER)
+        if marker:
+            log = child_log
+            child_log, signal_marker, signal_number = log.rpartition("\n__AL_CHILD_SIGNAL__=")
+            if signal_marker and signal_number.isdecimal() and process.returncode == 128 + int(signal_number):
+                process.returncode = -int(signal_number)
+                log = child_log
+        elif not process.returncode:
+            raise RuntimeError("Java benchmark did not report peak RSS")
     if process.returncode:
         raise RuntimeError(f"Java benchmark failed (exit {process.returncode}):\n{log}")
     sample = json.loads(first)
     sample.update(json.loads(rest))
     sample["cold_process_ns"] = cold_ns
-    sample["peak_rss_kib"] = usage.ru_maxrss
+    sample["peak_rss_kib"] = int(rss) if launcher else usage.ru_maxrss
     sample["gc_log"] = log.splitlines()
     sample["gc_pause_count"] = sum(" Pause " in line for line in sample["gc_log"])
     sample["ns_per_step"] = [statistics.median(sample["steady_ns"])]
@@ -351,7 +362,7 @@ def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
         for lang in order:
             try:
                 if lang in java_runs:
-                    sample = java_sample(commands[lang])
+                    sample = java_sample(commands[lang], rss_launcher)
                     java_runs[lang].append(sample)
                 elif lang in script_runs:
                     sample = script_sample(commands[lang])
