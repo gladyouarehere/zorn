@@ -426,3 +426,68 @@ compiler versions and source hashes for comparisons. The shared wrapper pins
 all implementations, including agentlang, to the same CPU and builds them in
 the same container. RSS, PSS and timings include the language-specific runtimes
 and harnesses, rather than subtracting a baseline.
+
+### String-key hash maps
+
+`hashmap_bench.py` compares the `stdlib/textmap` u64 specialization with Rust
+`HashMap`, C++ `std::unordered_map`, Go `map`, Java `HashMap`, Node.js `Map`,
+and Python `dict`. It builds every adapter and agentlang inside the shared
+container and defaults to 1,000, 10,000, 100,000, and 500,000 entries.
+
+```sh
+bench/docker/run.sh test
+# Select a CPU available in taskset -pc $$; 0 is an example.
+bench/docker/run.sh --cpu 0 -- python3 -IB bench/cross-language/hashmap_bench.py --cpu 0 --rounds 3 > hashmap-run.json
+# Short integration run at two smaller sizes:
+bench/docker/run.sh --cpu 0 -- python3 -IB bench/cross-language/hashmap_bench.py --cpu 0 --sizes 17,1000 > hashmap-smoke.json
+```
+
+Each process prepares the same eight-character, zero-padded lowercase hexadecimal
+keys and a list of lookup ranks before timing. A run records one batch for each
+operation and count:
+
+- Insert into a fresh map, including the first allocation and growth. A separate
+  pre-sized insert is measured for C++, Rust, Go, and Java; the reservation or
+  capacity hint is inside the timer. `textmap`, Node.js, and Python have no
+  corresponding public reservation operation. The Java constructor and Go
+  hint may defer actual allocation; the implementations' policies differ.
+- Lookup every present key, lookup the same number of absent keys, and mixed
+  lookup with alternating hits and misses. The mixed access ranks use a fixed
+  32-bit LCG seed of 1, multiplier 1664525 and increment 1013904223; the upper
+  24 bits choose a uniformly distributed power-of-two band and an offset in
+  that band. Rank is `(2^band - 1 + offset) % n`. This is a deterministic
+  dyadic approximation to a Zipf-like distribution, not an exact Zipf sampler.
+- Increment each existing value, remove and reinsert each key at constant map
+  size (one churn operation is a delete/insert pair), delete all keys, and
+  iterate all entries. The standalone deletion timing, alongside churn at each
+  size, exposes changes in deletion scaling. The delete batch shrinks the map;
+  the churn batch keeps it at the initial occupancy between pairs.
+
+Key generation and map population for lookup, update, churn, deletion, and
+iteration are outside the timer. Timed iteration includes a checksum over the
+key bytes and values. Every operation is followed by an untimed full-map
+iteration: its order-independent 32-bit sum of `FNV-1a(key) XOR value`, the
+operation result, and the final entry count are checked against an independent
+oracle. The agentlang host performs the final verification in a separate guarded
+step outside the timer. A failed result, missing RSS, or nonpositive duration
+fails the run. RSS is the process high-water mark in KiB from `wait4`, including
+runtime startup, prepared keys, the map, the harness, and verification; it is
+not a map-only measurement.
+
+The report contains every sample, medians, nanoseconds per key (per pair for
+churn), peak RSS, execution order, tool versions, source hashes and CPU settings.
+Each phase starts a fresh process. Rounds rotate language order but do not warm
+up the JVM or V8 in that process before its measured batch; short batches and
+single-round results can be dominated by compilation, startup, scheduling or
+allocator effects. Increase rounds for comparisons and treat the machine's
+settings and competing load as part of the result.
+
+Implementations use their normal APIs, so their data layout, string ownership,
+hash function, resize policy, and reclamation differ. Agentlang, C++ and Rust
+copy owned keys on insertion; Java, Go, Node.js and Python retain their string
+values. Java and the dynamic languages can cache string hashes. An update mutates
+an entry in agentlang, C++ and Rust; Go, Java, Node.js and Python use their
+native map update operations, which may perform additional lookups or allocate
+boxed values. Agentlang uses its checked operations, safepoints and guarded
+cell dispatch. These measurements include those real costs and should not be
+read as an isolated hash-function or allocator comparison.
