@@ -11,17 +11,20 @@ const [upstream, name, variant, sizeText, expectedText, warmupText, samplesText,
 const size = Number(sizeText), expected = Number(expectedText);
 const maxWarmup = Number(warmupText), samples = Number(samplesText);
 const probeSize = Number(probeSizeText), probeExpected = Number(probeExpectedText);
-const sizeLimit = name === 'queens' ? 12 : name === 'sieve' ? 32 * 1024 ** 2 : 2800;
+// Eleven Permute elements make 823,059,745 calls, the largest count that fits AWFY's int32.
+const sizeLimit = name === 'queens' ? 12 : name === 'sieve' ? 32 * 1024 ** 2 : name === 'permute' ? 11 : 2800;
+// The upstream Queens and Permute kernels fix their sizes.
+const upstreamSize = variant !== 'upstream' ? undefined : name === 'queens' ? 8 : name === 'permute' ? 6 : undefined;
 if (![7, 8, 10].includes(args.length) ||
     (mode !== undefined && mode !== '--verify-only' && mode !== '--probe') ||
     (mode === '--probe' ? args.length !== 10 || !Number.isSafeInteger(probeSize) || probeSize < 1 ||
       probeSize > sizeLimit ||
-      !Number.isSafeInteger(probeExpected) || (name === 'queens' && variant === 'upstream' && probeSize !== 8)
+      !Number.isSafeInteger(probeExpected) || (upstreamSize !== undefined && probeSize !== upstreamSize)
       : args.length > 8) ||
-    !['sieve', 'queens', 'mandelbrot'].includes(name) || !['upstream', 'matched'].includes(variant) ||
+    !['sieve', 'queens', 'mandelbrot', 'permute'].includes(name) || !['upstream', 'matched'].includes(variant) ||
     !Number.isSafeInteger(size) || size < 1 || size > sizeLimit ||
     !Number.isSafeInteger(expected) || !Number.isSafeInteger(maxWarmup) || maxWarmup < 1 ||
-    !Number.isSafeInteger(samples) || samples < 1 || (name === 'queens' && variant === 'upstream' && size !== 8)) {
+    !Number.isSafeInteger(samples) || samples < 1 || (upstreamSize !== undefined && size !== upstreamSize)) {
   throw new Error('invalid workload, size, oracle, or iteration count');
 }
 const workload = require(path.join(upstream, name + '.js')).newInstance();
@@ -68,6 +71,41 @@ class Board {
     }
     return false;
   }
+}
+
+class Permuter {
+  count: number;
+  v: number[];
+  constructor(n: number) {
+    this.count = 0;
+    // Distinct elements make every swap move data; AWFY's zero-filled array cannot show one.
+    this.v = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) this.v[i] = i;
+  }
+  permute(n: number): void {
+    this.count += 1;
+    if (n !== 0) {
+      const n1 = n - 1;
+      this.permute(n1);
+      for (let i = n1; i >= 0; i -= 1) {
+        this.swap(n1, i);
+        this.permute(n1);
+        this.swap(n1, i);
+      }
+    }
+  }
+  swap(i: number, j: number): void {
+    const tmp = this.v[i];
+    this.v[i] = this.v[j];
+    this.v[j] = tmp;
+  }
+}
+
+// Observe the final array as a position-weighted sum of its elements.
+function arrayChecksum(values: number[]): number {
+  let checksum = 0;
+  for (let i = 0; i < values.length; i++) checksum += (i + 1) * values[i];
+  return checksum;
 }
 
 function matchedSieve(n: number): number {
@@ -128,6 +166,21 @@ function kernel(n: number): Result {
   if (name === 'mandelbrot') {
     const value: number = variant === 'upstream' ? workload.mandelbrot(n) : matchedMandelbrot(n);
     return { value, checksum: value };
+  }
+  if (name === 'permute') {
+    // Every swap is undone after its recursive call, so the array must be restored.
+    if (variant === 'upstream') {
+      const value = Number(workload.benchmark());
+      const values: number[] = workload.v;
+      if (!Array.isArray(values) || values.length !== n || values.some((element) => element !== 0)) {
+        throw new Error('permutation array was not restored');
+      }
+      return { value, checksum: arrayChecksum(values) };
+    }
+    const permuter = new Permuter(n);
+    permuter.permute(n);
+    const restored = permuter.v.every((element, i) => element === i);
+    return { value: restored ? permuter.count : 0, checksum: arrayChecksum(permuter.v) };
   }
   if (variant === 'upstream') {
     upstreamBoardSum = 0;

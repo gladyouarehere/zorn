@@ -15,6 +15,62 @@ from unittest import mock
 import audit
 
 HERE = Path(__file__).resolve().parent
+# Swaps like the matched Permute ports but reports the count without reading the final array.
+UNOBSERVED_PERMUTE = r"""
+#include "bench_ref.h"
+
+typedef struct { int32_t count; int32_t v[11]; } permuter_t;
+typedef struct { uint64_t checksum; uint32_t size; } state_t;
+
+static void swap_elements(permuter_t *p, size_t i, size_t j)
+{
+    int32_t tmp = p->v[i];
+    p->v[i] = p->v[j];
+    p->v[j] = tmp;
+}
+
+static void permute_prefix(permuter_t *p, size_t n)
+{
+    p->count++;
+    if (n != 0) {
+        size_t n1 = n - 1;
+        permute_prefix(p, n1);
+        for (size_t i = n; i-- > 0;) {
+            swap_elements(p, n1, i);
+            permute_prefix(p, n1);
+            swap_elements(p, n1, i);
+        }
+    }
+}
+
+static void init(void *memory) { *(state_t *)memory = (state_t){0, 6}; }
+
+int bench_ref_set_size(void *memory, uint32_t size)
+{
+    if (!size || size > 11) return 0;
+    ((state_t *)memory)->size = size;
+    return 1;
+}
+
+static void step(void *memory, double dt)
+{
+    state_t *s = memory;
+    permuter_t p = {0};
+    (void)dt;
+    for (size_t i = 0; i < s->size; i++) p.v[i] = (int32_t)i;
+    permute_prefix(&p, s->size);
+    __asm__ __volatile__("" : : "r"(&p) : "memory");
+    s->checksum = (uint64_t)p.count;
+}
+
+static uint64_t result(const void *memory) { return ((const state_t *)memory)->checksum; }
+
+const bench_ref_t *bench_ref_describe(void)
+{
+    static const bench_ref_t ref = {"permute", sizeof(state_t), init, step, BENCH_RESULT_U64, result, NULL};
+    return &ref;
+}
+"""
 spec = importlib.util.spec_from_file_location("cross_language_run", HERE / "run.py")
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
@@ -78,7 +134,8 @@ class NativeBenchmarkTests(unittest.TestCase):
     def test_matched_variants_validate_runtime_sizes_before_and_after_batches(self):
         cases = {"sieve": ((1, 0), (30, 10), (5000, 669), (50_000, 5133)),
                  "queens": ((1, 1), (2, 0), (4, 1), (8, 1), (12, 1)),
-                 "mandelbrot": ((1, 128), (130, 232154))}
+                 "mandelbrot": ((1, 128), (130, 232154)),
+                 "permute": ((1, 3), (2, 10), (5, 1237), (6, 8660), (8, 623530))}
         for name, inputs in cases.items():
             for label, (mode, so) in self.variants[name].items():
                 for size, expected in inputs:
@@ -88,7 +145,7 @@ class NativeBenchmarkTests(unittest.TestCase):
                         self.assertEqual((sample["validate_steps"], sample["steps"], sample["samples"]), (1, 3, 1))
 
     def test_size_outside_native_capacity_is_rejected(self):
-        for name, size in (("sieve", 32 * 1024**2 + 1), ("queens", 13)):
+        for name, size in (("sieve", 32 * 1024**2 + 1), ("queens", 13), ("permute", 12)):
             for label, (mode, so) in self.variants[name].items():
                 with self.subTest(workload=name, variant=label):
                     with self.assertRaises(subprocess.CalledProcessError):
@@ -118,6 +175,35 @@ class NativeBenchmarkTests(unittest.TestCase):
                            "--warmup", "1", "--size", "8", "--validate", "1"]
                 result = audit.native_output_check("queens", so, code, command, label, 8, 1, so.parent)
                 self.assertEqual(result["status"], "pass", result)
+
+    def test_audit_observes_permute_swaps_through_the_restored_array(self):
+        for label, (mode, so) in self.variants["permute"].items():
+            with self.subTest(variant=label):
+                code = list(audit.instructions(audit.capture("objdump", "-d", "-w", "-Mintel", so)))
+                command = [self.host, mode, so, "--steps", "1", "--samples", "1",
+                           "--warmup", "1", "--size", "6", "--validate", "1"]
+                result = audit.output_check("permute", command, label, so, code, 6, 8660, so.parent)
+                self.assertEqual(result["status"], "pass", result)
+                self.assertEqual(result["observed_store"]["single_checksums"], [3, 3])
+                self.assertEqual(result["observed_store"]["checksums"], [0, 0])
+
+    def test_audit_rejects_permute_without_a_final_array_check(self):
+        out = Path(self.directory.name)
+        source = out / "unobserved_permute.c"
+        source.write_text(UNOBSERVED_PERMUTE)
+        so = out / "unobserved_permute.so"
+        runner.output("gcc", *runner.C_FLAGS[2], "-I", runner.ROOT / "bench/ref", source, "-o", so)
+        code = list(audit.instructions(audit.capture("objdump", "-d", "-w", "-Mintel", so)))
+        command = [self.host, "ref", so, "--steps", "1", "--samples", "1",
+                   "--warmup", "1", "--size", "6", "--validate", "1"]
+        result = audit.output_check("permute", command, "C (gcc -O2)", so, code, 6, 8660, out)
+        self.assertEqual(result["status"], "fail", result)
+        self.assertGreater(result["store_count"], 0)
+        # A lost swap store leaves the reported count unchanged.
+        self.assertIn([8660, 8660], [control.get("checksums") for control in result["control_examples"]], result)
+        upstream = audit.output_check("permute", command, "C++ (upstream)", so, code, 6, 8660, out)
+        self.assertEqual(upstream["status"], "fail")
+        self.assertIn("without reading its array", upstream["reason"])
 
     @unittest.skipUnless(os.environ.get("AGENTLANG"), "requires AGENTLANG")
     def test_audit_rejects_cell_rebuilt_with_missing_poll(self):

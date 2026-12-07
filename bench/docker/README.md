@@ -55,6 +55,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5
 
+# Run AWFY Permute at 6, 7 and 8 elements, with agentlang built by GCC and Clang, on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --workload permute --sweep
+
 # Run the AWFY Storage allocation benchmark across all 7 languages on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/storage_bench.py /opt/awfy --cpu 5

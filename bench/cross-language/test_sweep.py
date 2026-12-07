@@ -12,6 +12,9 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(sweep.queens_oracle(8), (1, 8760))
         self.assertEqual(sweep.mandelbrot_oracle(1), (128, 6))
         self.assertEqual(sweep.mandelbrot_oracle(130)[0], 232154)
+        self.assertEqual([sweep.permute_oracle(size) for size in (1, 2, 6)], [(3, 3), (10, 10), (8660, 8660)])
+        self.assertEqual([sweep.permute_oracle(size)[0] for size in sweep.SIZES["permute"]], [8660, 69281, 623530])
+        self.assertEqual(sweep.permute_oracle(11)[0], 823_059_745)  # The largest count in an int32.
 
     def test_scaling_fit_uses_work_and_reports_local_changes(self):
         points = [

@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
+The main runner compares four workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, Richards, memory, word count and loopback HTTP.
 
 For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
 and 100 MiB, see the [word-count benchmark](word_count/README.md).
@@ -12,6 +12,7 @@ rounds on a shared host with a Btrfs filesystem and without clearing caches.
 | Sieve of Eratosthenes | 5,000 flags, mark multiples starting at twice each prime | 669 primes |
 | Eight queens | Ten fresh boards, row-ordered backtracking to the first solution | All ten solved |
 | Mandelbrot | 130 × 130 pixels, up to 50 iterations per point, pad each final byte | Byte sum 232,154 |
+| Permute | Six elements, recursive swap generator that undoes every swap | 8,660 calls |
 
 ## Historical reference run
 
@@ -43,7 +44,7 @@ bench/docker/run.sh test
 bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy > run.json
 ```
 
-The runner builds before timing and rotates all available implementations over balanced forward/reverse rounds (default: twice the implementation count). Each native or Python sample starts a fresh process, validates one invocation, and warms up before timing (native batches: 128 warmup / 2,048 timed sieves, 64 / 1,024 sets of ten queen solves, 4 / 8 Mandelbrot images; Python batches: 4 / 32 sieves, 4 / 32 queens, 2 / 4 images). Startup, compilation, loading, and the first validation fall outside those timers. The result is checked again after the batch. All child processes inherit the selected CPU affinity.
+The runner builds before timing and rotates all available implementations over balanced forward/reverse rounds (default: twice the implementation count). Each native or Python sample starts a fresh process, validates one invocation, and warms up before timing (native batches: 128 warmup / 2,048 timed sieves, 64 / 1,024 sets of ten queen solves, 4 / 8 Mandelbrot images, 64 / 1,024 permutation runs; Python batches: 4 / 32 sieves, 4 / 32 queens, 2 / 4 images, 4 / 32 permutation runs). Startup, compilation, loading, and the first validation fall outside those timers. The result is checked again after the batch. All child processes inherit the selected CPU affinity.
 
 The JSON records the Zig version, target and compiler flags, source digests, and separate samples for both modes.
 
@@ -57,9 +58,10 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy
 
 The sweep uses runtime sizes with one build per workload and implementation. Every
 size runs the same balanced rotation, including agentlang, C, C++, Rust, Zig, Go,
-Java, JavaScript, TypeScript, and Python. It uses matched C++, Java, JavaScript and TypeScript because their upstream Sieve and Queens
+Java, JavaScript, TypeScript, and Python. It uses matched C++, Java, JavaScript and TypeScript because their upstream Sieve, Queens and Permute
 entry points have fixed sizes. Python calls the upstream Sieve kernel with a
-bytearray, uses a size-aware Queens port, and calls the upstream Mandelbrot kernel.
+bytearray, uses a size-aware Queens port, calls the upstream Mandelbrot kernel,
+and runs the upstream Permute recursion on a runtime-sized list.
 The single-size command still runs the original upstream entries.
 
 | Workload | Sizes | Unit of work | Independent oracle |
@@ -67,6 +69,7 @@ The single-size command still runs the original upstream entries.
 | Sieve | 5,000, 50,000, 500,000, 5,000,000, 33,554,432 flags | Flag fills, reads, and marking stores | Odd-only prime sieve that starts marking at each prime's square |
 | Queens | 4, 8, 10, 12 rows and columns | Candidate row checks over ten first-solution searches | Bit-mask search with projected diagonals, counting the row checks of the timed traversal |
 | Mandelbrot | 130, 220, 500, 1,000 pixels per side | Escape-loop iterations | AWFY recurrence with a direct sum of escaped bit weights and an iteration count |
+| Permute | 6, 7, 8 elements | Recursive `permute` calls | Sum of falling factorials: depth *d* of the recursion holds (*n* + 1)! / (*n* + 1 − *d*)! calls |
 
 The runner computes each oracle checksum and work count outside the timers. It
 compares the checksums collected before warmup and after timing against the
@@ -85,8 +88,8 @@ Each `workloads.<name>` contains:
 
 | Field | Contents |
 |---|---|
-| `work_unit` | `flag_operations`, `candidate_row_checks`, or `escape_iterations` |
-| `points` | Ordered by size. Each point has the single-size report fields (including `expected`, `order`, raw `ns_per_invocation`, `median_ns`, ratios, and Go, Java and script telemetry), plus `work_units` and `working_set_bytes`. The latter is the native Sieve flag footprint and is `null` for Queens and Mandelbrot; JavaScript array storage can be larger. Per-point batch budgets include Java and scripts in sweep mode. |
+| `work_unit` | `flag_operations`, `candidate_row_checks`, `escape_iterations`, or `permute_calls` |
+| `points` | Ordered by size. Each point has the single-size report fields (including `expected`, `order`, raw `ns_per_invocation`, `median_ns`, ratios, and Go, Java and script telemetry), plus `work_units` and `working_set_bytes`. The latter is the native Sieve flag footprint and is `null` for Queens, Mandelbrot and Permute; JavaScript array storage can be larger. Per-point batch budgets include Java and scripts in sweep mode. |
 | `fits` | Per-implementation ordinary least squares fit of median nanoseconds against work units. Reports `intercept_ns`, `ns_per_work_unit`, and `r_squared` (`null` for constant timing). |
 | `intervals` | Each adjacent pair's `from_size`, `to_size`, and per-implementation `ns_per_work_unit` (change in median time divided by change in work). `crossed_cache_levels` lists capacities at least as large as the starting footprint and smaller than the ending footprint. It is `null` when there is no footprint estimate or cache data. |
 
@@ -96,6 +99,46 @@ extrapolation that includes all fixed work in the invocation. Examine the
 interval slopes around the selected CPU's L1, L2, and L3 capacities for changes
 that a single global fit can hide. The cache annotations describe nominal
 capacity crossings. Timing and JVM effects can also change the slopes.
+
+### Permute recursion
+
+AWFY's Permute counts the calls of a recursive generator. `permute(n)` calls
+`permute(n - 1)`, then for each `i` from `n - 1` down to 0 swaps elements
+`n - 1` and `i`, calls `permute(n - 1)` again and swaps the two elements back.
+Six elements take 8,660 calls and 10,078 swaps per invocation.
+
+The agentlang, C, matched C++, Rust, Zig, Go, matched Java and matched JavaScript
+ports keep the counter and the array in one record that the recursion updates by
+reference, as the upstream object does with its fields. The native ports use an
+inline array of 11 `i32` elements; agentlang passes the record as an `inout`
+borrow, and its swap remains a separate checked function like AWFY's `swap`. The
+size comes from runtime state or the command line. Each port fills the active
+prefix with 0, 1, …, *n* − 1 and checks after the recursion that every element
+is back in its place. It reports the count only when the array is restored,
+and 0 otherwise. AWFY's zero-filled array cannot reveal a lost or misdirected
+swap; with distinct elements, the result depends on the swap stores. Rust, Zig
+and matched C++ also place optimization barriers before and after the recursion.
+
+The upstream C++, Java, JavaScript and Python kernels fix the size at six; the
+C++, Java and JavaScript adapters reject other sizes. The C++, Java and Python
+adapters report the count of the unmodified benchmark. The JavaScript adapter
+also checks that the upstream array is still zero-filled after each run. In
+sweep mode, Python runs the upstream recursion on a list of distinct elements
+at the requested size and checks the restored list. Eleven elements take
+823,059,745 calls, the largest count that fits AWFY's 32-bit counter, so the
+matched ports reject larger sizes. The agentlang cell states this bound as its
+invariant.
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --workload permute > permute.json
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --workload permute --sweep > permute-sweep.json
+```
+
+The first command times all implementations at six elements. The second
+measures matched implementations at 6, 7 and 8 elements (8,660, 69,281 and
+623,530 calls), with agentlang compiled by GCC and by Clang. Every native,
+Go, Java and Python batch checks the count before warmup and after timing; the
+Go, Java, JavaScript and TypeScript drivers also check every invocation.
 
 ### Java
 
@@ -117,7 +160,7 @@ Run the focused adapter tests against that checkout and JDK:
 bench/docker/run.sh -- python3 -IB -m unittest discover -s bench/cross-language -p test_java.py
 ```
 
-Each invocation is checked against the shared numerical oracle and its result is written to a volatile sink; sizes enter at runtime. Upstream Sieve and Queens hard-code 5,000 and eight respectively; the adapter rejects other sizes for those upstream classes. The original Mandelbrot numeric method is private, so a typed method handle calls it directly, without changing its source or replacing its checksum with a boolean. Java's matched Sieve returns a primitive; matched Queens also observes the completed board; matched Mandelbrot uses the same arithmetic as the native ports. Java arrays remain heap objects, not native inline arrays.
+Each invocation is checked against the shared numerical oracle and its result is written to a volatile sink; sizes enter at runtime. Upstream Sieve, Queens and Permute hard-code 5,000, eight and six respectively; the adapter rejects other sizes for those upstream classes. The original Mandelbrot numeric method is private, so a typed method handle calls it directly, without changing its source or replacing its checksum with a boolean. Java's matched Sieve returns a primitive; matched Queens also observes the completed board; matched Mandelbrot uses the same arithmetic as the native ports; matched Permute checks its restored array. Java arrays remain heap objects, not native inline arrays.
 
 The report records `java`/`javac` versions, requested flags, actual JVM input arguments, VM version, effective tiered compilation settings, GC names, per-process peak RSS in KiB and GC logs/pause counts. Collection counts/time and current-thread allocated bytes cover warmup after the first invocation plus warm samples, including measurement-harness allocations; unavailable counters are `null`. Allocated bytes are not a count of allocated objects. `-Xlog:gc` covers the whole JVM including startup. Individual-call timers, the volatile sink, validation and telemetry add overhead; unlike the native batch timers, they are not subtracted.
 
@@ -127,7 +170,7 @@ The main runner includes Node.js and, when available, Bun and Deno. Each runs bo
 
 Each sample launches a separate, untimed oracle preflight, then a fresh measured process. `cold_process_ns` runs from launching the RSS helper through the first checked result and its output; `first_ns` isolates that invocation. `warmup_ns` records every invocation, starting with the first. The same three 50-invocation window heuristic as Java reports `warmup_stable`; hitting `--script-warmup` without it does not prove steady state. `steady_ns` contains every individually timed warm invocation, with `warm_ns` summarizing them across processes. A check immediately precedes the warm batch, every timed result is checked, and a final untimed result is checked afterward. The separate preflight leaves the measured process's JIT cold but may warm OS file caches. All variants participate in the same balanced, CPU-pinned rotation as the other languages.
 
-The report records `node -v`, Node's V8 version, available Bun/Deno versions, the TypeScript compiler and its flags, each launch command and runtime input arguments, runtime-reported versions, `NODE_OPTIONS`, and per-process peak RSS in KiB. RSS includes the runtime and harness. The adapter passes the workload size at runtime and folds observed results into a published checksum sink. Its upstream Sieve calls the original `sieve` method with runtime-sized flags; upstream Queens fixes its size at eight and its adapter observes and checks all ten written boards. The matched Queens also checks its boards. Tests exercise alternate sizes in the same warmed process, verify the Node optimized Sieve path, and reject incorrect checksums and boards. These checks establish observable data dependencies, not a proof about every optimization made by a JIT. Validation, checksum work, individual timers and the board checks add overhead, especially to Queens; compare results as measured rather than attributing all time to the kernel alone.
+The report records `node -v`, Node's V8 version, available Bun/Deno versions, the TypeScript compiler and its flags, each launch command and runtime input arguments, runtime-reported versions, `NODE_OPTIONS`, and per-process peak RSS in KiB. RSS includes the runtime and harness. The adapter passes the workload size at runtime and folds observed results into a published checksum sink. Its upstream Sieve calls the original `sieve` method with runtime-sized flags; upstream Queens fixes its size at eight and its adapter observes and checks all ten written boards. The matched Queens also checks its boards. Upstream Permute fixes its size at six; the adapter checks that its array is still zero-filled after each run and that the matched array is restored. Tests exercise alternate sizes in the same warmed process, verify the Node optimized Sieve path, and reject incorrect checksums and boards. These checks establish observable data dependencies, not a proof about every optimization made by a JIT. Validation, checksum work, individual timers and the board checks add overhead, especially to Queens; compare results as measured rather than attributing all time to the kernel alone.
 
 For a shorter exploratory comparison on one workload, use enough rounds for the complete balanced rotation (the runner reports the required multiple if `--rounds` is invalid):
 
@@ -394,8 +437,8 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/audit.py /opt/aw
 
 The auditor builds the native, Go, Java, Python and Storage implementations and emits one JSON report. The main runner's JavaScript and TypeScript variants are checked by `test_script.py` and are not yet included in this auditor's report.
 It exits 0 when all applicable checks pass and 1 when a check or setup fails.
-Use `--workload sieve`, `--workload queens`, `--workload mandelbrot`, or
-`--workload storage` to select workloads. Repeat the flag to select several.
+Use `--workload sieve`, `--workload queens`, `--workload mandelbrot`,
+`--workload permute`, or `--workload storage` to select workloads. Repeat the flag to select several.
 `--rounds` overrides the default full forward and reverse rotation of process
 batches across implementations.
 
@@ -412,16 +455,23 @@ batches across implementations.
   fixed upstream Queens adapters that never read their finished boards and the
   Storage adapters that report a node count without checking stored child and
   leaf contents fail the output check.
+- Permute undoes every swap, so suppressing all swap stores at once leaves both
+  the count and the final array unchanged. Instead, the auditor suppresses one
+  detected store at a time. A one-element run swaps an element only with
+  itself, so a lost swap store leaves its count of 3 intact, while a lost count
+  store does not. The check passes when one suppression keeps that run correct
+  and makes the six-element run report 0 for an unrestored array. Upstream
+  adapters, which report the count without reading their arrays, fail it.
 - Each process batch must include at least 5 ms of timed work. The auditor
   multiplies batched per-invocation values by the step count and sums individual
   invocation timers for Java and Storage. It compares round 0 with the median
   of subsequent rounds and flags spikes above 25%.
 
-- **C baseline:** ISO C17 references use the same inline array/board layouts and checksum outputs as the native ports, built by GCC and, when available, Clang. `-O2` uses the full generated-C flags (`-std=c17 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off` and warning flags); `-O3` changes only the optimization level. The host supplies the input size after initialization, before validation and timing, to both cell and reference state. Matched native Sieve supports sizes 1–33,554,432 and Queens 1–12. Upstream C++ Sieve and Queens remain fixed at 5,000 and eight.
+- **C baseline:** ISO C17 references use the same inline array/board layouts and checksum outputs as the native ports, built by GCC and, when available, Clang. `-O2` uses the full generated-C flags (`-std=c17 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off` and warning flags); `-O3` changes only the optimization level. The host supplies the input size after initialization, before validation and timing, to both cell and reference state. Matched native Sieve supports sizes 1–33,554,432, Queens 1–12 and Permute 1–11. Upstream C++ Sieve, Queens and Permute remain fixed at 5,000, eight and six.
 - **Repeated work:** The C Queens kernel reads a C17 volatile local size for each solve, so all ten board resets and solutions remain observable to the optimizer without nonstandard assembly. All ports consume the result, and all matched Queens ports check the written board.
 - **Visibility and linkage parity:** C++ shared objects (`C++ (upstream)` and `C++ (matched)`) compile with `-O2 -ffp-contract=off -fPIC -shared -fvisibility=hidden` (matching agentlang's hidden visibility so recursive C++ calls do not pay `@plt` overhead). Rust compiles with `-C opt-level=2 -C relocation-model=pic --crate-type=staticlib` and links statically into its reference DSO. Zig compiles with `-target native -mcpu baseline -fPIC -fcompiler-rt` in both ReleaseSafe and ReleaseFast, then links statically into the same hidden-visibility adapter; its archive symbols are hidden with `--exclude-libs,ALL`.
-- **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, and per-solve `new[]`/`delete[]` in Queens). Matched native implementations keep Sieve flags in benchmark state and Queens boards on the stack, and report a direct `uint64_t` checksum.
-- **Dead-store prevention:** The matched Queens ports observe every active `queen_rows` entry (`>= 0` and column sum `== size * (size - 1) / 2`) on every solve. Rust, Zig, and `C++ (matched)` also use optimization barriers around the board reset and solve.
+- **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, per-solve `new[]`/`delete[]` in Queens, and an uninitialized `new int32_t[6]` per Permute invocation). Matched native implementations keep Sieve flags in benchmark state and Queens boards and Permute arrays on the stack, and report a direct `uint64_t` checksum.
+- **Dead-store prevention:** The matched Queens ports observe every active `queen_rows` entry (`>= 0` and column sum `== size * (size - 1) / 2`) on every solve. The matched Permute ports read every active element after the recursion. Rust, Zig, and `C++ (matched)` also use optimization barriers around the board reset and solve, and around the permutation.
 - **Safety:** Both agentlang variants run through guarded cell entry with bounds checks, integer overflow checks, stack checks, and safepoints enabled. Zig ReleaseSafe enables runtime safety checks; ReleaseFast disables them. Differences between these modes also include compiler optimization effects, so they do not isolate an exact cost of agentlang's checks or guard. The separate [steady-state ablation](../steady/NOTES.md#variants-attributing-the-overhead) measures individual agentlang check variants.
 
 ### List linked-list recursion

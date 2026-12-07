@@ -4,6 +4,9 @@ package main
 const sieveCapacity = 32 * 1024 * 1024
 const queenCapacity = 12
 
+// Eleven elements make 823,059,745 calls, the largest count that fits AWFY's int32.
+const permuteCapacity = 11
+
 func sieve(flags []bool) int {
 	size := len(flags)
 	for i := range flags {
@@ -110,4 +113,44 @@ func mandelbrot(size int) int {
 		}
 	}
 	return sum
+}
+
+type permuter struct {
+	count int32
+	v     [permuteCapacity]int32
+}
+
+func (p *permuter) swap(i, j int) {
+	tmp := p.v[i]
+	p.v[i] = p.v[j]
+	p.v[j] = tmp
+}
+
+func (p *permuter) permute(n int) {
+	p.count++
+	if n != 0 {
+		n1 := n - 1
+		p.permute(n1)
+		for i := n1; i >= 0; i-- {
+			p.swap(n1, i)
+			p.permute(n1)
+			p.swap(n1, i)
+		}
+	}
+}
+
+func permute(size int) int {
+	var p permuter
+	// Distinct elements make every swap move data; AWFY's zero-filled array cannot show one.
+	for i := range p.v[:size] {
+		p.v[i] = int32(i)
+	}
+	p.permute(size)
+	// Every swap is undone after its recursive call, so the array must be restored.
+	for i, value := range p.v[:size] {
+		if value != int32(i) {
+			return 0
+		}
+	}
+	return int(p.count)
 }

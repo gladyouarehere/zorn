@@ -11,6 +11,8 @@ import com.sun.management.HotSpotDiagnosticMXBean;
 import com.sun.management.ThreadMXBean;
 
 public final class CrossLanguageJava {
+    // Eleven elements make 823,059,745 calls, the largest Permute count that fits an int.
+    private static final int PERMUTE_CAPACITY = 11;
     private static volatile int inputSize;
     private static volatile long blackhole;
     private static Benchmark upstream;
@@ -26,7 +28,7 @@ public final class CrossLanguageJava {
                 case "sieve": return (int) upstream.benchmark();
                 case "queens": return (boolean) upstream.benchmark() ? 1 : 0;
                 case "mandelbrot": return (int) mandelbrot.invokeExact((Mandelbrot) upstream, size);
-                case "storage", "towers", "list": return (int) upstream.benchmark();
+                case "storage", "towers", "list", "permute": return (int) upstream.benchmark();
                 case "richards": return (long) upstream.benchmark();
                 default: throw new IllegalArgumentException(name);
             }
@@ -41,6 +43,7 @@ public final class CrossLanguageJava {
                 for (int i = 0; i < 10; i++) solved = solved && new Board(size).solve();
                 return solved ? 1 : 0;
             case "mandelbrot": return matchedMandelbrot(size);
+            case "permute": return new Permuter(size).run();
             default: throw new IllegalArgumentException(name);
         }
     }
@@ -87,6 +90,45 @@ public final class CrossLanguageJava {
                 sum += queen;
             }
             return sum == rows.length * (rows.length - 1) / 2;
+        }
+    }
+
+    private static final class Permuter {
+        private int count;
+        private final int[] v;
+
+        Permuter(int size) {
+            v = new int[size];
+            // Distinct elements make every swap move data; AWFY's zero-filled array cannot show one.
+            for (int i = 0; i < size; i++) v[i] = i;
+        }
+
+        void permute(int n) {
+            count++;
+            if (n != 0) {
+                int n1 = n - 1;
+                permute(n1);
+                for (int i = n1; i >= 0; i--) {
+                    swap(n1, i);
+                    permute(n1);
+                    swap(n1, i);
+                }
+            }
+        }
+
+        private void swap(int i, int j) {
+            int tmp = v[i];
+            v[i] = v[j];
+            v[j] = tmp;
+        }
+
+        int run() {
+            permute(v.length);
+            // Every swap is undone after its recursive call, so the array must be restored.
+            for (int i = 0; i < v.length; i++) {
+                if (v[i] != i) return 0;
+            }
+            return count;
         }
     }
 
@@ -153,7 +195,9 @@ public final class CrossLanguageJava {
             (!matched && ((name.equals("sieve") && inputSize != 5000) ||
                           (name.equals("queens") && inputSize != 8) ||
                           (name.equals("towers") && inputSize != 13) ||
-                          (name.equals("list") && inputSize != 15)))) {
+                          (name.equals("list") && inputSize != 15) ||
+                          (name.equals("permute") && inputSize != 6))) ||
+            (name.equals("permute") && inputSize > PERMUTE_CAPACITY)) {
             throw new IllegalArgumentException("invalid size or iteration count");
         }
         switch (name) {
@@ -170,6 +214,7 @@ public final class CrossLanguageJava {
             case "storage": upstream = (Benchmark) Class.forName("Storage").getConstructor().newInstance(); break;
             case "towers": upstream = (Benchmark) Class.forName("Towers").getConstructor().newInstance(); break;
             case "list": upstream = (Benchmark) Class.forName("List").getConstructor().newInstance(); break;
+            case "permute": upstream = (Benchmark) Class.forName("Permute").getConstructor().newInstance(); break;
             case "richards": upstream = (Benchmark) Class.forName("Richards").getConstructor().newInstance(); break;
             default: throw new IllegalArgumentException(name);
         }

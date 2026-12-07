@@ -129,6 +129,8 @@ func main() {
 		kernel, maxSize = queens, queenCapacity
 	case "mandelbrot":
 		kernel, maxSize = mandelbrot, maxInt
+	case "permute":
+		kernel, maxSize = permute, permuteCapacity
 	case "storage":
 		kernel, maxSize = func(int) int { return storage() }, 7
 	case "list":
