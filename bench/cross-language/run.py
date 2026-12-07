@@ -35,10 +35,67 @@ ZIG_FLAGS = ["-target", "native", "-mcpu", "baseline", "-fPIC", "-fcompiler-rt"]
 ZIG_MODES = ("ReleaseSafe", "ReleaseFast")
 ZIG_LINK_FLAGS = ["-Wl,--exclude-libs,ALL", "-Wl,-z,defs"]
 JAVA_FLAGS = ["-XX:+TieredCompilation", "-Xlog:gc:stderr:uptimemillis,level,tags"]
+TYPESCRIPT_FLAGS = ["--target", "es2022", "--module", "nodenext", "--lib", "es2022",
+                    "--skipLibCheck", "--noEmitOnError"]
 
 
 def java_tools():
     return {name: shutil.which(name) for name in ("java", "javac")}
+
+
+def script_tools():
+    return {name: shutil.which(name) for name in ("node", "bun", "deno", "tsc")}
+
+
+def script_labels(tools):
+    return [f"{runtime} {language} ({variant})"
+            for tool, runtime in (("node", "Node.js"), ("bun", "Bun"), ("deno", "Deno")) if tools[tool]
+            for language in ("JavaScript", "TypeScript") for variant in ("upstream", "matched")]
+
+
+def script_command(launcher, tools, tool, source, upstream, name, variant, size, expected, warmup, samples):
+    flags = (["run", f"--allow-read={HERE},{launcher.parent},{upstream}", "--allow-env=NODE_OPTIONS"]
+             if tool == "deno" else [])
+    return [launcher, tools[tool], *flags, source, upstream / "benchmarks/JavaScript",
+            name, variant, str(size), str(expected), str(warmup), str(samples)]
+
+
+def script_sample(command):
+    # Verify a separate process first, preserving the measured process's cold JIT.
+    preflight = subprocess.run([*command, "--verify-only"], capture_output=True, text=True)
+    if preflight.returncode:
+        raise RuntimeError(f"JavaScript preflight failed (exit {preflight.returncode}):\n{preflight.stderr}")
+    before = json.loads(preflight.stdout)
+    with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as stderr:
+        start = time.perf_counter_ns()
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=stderr, text=True)
+        first = process.stdout.readline()
+        cold_ns = time.perf_counter_ns() - start
+        rest = process.stdout.read()
+        process.stdout.close()
+        process.wait()
+        stderr.seek(0)
+        log = stderr.read().splitlines()
+    if process.returncode:
+        raise RuntimeError(f"JavaScript benchmark failed (exit {process.returncode}):\n" + "\n".join(log))
+    marker = "__AL_PEAK_RSS_KIB__="
+    if not log or not log[-1].startswith(marker):
+        raise RuntimeError("JavaScript benchmark did not report peak RSS")
+    sample = json.loads(first)
+    sample.update(json.loads(rest))
+    if before["result"] != sample["result"] or sample["result"] != sample["result_final"]:
+        raise ValueError("JavaScript oracle mismatch between preflight and timed process")
+    if (not sample["warmup_ns"] or not sample["steady_ns"] or
+            sample["first_ns"] != sample["warmup_ns"][0] or
+            any(not isinstance(ns, (int, float)) or ns <= 0
+                for ns in [*sample["warmup_ns"], *sample["steady_ns"]])):
+        raise ValueError("invalid JavaScript timing samples")
+    sample["cold_process_ns"] = cold_ns
+    sample["peak_rss_kib"] = int(log.pop()[len(marker):])
+    sample["stderr"] = log
+    sample["preflight_sink"] = before["sink"]
+    sample["ns_per_step"] = [statistics.median(sample["steady_ns"])]
+    return sample
 
 
 def java_sample(command):
@@ -92,7 +149,8 @@ def python_sample(upstream, name, size=None):
     return {"result": int(before), "result_final": int(after), "ns_per_step": [elapsed / steps]}
 
 
-def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, workloads=None):
+def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, workloads=None,
+          scripts=None, script_warmup=1000, script_samples=100):
     include = ROOT / "runtime/include"
     host = out / "bench_host"
     sources = [ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
@@ -100,6 +158,10 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, worklo
     output("gcc", *steady.HOST_FLAGS, "-I", include, "-I", ROOT / "bench/ref",
            ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
     commands, artifacts = {}, {}
+    if scripts is not None:
+        output(scripts["tsc"], *TYPESCRIPT_FLAGS, "--outDir", out, HERE / "CrossLanguageScript.cts")
+        launcher = out / "script_rss"
+        output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", launcher)
     if all(java.values()):
         classes = out / "java"
         classes.mkdir()
@@ -162,6 +224,17 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, worklo
                     java["java"], *JAVA_FLAGS, "-cp", classes, "CrossLanguageJava",
                     name, variant, str(size), str(expected), str(java_warmup), str(java_samples),
                 ]
+        if scripts is not None:
+            for tool, runtime in (("node", "Node.js"), ("bun", "Bun"), ("deno", "Deno")):
+                if not scripts[tool]:
+                    continue
+                for language, source in (("JavaScript", out / "CrossLanguageScript.cjs"),
+                                         ("TypeScript", HERE / "CrossLanguageScript.cts")):
+                    for variant in ("upstream", "matched"):
+                        label = f"{runtime} {language} ({variant})"
+                        commands[name][label] = script_command(launcher, scripts, tool, source, upstream,
+                                                               name, variant, size, expected,
+                                                               script_warmup, script_samples)
     return commands, artifacts
 
 
@@ -176,6 +249,7 @@ def conditions(cpu):
 def run():
     has_clang = shutil.which("clang") is not None
     java = java_tools()
+    scripts = script_tools()
     languages = (["agentlang (gcc)", "agentlang (clang)"] if has_clang else ["agentlang (gcc)"]) + [
         *[f"C ({cc} -O{level})" for cc in (("gcc", "clang") if has_clang else ("gcc",))
           for level in (2, 3)],
@@ -183,6 +257,8 @@ def run():
     ]
     if all(java.values()):
         languages += ["Java (upstream)", "Java (matched)"]
+    script_languages = script_labels(scripts)
+    languages += script_languages
     n_langs = len(languages)
 
     p = argparse.ArgumentParser(description=__doc__)
@@ -192,18 +268,25 @@ def run():
     p.add_argument("--rounds", type=int, default=2 * n_langs)
     p.add_argument("--java-warmup", type=int, default=1000, help="maximum Java warmup iterations (including the first)")
     p.add_argument("--java-samples", type=int, default=100, help="warm Java invocations per process")
+    p.add_argument("--script-warmup", type=int, default=1000, help="maximum script warmup invocations, including the first")
+    p.add_argument("--script-samples", type=int, default=100, help="warm script invocations per process")
+    p.add_argument("--workload", choices=CASES, action="append", help="select workloads (default: all)")
     args = p.parse_args()
+    if not scripts["node"] or not scripts["tsc"]:
+        p.error("Node.js and the TypeScript compiler are required")
     if args.rounds < n_langs or args.rounds % n_langs:
         p.error(f"--rounds must be a positive multiple of {n_langs} for balanced ordering")
     if args.java_warmup < 1 or args.java_samples < 1:
         p.error("--java-warmup and --java-samples must be positive")
+    if args.script_warmup < 1 or args.script_samples < 1:
+        p.error("--script-warmup and --script-samples must be positive")
     affinity = sorted(os.sched_getaffinity(0))
     if args.cpu not in affinity:
         p.error(f"CPU {args.cpu} is outside the available set {affinity}")
     upstream = args.upstream.resolve()
     if output("git", "-C", upstream, "rev-parse", "HEAD") != UPSTREAM:
         p.error("checkout must be at " + UPSTREAM)
-    source_dirs = ["benchmarks/C++/src", "benchmarks/Python"]
+    source_dirs = ["benchmarks/C++/src", "benchmarks/Python", "benchmarks/JavaScript"]
     if all(java.values()):
         source_dirs.append("benchmarks/Java/src")
     if output("git", "-C", upstream, "status", "--porcelain", "--", *source_dirs):
@@ -211,6 +294,12 @@ def run():
 
     tools = {name: output(name, "--version").splitlines()[0] for name in ("gcc", "g++", "rustc")}
     tools["zig"] = output("zig", "version")
+    tools["node"] = output(scripts["node"], "-v")
+    tools["v8"] = output(scripts["node"], "-p", "process.versions.v8")
+    tools["typescript"] = output(scripts["tsc"], "--version")
+    for tool in ("bun", "deno"):
+        if scripts[tool]:
+            tools[tool] = output(scripts[tool], "--version")
     if has_clang:
         tools["clang"] = output("clang", "--version").splitlines()[0]
     if all(java.values()):
@@ -232,22 +321,29 @@ def run():
         "flags": {"c": {f"-O{level}": " ".join(flags) for level, flags in C_FLAGS.items()},
                   "cpp": " ".join(CPP_FLAGS), "rust": " ".join(RUST_FLAGS), "java": JAVA_FLAGS,
                   "zig": {mode: " ".join([*ZIG_FLAGS, "-O", mode]) for mode in ZIG_MODES},
-                  "zig_link": " ".join(ZIG_LINK_FLAGS)},
+                  "zig_link": " ".join(ZIG_LINK_FLAGS), "typescript": TYPESCRIPT_FLAGS},
         "python": platform.python_implementation() + " " + platform.python_version(),
         "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".py", ".java")},
+                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".py", ".java", ".cts")},
         "java": {"available": all(java.values()), "missing": [name for name, path in java.items() if not path],
                  "warmup_max_iterations": args.java_warmup, "warm_invocations": args.java_samples},
+        "scripts": {"available": [tool for tool in ("node", "bun", "deno") if scripts[tool]],
+                    "missing_optional": [tool for tool in ("bun", "deno") if not scripts[tool]],
+                    "warmup_max_iterations": args.script_warmup, "warm_invocations": args.script_samples},
         "workloads": {},
     }
     with tempfile.TemporaryDirectory(prefix="al-awfy-") as tmp:
         commands, data["bundles"] = build(Path(tmp), upstream, args.agentlang.resolve(), has_clang,
-                                          java, args.java_warmup, args.java_samples)
+                                          java, args.java_warmup, args.java_samples, args.workload,
+                                          scripts, args.script_warmup, args.script_samples)
         os.sched_setaffinity(0, {args.cpu})
         data["conditions_before"] = conditions(args.cpu)
         for name, (size, expected, native_steps, native_warmup, python_steps, python_warmup) in CASES.items():
+            if args.workload and name not in args.workload:
+                continue
             samples = {lang: [] for lang in languages}
             java_runs = {lang: [] for lang in languages if lang.startswith("Java ")}
+            script_runs = {lang: [] for lang in script_languages}
             orders = []
             for i in range(args.rounds):
                 order = languages if (i // n_langs) % 2 == 0 else languages[::-1]
@@ -257,6 +353,11 @@ def run():
                     if lang in java_runs:
                         sample = java_sample(commands[name][lang])
                         java_runs[lang].append(sample)
+                    elif lang in script_runs:
+                        sample = script_sample(commands[name][lang])
+                        if len(sample["steady_ns"]) != args.script_samples:
+                            raise ValueError(f"{name} {lang}: incorrect sample count")
+                        script_runs[lang].append(sample)
                     else:
                         sample = json.loads(output(*commands[name][lang]))
                     if sample.get("result") != expected or sample.get("result_final") != expected:
@@ -285,6 +386,17 @@ def run():
                         "runs": runs,
                     }
                     for lang, runs in java_runs.items()
+                },
+                "scripts": {
+                    lang: {
+                        "command": [str(part) for part in commands[name][lang][1:]],
+                        "cold_process_ns": stats([run["cold_process_ns"] for run in runs]),
+                        "warm_ns": stats([ns for run in runs for ns in run["steady_ns"]]),
+                        "peak_rss_kib": stats([run["peak_rss_kib"] for run in runs]),
+                        "stable_runs": sum(run["warmup_stable"] for run in runs),
+                        "runs": runs,
+                    }
+                    for lang, runs in script_runs.items()
                 },
             }
         data["conditions_after"] = conditions(args.cpu)

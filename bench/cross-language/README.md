@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust and Zig ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage and NBody have dedicated runners described below.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript and Python kernels come from that checkout. The agentlang, Rust and Zig ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Storage and NBody have dedicated runners described below.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -66,6 +66,20 @@ Each invocation is checked against the shared numerical oracle and its result is
 
 The report records `java`/`javac` versions, requested flags, actual JVM input arguments, VM version, effective tiered compilation settings, GC names, per-process peak RSS in KiB and GC logs/pause counts. Collection counts/time and current-thread allocated bytes cover warmup after the first invocation plus warm samples, including measurement-harness allocations; unavailable counters are `null`. Allocated bytes are not a count of allocated objects. `-Xlog:gc` covers the whole JVM including startup. Individual-call timers, the volatile sink, validation and telemetry add overhead; unlike the native batch timers, they are not subtracted.
 
+### JavaScript and TypeScript
+
+The main runner includes Node.js and, when available, Bun and Deno. Each runs both the checked-in TypeScript adapter directly and the JavaScript emitted from the same source by `tsc`, for upstream and matched kernels. Node must support native type stripping; the shared image supplies all three runtimes and TypeScript. Type annotations are erased, so the two variants measure the same algorithms, including any runtime startup or type-stripping cost; they are not separate language implementations. Bun uses JavaScriptCore, while Node and Deno use V8.
+
+Each sample launches a separate, untimed oracle preflight, then a fresh measured process. `cold_process_ns` runs from launching the RSS helper through the first checked result and its output; `first_ns` isolates that invocation. `warmup_ns` records every invocation, starting with the first. The same three 50-invocation window heuristic as Java reports `warmup_stable`; hitting `--script-warmup` without it does not prove steady state. `steady_ns` contains every individually timed warm invocation, with `warm_ns` summarizing them across processes. A check immediately precedes the warm batch, every timed result is checked, and a final untimed result is checked afterward. The separate preflight leaves the measured process's JIT cold but may warm OS file caches. All variants participate in the same balanced, CPU-pinned rotation as the other languages.
+
+The report records `node -v`, Node's V8 version, available Bun/Deno versions, the TypeScript compiler and its flags, each launch command and runtime input arguments, runtime-reported versions, `NODE_OPTIONS`, and per-process peak RSS in KiB. RSS includes the runtime and harness. The adapter passes the workload size at runtime and folds observed results into a published checksum sink. Its upstream Sieve calls the original `sieve` method with runtime-sized flags; upstream Queens fixes its size at eight and its adapter observes and checks all ten written boards. The matched Queens also checks its boards. Tests exercise alternate sizes in the same warmed process, verify the Node optimized Sieve path, and reject incorrect checksums and boards. These checks establish observable data dependencies, not a proof about every optimization made by a JIT. Validation, checksum work, individual timers and the board checks add overhead, especially to Queens; compare results as measured rather than attributing all time to the kernel alone.
+
+For a shorter exploratory comparison on one workload, use enough rounds for the complete balanced rotation (the runner reports the required multiple if `--rounds` is invalid):
+
+```sh
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --workload sieve --java-warmup 10 --java-samples 2 --script-warmup 10 --script-samples 2 > run.json
+```
+
 ### Storage allocation and teardown
 
 `storage_bench.py` compares the depth-7, four-way AWFY Storage tree on agentlang, upstream C++, Rust, Go, upstream Java, upstream JavaScript on Node, and upstream Python. It uses AWFY's seed 74755 and `(seed * 1309 + 13849) & 65535`; the 4,096 leaves contain 22,420 slots in total. Every implementation checks the 5,461-node result before and after each timed batch. The agentlang, Rust, Go, Node and Python runners also check the final random seed.
@@ -125,7 +139,7 @@ Run the automated auditor in the shared benchmark image on a single CPU.
 bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/audit.py /opt/awfy --cpu 5 > audit.json
 ```
 
-The auditor builds both runners' implementations and emits one JSON report.
+The auditor builds the native, Java, Python and Storage implementations and emits one JSON report. The main runner's JavaScript and TypeScript variants are checked by `test_script.py` and are not yet included in this auditor's report.
 It exits 0 when all applicable checks pass and 1 when a check or setup fails.
 Use `--workload sieve`, `--workload queens`, `--workload mandelbrot`, or
 `--workload storage` to select workloads. Repeat the flag to select several.
