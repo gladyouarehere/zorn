@@ -625,3 +625,10 @@ server with C++, Rust, Go, JDK HTTP server, Netty, Node.js and Python under
 concurrent close and persistent connections. It checks every response and
 request counter, exercises malformed and oversized inputs, and reports
 throughput, tail latency, CPU and peak RSS.
+
+A [full reference run](http-load-reference.json) on 7 December 2026 used CPU 13
+of an Intel Core Ultra 7 255H, with 10,000 timed requests after 256 warmup
+requests in each of 232 supported tiers. The implementations ran once in a
+fixed order. The pinned CPU was not isolated, other host work was active, and
+the clients shared the CPU with the server; interpret the results accordingly.
+The recorded revision and source hashes identify the measured code.
