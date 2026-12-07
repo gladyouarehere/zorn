@@ -506,3 +506,32 @@ native map update operations, which may perform additional lookups or allocate
 boxed values. Agentlang uses its checked operations, safepoints and guarded
 cell dispatch. These measurements include those real costs and should not be
 read as an isolated hash-function or allocator comparison.
+
+A seven-round run on 7 December 2026 used CPU 12 of an Intel Core Ultra 7
+255H. Each implementation occupied each starting position once; the run did
+not include the reverse rotation. At both endpoint checks AC was offline, the
+CPU governor was `powersave` and the energy preference was `performance`.
+The CPU was pinned but not isolated from other workloads. The
+[raw report](hashmap-reference-run.json) records every operation and sample,
+source hashes, versions and conditions. These results describe that run;
+managed-runtime batches have the warmup limits described above.
+
+The table shows median nanoseconds per deleted key at each initial map size,
+median nanoseconds per delete/insert pair at 500,000 keys, and the largest
+median process peak RSS across that size's phases. RSS includes the prebuilt
+keys and the runtime, so it is not the map's memory alone.
+
+| Implementation | Delete 1k | Delete 10k | Delete 100k | Delete 500k | Churn 500k | Peak RSS 500k (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| agentlang | 1,889 | 2,242 | 2,048 | 2,169 | 5,230 | 5,899 |
+| C++ | 57 | 64 | 85 | 258 | 420 | 72 |
+| Rust | 41 | 57 | 90 | 201 | 236 | 121 |
+| Go | 44 | 59 | 67 | 201 | 226 | 77 |
+| Java | 187 | 382 | 79 | 45 | 86 | 155 |
+| Node.js | 66 | 88 | 96 | 82 | 201 | 225 |
+| Python | 69 | 83 | 90 | 126 | 414 | 145 |
+
+The 500,000-key agentlang process used approximately 5.8 GiB at its peak in
+this run. Its prepared key strings and the map's owned keys each use the
+runtime's allocation domain; allow for that footprint when running the full
+suite.
