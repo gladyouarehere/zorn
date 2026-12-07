@@ -324,3 +324,61 @@ To check compatibility with an already-built v0.2.0 CLI and host, run the oracle
 AGENTLANG=/path/to/v0.2.0/agentlang AGENTLANG_HOST=/path/to/v0.2.0/agentlang-host \
   python3 -IB tests/projects/work_queue/oracle.py
 ```
+
+### Large prepared handoff over wire 3
+
+Use this form on an operator-provisioned wire 3 deployment. Each invocation
+negotiates on a fresh delegated stream to the same managed store. The launcher
+supplies `SOURCE_FD`, `VERIFY_FD` and `SUBMIT_FD` in the order used below.
+With the daemon's single inherited agent stream, the operator can reopen the
+durable store with a fresh delegation between invocations.
+
+Keep the unedited project copy before changing any member. Save the pinned
+canonical source and its metadata together in a private local directory.
+
+```sh
+umask 077
+work=$(mktemp -d)
+cp -R "$AGENT_PROJECT" "$work/pristine"
+printf '%s\n' '{}' |
+    agentlang --json managed --fd "$SOURCE_FD" --wire 3 source --out "$work/base.al" > "$work/base.json"
+```
+
+Edit your project, then prepare the patch offline. Create the nonce once and
+keep the metadata and patch together until the receipt is settled. Verification
+accepts those same inputs and leaves the nonce unused.
+
+```sh
+nonce=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+agentlang --json prepare "$work/base.json" "$work/pristine/queue.alproj" "$AGENT_PROJECT/queue.alproj" \
+    --base-source "$work/base.al" --patch-out "$work/patch.al" --nonce "$nonce" > "$work/submit.json"
+agentlang --json managed --fd "$VERIFY_FD" --wire 3 verify --in "$work/patch.al" \
+    < "$work/submit.json" > "$work/verified.json"
+```
+
+After verification succeeds, submit the saved pair.
+
+```sh
+agentlang --json managed --fd "$SUBMIT_FD" --wire 3 submit --in "$work/patch.al" \
+    < "$work/submit.json" > "$work/receipt.json"
+```
+
+A stale base requires a new pinned source and a pristine project matching it
+before you reapply your edit. A local `E_TRANSFER_INVALID` means the file differs
+from its saved descriptor or contains invalid UTF-8. Recover the matching
+artifact before proceeding. The client stages files up to 256 MiB locally.
+Offline preparation allows up to 64 MiB per source snapshot or project source
+set, including its library members.
+
+If the submit reply is lost, look up its `proposal_id` with `managed --wire 3
+proposal` on a fresh delegation to the same store. Use the ID from
+`error.details.proposal_id` when available. If no ID was delivered, the
+[proposal identity calculation](../managed-counter/README.md#an-uncertain-result-exit-3)
+uses the saved metadata and the exact patch bytes as `source`. A known receipt
+answers the lookup. If the ID is unknown and you still intend to submit the
+edit, resend the same `submit.json` and `patch.al` with the original nonce.
+
+For a pending capability grant, the operator can run `operator --wire 3 review
+--out FILE` with `{"proposal_id":"…"}` on stdin. The returned `result.approval`
+is the exact approval object to send under the `approval` key to `operator
+--wire 3 approve` after reviewing the downloaded patch.

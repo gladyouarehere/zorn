@@ -629,3 +629,62 @@ fn wire3_replies_use_version_three_and_their_own_success_shape() {
     let value: Value = serde_json::from_slice(&frame).unwrap();
     assert_eq!((&value["v"], &value["ok"], &value["error"]["details"]["reason"]), (&json!(3), &json!(false), &json!("unknown_transfer")));
 }
+
+/// Delegated navigation (DESIGN.md §8.8.3): agent-only methods whose params are exactly one
+/// well-formed §8.8 request on both public versions, refused before dispatch otherwise.
+#[test]
+fn navigation_methods_carry_one_well_formed_request_on_the_agent_endpoint_only() {
+    let base = json!({"target": "m0123", "generation": 3, "ir_hash": BASE, "commit_id": 7});
+    let symbols = json!({"schema": "agentlang.navigation/v1", "base": base, "query": {"kind": "symbols", "name": "step"},
+        "offset": 0, "limit": 64});
+    let visual = json!({"schema": "agentlang.navigation/v1", "base": base,
+        "query": {"kind": "visible_objects", "frame": {"window": "w", "present": 1}}});
+    for request in [&symbols, &visual] {
+        let text = request.to_string();
+        let call = Request::from_params(Endpoint::Agent, "nav".into(), "navigate", &text).unwrap();
+        let Method::Agent(AgentMethod::Navigate(params)) = &call.method else { panic!("navigate") };
+        assert_eq!(params.as_str(), text, "the request is kept exactly as received");
+        let frame: Value = serde_json::from_slice(&call.encode().unwrap()).unwrap();
+        assert_eq!(&frame["params"], request);
+        assert!(matches!(decode3(Endpoint::Agent, "navigate", request.clone()), Ok(Method3::Agent(AgentMethod3::Navigate(_)))));
+    }
+    assert!(matches!(request(Endpoint::Agent, "navigation_base", "{}").method, Method::Agent(AgentMethod::NavigationBase(_))));
+    assert!(matches!(decode3(Endpoint::Agent, "navigation_base", json!({})), Ok(Method3::Agent(AgentMethod3::NavigationBase(_)))));
+
+    let mut malformed = Vec::new();
+    for (key, value) in [("schema", json!("agentlang.navigation/v2")), ("limit", json!(65)), ("offset", json!(-1)),
+        ("source", json!("patch counter base #0 {}")), ("query", json!({"kind": "calls", "def": {"kind": "field", "name": "S.f"}, "direction": "incoming"})),
+        ("base", json!({"target": "m0123", "generation": 3, "ir_hash": BASE}))]
+    {
+        let mut bad = symbols.clone();
+        bad[key] = value;
+        malformed.push(bad.to_string());
+    }
+    malformed.push(format!(r#"{{"schema":"agentlang.navigation/v1","schema":"agentlang.navigation/v1","base":{base},"query":{{"kind":"symbols","name":"s"}}}}"#));
+    malformed.push("[]".into());
+    for text in &malformed {
+        let error = Request::from_params(Endpoint::Agent, "nav".into(), "navigate", text).unwrap_err().error;
+        assert_eq!((error.code.as_str(), &error.details["reason"]), ("E_BAD_REQUEST", &json!("invalid_params")), "{text}");
+        let error = Method3::decode(Endpoint::Agent, "navigate", text).unwrap_err();
+        assert_eq!(error.code, "E_BAD_REQUEST", "{text}");
+    }
+    assert_eq!(Request::from_params(Endpoint::Agent, "nav".into(), "navigation_base", r#"{"cell":"other"}"#)
+        .unwrap_err().error.code, "E_BAD_REQUEST");
+    for method in ["navigate", "navigation_base"] {
+        let params = if method == "navigate" { symbols.to_string() } else { "{}".into() };
+        let error = Request::from_params(Endpoint::Operator, "nav".into(), method, &params).unwrap_err().error;
+        assert_eq!(error.code, "E_UNKNOWN_METHOD", "{method} is not an operator method");
+        assert_eq!(Method3::decode(Endpoint::Operator, method, &params).unwrap_err().code, "E_UNKNOWN_METHOD");
+    }
+
+    // The reply is the §8.8 result object; the base result is exactly `{base}`.
+    let call = request(Endpoint::Agent, "navigation_base", "{}");
+    let Ok(Success::Agent(AgentResult::NavigationBase(r))) = decode_result(&call, &json!({"base": base})).unwrap()
+        else { panic!("navigation_base result") };
+    assert_eq!((r.base.commit_id, r.base.generation), (Some(7), 3));
+    assert!(decode_result(&call, &json!({"base": base, "path": "/x"})).is_err());
+    let call = request(Endpoint::Agent, "navigate", &symbols.to_string());
+    let page = json!({"base": base, "status": "no_match", "total": 0, "items": [], "next_offset": null});
+    let Ok(Success::Agent(AgentResult::Navigate(v))) = decode_result(&call, &page).unwrap() else { panic!("navigate result") };
+    assert_eq!(v, page);
+}

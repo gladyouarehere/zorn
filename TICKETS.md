@@ -33,12 +33,10 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-061460](.tickets/tk-061460.md) | open | high | bug | Verify rebuilt ir&#95;hash and bundle&#95;hash against package.json on package rebuild and agentlang run |  |
 | [tk-2e192e](.tickets/tk-2e192e.md) | open | high | task | Admit resource-based project and package input sizes instead of format-wide caps |  |
 | [tk-45b545](.tickets/tk-45b545.md) | done | high | task | Transfer generation-pinned source and candidate blobs in bounded managed frames |  |
+| [tk-857884](.tickets/tk-857884.md) | done | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-6d2550](.tickets/tk-6d2550.md) | open | high | task | Package and rebuild large authoring projects offline with no second size ceiling |  |
 | [tk-8484f2](.tickets/tk-8484f2.md) | open | high | task | Build and live-apply projects larger than 8 MiB across many members and libraries |  |
-| [tk-857884](.tickets/tk-857884.md) | open | high | task | Use large exact-base source handoffs from the installed CLI and offline prepare |  |
 | [tk-f54f67](.tickets/tk-f54f67.md) | done | high | task | Build, approve, persist and restore managed generations above the old source limit |  |
-| [tk-db70de](.tickets/tk-db70de.md) | open | high | task | Expose authorized navigation on a delegated managed stream without host access |  |
-| [tk-766373](.tickets/tk-766373.md) | open | high | task | Run a no-model controller on held-out visual requests without paths or patch hints |  |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | open | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
 | [tk-157b1a](.tickets/tk-157b1a.md) | open | medium | task | Add GraalVM JIT and Native Image targets to cross-language benchmarks |  |
@@ -80,7 +78,9 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-54fc62](.tickets/tk-54fc62.md) | open | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
+| [tk-dabdbc](.tickets/tk-dabdbc.md) | open | medium | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
 | [tk-888264](.tickets/tk-888264.md) | open | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
+| [tk-329396](.tickets/tk-329396.md) | open | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-7f848c](.tickets/tk-7f848c.md) | open | low | bug | Replace hardcoded clang 23.1.3 patch version check in bench/steady/steady.py |  |
 | [tk-15a252](.tickets/tk-15a252.md) | open | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
@@ -244,9 +244,11 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a7f6cc](.tickets/tk-a7f6cc.md) | done | high | task | Resolve observed properties to narrowly scoped, verified edits |  |
 | [tk-b770bc](.tickets/tk-b770bc.md) | done | high | task | Query running definitions and reference slices without transferring the full program |  |
 | [tk-bab7e5](.tickets/tk-bab7e5.md) | done | high | task | Specify sound reuse of verified work for small edits to large live programs |  |
+| [tk-db70de](.tickets/tk-db70de.md) | done | high | task | Expose authorized navigation on a delegated managed stream without host access |  |
 | [tk-ed92b3](.tickets/tk-ed92b3.md) | done | high | task | Pick a visible object and property from the frame actually presented |  |
 | [tk-54120e](.tickets/tk-54120e.md) | done | high | task | Record a blind Grid Runner edit baseline from request to real pixels and PCM |  |
 | [tk-630bb5](.tickets/tk-630bb5.md) | done | high | task | Make Grid Runner walls, player, pickup and HUD inspectable from the rendered scene |  |
+| [tk-766373](.tickets/tk-766373.md) | done | high | task | Run a no-model controller on held-out visual requests without paths or patch hints |  |
 | [tk-d785ba](.tickets/tk-d785ba.md) | done | high | task | Freeze and score intent-to-observed-effect latency before the target is known |  |
 | [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
 | [tk-b80757](.tickets/tk-b80757.md) | done | high | task | Implement managed wire 3 private host and worker transfer prerequisites |  |

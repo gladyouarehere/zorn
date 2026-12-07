@@ -88,17 +88,25 @@ impl Tmp {
     }
 
     /// Runs the CLI offline: no compiler, host or runtime directory can be found, and for
-    /// `prepare` the scratch directory must be byte-identical afterwards.
+    /// `prepare` only a successful streaming invocation may change its declared output.
     fn run(&self, args: &[&str], json: bool, exit: i32) -> Output {
         let mut cmd = Command::new(BIN);
         if json { cmd.arg("--json"); }
         cmd.args(args).current_dir(&self.0).stdin(Stdio::null())
             .env("CC", "/no-such-compiler").env("AGENTLANG_HOST", "/no-such-host")
             .env("AGENTLANG_RUNTIME_DIR", self.0.join("no-such-runtime-dir"));
-        let before = self.files();
+        let mut before = self.files();
         let out = cmd.output().unwrap();
         assert_eq!(out.status.code(), Some(exit), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
-        if args[0] == "prepare" { assert_eq!(self.files(), before, "prepare wrote a file: {args:?}"); }
+        if args[0] == "prepare" {
+            let mut after = self.files();
+            if exit == 0 && let Some(flag) = args.iter().position(|arg| *arg == "--patch-out") {
+                let output = self.0.join(args[flag + 1]);
+                assert!(after.remove(&output).is_some(), "missing patch output");
+                before.remove(&output);
+            }
+            assert!(after == before, "prepare changed unexpected files: {args:?}");
+        }
         out
     }
 
@@ -384,4 +392,84 @@ fn prepare_bounds_the_derived_patch_text() {
     let e = t.prepare(&[&reply, &single, "big.al"], 2).unwrap_err();
     assert_eq!((e["code"].as_str(), e["details"]["limit"].as_str(), e["details"]["bytes"].as_u64()),
         (Some("E_USAGE"), Some("patch_bytes"), Some(patch.len() as u64)), "{e}");
+}
+
+#[test]
+fn streamed_prepare_publishes_only_the_exact_patch_and_metadata() {
+    use al_cli::managed_transfer::Artifact;
+    use std::os::unix::fs::PermissionsExt;
+
+    let t = Tmp::new("streamed");
+    let (single, before, _) = workspace(&t);
+    t.write("pristine/types.al", format!("{TYPES}\n{}", " ".repeat(9 << 20)));
+    // Escaping expands these bytes substantially in an inline JSON request.
+    let doc = format!("/// {}\n", r#"Zähler 𐐷 "\\""#.repeat(10)).repeat(7_500);
+    let edited = t.project("streamed-edit", TYPES, &edit(OPS, "fn queue_pop(", &format!("{doc}fn queue_pop(")), CELL);
+    let expected = t.diff(&[&single, &edited]);
+    assert!(expected.len() > 1 << 20);
+    assert!(serde_json::to_string(&expected).unwrap().len() > expected.len() + (200 << 10));
+    t.write("base.al", FOUR);
+    t.write("source.json", json!({
+        "ok": true, "command": "managed", "diagnostics": [],
+        "result": {"format": "agentlang.managed-source/v3", "commit_id": u64::MAX,
+            "ir_hash": FOUR_HASH, "artifact": Artifact::of(FOUR.as_bytes())}
+    }).to_string());
+    let args = ["prepare", "source.json", &before, &edited, "--base-source", "base.al",
+        "--patch-out", "patch.al", "--nonce", NONCE];
+    let envelope = t.json(&args, 0);
+    assert_eq!(envelope["result"], json!({
+        "format": "agentlang.managed-patch/v3", "base_commit": u64::MAX, "base_ir_hash": FOUR_HASH,
+        "patch": Artifact::of(expected.as_bytes()), "nonce": NONCE
+    }));
+    let patch = t.0.join("patch.al");
+    assert_eq!(fs::read(&patch).unwrap(), expected.as_bytes());
+    assert_eq!(fs::metadata(&patch).unwrap().permissions().mode() & 0o777, 0o600);
+    let text = t.run(&args, false, 0);
+    assert_eq!(serde_json::from_slice::<Value>(&text.stdout).unwrap(), envelope["result"]);
+    assert!(!String::from_utf8_lossy(&text.stdout).contains("patch.al"));
+}
+
+#[test]
+fn streamed_prepare_validates_the_snapshot_before_the_edit_and_protects_inputs() {
+    use al_cli::managed_transfer::Artifact;
+
+    let t = Tmp::new("streamed-refuse");
+    let (single, before, edited) = workspace(&t);
+    let mut metadata = json!({
+        "ok":true, "command":"managed", "diagnostics":[],
+        "result":{"format":"agentlang.managed-source/v3", "commit_id":u64::MAX, "ir_hash":FOUR_HASH,
+            "artifact":Artifact::of(FOUR.as_bytes())}
+    });
+    let args = ["prepare", "source.json", &before, "missing.al", "--base-source", "base.al",
+        "--patch-out", "patch.al"];
+    for (bytes, reason) in [(FOUR[..FOUR.len() - 1].to_owned(), "length"),
+        (FOUR.replace("work_queue", "work_Queue"), "digest")]
+    {
+        t.write("source.json", metadata.to_string());
+        t.write("base.al", bytes);
+        let result = t.json(&args, 2);
+        assert_eq!(result["error"]["code"], "E_TRANSFER_INVALID");
+        assert_eq!(result["error"]["details"]["reason"], reason);
+        assert!(!t.0.join("patch.al").exists());
+    }
+    t.write("base.al", FOUR);
+    let mut stale = args;
+    stale[2] = &edited;
+    let result = t.json(&stale, 1);
+    assert_eq!(result["error"]["code"], "E_PATCH_STALE_BASE");
+    assert_eq!(result["error"]["details"]["expected"], FOUR_HASH);
+
+    for input in ["source.json", "base.al", &single, "edited/queue/operations.al", &edited] {
+        let path = t.0.join(input);
+        assert!(path.exists(), "missing fixture {input}");
+        fs::hard_link(&path, t.0.join("patch.al")).unwrap();
+        let original = fs::read(&path).unwrap();
+        let alias = ["prepare", "source.json", &single, &edited, "--base-source", "base.al", "--patch-out", "patch.al"];
+        assert_eq!(t.json(&alias, 3)["error"]["code"], "E_IO");
+        assert_eq!(fs::read(&path).unwrap(), original);
+        fs::remove_file(t.0.join("patch.al")).unwrap();
+    }
+    metadata["result"]["artifact"] = json!([FOUR.len(), Artifact::of(FOUR.as_bytes()).sha256]);
+    t.write("source.json", metadata.to_string());
+    assert_eq!(t.json(&args, 2)["error"]["code"], "E_USAGE");
 }
