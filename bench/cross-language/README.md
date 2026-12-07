@@ -1,6 +1,6 @@
 # Cross-language kernel benchmarks
 
-The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust, Zig and Go ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Towers, NBody, word count and loopback HTTP.
+The main runner compares three workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java and Python kernels come unmodified from that checkout. The agentlang, Rust, Zig and Go ports, matched C, C++ and Java adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, NBody, word count and loopback HTTP.
 
 | One measured invocation | Input | Verified result |
 |---|---|---:|
@@ -129,6 +129,68 @@ The agentlang tree is rooted in state and uses one arena for nodes and a sequenc
 
 Node and Python invoke the upstream tree builder directly to retain the root until construction completes and check the RNG. Java uses the unmodified upstream benchmark and may be optimized by the JVM. The Go and Rust ports retain their trees until the end of each invocation. Cross-runtime timer and validation overhead are included; do not infer a universal language ratio from this microkernel.
 
+### Json recursive-descent parsing
+
+`json_bench.py` compares parsers that construct a complete JSON value tree from
+AWFY's 25,820-byte RAP fixture. The pinned checkout supplies the unmodified C++,
+Java, JavaScript and Python parsers. AWFY has no Rust or Go version of this
+workload, so those two are local recursive-descent ports. The runner checks the
+fixture digest and equality across the upstream sources; the C++ and Java
+drivers also compare their embedded fixture with the bytes supplied to the
+ports. Every invocation verifies the root object, `head`, the 156-element
+`operations` array, the request counter and the first operation's structure.
+The agentlang, Rust, Go, Node.js and Python drivers also check its text. The agentlang
+port stores values in an `Arena<Node>` with typed payload variants, owned
+`String` values, and sequences of array elements and object members. Member
+order and duplicate names are retained; lookup selects the last matching name.
+Like the pinned AWFY parser, it accepts simple string escapes and does not
+implement `\u` escapes. The test suite also inspects a nested tree containing
+booleans, null, empty containers, UTF-8, escapes and an exponent, and checks
+malformed inputs.
+
+```sh
+bench/docker/run.sh test
+bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/json_bench.py /opt/awfy --cpu 5 > json-run.json
+```
+
+Each process performs an untimed validation, warmup and individually timed
+invocations. The default 14 rounds rotate all seven languages forward and
+backward. The report retains individual samples, median and tail latency,
+MiB/s calculated from the median, and child-process peak RSS in KiB. RSS is a
+process high-water mark including the runtime and harness, not just the tree.
+The default warmup is short; JVM and V8 compilation or later collection may
+still affect the samples. Increase `--warmup`, `--samples`, and `--rounds` for
+longer studies.
+
+Timed work includes validation. For agentlang it also includes copying the
+fixture into an owned string, creating and destroying a fresh allocation domain,
+initialization and guarded dispatch. C++ copies the fixture in its parser and
+deletes the tree in the timed call; Rust drops its tree before returning and
+Python's reference counting normally releases it there. Java, Go and Node.js
+may collect later. These differences, the ports' distinct layouts and validation
+accessors, and runtime startup retained in RSS limit direct attribution of a
+ratio to parsing alone. The checked-in agentlang fixture is split into bounded
+string literals and checked against the pinned upstream input before building;
+it is not read from disk inside a measured invocation.
+
+A recorded run on 7 December 2026 pinned CPU 1 of an Intel Core Ultra 7 255H
+in the shared container. AC was online, the governor was `powersave` and the
+energy preference was `performance`. Fourteen balanced rounds used ten warmups
+and ten timed invocations per process. Latency is the median of 140 samples;
+RSS is the largest process high-water mark across the 14 runs. See the
+[raw measurements](json-reference-run.json) for conditions, source hashes and
+individual samples. The core was pinned, not isolated from other workloads.
+
+| Implementation | Median latency (ms) | MiB/s | Maximum process RSS (MiB) |
+|---|---:|---:|---:|
+| agentlang (fresh domain) | 9.634 | 2.56 | 16.08 |
+| C++ (upstream) | 0.277 | 88.82 | 4.45 |
+| Rust | 0.128 | 193.00 | 2.63 |
+| Go | 0.266 | 92.49 | 7.96 |
+| Java (upstream) | 2.971 | 8.29 | 65.29 |
+| Node.js (upstream) | 0.501 | 49.16 | 59.11 |
+| Python (upstream) | 5.292 | 4.65 | 24.35 |
+
 ### Word count and loopback HTTP
 
 `application_bench.py` compares the Go ports with the shipped agentlang examples. It uses the same UTF-8 input and sorted count output as [the Linux application benchmarks](../LINUX-APPLICATIONS.md). The word-count port uses 4 KiB input buffering, UTF-8 decoding, FNV-1a hashing with linear probing, and heapsort. It compares all output bytes on every invocation. Agentlang timings include each run-once process launch. Go reports a fresh process through its first verified result, then in-process timings using the same input bytes.
@@ -141,9 +203,10 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/application_benc
 
 ### Go measurements
 
-Each runner builds the same pure-Go executable with `go build` and standard bounds checks. Its report records the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation.
+The kernel, Storage, Towers, NBody and application runners build the same pure-Go executable with `go build` and standard bounds checks. Json uses its own standalone Go parser and timing adapter. Its report records the Go version, `GOARCH`, flags, wall time for the build command using the container's Go cache, and executable size in bytes. Builds and runs use the selected CPU. The kernel comparison gives Go the same batch and warmup sizes as the native ports and checks the numeric oracle on every invocation.
 
 Each Go sample starts a new process. `cold_startup_ns` measures wall time from the RSS launcher through the Go program's first output at entry to `main`. `cold_process_ns` continues through the verified first result or HTTP listening port. For numeric kernels and word count, `first_ns` times only the first invocation and its validation. `peak_rss_kib` covers the child process through exit. MemStats deltas report allocated bytes, allocation count, completed GC cycles and total GC pause nanoseconds over warmup and timed samples, including harness allocations. The raw `GODEBUG=gctrace=1` lines cover the entire process. MemStats reads sit outside the invocation timers. GC tracing is enabled throughout, so its work can affect elapsed time.
+
 ### Towers linked piles and arena reclamation
 
 `towers_bench.py` moves 13 disks between three linked piles and checks **8,191 moves on every invocation**. It follows AWFY's setup with sizes 0 through 13, where the size-13 disk remains on the source pile. The comparison uses the upstream C++ heap, Java, Node.js and Python kernels, a Go heap port, a Rust heap port, and three arena implementations in agentlang, C++ and Rust.
