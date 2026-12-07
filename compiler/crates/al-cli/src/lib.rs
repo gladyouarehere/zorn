@@ -4,6 +4,7 @@ pub mod managed_host;
 pub mod managed_ledger;
 #[cfg(target_os = "linux")]
 pub mod managed_service;
+pub mod managed_transfer;
 pub mod managed_wire;
 pub mod navigation_index;
 pub mod navigation_workspace;
