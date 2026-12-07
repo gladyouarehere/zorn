@@ -226,6 +226,12 @@ void al_host_tick(al_host_t *host);
  * response object of DESIGN.md §8.2 into a fresh writer. */
 void al_host_request(al_host_t *host, const al_json_doc_t *doc, const al_json_value_t *request,
                      al_json_t *reply);
+/* al_host_request for envelope version wire (1, or 3 on a negotiated managed stream,
+ * runtime/include/agentlang_transfer.h): the request must carry "v":wire and the
+ * reply carries it too. On wire 3 a method registered as "wire3.<name>" takes
+ * precedence over <name>. ctx is handed to the method in al_host_req_t. */
+void al_host_request_ex(al_host_t *host, const al_json_doc_t *doc, const al_json_value_t *request,
+                        uint32_t wire, void *ctx, al_json_t *reply);
 /* Run remaining orderly shutdown work unless the service already stopped. A failed
  * final checkpoint skips destroy; a known veto leaves the host available for retry. */
 bool al_host_finalize(al_host_t *host, al_host_error_t *err);
@@ -248,6 +254,8 @@ typedef struct al_host_req {
     const al_json_doc_t *doc;
     const al_json_value_t *params; /* object or NULL */
     const char *method;
+    uint32_t wire; /* envelope version of the request: 1, or 3 (al_host_request_ex) */
+    void *ctx;     /* embedder context of al_host_request_ex, else NULL */
 } al_host_req_t;
 typedef struct al_host_reply al_host_reply_t;
 typedef void (*al_host_method_fn)(al_host_t *host, const al_host_req_t *req,
@@ -280,6 +288,20 @@ al_host_image_t *al_host_image_load(al_host_t *host, const char *so_path, const 
 const void *al_host_image_descriptor(const al_host_image_t *image);
 const char *al_host_image_path(const al_host_image_t *image);
 void al_host_image_unload(al_host_t *host, al_host_image_t *image); /* dlclose + unlink */
+
+/* The §7.3 patch of the patch method with explicit policy, for an embedder that
+ * supplies a private artifact path (managed wire 3). Unknown capabilities in
+ * grant are E_BAD_REQUEST; a stopped host E_SHUTTING_DOWN; quarantined live
+ * state E_STATE_INVALID. Otherwise exactly the gates and outcomes of patch. */
+typedef struct al_host_patch_args {
+    const char *so_path, *ir_hash, *base_ir_hash, *note;
+    uint32_t probation_ticks, deadline_ms;
+    bool snapshot_full;
+    const char *const *grant; /* capabilities added to the grant set */
+    uint32_t grant_count;
+} al_host_patch_args_t;
+bool al_host_patch(al_host_t *host, const al_host_patch_args_t *args, al_host_error_t *err,
+                   uint64_t *old_gen, uint64_t *new_gen, bool *migrated);
 
 /* Runs fn under the guard with allocations charged to domain and the given imports. */
 void al_host_run_guarded(al_host_t *host, al_domain_t *domain, const al_fnptr_t *imports,

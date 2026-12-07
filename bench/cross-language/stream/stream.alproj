@@ -1,0 +1,1 @@
+{"format":"agentlang.project/v3","sources":["stream.al"],"libraries":["../../../stdlib/http/http.alproj","../../../stdlib/textmap/counts.alproj"]}

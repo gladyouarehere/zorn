@@ -9,11 +9,15 @@
 //!
 //! Added capabilities remain pending until an operator approves that exact proposal.
 //! A dispatch without a proven outcome stays `dispatching` for exclusive recovery.
+//!
+//! A wire 3 deployment also negotiates streaming on fresh public streams (§8.5.1 A87). Its byte
+//! transfers live in the supervisor's private [`TransferStore`]. A transfer moves bytes only:
+//! opening, filling, sealing or reading one never creates an intent, a decision or a dispatch.
 
 use std::fs;
 use std::io::{self, BufReader, Write};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt, FileExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -23,13 +27,16 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::managed_build::{self, Built, Job, Profile, Rejected};
-use crate::managed_host::{recovery, ManagedHost, Seed};
+use crate::managed_build::{self, Built, BuiltWire3, Job, JobInput, Profile, Rejected};
+use crate::managed_host::{recovery, ManagedHost, NativeSeed, Seed, SourceOpened};
 use crate::managed_ledger::{Identity, Publication};
+use crate::managed_transfer::{self as transfer, Artifact, Incoming, Kind, Negotiation, TransferError, TransferId};
+use crate::managed_transfer_store::{Binding, Budgets, Reservation, Sealed, TransferStore};
 use crate::managed_wire::{
-    self as wire, AgentMethod, AgentResult, Endpoint, Hash, InspectResult, OperatorMethod,
-    OperatorResult, Receipt, Reply, Request, RestartResult, RpcError, ServiceStatus, SubmitParams,
-    Success, VerifyResult,
+    self as wire, AgentMethod, AgentMethod3, AgentResult, AgentResult3, Approval, CheckpointBriefResult,
+    Endpoint, Hash, InspectResult, Method3, OperatorMethod, OperatorMethod3, OperatorResult, OperatorResult3,
+    Receipt, Reply, Reply3, Request, RestartResult, ReviewOpenResult, RpcError, ServiceStatus,
+    SourceOpenResult, StateParams, StateResult, SubmitParams, Success, Success3, TransferOpened, VerifyResult,
 };
 use crate::output::{EXIT_REFUSED, EXIT_TARGET, EXIT_USAGE, Failure};
 
@@ -44,6 +51,9 @@ const HOST: &str = "agentlang-host";
 const RUNNER: &str = "agentlang-build-job";
 const WORKER: &str = "agentlang-build-worker";
 const BUILDS: &str = "builds";
+const TRANSFERS: &str = "transfers";
+/// Versions a wire 3 deployment selects from a public `negotiate` offer, in its preference order.
+const PUBLIC_VERSIONS: &[u64] = &[3, 2];
 const MONITOR: Duration = Duration::from_millis(20);
 const STREAM_TIMEOUT: Duration = Duration::from_secs(30);
 /// Concurrent operator connections; each serves one request at a time.
@@ -220,6 +230,27 @@ fn degraded(status: ServiceStatus) -> ServiceStatus {
     if status == ServiceStatus::Ready { ServiceStatus::Recovering } else { status }
 }
 
+/// A method outside the endpoint's negotiated table.
+fn unavailable() -> RpcError {
+    RpcError::with_reason("E_UNKNOWN_METHOD", "method is not available on this endpoint", "unknown_method")
+}
+
+fn protocol_version(supported: &[u64]) -> RpcError {
+    rpc("E_PROTOCOL_VERSION", "unsupported or out-of-phase managed protocol version",
+        details(json!({"supported": supported})))
+}
+
+fn transfer_error(e: TransferError) -> RpcError {
+    e.into()
+}
+
+/// The `v` and `method` of a request line, for routing before its full decode.
+fn head(line: &[u8]) -> Option<(u64, String)> {
+    #[derive(Deserialize)]
+    struct Head { v: u64, method: String }
+    serde_json::from_slice::<Head>(line).ok().map(|h| (h.v, h.method))
+}
+
 fn unknown_proposal() -> RpcError {
     RpcError::with_reason("E_BAD_REQUEST", "no proposal with this ID", "unknown_proposal")
 }
@@ -267,6 +298,11 @@ pub struct Daemon {
     operators: AtomicUsize,
     restarts: Mutex<Restarts>,
     restarted: Condvar,
+    wire3_backend: bool,
+    worker_negotiated: bool,
+    /// Sticky after both private peers and the durable store have qualified.
+    public_wire3: AtomicBool,
+    transfers: TransferStore,
 }
 
 struct Restarts {
@@ -280,6 +316,56 @@ static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 extern "C" fn on_signal(_: libc::c_int) { SHUTDOWN.store(true, Ordering::SeqCst); }
 
 impl Daemon {
+    fn new(cell: String, profile: Profile, excluded: Vec<PathBuf>, builds: PathBuf, private: Vec<String>,
+        transfers: TransferStore) -> Daemon
+    {
+        Daemon {
+            cell, gate: Mutex::new(None), profile, excluded, builds, private, serial: AtomicU64::new(1),
+            operators: AtomicUsize::new(0),
+            restarts: Mutex::new(Restarts { requested: 0, completed: 0, status: ServiceStatus::Starting }),
+            restarted: Condvar::new(), wire3_backend: false, worker_negotiated: false,
+            public_wire3: AtomicBool::new(false), transfers,
+        }
+    }
+
+    /// Install the opened host. Public wire 3 is offered only if the host negotiated private wire 3
+    /// over a durable transfer contract and a startup build worker negotiated it too.
+    fn install(&mut self, host: ManagedHost, worker_negotiated: bool) {
+        self.wire3_backend = host.uses_wire3();
+        self.worker_negotiated = worker_negotiated;
+        self.public_wire3.store(host.wire3_ready(worker_negotiated), Ordering::Release);
+        *self.gate.get_mut().unwrap_or_else(|p| p.into_inner()) = Some(host);
+    }
+
+    /// A supervisor in this process around an already opened host, with its private scratch under
+    /// `runtime`. Serve streams with [`Daemon::serve`]; the caller owns host supervision.
+    pub fn in_process(cell: &str, host: ManagedHost, runtime: &Path, profile: Profile, budgets: Budgets,
+        worker_negotiated: bool) -> io::Result<Arc<Daemon>>
+    {
+        let runtime = fs::canonicalize(runtime)?;
+        let builds = runtime.join(BUILDS);
+        private_dir(&builds)?;
+        let transfers = TransferStore::open(&runtime.join(TRANSFERS), budgets)?;
+        let mut daemon = Daemon::new(cell.into(), profile, vec![runtime.clone()], builds,
+            vec![runtime.display().to_string()], transfers);
+        daemon.install(host, worker_negotiated);
+        Ok(Arc::new(daemon))
+    }
+
+    /// Whether fresh public streams can negotiate wire 3.
+    pub fn wire3(&self) -> bool {
+        self.public_wire3.load(Ordering::Acquire)
+    }
+
+    pub fn transfers(&self) -> &TransferStore {
+        &self.transfers
+    }
+
+    /// Run `f` under the mutation gate (`None` while shutting down).
+    pub fn with_host<R>(&self, f: impl FnOnce(&mut ManagedHost) -> R) -> Option<R> {
+        self.lock().as_mut().map(f)
+    }
+
     fn lock(&self) -> MutexGuard<'_, Option<ManagedHost>> {
         self.gate.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -313,6 +399,25 @@ impl Daemon {
         #[cfg(feature = "bench-managed")]
         eprintln!("bench build_ns {}", start.elapsed().as_nanos());
         result.map_err(|r| (r.failure.exit, self.scrub(rejected(r))))
+    }
+
+    fn build3(&self, input: JobInput<'_>, grants: &[String], native_dir: Option<&Path>) -> Result<BuiltWire3, (u8, RpcError)> {
+        let excluded: Vec<&Path> = self.excluded.iter().map(PathBuf::as_path).collect();
+        #[cfg(feature = "bench-managed")]
+        let start = Instant::now();
+        let result = managed_build::run_wire3(&self.profile, input, grants, native_dir, &excluded);
+        #[cfg(feature = "bench-managed")]
+        eprintln!("bench build_ns {}", start.elapsed().as_nanos());
+        result.map_err(|r| (r.failure.exit, self.scrub(rejected(r))))
+    }
+
+    fn inline_file(&self, source: &str) -> Result<(Reservation, fs::File, Artifact), RpcError> {
+        let artifact = Artifact::of(source.as_bytes());
+        let reservation = self.transfers.admit(artifact.length).map_err(transfer_error)?;
+        let file = self.transfers.pin_file(artifact.length)
+            .and_then(|file| file.write_all_at(source.as_bytes(), 0).map(|()| file))
+            .map_err(|e| transfer_error(TransferError::store(&e)))?;
+        Ok((reservation, file, artifact))
     }
 
     fn bundle_path(&self) -> PathBuf {
@@ -378,26 +483,194 @@ impl Daemon {
             AgentMethod::Source(_) => {
                 let mut guard = self.lock();
                 let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
-                AgentResult::Source(host.source().map_err(|e| Self::host_unavailable(host, &e))?)
+                AgentResult::Source(host.source().map_err(|e| {
+                    // A wire 3 backend refuses to inline more than the wire 2 bound (§8.5.1).
+                    if self.wire3_backend && e.kind() == io::ErrorKind::FileTooLarge { return protocol_version(&[3]); }
+                    Self::host_unavailable(host, &e)
+                })?)
             }
-            AgentMethod::State(params) => {
-                let mut guard = self.lock();
-                let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
-                let state = host.state(&params).map_err(|e| Self::host_unavailable(host, &e))?;
-                AgentResult::State(state.map_err(|e| self.scrub(e))?)
+            AgentMethod::State(params) => AgentResult::State(self.state(&params)?),
+            AgentMethod::Verify(p) if self.wire3_backend => {
+                let (_reservation, file, artifact) = self.inline_file(&p.source)?;
+                AgentResult::Verify(self.verify3(p.base_commit, &p.base_ir_hash, (&file, &artifact))?)
             }
             AgentMethod::Verify(p) => {
                 let (_, job) = self.patch_job(p.base_commit, &p.base_ir_hash, p.source)?;
                 AgentResult::Verify(facts(&self.build(&job, None).map_err(|(_, e)| e)?)?)
             }
-            AgentMethod::Submit(p) => AgentResult::Submit(self.submit(&p)?),
-            AgentMethod::Proposal(p) => {
-                let mut guard = self.lock();
-                let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
-                AgentResult::Proposal(host.ledger().proposal(&p.proposal_id).map_err(ledger_error)?.clone())
+            AgentMethod::Submit(p) if self.wire3_backend => {
+                let (_reservation, file, artifact) = self.inline_file(&p.source)?;
+                AgentResult::Submit(self.submit3(p.base_commit, &p.base_ir_hash, &p.nonce, (&file, &artifact))?)
             }
+            AgentMethod::Submit(p) => AgentResult::Submit(self.submit(&p)?),
+            AgentMethod::Proposal(p) => AgentResult::Proposal(self.proposal(&p.proposal_id)?),
         };
         Ok(Success::Agent(result))
+    }
+
+    fn state(&self, params: &StateParams) -> Result<StateResult, RpcError> {
+        let mut guard = self.lock();
+        let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
+        let state = host.state(params).map_err(|e| Self::host_unavailable(host, &e))?;
+        state.map_err(|e| self.scrub(e))
+    }
+
+    fn proposal(&self, id: &Hash) -> Result<Receipt, RpcError> {
+        let mut guard = self.lock();
+        let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
+        Ok(host.ledger().proposal(id).map_err(ledger_error)?.clone())
+    }
+
+    fn open_source(&self, host: &mut ManagedHost) -> Result<SourceOpened, RpcError> {
+        if host.status() != ServiceStatus::Ready { return Err(busy(host.status(), "host_unavailable")); }
+        host.source_open().map_err(|e| Self::host_unavailable(host, &e))?.map_err(|e| self.scrub(e))
+    }
+
+    /// Copy the pinned source under the mutation gate and release the host's reference.
+    fn copy_source(&self, host: &mut ManagedHost, opened: &SourceOpened) -> Result<(Reservation, fs::File), RpcError> {
+        let copied = (|| {
+            let reservation = self.transfers.admit(opened.artifact.length).map_err(transfer_error)?;
+            let file = self.transfers.pin_file(opened.artifact.length)
+                .map_err(|e| transfer_error(TransferError::store(&e)))?;
+            host.receive(&opened.transfer_id, &opened.artifact, Kind::Text, &file)
+                .map_err(|e| Self::host_unavailable(host, &e))?.map_err(|e| self.scrub(e))?;
+            Ok((reservation, file))
+        })();
+        if let Err(e) = host.transfer_close(&opened.transfer_id) {
+            let unavailable = Self::host_unavailable(host, &e);
+            if copied.is_ok() { return Err(unavailable); }
+        }
+        copied
+    }
+
+    fn source_open(&self) -> Result<SourceOpenResult, RpcError> {
+        let mut guard = self.lock();
+        let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
+        let opened = self.open_source(host)?;
+        let (reservation, file) = self.copy_source(host, &opened)?;
+        drop(guard);
+        let binding = Binding::Source { commit_id: opened.commit_id, ir_hash: opened.ir_hash.clone() };
+        let transfer_id = self.transfers.open_download(Endpoint::Agent, binding, reservation, file, opened.artifact.clone())
+            .map_err(transfer_error)?;
+        Ok(SourceOpenResult { transfer_id, artifact: opened.artifact, commit_id: opened.commit_id, ir_hash: opened.ir_hash })
+    }
+
+    fn patch_base3(&self, commit: u64, hash: &Hash) -> Result<(Base, Reservation, fs::File, Artifact), RpcError> {
+        let mut guard = self.lock();
+        let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
+        let opened = self.open_source(host)?;
+        let base = Base { commit_id: opened.commit_id, ir_hash: opened.ir_hash.clone(), grants: opened.granted.clone() };
+        if let Err(stale) = Self::stale(&base, commit, hash) {
+            let _ = host.transfer_close(&opened.transfer_id);
+            return Err(stale);
+        }
+        let (reservation, file) = self.copy_source(host, &opened)?;
+        Ok((base, reservation, file, opened.artifact))
+    }
+
+    fn sealed_patch(&self, id: &TransferId) -> Result<(u64, Hash, Sealed), RpcError> {
+        let sealed = self.transfers.sealed(Endpoint::Agent, id).map_err(transfer_error)?;
+        let Binding::Patch { base_commit, base_ir_hash } = sealed.binding() else {
+            return Err(transfer_error(TransferError::state("wrong_direction", None)));
+        };
+        Ok((*base_commit, base_ir_hash.clone(), sealed))
+    }
+
+    /// Pin the immutable ledger object together with its checked metadata and current receipt.
+    fn review_open(&self, id: &Hash) -> Result<ReviewOpenResult, RpcError> {
+        let (file, approval, decision, receipt) = {
+            let mut guard = self.lock();
+            let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
+            let ledger = host.ledger();
+            let (file, approval, decision) = ledger.review_file(id).map_err(ledger_error)?;
+            (file, approval, decision, ledger.proposal(id).map_err(ledger_error)?.clone())
+        };
+        let reservation = self.transfers.admit(approval.patch.length).map_err(transfer_error)?;
+        let binding = Binding::Review { proposal_id: id.clone() };
+        let transfer_id = self.transfers.open_download(Endpoint::Operator, binding, reservation, file, approval.patch.clone())
+            .map_err(transfer_error)?;
+        Ok(ReviewOpenResult { transfer_id, cell: self.cell.clone(), approval, decision, receipt })
+    }
+
+    /// One negotiated wire 3 call. Transfer verbs touch only this supervisor's store.
+    pub fn dispatch3(&self, endpoint: Endpoint, method: Method3) -> Reply3 {
+        let role = endpoint;
+        let t = &self.transfers;
+        let result = match method {
+            Method3::Agent(m) if endpoint == Endpoint::Agent => Success3::Agent(match m {
+                AgentMethod3::Inspect(_) => AgentResult3::Inspect(self.inspect()),
+                AgentMethod3::State(p) => AgentResult3::State(self.state(&p)?),
+                AgentMethod3::Proposal(p) => AgentResult3::Proposal(self.proposal(&p.proposal_id)?),
+                AgentMethod3::SourceOpen(_) => AgentResult3::SourceOpen(self.source_open()?),
+                AgentMethod3::PatchOpen(p) => {
+                    // The base is bound, not checked: an old proposal can still be uploaded to
+                    // recover its receipt.
+                    let binding = Binding::Patch { base_commit: p.base_commit, base_ir_hash: p.base_ir_hash };
+                    let transfer_id = t.open_upload(role, binding, p.patch, Kind::Text).map_err(transfer_error)?;
+                    AgentResult3::PatchOpen(TransferOpened { transfer_id })
+                }
+                AgentMethod3::Verify(p) => {
+                    let (commit, hash, sealed) = self.sealed_patch(&p.transfer_id)?;
+                    AgentResult3::Verify(self.verify3(commit, &hash, (sealed.file(), sealed.artifact()))?)
+                }
+                AgentMethod3::Submit(p) => {
+                    let (commit, hash, sealed) = self.sealed_patch(&p.transfer_id)?;
+                    AgentResult3::Submit(self.submit3(commit, &hash, &p.nonce, (sealed.file(), sealed.artifact()))?)
+                }
+                AgentMethod3::GetChunk(p) => AgentResult3::GetChunk(t.get_chunk(role, &p).map_err(transfer_error)?),
+                AgentMethod3::PutChunk(p) => AgentResult3::PutChunk(transfer::NextOffset {
+                    next_offset: t.put_chunk(role, &p).map_err(transfer_error)? }),
+                AgentMethod3::PutStatus(p) => {
+                    let (next_offset, sealed) = t.put_status(role, &p.transfer_id).map_err(transfer_error)?;
+                    AgentResult3::PutStatus(transfer::PutStatus { next_offset, sealed })
+                }
+                AgentMethod3::PutSeal(p) => AgentResult3::PutSeal(transfer::Sealed {
+                    artifact: t.put_seal(role, &p.transfer_id).map_err(transfer_error)? }),
+                AgentMethod3::TransferClose(p) => {
+                    t.close(role, &p.transfer_id);
+                    AgentResult3::TransferClose(transfer::Empty {})
+                }
+            }),
+            Method3::Operator(m) if endpoint == Endpoint::Operator => Success3::Operator(match m {
+                OperatorMethod3::ReviewOpen(p) => OperatorResult3::ReviewOpen(self.review_open(&p.proposal_id)?),
+                OperatorMethod3::Approve(p) =>
+                    OperatorResult3::Approve(self.approve3(&p.approval.proposal_id, Some(&p.approval))?),
+                OperatorMethod3::Deny(p) => match self.operator(OperatorMethod::Deny(p))? {
+                    Success::Operator(OperatorResult::Deny(r)) => OperatorResult3::Deny(r),
+                    _ => unreachable!("deny returns its receipt"),
+                },
+                OperatorMethod3::Resume(p) => match self.operator(OperatorMethod::Resume(p))? {
+                    Success::Operator(OperatorResult::Resume(r)) => OperatorResult3::Resume(r),
+                    _ => unreachable!("resume returns its status"),
+                },
+                OperatorMethod3::Restart(p) => match self.operator(OperatorMethod::Restart(p))? {
+                    Success::Operator(OperatorResult::Restart(r)) => OperatorResult3::Restart(r),
+                    _ => unreachable!("restart returns its status"),
+                },
+                OperatorMethod3::Checkpoint(_) => {
+                    let mut guard = self.lock();
+                    let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
+                    let c = self.operator_mutation(host, "checkpoint", ManagedHost::checkpoint_brief)?;
+                    OperatorResult3::Checkpoint(CheckpointBriefResult { bytes: c.bytes, tick: c.tick })
+                }
+                OperatorMethod3::GetChunk(p) => OperatorResult3::GetChunk(t.get_chunk(role, &p).map_err(transfer_error)?),
+                OperatorMethod3::PutChunk(p) => OperatorResult3::PutChunk(transfer::NextOffset {
+                    next_offset: t.put_chunk(role, &p).map_err(transfer_error)? }),
+                OperatorMethod3::PutStatus(p) => {
+                    let (next_offset, sealed) = t.put_status(role, &p.transfer_id).map_err(transfer_error)?;
+                    OperatorResult3::PutStatus(transfer::PutStatus { next_offset, sealed })
+                }
+                OperatorMethod3::PutSeal(p) => OperatorResult3::PutSeal(transfer::Sealed {
+                    artifact: t.put_seal(role, &p.transfer_id).map_err(transfer_error)? }),
+                OperatorMethod3::TransferClose(p) => {
+                    t.close(role, &p.transfer_id);
+                    OperatorResult3::TransferClose(transfer::Empty {})
+                }
+            }),
+            // The endpoint selected the table; a mismatch cannot be decoded from the wire.
+            _ => return Err(unavailable()),
+        };
+        Ok(result)
     }
 
     fn inspect(&self) -> InspectResult {
@@ -423,19 +696,20 @@ impl Daemon {
     }
 
     /// Only a newly synced `dispatching` transition authorizes this call, under the same gate.
-    fn dispatch(&self, host: &mut ManagedHost, id: &Hash, base: Base, binary: &Path,
-        checked: VerifyResult) -> Result<Receipt, RpcError> {
+    fn dispatch(&self, host: &mut ManagedHost, id: &Hash, base: Base, checked: VerifyResult,
+        call: impl FnOnce(&mut ManagedHost, &str, &Base, &VerifyResult) -> io::Result<Result<(u64, Option<u64>), RpcError>>,
+    ) -> Result<Receipt, RpcError> {
         let attempt = (|| -> io::Result<Receipt> {
             let note = format!("managed:{id}");
             #[cfg(feature = "bench-managed")]
             let start = Instant::now();
-            let outcome = host.patch(binary, &checked.ir_hash, &base.ir_hash, &note, &checked.added_caps)?;
+            let outcome = call(host, &note, &base, &checked)?;
             #[cfg(feature = "bench-managed")]
             eprintln!("bench host_ns {}", start.elapsed().as_nanos());
             let commits = host.commits()?;
             let proof = recovery::evidence(&commits, &note, base.commit_id, &base.ir_hash, &checked.ir_hash, &checked.added_caps)?;
             let receipt = match (outcome, proof) {
-                (Ok(reply), Some(c)) if reply.new_gen == c.generation =>
+                (Ok((generation, commit_id)), Some(c)) if generation == c.generation && commit_id.is_none_or(|id| id == c.commit_id) =>
                     Receipt::Committed { proposal_id: id.clone(), commit_id: c.commit_id, generation: c.generation },
                 (Err(error), None) if error.details.get("indeterminate") != Some(&Value::Bool(true)) =>
                     Receipt::Failed { proposal_id: id.clone(), error: self.scrub(error) },
@@ -490,7 +764,11 @@ impl Daemon {
             Err(e) => Err(e),
         };
         if let Err(e) = result { eprintln!("agentlangd: host supervision: {e}"); }
-        let status = guard.as_ref().expect("the supervisor owns the host").status();
+        let host = guard.as_ref().expect("the supervisor owns the host");
+        if !self.wire3() && host.wire3_ready(self.worker_negotiated) {
+            self.public_wire3.store(true, Ordering::Release);
+        }
+        let status = host.status();
         drop(guard);
         if let Some(ticket) = pending {
             let mut r = self.restarts.lock().unwrap_or_else(|p| p.into_inner());
@@ -505,7 +783,14 @@ impl Daemon {
         let mut guard = self.lock();
         let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
         let result = match method {
-            OperatorMethod::Review(p) => OperatorResult::Review(host.ledger().review(&p.proposal_id).map_err(ledger_error)?),
+            OperatorMethod::Review(p) => OperatorResult::Review(host.ledger().review(&p.proposal_id).map_err(|e| {
+                if self.wire3_backend && e.kind() == io::ErrorKind::FileTooLarge { protocol_version(&[3]) }
+                else { ledger_error(e) }
+            })?),
+            OperatorMethod::Approve(p) if self.wire3_backend => {
+                drop(guard);
+                return Ok(Success::Operator(OperatorResult::Approve(self.approve3(&p.proposal_id, None)?)));
+            }
             OperatorMethod::Approve(p) => {
                 let receipt = host.ledger().proposal(&p.proposal_id).map_err(ledger_error)?;
                 if matches!(receipt, Receipt::Pending { .. }) {
@@ -516,6 +801,7 @@ impl Daemon {
                 OperatorResult::Approve(receipt.clone())
             }
             OperatorMethod::Deny(p) => OperatorResult::Deny(Self::deny(host, &p.proposal_id)?),
+            OperatorMethod::Checkpoint(_) if self.wire3_backend => return Err(protocol_version(&[3])),
             OperatorMethod::Checkpoint(_) => OperatorResult::Checkpoint(
                 self.operator_mutation(host, "checkpoint", ManagedHost::checkpoint)?),
             OperatorMethod::Resume(_) => OperatorResult::Resume(
@@ -529,10 +815,15 @@ impl Daemon {
     }
 
     /// Serves one stream, one request at a time. A framing error ends the stream.
-    fn serve(&self, endpoint: Endpoint, stream: UnixStream) {
+    ///
+    /// On a wire 3 deployment the first frame selects the stream's version: `negotiate` picks from
+    /// [3, 2], an ordinary `v:2` request selects wire 2. After that a frame at another version or a
+    /// second negotiation is refused and closes the stream.
+    pub fn serve(&self, endpoint: Endpoint, stream: UnixStream) {
         let _ = stream.set_write_timeout(Some(STREAM_TIMEOUT));
         let Ok(mut writer) = stream.try_clone() else { return };
         let mut reader = BufReader::new(stream);
+        let mut first = true;
         loop {
             let line = match wire::read_request_line(&mut reader) {
                 Ok(Some(line)) => line,
@@ -543,6 +834,40 @@ impl Daemon {
                     return;
                 }
             };
+            if self.wire3() {
+                let head = head(&line);
+                if first && head.as_ref().is_none_or(|(v, m)| *v != wire::VERSION || m == "negotiate") {
+                    let mut negotiation = Negotiation::new(PUBLIC_VERSIONS, wire::RESPONSE_FRAME_LIMIT);
+                    match negotiation.accept(&line) {
+                        Incoming::Reply(frame) => {
+                            if writer.write_all(&frame).is_err() { return; }
+                            if negotiation.selected() == Some(wire::VERSION3) {
+                                return self.serve3(endpoint, reader, writer, negotiation);
+                            }
+                            first = false;
+                            continue;
+                        }
+                        Incoming::Close(frame) => {
+                            if let Some(frame) = frame { let _ = writer.write_all(&frame); }
+                            return;
+                        }
+                        Incoming::Request { .. } => unreachable!("no request precedes version selection"),
+                    }
+                }
+                if head.is_some_and(|(v, m)| v != wire::VERSION || m == "negotiate") {
+                    // Wire 2 is selected for this stream.
+                    let id = serde_json::from_slice::<Value>(&line).ok()
+                        .and_then(|frame| frame.get("id").and_then(Value::as_str).map(str::to_owned));
+                    let error = protocol_version(&[wire::VERSION]);
+                    let frame = match id {
+                        Some(id) => wire::encode_reply(&id, &Err(error)).unwrap_or_default(),
+                        None => anonymous_error(&error),
+                    };
+                    let _ = writer.write_all(&frame);
+                    return;
+                }
+            }
+            first = false;
             let frame = match Request::decode(endpoint, &line) {
                 Ok(request) => {
                     let reply = match request.method {
@@ -560,6 +885,32 @@ impl Daemon {
                 Ok(frame) if writer.write_all(&frame).is_ok() => (),
                 _ => return,
             }
+        }
+    }
+
+    /// The rest of a stream that negotiated wire 3. One request at a time: the next frame is not
+    /// read before the reply to this one is written, so a client cannot queue work ahead of it.
+    fn serve3(&self, endpoint: Endpoint, mut reader: BufReader<UnixStream>, mut writer: UnixStream, mut negotiation: Negotiation) {
+        loop {
+            // A frame without a trustworthy correlation ID closes the stream.
+            let Ok(Some(line)) = transfer::read_request(&mut reader) else { return };
+            let frame = match negotiation.accept(&line) {
+                Incoming::Request { id, method, params } => {
+                    let reply = Method3::decode(endpoint, &method, params.get())
+                        .and_then(|m| self.dispatch3(endpoint, m))
+                        .map_err(|e| self.scrub(e));
+                    match wire::encode_reply3(&id, &reply) {
+                        Ok(frame) => frame,
+                        Err(_) => return,
+                    }
+                }
+                Incoming::Reply(frame) => frame,
+                Incoming::Close(frame) => {
+                    if let Some(frame) = frame { let _ = writer.write_all(&frame); }
+                    return;
+                }
+            };
+            if writer.write_all(&frame).is_err() { return; }
         }
     }
 }
@@ -614,8 +965,64 @@ fn seed(daemon: &Daemon, config: &Config, path: &Path) -> Result<(Seed, Bundle),
             json!({"expected": config.cell, "actual": facts.cell})));
     }
     let binary = bundle_binary(&bundle.0).map_err(|e| Failure::io(&bundle.0, "read", &e))?;
-    let identity = Identity { cell: facts.cell, seed_hash: facts.ir_hash, seed_grants: grants };
+    let identity = Identity {
+        cell: facts.cell, seed_hash: facts.ir_hash, seed_grants: grants, seed_source_length: None, seed_source_hash: None,
+    };
     Ok((Seed { identity, binary }, bundle))
+}
+
+fn seed3(daemon: &Daemon, config: &Config, path: &Path) -> Result<NativeSeed, Failure> {
+    let budget = daemon.profile.limits.scratch.min(daemon.transfers.budgets().storage);
+    let staging = daemon.builds.join("initial.al");
+    let (source, descriptor) = transfer::stage_local(path, &staging, budget).map_err(|e| {
+        if e.kind() == io::ErrorKind::FileTooLarge {
+            Failure::new(crate::output::EXIT_DIAGNOSTICS, "E_CC_FAILED",
+                "seed source exceeds the build job input budget", json!({"reason": "build_limit", "limit": "scratch"}))
+        } else {
+            Failure::io(path, "stage", &e)
+        }
+    })?;
+    fs::remove_file(&staging).map_err(|e| Failure::io(&staging, "unlink", &e))?;
+    transfer::validate_file(&source, &descriptor, Kind::Text).map_err(|e| {
+        let e = transfer_error(e);
+        Failure::new(EXIT_REFUSED, e.code, e.message, Value::Object(e.details))
+    })?;
+    let reserve = |bytes| daemon.transfers.admit(bytes).map_err(|e| {
+        let e = transfer_error(e);
+        Failure::new(EXIT_REFUSED, e.code, e.message, Value::Object(e.details))
+    });
+    let _source_reservation = reserve(descriptor.length)?;
+    let _native_reservation = reserve(daemon.profile.limits.scratch)?;
+    let grants = config.grants.clone().unwrap_or_default();
+    let built = daemon.build3(JobInput::Seed { seed: (&source, &descriptor) }, &grants, Some(&daemon.builds))
+        .map_err(|(exit, e)| Failure::new(exit, e.code, e.message, Value::Object(e.details)))?;
+    if built.checked.cell != config.cell {
+        return Err(Failure::new(EXIT_REFUSED, "E_CELL_MISMATCH", "the seed defines a different cell than --cell",
+            json!({"expected": config.cell, "actual": built.checked.cell})));
+    }
+    let (native, artifact) = built.native.ok_or_else(|| Failure::internal("the seed worker returned no native object"))?;
+    let identity = Identity {
+        cell: built.checked.cell, seed_hash: built.checked.ir_hash, seed_grants: grants,
+        seed_source_length: Some(descriptor.length), seed_source_hash: Some(descriptor.sha256),
+    };
+    Ok(NativeSeed { identity, source: Arc::new(source), native: Arc::new(native), artifact })
+}
+
+/// Trusted operator environment. The legacy release profile keeps its original limits.
+/// Scratch and transfer limits are bytes; the wall deadline is milliseconds.
+fn operator_budget(name: &str, default: u64) -> Result<u64, Failure> {
+    match std::env::var(name) {
+        Err(std::env::VarError::NotPresent) => Ok(default),
+        value => value.ok().and_then(|v| v.parse().ok()).filter(|n| *n != 0)
+            .ok_or_else(|| Failure::usage(format!("{name} must be a positive integer"), USAGE)),
+    }
+}
+
+fn wire3_limits(profile: &mut Profile) -> Result<(), Failure> {
+    profile.limits.address_space = operator_budget("AGENTLANG_MANAGED_JOB_MEMORY", profile.limits.address_space)?;
+    profile.limits.scratch = operator_budget("AGENTLANG_MANAGED_JOB_SCRATCH", profile.limits.scratch)?;
+    profile.limits.wall = Duration::from_millis(operator_budget("AGENTLANG_MANAGED_JOB_WALL_MS", 60_000)?);
+    Ok(())
 }
 
 struct SocketPath<'a>(&'a Path);
@@ -657,8 +1064,13 @@ fn peer_uid(stream: &UnixStream) -> Option<libc::uid_t> {
 }
 
 /// Runs the daemon until SIGTERM or SIGINT. Errors before the ready line are returned.
-pub fn run(config: Config, tools: Tools) -> Result<(), Failure> {
+pub fn run(config: Config, mut tools: Tools) -> Result<(), Failure> {
     let agent = agent_stream(config.agent_fd)?;
+    let wire3 = match std::env::var("AGENTLANG_MANAGED_WIRE").as_deref() {
+        Ok("3") => true,
+        Ok("2") | Err(std::env::VarError::NotPresent) => false,
+        _ => return Err(Failure::usage("AGENTLANG_MANAGED_WIRE must be 2 or 3", USAGE)),
+    };
     for sig in [libc::SIGTERM, libc::SIGINT] {
         unsafe { libc::signal(sig, on_signal as *const () as libc::sighandler_t) };
     }
@@ -699,27 +1111,39 @@ pub fn run(config: Config, tools: Tools) -> Result<(), Failure> {
     let private = vec![runtime.display().to_string(), store.display().to_string()];
     let mut excluded = vec![store.clone(), runtime.clone()];
     if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) { excluded.push(PathBuf::from(home)); }
+    if wire3 { wire3_limits(&mut tools.profile)?; }
     {
         let refs: Vec<&Path> = excluded.iter().map(PathBuf::as_path).collect();
-        tools.profile.validate(&refs)?;
+        tools.profile.validate_for_wire(&refs, wire3)?;
     }
-    let daemon = Arc::new(Daemon {
-        cell: config.cell.clone(), gate: Mutex::new(None), profile: tools.profile, excluded, builds,
-        private, serial: AtomicU64::new(1), operators: AtomicUsize::new(0),
-        restarts: Mutex::new(Restarts { requested: 0, completed: 0, status: ServiceStatus::Starting }),
-        restarted: Condvar::new(),
-    });
-    let seed = match &initial {
-        Some(path) => Some(seed(&daemon, &config, path)?),
-        None => None,
-    };
-    let (seed, mut seed_bundle) = match seed { Some((s, b)) => (Some(s), Some(b)), None => (None, None) };
-    let host = ManagedHost::open(&tools.host, &store, &runtime, &config.cell, seed, Instant::now)
-        .map_err(|e| store_failure(e, if config.initial.is_some() { "bootstrap" } else { "reopen" }))?;
+    let mut budgets = Budgets::default();
+    budgets.storage = operator_budget("AGENTLANG_MANAGED_TRANSFER_STORAGE", budgets.storage)?;
+    let transfers = TransferStore::open(&runtime.join(TRANSFERS), budgets)
+        .map_err(|e| Failure::io(runtime.join(TRANSFERS), "create", &e))?;
+    let mut daemon = Daemon::new(config.cell.clone(), tools.profile, excluded, builds, private, transfers);
+    let mut seed_bundle = None;
+    let host = if wire3 {
+        let seed = initial.as_ref().map(|path| seed3(&daemon, &config, path)).transpose()?;
+        ManagedHost::open_wire3(&tools.host, &store, &runtime, &config.cell, seed, Instant::now)
+    } else {
+        let seed = initial.as_ref().map(|path| seed(&daemon, &config, path)).transpose()?
+            .map(|(seed, bundle)| {
+                seed_bundle = Some(bundle);
+                seed
+            });
+        ManagedHost::open(&tools.host, &store, &runtime, &config.cell, seed, Instant::now)
+    }.map_err(|e| store_failure(e, if config.initial.is_some() { "bootstrap" } else { "reopen" }))?;
     let status = host.status();
-    // A recovering bootstrap still needs the file until the host publishes its root.
+    // A recovering legacy bootstrap still needs the file until the host publishes its root.
     if status == ServiceStatus::Ready { drop(seed_bundle.take()); }
-    *daemon.lock() = Some(host);
+    if host.uses_wire3() && !(wire3 && initial.is_some()) {
+        if !wire3 { wire3_limits(&mut daemon.profile)?; }
+        let excluded: Vec<&Path> = daemon.excluded.iter().map(PathBuf::as_path).collect();
+        managed_build::probe_wire3(&daemon.profile, &excluded).map_err(|r| r.failure)?;
+    }
+    let worker_negotiated = host.uses_wire3();
+    daemon.install(host, worker_negotiated);
+    let daemon = Arc::new(daemon);
     let ready = json!({"ready": true, "pid": std::process::id(), "cell": config.cell, "status": status,
         "operator_socket": socket});
     let mut out = io::stdout().lock();
@@ -755,6 +1179,7 @@ pub fn run(config: Config, tools: Tools) -> Result<(), Failure> {
     while !SHUTDOWN.load(Ordering::SeqCst) {
         std::thread::sleep(MONITOR);
         if daemon.supervise() == ServiceStatus::Ready { drop(seed_bundle.take()); }
+        daemon.transfers.sweep();
     }
     // Stop the private writer and reap it before the store lock is released.
     let host = daemon.lock().take();

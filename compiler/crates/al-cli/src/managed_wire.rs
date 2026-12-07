@@ -2,13 +2,15 @@
 
 use std::collections::HashSet;
 use std::fmt;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::str::FromStr;
 
 use serde::de::{IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json, value::RawValue};
 use sha2::{Digest, Sha256};
+
+use crate::managed_transfer::{Artifact, Chunk, Empty, GetChunk, NextOffset, PutChunk, PutStatus, Sealed, TransferId, TransferRef};
 
 pub const VERSION: u64 = 2;
 /// Maximum request bytes before LF, also the maximum UTF-8 bytes of a canonical program.
@@ -124,31 +126,63 @@ pub struct SubmitParams {
 
 impl SubmitParams {
     pub fn proposal_id(&self, cell: &str) -> Hash {
-        // Field order is byte-sorted (§3). Stream compact UTF-8 into SHA-256 without copying source.
-        #[derive(Serialize)]
-        struct Preimage<'a> {
-            agentlang: &'static str,
-            base_commit: u64,
-            base_ir_hash: &'a Hash,
-            cell: &'a str,
-            nonce: &'a Nonce,
-            source: &'a str,
-        }
-        let mut digest = Sha256::new();
-        serde_json::to_writer(
-            &mut digest,
-            &Preimage {
-                agentlang: "proposal/v1",
-                base_commit: self.base_commit,
-                base_ir_hash: &self.base_ir_hash,
-                cell,
-                nonce: &self.nonce,
-                source: &self.source,
-            },
-        )
-        .expect("serializing a proposal preimage into SHA-256 cannot fail");
-        Hex(format!("{:x}", digest.finalize()))
+        proposal_id(cell, self.base_commit, &self.base_ir_hash, &self.nonce, self.source.as_bytes())
+            .expect("reading a proposal from memory cannot fail")
     }
+}
+
+/// Hash the canonical preimage without collecting the source. Callers must validate text
+/// sources as UTF-8 before using the ID. Escapes are ASCII and cannot split a UTF-8 scalar.
+pub fn proposal_id(cell: &str, base_commit: u64, base_ir_hash: &Hash, nonce: &Nonce,
+    mut source: impl Read) -> io::Result<Hash>
+{
+    #[derive(Serialize)]
+    struct Prefix<'a> {
+        agentlang: &'static str,
+        base_commit: u64,
+        base_ir_hash: &'a Hash,
+        cell: &'a str,
+        nonce: &'a Nonce,
+    }
+    let mut prefix = serde_json::to_vec(&Prefix { agentlang: "proposal/v1", base_commit, base_ir_hash, cell, nonce })?;
+    prefix.pop(); // append the last field in canonical key order
+    let mut digest = Sha256::new();
+    digest.update(prefix);
+    digest.update(b",\"source\":\"");
+
+    const HEX: &[u8] = b"0123456789abcdef";
+    let mut buf = [0; 8192];
+    loop {
+        let n = match source.read(&mut buf) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+        if n == 0 { break; }
+        let mut start = 0;
+        for (i, &byte) in buf[..n].iter().enumerate() {
+            let control;
+            let escape = match byte {
+                b'"' => br#"\""#.as_slice(),
+                b'\\' => br"\\".as_slice(),
+                8 => br"\b".as_slice(),
+                9 => br"\t".as_slice(),
+                10 => br"\n".as_slice(),
+                12 => br"\f".as_slice(),
+                13 => br"\r".as_slice(),
+                0..=31 => {
+                    control = [b'\\', b'u', b'0', b'0', HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 15)]];
+                    &control
+                }
+                _ => continue,
+            };
+            digest.update(&buf[start..i]);
+            digest.update(escape);
+            start = i + 1;
+        }
+        digest.update(&buf[start..n]);
+    }
+    digest.update(b"\"}");
+    Ok(Hex(format!("{:x}", digest.finalize())))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -434,6 +468,150 @@ endpoint!(OperatorMethod, OperatorResult, {
     "restart" => Restart(EmptyParams) -> RestartResult,
 });
 
+// ---------------------------------------------------------------------------------------------
+// Managed wire 3 (§8.5.1, "Managed wire 3 byte transfers (A87)"): the method tables of a
+// negotiated public stream. Unchanged methods keep their wire 2 forms and roles.
+
+pub const VERSION3: u64 = 3;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatchOpenParams {
+    pub base_commit: u64,
+    pub base_ir_hash: Hash,
+    pub patch: Artifact,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubmitTransferParams {
+    pub transfer_id: TransferId,
+    pub nonce: Nonce,
+}
+
+/// The exact durable fields an operator approves on wire 3.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Approval {
+    pub proposal_id: Hash,
+    pub base_commit: u64,
+    pub base_ir_hash: Hash,
+    pub patch: Artifact,
+    pub candidate_ir_hash: Hash,
+    pub added_caps: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApproveParams {
+    pub approval: Approval,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceOpenResult {
+    pub transfer_id: TransferId,
+    pub artifact: Artifact,
+    pub commit_id: u64,
+    pub ir_hash: Hash,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransferOpened {
+    pub transfer_id: TransferId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewOpenResult {
+    pub transfer_id: TransferId,
+    pub cell: String,
+    pub approval: Approval,
+    pub decision: Decision,
+    pub receipt: Receipt,
+}
+
+/// Wire 3 `checkpoint {}`: never the private file path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckpointBriefResult {
+    pub bytes: u64,
+    pub tick: u64,
+}
+
+endpoint!(AgentMethod3, AgentResult3, {
+    "inspect" => Inspect(EmptyParams) -> InspectResult,
+    "state" => State(StateParams) -> StateResult,
+    "proposal" => Proposal(ProposalParams) -> Receipt,
+    "source_open" => SourceOpen(EmptyParams) -> SourceOpenResult,
+    "patch_open" => PatchOpen(PatchOpenParams) -> TransferOpened,
+    "verify" => Verify(TransferRef) -> VerifyResult,
+    "submit" => Submit(SubmitTransferParams) -> Receipt,
+    "get_chunk" => GetChunk(GetChunk) -> Chunk,
+    "put_chunk" => PutChunk(PutChunk) -> NextOffset,
+    "put_status" => PutStatus(TransferRef) -> PutStatus,
+    "put_seal" => PutSeal(TransferRef) -> Sealed,
+    "transfer_close" => TransferClose(TransferRef) -> Empty,
+});
+
+endpoint!(OperatorMethod3, OperatorResult3, {
+    "review_open" => ReviewOpen(ProposalParams) -> ReviewOpenResult,
+    "approve" => Approve(ApproveParams) -> Receipt,
+    "deny" => Deny(ProposalParams) -> Receipt,
+    "checkpoint" => Checkpoint(EmptyParams) -> CheckpointBriefResult,
+    "resume" => Resume(EmptyParams) -> ResumeResult,
+    "restart" => Restart(EmptyParams) -> RestartResult,
+    "get_chunk" => GetChunk(GetChunk) -> Chunk,
+    "put_chunk" => PutChunk(PutChunk) -> NextOffset,
+    "put_status" => PutStatus(TransferRef) -> PutStatus,
+    "put_seal" => PutSeal(TransferRef) -> Sealed,
+    "transfer_close" => TransferClose(TransferRef) -> Empty,
+});
+
+/// A decoded wire 3 call; the endpoint selected the table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Method3 {
+    Agent(AgentMethod3),
+    Operator(OperatorMethod3),
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(untagged)]
+pub enum Success3 {
+    Agent(AgentResult3),
+    Operator(OperatorResult3),
+}
+
+pub type Reply3 = Result<Success3, RpcError>;
+
+impl Method3 {
+    /// Decode the params of a correlated wire 3 request (transport checks are the caller's).
+    /// An error is the wire's refusal; nothing is dispatched.
+    pub fn decode(endpoint: Endpoint, name: &str, params: &str) -> Result<Self, RpcError> {
+        if params.len() > REQUEST_LINE_LIMIT {
+            return Err(bad_request("invalid_line", "managed params exceed the request byte limit"));
+        }
+        match endpoint {
+            Endpoint::Agent => AgentMethod3::decode(name, params).map(Method3::Agent),
+            Endpoint::Operator => OperatorMethod3::decode(name, params).map(Method3::Operator),
+        }
+    }
+
+    /// Accept only the success shape of this call.
+    pub fn decode_result(&self, json: &str) -> Result<Success3, serde_json::Error> {
+        match self {
+            Method3::Agent(m) => m.decode_result(json).map(Success3::Agent),
+            Method3::Operator(m) => m.decode_result(json).map(Success3::Operator),
+        }
+    }
+}
+
+/// A complete wire 3 reply frame; an over-budget result becomes `result_limit`.
+pub fn encode_reply3(id: &str, reply: &Reply3) -> Result<Vec<u8>, WireError> {
+    encode_versioned(VERSION3, id, reply)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Method {
     Agent(AgentMethod),
@@ -651,24 +829,28 @@ impl Request {
 
 /// Serialize privately until the complete frame fits; never stream a partial result to a peer.
 pub fn encode_reply(id: &str, reply: &Reply) -> Result<Vec<u8>, WireError> {
+    encode_versioned(VERSION, id, reply)
+}
+
+fn encode_versioned<S: Serialize>(v: u64, id: &str, reply: &Result<S, RpcError>) -> Result<Vec<u8>, WireError> {
     #[derive(Serialize)]
     #[serde(rename_all = "snake_case")]
-    enum Body<'a> {
-        Result(&'a Success),
+    enum Body<'a, S> {
+        Result(&'a S),
         Error(&'a RpcError),
     }
     #[derive(Serialize)]
-    struct Envelope<'a> {
+    struct Envelope<'a, S> {
         v: u64,
         id: &'a str,
         ok: bool,
         #[serde(flatten)]
-        body: Body<'a>,
+        body: Body<'a, S>,
     }
-    let encode = |body: Body<'_>| {
+    let encode = |body: Body<'_, S>| {
         encode_frame(
             &Envelope {
-                v: VERSION,
+                v,
                 id,
                 ok: matches!(body, Body::Result(_)),
                 body,

@@ -30,14 +30,15 @@ The Dockerfile pins the Arch base digest, package repository date and AWFY revis
 The wrapper tags the image by Dockerfile hash and builds it on first use. Installed:
 - C/C++: `gcc`, `g++`, `clang`, `clang++`, `lld`, `binutils`
 - Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
-- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `luajit`, `lua`, `ruby`
+- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `pypy3`, `luajit`, `lua`, `ruby`
+- Live-code comparison: Erlang/BEAM (`erl`/`erlc`)
+- Java Native Image: checksum-pinned GraalVM CE 25.0.2 (`GRAALVM_HOME`) and
+  Oracle GraalVM 25.0.2 (`GRAALVM_G1_HOME`)
 - Java HTTP comparison: checksum-pinned Netty 4.1.68.Final at `/opt/netty-all.jar`
 - Pinned *Are We Fast Yet?* checkout pre-cloned at `/opt/awfy` (`AWFY_CHECKOUT=/opt/awfy`)
 
-When implementing a ticket that requires an additional runtime or SDK (such as
-GraalVM, .NET, PyPy, OCaml, SBCL, or Erlang/BEAM), add it to
-`bench/docker/Dockerfile` rather than installing it on the host or skipping
-tests.
+Add new runtimes and SDKs to `bench/docker/Dockerfile` so they are available
+for container tests and timed runs.
 
 ## Commands
 
@@ -67,6 +68,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/check_scaling.py --cpu 5 > compiler-scaling.json
 
+# Measure mixed owned-state patches, restart, JVM HotSwap and BEAM loading
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/latency/owned_bench.py --runs 5 > owned-latency.json
+
 # Run the AWFY Json parser comparison on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/json_bench.py /opt/awfy --cpu 5
@@ -82,6 +87,10 @@ taskset -pc $$
 # Run AWFY Richards with process-wide hardware branch counters
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/richards_bench.py /opt/awfy --cpu 5 --branch-counters
+
+# Run the AWFY CD collision detector at 100 and 250 aircraft on pinned CPU 5
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/cd_bench.py /opt/awfy --cpu 5
 
 # Run AWFY Havlak loop recognition with allocation profiles on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
@@ -113,4 +122,10 @@ taskset -pc $$
 # Hashing, checksums and LZ4-style roundtrips across all ten languages
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/bytes_bench.py --cpu 5
+```
+
+```sh
+# Cold startup, artifact/bundle size, and clean/incremental compile times (50 & 2,000 LOC)
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/startup_size_compile_bench.py --cpu 5 > startup-size-compile.json
 ```

@@ -2,6 +2,7 @@
 #define _GNU_SOURCE /* SO_PEERCRED, struct ucred and ppoll */
 #include "agentlang_rpc.h"
 #include "agentlang_resource.h"
+#include "agentlang_transfer.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -268,6 +269,8 @@ typedef struct req {
     uint64_t timeout_ms;
     int state;            /* mutex */
     al_json_t reply;      /* complete before state becomes REQ_DONE */
+    uint32_t wire;        /* envelope version: 1, or 3 on a negotiated managed stream */
+    al_transfer_call_t call; /* wire 3: the transfer context of the host method */
 } req_t;
 
 struct conn {
@@ -278,6 +281,7 @@ struct conn {
     size_t out_len, out_off, out_cap;
     req_t *inflight; /* this client's request in the queue or running */
     bool eof, closing, dead;
+    int wire;        /* managed streams: AL_WIRE_UNDECIDED, AL_WIRE_LEGACY or AL_WIRE_3 */
 };
 
 struct al_rpc {
@@ -286,6 +290,7 @@ struct al_rpc {
     int listen_fd, wake[2], cell_wake[2];
     bool bound, sidecar_written, thread_started, sync_ready;
     bool managed;
+    al_transfer_t *transfers; /* managed wire 3 support, or NULL */
     uint32_t timeout_ms;
     void (*after_tick)(al_host_t *host);
     pthread_t thread;
@@ -373,20 +378,31 @@ static bool write_id(al_json_t *j, const al_json_doc_t *doc, const al_json_value
     return al_json_null(j);
 }
 
-static bool envelope(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id, bool ok)
+static bool envelope_v(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id, bool ok)
 {
-    return al_json_object_begin(j) && al_json_key(j, "v") && al_json_u64(j, 1) && al_json_key(j, "id") &&
+    return al_json_object_begin(j) && al_json_key(j, "v") && al_json_u64(j, v) && al_json_key(j, "id") &&
            write_id(j, doc, id) && al_json_key(j, "ok") && al_json_bool(j, ok);
 }
 
+static bool envelope(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id, bool ok)
+{
+    return envelope_v(j, 1, doc, id, ok);
+}
+
 /* Opens {"v","id","ok":false,"error":{"code","message","details":{ for the caller's details. */
+static bool error_begin_v(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id,
+                          const char *code, const char *message)
+{
+    al_json_destroy(j);
+    return envelope_v(j, v, doc, id, false) && al_json_key(j, "error") && al_json_object_begin(j) &&
+           al_json_key(j, "code") && al_json_string(j, code) && al_json_key(j, "message") &&
+           al_json_string(j, message) && al_json_key(j, "details") && al_json_object_begin(j);
+}
+
 static bool error_begin(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id,
                         const char *code, const char *message)
 {
-    al_json_destroy(j);
-    return envelope(j, doc, id, false) && al_json_key(j, "error") && al_json_object_begin(j) &&
-           al_json_key(j, "code") && al_json_string(j, code) && al_json_key(j, "message") &&
-           al_json_string(j, message) && al_json_key(j, "details") && al_json_object_begin(j);
+    return error_begin_v(j, 1, doc, id, code, message);
 }
 
 static bool error_end(al_json_t *j)
@@ -399,10 +415,21 @@ static bool kv_u64(al_json_t *j, const char *k, uint64_t v)
     return al_json_key(j, k) && al_json_u64(j, v);
 }
 
+static void simple_error_v(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id,
+                           const char *code, const char *message)
+{
+    (void)(error_begin_v(j, v, doc, id, code, message) && error_end(j));
+}
+
 static void simple_error(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id,
                          const char *code, const char *message)
 {
-    (void)(error_begin(j, doc, id, code, message) && error_end(j));
+    simple_error_v(j, 1, doc, id, code, message);
+}
+
+static const al_json_value_t *req_id(const req_t *r)
+{
+    return al_json_get(&r->doc, al_json_root(&r->doc), "id");
 }
 
 /* ==== Connections (RPC thread) ===================================================== */
@@ -484,6 +511,7 @@ static void conn_read(conn_t *c)
 
 static void free_req(req_t *r)
 {
+    al_transfer_pin_finish(&r->call, NULL, NULL, false, NULL); /* an undelivered pin */
     al_json_doc_destroy(&r->doc);
     al_json_destroy(&r->reply);
     free(r);
@@ -498,13 +526,13 @@ static void conn_free(conn_t *c)
     free(c);
 }
 
-static void reply_ping(al_rpc_t *s, conn_t *c, const al_json_doc_t *doc, const al_json_value_t *id)
+static void reply_ping(al_rpc_t *s, conn_t *c, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id)
 {
     pthread_mutex_lock(&s->mu);
     size_t queued = s->queued;
     pthread_mutex_unlock(&s->mu);
     al_json_t j = {0};
-    (void)(envelope(&j, doc, id, true) && al_json_key(&j, "result") && al_json_object_begin(&j) &&
+    (void)(envelope_v(&j, v, doc, id, true) && al_json_key(&j, "result") && al_json_object_begin(&j) &&
            kv_u64(&j, "pid", (uint64_t)getpid()) && al_json_key(&j, "cell_name") &&
            al_json_string(&j, al_host_cell_name(s->host)) && al_json_key(&j, "status") &&
            al_json_string(&j, status_name(atomic_load(&s->status))) &&
@@ -537,6 +565,79 @@ static void bad_request(conn_t *c, const al_json_doc_t *doc, const al_json_value
     send_json(c, &j);
 }
 
+/* Takes ownership of doc. */
+static void enqueue(al_rpc_t *s, conn_t *c, al_json_doc_t doc, uint32_t wire, uint64_t timeout_ms)
+{
+    req_t *r = calloc(1, sizeof(*r));
+    if (!r) {
+        al_json_t j = {0};
+        simple_error_v(&j, wire, &doc, al_json_get(&doc, al_json_root(&doc), "id"), "E_OOM", "cannot queue the request");
+        send_json(c, &j);
+        al_json_doc_destroy(&doc);
+        return;
+    }
+    if (timeout_ms > UINT32_MAX) timeout_ms = UINT32_MAX;
+    r->doc = doc;
+    r->conn = c;
+    r->wire = wire;
+    r->call = (al_transfer_call_t){.table = s->transfers, .scope = AL_TRANSFER_SCOPE_CONTROL};
+    r->timeout_ms = timeout_ms;
+    r->deadline_ns = timeout_ms ? now_ns() + timeout_ms * NS_PER_MS : 0;
+    pthread_mutex_lock(&s->mu);
+    bool closed = s->shutting_down;
+    if (!closed) {
+        r->state = REQ_QUEUED;
+        if (s->qtail) s->qtail->qnext = r;
+        else s->qhead = r;
+        s->qtail = r;
+        s->queued++;
+        publish_pending(s);
+        pthread_cond_signal(&s->cv);
+        wake_cell(s);
+    }
+    pthread_mutex_unlock(&s->mu);
+    if (closed) {
+        al_json_t j = {0};
+        simple_error_v(&j, wire, &r->doc, req_id(r), "E_SHUTTING_DOWN", "the host is shutting down");
+        send_json(c, &j);
+        free_req(r);
+        return;
+    }
+    c->inflight = r;
+    r->anext = s->outstanding;
+    s->outstanding = r;
+}
+
+/* A validated wire 3 frame (agentlang_transfer.h): transfer verbs and ping run here,
+ * the host forms and the wire 3 host methods at the update point. */
+static void handle_wire3(al_rpc_t *s, conn_t *c, al_json_doc_t doc, const al_frame_info_t *info)
+{
+    static const char *const queued[] = {"inspect", "state", "checkpoint", "resume", "shutdown",
+                                         "source_open", "patch"};
+    const char *method = info->method;
+    al_json_t j = {0};
+    if (strcmp(method, "ping") == 0) {
+        reply_ping(s, c, 3, &doc, info->id);
+        al_json_doc_destroy(&doc);
+        return;
+    }
+    if (al_transfer_verb(s->transfers, AL_TRANSFER_SCOPE_CONTROL, &doc, al_json_root(&doc), method, &j)) {
+        send_json(c, &j);
+        al_json_doc_destroy(&doc);
+        return;
+    }
+    for (size_t i = 0; i < sizeof(queued) / sizeof(queued[0]); i++) {
+        if (strcmp(queued[i], method) == 0) {
+            enqueue(s, c, doc, 3, info->has_timeout ? info->timeout_ms : s->timeout_ms);
+            return;
+        }
+    }
+    (void)(error_begin_v(&j, 3, &doc, info->id, "E_UNKNOWN_METHOD", "unknown method on wire 3") &&
+           al_json_key(&j, "method") && al_json_string(&j, method) && error_end(&j));
+    send_json(c, &j);
+    al_json_doc_destroy(&doc);
+}
+
 static void handle_line(al_rpc_t *s, conn_t *c, const char *line, size_t len)
 {
     if (blank(line, len)) return;
@@ -544,11 +645,30 @@ static void handle_line(al_rpc_t *s, conn_t *c, const char *line, size_t len)
     al_json_error_t perr = {0};
     if (!al_json_parse(&doc, line, len, &perr)) {
         al_json_t j = {0};
-        (void)(error_begin(&j, NULL, NULL, "E_BAD_REQUEST", "the request is not valid JSON") &&
+        (void)(error_begin_v(&j, c->wire == AL_WIRE_3 ? 3 : 1, NULL, NULL, "E_BAD_REQUEST",
+                             "the request is not valid JSON") &&
                kv_u64(&j, "offset", perr.offset) && al_json_key(&j, "reason") &&
                al_json_string(&j, perr.message ? perr.message : "invalid JSON") && error_end(&j));
         send_json(c, &j);
         return;
+    }
+    if (s->managed && s->transfers) {
+        al_json_t j = {0};
+        al_frame_info_t info;
+        switch (al_wire_frame(&c->wire, true, line, len, &doc, &j, &info)) {
+        case AL_FRAME_LEGACY:
+            break;
+        case AL_FRAME_CLOSE:
+            c->closing = true; /* nothing after this line is served */
+            /* fall through */
+        case AL_FRAME_REPLY:
+            send_json(c, &j);
+            al_json_doc_destroy(&doc);
+            return;
+        case AL_FRAME_WIRE3:
+            handle_wire3(s, c, doc, &info);
+            return;
+        }
     }
     const al_json_value_t *root = al_json_root(&doc);
     if (al_json_kind(root) != AL_JSON_OBJECT) {
@@ -575,54 +695,18 @@ static void handle_line(al_rpc_t *s, conn_t *c, const char *line, size_t len)
         return;
     }
     if (strcmp(method, "ping") == 0 || strcmp(method, "interrupt") == 0) {
-        if (method[0] == 'p') reply_ping(s, c, &doc, id);
+        if (method[0] == 'p') reply_ping(s, c, 1, &doc, id);
         else reply_interrupt(s, c, &doc, id);
         al_json_doc_destroy(&doc);
         return;
     }
-    req_t *r = calloc(1, sizeof(*r));
-    if (!r) {
-        al_json_t j = {0};
-        simple_error(&j, &doc, id, "E_OOM", "cannot queue the request");
-        send_json(c, &j);
-        al_json_doc_destroy(&doc);
-        return;
-    }
-    if (timeout_ms > UINT32_MAX) timeout_ms = UINT32_MAX;
-    r->doc = doc;
-    r->conn = c;
-    r->timeout_ms = timeout_ms;
-    r->deadline_ns = timeout_ms ? now_ns() + timeout_ms * NS_PER_MS : 0;
-    pthread_mutex_lock(&s->mu);
-    bool closed = s->shutting_down;
-    if (!closed) {
-        r->state = REQ_QUEUED;
-        if (s->qtail) s->qtail->qnext = r;
-        else s->qhead = r;
-        s->qtail = r;
-        s->queued++;
-        publish_pending(s);
-        pthread_cond_signal(&s->cv);
-        wake_cell(s);
-    }
-    pthread_mutex_unlock(&s->mu);
-    if (closed) {
-        al_json_t j = {0};
-        simple_error(&j, &r->doc, al_json_get(&r->doc, al_json_root(&r->doc), "id"), "E_SHUTTING_DOWN",
-                     "the host is shutting down");
-        send_json(c, &j);
-        free_req(r);
-        return;
-    }
-    c->inflight = r;
-    r->anext = s->outstanding;
-    s->outstanding = r;
+    enqueue(s, c, doc, 1, timeout_ms);
 }
 
 static void oversized(conn_t *c)
 {
     al_json_t j = {0};
-    (void)(error_begin(&j, NULL, NULL, "E_BAD_REQUEST",
+    (void)(error_begin_v(&j, c->wire == AL_WIRE_3 ? 3 : 1, NULL, NULL, "E_BAD_REQUEST",
                        "the request line exceeds 1 MiB (1048576 bytes without its newline); "
                        "the connection is closed") &&
            kv_u64(&j, "limit_bytes", AL_RPC_MAX_REQUEST) && error_end(&j));
@@ -674,6 +758,7 @@ static void deliver_done(al_rpc_t *s)
     while (done) {
         req_t *r = done;
         done = r->anext;
+        if (r->call.pin) al_transfer_pin_finish(&r->call, &r->doc, req_id(r), r->conn != NULL, &r->reply);
         if (r->conn) {
             r->conn->inflight = NULL;
             send_json(r->conn, &r->reply);
@@ -721,8 +806,7 @@ static void expire_timeouts(al_rpc_t *s)
             snprintf(message, sizeof(message),
                      "the cell did not reach an update point within %llu ms; the request made no change "
                      "(use interrupt)", (unsigned long long)r->timeout_ms);
-            (void)(error_begin(&j, &r->doc, al_json_get(&r->doc, al_json_root(&r->doc), "id"),
-                               "E_CELL_BUSY", message) &&
+            (void)(error_begin_v(&j, r->wire, &r->doc, req_id(r), "E_CELL_BUSY", message) &&
                    kv_u64(&j, "step_running_ms", step_running_ms(s)) &&
                    kv_u64(&j, "timeout_ms", r->timeout_ms) && error_end(&j));
             r->conn->inflight = NULL;
@@ -866,6 +950,8 @@ static void *rpc_main(void *arg)
             pfds[2 + i] = (struct pollfd){.fd = c->fd, .events = events};
         }
         uint64_t wake_at = stop ? flush_until : next_deadline(s);
+        uint64_t expiry = stop ? 0 : al_transfer_next_expiry(s->transfers);
+        if (expiry && (!wake_at || expiry < wake_at)) wake_at = expiry;
         if (!stop && s->accept_retry_ns && (!wake_at || s->accept_retry_ns < wake_at)) wake_at = s->accept_retry_ns;
         struct timespec ts, *tsp = NULL;
         if (wake_at) {
@@ -879,6 +965,7 @@ static void *rpc_main(void *arg)
             nanosleep(&pause, NULL);
         }
         handle_signals(s);
+        if (!stop) al_transfer_sweep(s->transfers); /* idle transfers expire and lose their files */
         if (n > 0 && (pfds[0].revents & POLLIN)) {
             char buf[64];
             while (read(s->wake[0], buf, sizeof(buf)) > 0) {}
@@ -1026,6 +1113,7 @@ al_rpc_t *al_rpc_start(al_host_t *host, const al_rpc_config_t *cfg, al_host_erro
     }
     s->host = host;
     s->managed = cfg->dir == NULL;
+    s->transfers = s->managed ? cfg->transfers : NULL;
     s->listen_fd = s->wake[0] = s->wake[1] = s->cell_wake[0] = s->cell_wake[1] = -1;
     s->timeout_ms = cfg->request_timeout_ms;
     s->after_tick = cfg->after_tick;
@@ -1035,6 +1123,22 @@ al_rpc_t *al_rpc_start(al_host_t *host, const al_rpc_config_t *cfg, al_host_erro
         if (!add_conn(s, cfg->control_fd)) {
             al_host_error_set(err, "E_OOM", "cannot allocate the control connection");
             goto fail;
+        }
+        conn_t *c = s->conns[0];
+        if (s->transfers && cfg->wire3) c->wire = AL_WIRE_3;
+        if (cfg->initial_input_len) {
+            if (cfg->initial_input_len > IN_MAX || !(c->in = malloc(IN_MAX))) {
+                al_host_error_set(err, "E_OOM", "cannot keep the control stream input");
+                goto fail;
+            }
+            memcpy(c->in, cfg->initial_input, cfg->initial_input_len);
+            c->in_len = cfg->initial_input_len;
+            c->in_cap = IN_MAX;
+        }
+        if (cfg->initial_reply) {
+            /* Answered before the ready line: a fresh stream has room for one short line. */
+            out_append(c, cfg->initial_reply, strlen(cfg->initial_reply));
+            conn_flush(c);
         }
     } else {
         const char *cell = al_host_cell_name(host);
@@ -1119,8 +1223,19 @@ static req_t *claim(al_rpc_t *s)
 static void execute(al_rpc_t *s, req_t *r)
 {
     const al_json_value_t *root = al_json_root(&r->doc);
-    al_host_request(s->host, &r->doc, root, &r->reply);
-    if (s->managed && al_json_size(&r->reply) >= MANAGED_FRAME_MAX) {
+    if (r->wire == 3) {
+        al_host_request_ex(s->host, &r->doc, root, 3, &r->call, &r->reply);
+        if (al_json_size(&r->reply) >= AL_WIRE3_REPLY_MAX) { /* with its LF the reply would exceed the frame */
+            al_transfer_pin_finish(&r->call, NULL, NULL, false, NULL);
+            (void)(error_begin_v(&r->reply, 3, &r->doc, req_id(r), "E_BAD_REQUEST",
+                                 "the result exceeds the 16 MiB wire 3 frame; request a narrower projection") &&
+                   al_json_key(&r->reply, "reason") && al_json_string(&r->reply, "result_limit") &&
+                   error_end(&r->reply));
+        }
+    } else {
+        al_host_request(s->host, &r->doc, root, &r->reply);
+    }
+    if (s->managed && r->wire != 3 && al_json_size(&r->reply) >= MANAGED_FRAME_MAX) {
         const al_json_value_t *id = al_json_get(&r->doc, root, "id");
         (void)(error_begin(&r->reply, &r->doc, id, "E_BAD_REQUEST",
                            "managed result exceeds the response byte limit; request a narrower projection") &&
@@ -1236,8 +1351,7 @@ void al_rpc_stop(al_rpc_t *s)
     for (req_t *r = s->qhead, *next; r; r = next) {
         next = r->qnext;
         r->qnext = NULL;
-        simple_error(&r->reply, &r->doc, al_json_get(&r->doc, al_json_root(&r->doc), "id"),
-                     "E_SHUTTING_DOWN", "the host is shutting down");
+        simple_error_v(&r->reply, r->wire, &r->doc, req_id(r), "E_SHUTTING_DOWN", "the host is shutting down");
         r->state = REQ_DONE;
     }
     s->qhead = s->qtail = NULL;

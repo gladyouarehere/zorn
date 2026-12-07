@@ -75,6 +75,7 @@ struct al_host_reply {
     const al_json_value_t *id;
     int open; /* 0: nothing written, 1: result or details open, 2: complete */
     bool error;
+    uint32_t wire; /* envelope version: 1, or 3 on a negotiated managed stream */
 };
 
 typedef struct host_ctx {
@@ -1528,6 +1529,32 @@ static bool do_patch(al_host_t *host, const patch_req_t *p, al_host_error_t *err
     return run_trial(host, &t, err, old_gen, new_gen);
 }
 
+bool al_host_patch(al_host_t *host, const al_host_patch_args_t *a, al_host_error_t *err,
+                   uint64_t *old_gen, uint64_t *new_gen, bool *migrated)
+{
+    if (host->stopped || host->shutdown_done) {
+        al_host_error_set(err, "E_SHUTTING_DOWN", "the host is shutting down");
+        return false;
+    }
+    if (host->live.invalid) {
+        al_host_error_set(err, "E_STATE_INVALID", "%s", invalid_state_message);
+        return false;
+    }
+    for (uint32_t i = 0; i < a->grant_count; i++) {
+        if (!known_cap(a->grant[i])) {
+            al_host_error_set(err, "E_BAD_REQUEST", "unknown capability in grant");
+            al_host_error_str(err, "cap", a->grant[i]);
+            return false;
+        }
+    }
+    patch_req_t p = {.so_path = a->so_path, .ir_hash = a->ir_hash, .base_ir_hash = a->base_ir_hash,
+                     .note = a->note ? a->note : "", .snapshot_full = a->snapshot_full,
+                     .probation = a->probation_ticks, .deadline = a->deadline_ms,
+                     .grant = (const char **)a->grant, .grant_n = a->grant_count};
+    *migrated = false;
+    return do_patch(host, &p, err, old_gen, new_gen, migrated);
+}
+
 static gen_rec_t *ring_find(al_host_t *host, uint64_t gen)
 {
     for (uint32_t i = 0; i < host->ring_len; i++)
@@ -1733,7 +1760,7 @@ static void reply_reset(al_host_reply_t *r)
 static bool envelope(al_host_reply_t *r, bool ok)
 {
     al_json_t *j = &r->json;
-    return al_json_object_begin(j) && kv_u64(j, "v", 1) && al_json_key(j, "id") && write_id(r) &&
+    return al_json_object_begin(j) && kv_u64(j, "v", r->wire ? r->wire : 1) && al_json_key(j, "id") && write_id(r) &&
            kv_bool(j, "ok", ok);
 }
 
@@ -2340,7 +2367,27 @@ bool al_host_register_method(al_host_t *host, const char *name, al_host_method_f
 void al_host_request(al_host_t *host, const al_json_doc_t *doc, const al_json_value_t *request,
                      al_json_t *out)
 {
-    al_host_reply_t r = {.doc = doc};
+    al_host_request_ex(host, doc, request, 1, NULL, out);
+}
+
+/* The method a request names; on wire 3 a "wire3."-prefixed registration takes precedence. */
+static size_t find_method(const al_host_t *host, const char *method, uint32_t wire)
+{
+    if (wire == 3) {
+        for (size_t i = 0; i < host->method_count; i++) {
+            const char *n = host->methods[i].name;
+            if (strncmp(n, "wire3.", 6) == 0 && strcmp(n + 6, method) == 0) return i;
+        }
+    }
+    size_t i = 0;
+    while (i < host->method_count && strcmp(host->methods[i].name, method) != 0) i++;
+    return i;
+}
+
+void al_host_request_ex(al_host_t *host, const al_json_doc_t *doc, const al_json_value_t *request,
+                        uint32_t wire, void *ctx, al_json_t *out)
+{
+    al_host_reply_t r = {.doc = doc, .wire = wire};
     const char *method = NULL;
     const al_json_value_t *params = NULL;
     uint64_t v = 1;
@@ -2351,24 +2398,25 @@ void al_host_request(al_host_t *host, const al_json_doc_t *doc, const al_json_va
         const al_json_value_t *version = al_json_get(doc, request, "v");
         if (version && !al_json_get_u64(version, &v)) v = 0;
     }
-    if (!method || v != 1 || (params && al_json_kind(params) != AL_JSON_OBJECT &&
-                              al_json_kind(params) != AL_JSON_NULL)) {
-        reply_error_text(&r, "E_BAD_REQUEST", "expected {\"v\":1,\"id\",\"method\",\"params\":{...}}");
+    if (!method || v != wire || (params && al_json_kind(params) != AL_JSON_OBJECT &&
+                                 al_json_kind(params) != AL_JSON_NULL)) {
+        reply_error_text(&r, "E_BAD_REQUEST", wire == 3 ? "expected {\"v\":3,\"id\",\"method\",\"params\":{...}}"
+                                                        : "expected {\"v\":1,\"id\",\"method\",\"params\":{...}}");
     } else if (host->stopped || host->shutdown_done) {
         reply_error_text(&r, "E_SHUTTING_DOWN", "the host is shutting down");
     } else {
-        size_t i = 0;
-        while (i < host->method_count && strcmp(host->methods[i].name, method) != 0) i++;
+        size_t i = find_method(host, method, wire);
         if (i == host->method_count) {
             al_json_t *j = al_host_reply_error(&r, "E_UNKNOWN_METHOD", "unknown method");
             kv_str(j, "method", method);
         } else if (host->live.invalid && !same(method, "inspect") && !same(method, "source") &&
+                   !same(method, "source_open") &&
                    !same(method, "history") && !same(method, "ping") && !same(method, "interrupt") &&
                    !same(method, "pause") && !same(method, "shutdown") && !same(method, "rollback")) {
             /* New extensions are state-dependent unless explicitly admitted here. */
             reply_error_text(&r, "E_STATE_INVALID", invalid_state_message);
         } else {
-            al_host_req_t req = {doc, al_json_kind(params) == AL_JSON_OBJECT ? params : NULL, method};
+            al_host_req_t req = {doc, al_json_kind(params) == AL_JSON_OBJECT ? params : NULL, method, wire, ctx};
             host->methods[i].fn(host, &req, &r, host->methods[i].user);
         }
     }
