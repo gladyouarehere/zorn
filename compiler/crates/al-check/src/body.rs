@@ -152,6 +152,8 @@ pub(crate) struct Body<'a> {
     /// Checking the main block, the only body that may call `exit` (§10.6.5).
     pub main: bool,
     names: BTreeSet<String>,
+    /// When recording, the inferred types this body interned, which a certificate must restore.
+    pub interned: Option<BTreeSet<String>>,
 }
 
 pub(crate) struct Extra {
@@ -167,7 +169,7 @@ impl<'a> Body<'a> {
         Body { model, old, types, slot_of, slots, conversion: None, diags: Vec::new(), drops: DropPlan::default(), warnings,
             bindings: Vec::new(), scopes: Vec::new(), loops: Vec::new(), life: Vec::new(), reachable: true,
             ret: Ty::Void, frame: Vec::new(), inouts: Vec::new(), moves: Vec::new(), reported: HashSet::new(),
-            hoist: None, conditional: 0, loop_poison: Vec::new(), in_str: false, names: BTreeSet::new(), unit: false, main: false }
+            hoist: None, conditional: 0, loop_poison: Vec::new(), in_str: false, names: BTreeSet::new(), unit: false, main: false, interned: None }
     }
 
     pub(crate) fn finish(self) -> (Vec<Diagnostic>, DropPlan) { (self.diags, self.drops) }
@@ -383,7 +385,14 @@ impl<'a> Body<'a> {
 
     fn intern(&mut self, ty: &Ty) -> bool {
         if ty.is_error() { return false; }
-        if !ty.mentions_old() { return intern(self.types, ty); }
+        if !ty.mentions_old() {
+            let known = intern(self.types, ty);
+            if known && let Some(record) = &mut self.interned
+                && !matches!(ty, Ty::Prim(_) | Ty::Named { .. } | Ty::Str | Ty::Void) {
+                record.insert(ty.spelling());
+            }
+            return known;
+        }
         if self.type_layout(ty).is_some() { return true; }
         let elem = match ty.element() {
             Some(elem) => elem,

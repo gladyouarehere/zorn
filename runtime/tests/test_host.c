@@ -764,6 +764,8 @@ static void test_gates(void)
         {"cell_counter_clock", IR_CK, IR_C1, NULL, "E_CAP_NOT_GRANTED"},
         {"cell_counter_clockcap", IR_CK2, IR_C1, NULL, "E_CAP_NOT_GRANTED"},
         {"cell_counter_v2", IR_C2, IR_C1, "\"snapshot\":\"none\"", "E_BAD_REQUEST"},
+        /* A pinned base from another generation (A92), checked before loading the bundle. */
+        {"cell_counter_v2", IR_C2, IR_C1, "\"base_generation\":5", "E_PATCH_STALE_BASE"},
         {"cell_counter_invtrap", IR_C6, IR_C1, NULL, "E_INVARIANT_VIOLATION"},
         {"cell_counter_badtype", IR_CT, IR_C1, NULL, "E_LOAD_FAILED"},
     };
@@ -817,7 +819,12 @@ static void test_gates(void)
     EXPECT(r, is_str(&r, "result.caps.granted[0]", "clock") && is_str(&r, "result.ir_hash", IR_CK));
     drop(&r);
     r = call(h, "history", NULL);
-    EXPECT(r, is_str(&r, "result.entries[19].grant[0]", "clock") && num(&r, "result.entries[19].gen") == 2);
+    /* The committed retry is the last entry, after one rejection per gate case. */
+    char grant_path[64], gen_path[64];
+    snprintf(grant_path, sizeof(grant_path), "result.entries[%zu].grant[0]", entries);
+    snprintf(gen_path, sizeof(gen_path), "result.entries[%zu].gen", entries);
+    EXPECT(r, count(&r, "result.entries") == entries + 1);
+    EXPECT(r, is_str(&r, grant_path, "clock") && num(&r, gen_path) == 2);
     drop(&r);
     free(before);
     stop(&l);

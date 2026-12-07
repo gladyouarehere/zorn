@@ -602,6 +602,8 @@ fn explain_covers_every_table() {
         ("E_NAVIGATION_DENIED", &[][..]),
         ("E_NAVIGATION_STALE_BASE", &["expected", "actual"][..]),
         ("E_NAVIGATION_STALE_SELECTION", &["reason"][..]),
+        ("E_EDIT_SCOPE_MISMATCH", &["requested", "resolved", "changed"][..]),
+        ("E_EDIT_UNSUPPORTED", &["reason", "proposal"][..]),
     ] {
         let v = t.json(&["explain", code], 0);
         assert_eq!(v["result"]["code"], code);

@@ -2,14 +2,11 @@
 //! patches and recovers living programs (DESIGN.md §8.3).
 
 mod args;
-mod client;
 mod commands;
 mod launcher;
-mod navigation_resolver;
-use al_cli::{navigation_index, navigation_workspace, output, package, pipeline, project_input};
+use al_cli::{client, navigation_index, navigation_resolver, navigation_workspace, output, package, pipeline, project_input, target};
 mod runtime_codes;
 mod store;
-mod target;
 
 use std::panic::{self, AssertUnwindSafe};
 use std::process::ExitCode;
