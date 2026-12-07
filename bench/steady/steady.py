@@ -227,10 +227,11 @@ def classify_polls(lines, name):
     line `al_stack_check(ctx, N);` followed by `al_safepoint(ctx, N);`; every polled loop is
     `for (;;) {` followed by `al_safepoint(ctx, M);` (a `while` back-edge, or the chunk loop of
     a strip-mined counted loop); a counted loop with a short constant trip count is
-    `al_safepoint(ctx, M);` followed by `for (;;) {`; and the unpolled inner loop of a chunk is
-    `for (;;) {` right after the `al_strip_end_` line. A short loop can share its immediately
-    preceding function-entry poll, marked `al_entry_safepoint_for_counted_loop`; that poll is
-    attributed to entry. A directly constructed literal repeat has a poll marked
+    `al_safepoint(ctx, M);` followed by its loop header; and the unpolled inner loop of a chunk
+    is a loop header right after the `al_strip_end_` line. A counted loop header carries its
+    increment, `for (; i < h; i = ...) {`, and is matched like `for (;;) {`. A short loop can
+    share its immediately preceding function-entry poll, marked
+    `al_entry_safepoint_for_counted_loop`; that poll is attributed to entry. A directly constructed literal repeat has a poll marked
     `al_constant_repeat_chunk`, attributed to backedge. Anything else is an error, so a change
     of the generator cannot silently mis-attribute a check."""
     entries, backedges, owned = [], [], set()
@@ -247,7 +248,7 @@ def classify_polls(lines, name):
         elif is_poll(s) and nxt == "/* al_constant_repeat_chunk */":
             backedges.append(i)
             owned.add(i)
-        elif s == "for (;;) {":
+        elif s == "for (;;) {" or (s.startswith("for (; ") and s.endswith(") {")):
             if is_poll(nxt):
                 backedges.append(i + 1)
                 owned.add(i + 1)
