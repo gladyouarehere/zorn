@@ -20,7 +20,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-61e441](.tickets/tk-61e441.md) | open | medium | bug | Investigate intermittent Node.js SIGSEGV in Havlak allocation profiling |  |
 | [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | zorn-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
-| [tk-54fc62](.tickets/tk-54fc62.md) | open | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-46e519](.tickets/tk-46e519.md) | open | medium | bug | Make isolated audio playback sink setup resilient to asynchronous readiness |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-5da729](.tickets/tk-5da729.md) | open | medium | bug | Make test&#95;timed&#95;process&#95;reaps&#95;timed&#95;out&#95;child independent of the child's startup time |  |
@@ -404,6 +403,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-63436d](.tickets/tk-63436d.md) | done | medium | task | Run cross-language benchmark verification in a shared Docker image without skips |  |
 | [tk-bdebb2](.tickets/tk-bdebb2.md) | done | medium | task | Measure high-resolution frame pacing, copies and stalls during a live edit |  |
 | [tk-3d5448](.tickets/tk-3d5448.md) | done | medium | task | Qualify large-source managed edits across two UIDs, restart and exhausted quotas |  |
+| [tk-54fc62](.tickets/tk-54fc62.md) | done | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-2ac910](.tickets/tk-2ac910.md) | done | medium | bug | Distinguish malformed-frame rejection timeouts from acceptance in the render test |  |
 | [tk-888264](.tickets/tk-888264.md) | cancelled | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-6b3944](.tickets/tk-6b3944.md) | done | medium | bug | al-codegen-c: E&#95;CC&#95;FAILED 'no stack-usage entry' for a GCC .constprop.isra clone of a checked function |  |
