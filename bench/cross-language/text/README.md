@@ -30,6 +30,14 @@ on 7 December 2026 with one sample and no warmup. Other container work was
 running concurrently. It demonstrates oracle and measurement coverage; its
 timings do not establish comparative performance.
 
+For the scoped UTF-8 validation change (`tk-aaa64e`), the guarded `validate`
+step on 256 KiB of valid ASCII went from 214 to 170 µs, including construction
+of the owned string. Six alternating before/after rounds on CPU 3 (GCC 16.2.1,
+four warmups and eight timed steps per process) matched the oracle; the
+unchanged C++ control moved by 0.2%. On valid multilingual text the medians
+were 276 and 254 µs, but the paired ranges overlapped. Neither comparison is
+a claim about the full parsers or about parity with C.
+
 `--sizes` accepts distinct values from `1 16 64` MiB; `--operations`,
 `--alphabets`, and `--input-cases` select subsets. Defaults cover all six
 operations, ASCII and multilingual text, valid and malformed cases, and all

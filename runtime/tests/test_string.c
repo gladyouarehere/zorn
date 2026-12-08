@@ -514,6 +514,24 @@ static void test_validation(void)
     reset(&text);
 }
 
+static void test_validation_boundaries(void)
+{
+    uint8_t bytes[4120];
+    memset(bytes, 'x', sizeof bytes);
+    static const size_t starts[] = {0, 1, 6, 7, 8, 9, 15, 16, 4092, 4093, 4094, 4095, 4096};
+    for (size_t offset = 0; offset < 8; ++offset) {
+        uint8_t *p = bytes + offset;
+        for (size_t j = 0; j < sizeof starts / sizeof starts[0]; ++j) {
+            size_t i = starts[j];
+            memcpy(p + i, "\xE2\x82\xAC\x80", 4);
+            CHECK(zorn_utf8_valid_prefix(NULL, p, i + 2, 0) == i);
+            CHECK(zorn_utf8_valid_prefix(NULL, p, i + 3, 0) == i + 3);
+            CHECK(zorn_utf8_valid_prefix(NULL, p, i + 16, 0) == i + 3);
+            memset(p + i, 'x', 4);
+        }
+    }
+}
+
 static void test_push_utf8(void)
 {
     static zorn_bytes_t s, b;
@@ -916,6 +934,9 @@ static void test_interrupt(void)
     set_raw(&input, text, sizeof text);
     zorn_string_push_str(&ctx, &pattern, LIT("a"), 1);
 
+    interrupt_after(2);
+    TRAPS(ZORN_TRAP_INTERRUPT, 79, (void)zorn_utf8_valid_prefix(&ctx, input.data, input.len, 79));
+
     /* The tiny pattern finishes preprocessing; interrupt the long candidate scan. */
     match = SIZE_MAX;
     interrupt_after(2);
@@ -969,6 +990,7 @@ int main(void)
     test_find_random();
     test_interrupt();
     test_validation();
+    test_validation_boundaries();
     test_push_utf8();
     test_lossy();
     test_reflect();

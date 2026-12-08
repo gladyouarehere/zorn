@@ -470,6 +470,14 @@ ZORN_PRIVATE_INLINE size_t zorn_utf8_valid_prefix(zorn_ctx_t *ctx, const uint8_t
         if (ctx) zorn_safepoint(ctx, site);
         while (i < end) {
             if (p[i] < 0x80u) {
+                uint64_t word;
+                if (end - i >= sizeof word) {
+                    __builtin_memcpy(&word, p + i, sizeof word);
+                    if (!(word & UINT64_C(0x8080808080808080))) {
+                        i += sizeof word;
+                        continue;
+                    }
+                }
                 ++i;
                 continue;
             }
