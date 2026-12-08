@@ -15,6 +15,7 @@ pub mod navigation_workspace;
 pub mod observation_edit;
 pub mod output;
 pub mod package;
+pub mod parameterized_call;
 pub mod pipeline;
 pub mod project_input;
 pub mod reuse_store;

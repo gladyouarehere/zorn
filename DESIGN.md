@@ -1437,7 +1437,7 @@ Typed evaluation against a live process uses the same pipeline as a patch.
 - **`exec '<stmts>'`** — the statements are wrapped as a function with `inout` access to the state and capabilities within the cell's ceiling. The wrapper returns `void` unless the caller names a `Copy` result type (`--returns T`), in which case the statements must `return` a value of that type. The host takes a snapshot, runs the unit, checks invariants, and on a trap or violation restores the snapshot. A successful `exec` is recorded in the history and journal with its source text. It does not create a new code generation.
 - **`call <fn> args…`** — sugar: the CLI synthesizes a unit that makes that call, with arguments parsed from JSON by the parameter types (§8.7). It is an `eval` when the entry takes the state by `in`, is pure, and returns a `Copy` value; in every other case it is an `exec` whose result type is the entry's return type. Because the language has no expression that constructs a handle from raw numbers, parameters whose type contains a `Handle` cannot be passed in v0.1 (`E_CALL_ARG_UNSUPPORTED`); read the handle from state inside an `exec` instead.
 
-A unit is a shared object exporting one symbol, with its descriptor fixed by ABI 1:
+A legacy unit is a shared object exporting one symbol, with its descriptor fixed by ABI 1:
 
 ```c
 const zorn_unit_descriptor_t *zorn_unit_describe(void);
@@ -1453,6 +1453,36 @@ typedef struct zorn_unit_descriptor {
     void (*run_exec)(zorn_ctx_t *, void *state, void *result_out);          /* kind == ZORN_UNIT_EXEC; result_out unused when there is no result */
 } zorn_unit_descriptor_t;
 ```
+
+**Reusable pure call units (A100).** A trusted standalone frontend may prepare a pure entry call once and supply different scalar arguments on each invocation. The compiler checks the synthesized call against the live IR and qualifies the resulting native object exactly as for an ordinary unit. The entry must borrow the state with `in`, have no capabilities and return a `Copy` value; it has 1–128 remaining parameters, all by-value `u64` or `i64`. Other calls use the existing path. The checked wrapper is a direct call of the form `cell.entry(in state, arg0, arg1, ...)`, with one parameter per argument; no source text or native instructions are changed between invocations.
+
+The ABI 1 descriptor above is unchanged. The additive form keeps it as an exact prefix, sets its `descriptor_size` to the size of the extended descriptor, its kind to `ZORN_UNIT_EVAL`, and both legacy run pointers to null:
+
+```c
+typedef union zorn_unit_arg { uint64_t u64; int64_t i64; } zorn_unit_arg_t;
+enum { ZORN_UNIT_ARG_U64 = 1, ZORN_UNIT_ARG_I64 = 2 };
+typedef struct zorn_param_unit_descriptor {
+    zorn_unit_descriptor_t base;
+    uint32_t param_count;
+    const uint8_t *param_types;
+    void (*run_eval_params)(zorn_ctx_t *, const void *state,
+                            const zorn_unit_arg_t *args, void *result_out);
+} zorn_param_unit_descriptor_t;
+```
+
+For these units, standalone wire 1 provides three update-point methods:
+
+| Method | Parameters | Result |
+|---|---|---|
+| `eval_prepare` | `so_path`, `base_ir_hash`, `base_generation` | `unit_id` |
+| `eval_run` | `unit_id`, `base_ir_hash`, `base_generation`, `args`, optional `deadline_ms` (default 200) | `type`, `type_hash`, `value`, `truncated` |
+| `eval_release` | `unit_id` | empty object |
+
+`eval_prepare` copies the qualified unit into the host's private generation directory, loads it, checks the descriptor, cell, base, state type and pure import table, and retains that image under an opaque random 128-bit host-incarnation-scoped ID. The ID never names a result or a mutable executable. `eval_run` requires the exact pinned generation and base and repeats the descriptor, state, import and capability gates before every guarded execution. It reads the then-current live state and returns that invocation's result. `eval_release` unloads the image; host shutdown unloads all retained images. A host retains at most 64 prepared images; a successful preparation at capacity evicts the oldest prepared image, so abandoned clients cannot exhaust the registry permanently. A released, evicted, unknown or other-host ID returns `E_BAD_REQUEST` with `param: "unit_id"` and `reason: "unknown"` without dispatch, including after a restart. Requests and release execute serially at update points.
+
+`args` is an array with exactly the descriptor's count and order. Each element must be an integer JSON number in the full range of its declared signed or unsigned type; floats, strings, wrong counts, out-of-range values and duplicate decoded request fields are `E_BAD_REQUEST` before entry dispatch. No rounding, narrowing, shared argument buffer or last-field-wins interpretation is permitted. On this wire `-0` is parsed as a float and rejected; the supported `call` frontend normalizes that accepted integer spelling to `0` before submission. Invalid or stale generation/base is `E_UNIT_STALE_BASE`; loading, descriptor, import, state and guarded execution failures retain the corresponding `eval` error codes. A trap or timeout carries the same function, line, column and expression text as an ordinary call with the actual typed argument literals; sites in live functions remain in canonical live source. Results and faults are never cached.
+
+**Admission (§2.3).** This improves the live sandbox's repeated picking of changing frame and coordinates without rebuilding a checked unit. Arguments are transient values, not state or escaping borrows; quiescence, migration, canonical IR and schema are unchanged. Only pure, checked code runs through the existing import table and guard; execution returns the ordinary value or synchronous trap with structured diagnostics. No new cell effect or authority is introduced, and replay supplies the same input values and existing capability observations. Host handles and loaded code are transient resources, discarded on release, reclamation or restart; they are neither checkpointed nor restored.
 
 Interactive expressions and edits pass verification before execution.
 
@@ -2357,3 +2387,4 @@ Revision 1 was the initial canon. Revision 2 changed the following. *Verified* m
 | A95 | Rename the language from agentlang to Zorn throughout the specification and tools (§§1–11). `agentlang` becomes `zorn`: the CLI `zorn`, the host `zorn-host`, `zorn_rt.h`, the `ZORN_*` environment variables, the `zorn.*` format identifiers and the `"zorn"` key of IR and type-hash preimages. The abbreviation `al` becomes `zorn`: the `zorn_`/`ZORN_` symbol and macro prefixes, the `zorn-*` crates, `.zorn` sources, the source format `"zorn"`, and `.zornproj`, `.zornbundle`, `.zornpkg`, `.zornstate`, `.zornplatform` and `.zornnav`. The checkpoint magic becomes `ZRSTATE1` and keeps its 8 bytes and layout. | The project owner chose the name. One name in the specification, CLI and diagnostics keeps people and agents from mixing two vocabularies. Semantics are unchanged, so every §2.3 rubric answer stands. No compatibility path: no artifact outside this repository uses the old names. Canonical IR and type hashes change with the preimage key. This supersedes the §10.3 promise that stored v0.3 artifacts and checkpoints stay readable: nothing written before the rename is readable by later tools. The two cross-release controls, the v0.3.0 compatibility runner and the standalone v0.4 extents proof (`make test-array-extents`), are retired. Their qualification records stay in `tests/verification/README.md` and their code at revision `0c1b12c`. Recorded benchmark runs and qualification records keep their measurements and hashes under the new labels; the live-edit evidence archive keeps its bytes. |
 | A96 | Add the private wire 3 `source_open {"format":"ir"}` form, pinned to the published commit and transferred under existing budgets, for delegated navigation (§§8.5.1, 8.8.3). The artifact digest must equal the pinned and sampled `ir_hash`; contradictions invalidate the link. | A93's whole-IR read was unavailable on private wire 3 and cannot carry large programs in one frame. This exposes no public method, cell effect, state or authority: it transfers the existing canonical IR at an update point and preserves the same verified index, diagnostics and durable identity (§2.3). |
 | A99 | Extend observation-guided state edits to generation-pinned named slots, declared shared-owner predicates, finite `f32` and recursive optional material values (§8.8.2). | The sandbox stores named entities and optional instance materials with floating-point colors; their edits need the same atomic base, lifetime, owner and old-value checks as array-backed sprites. |
+| A100 | Admit host-scoped reusable, checked pure call units with `u64`/`i64` inputs, an additive ABI 1 descriptor and standalone prepare/run/release methods (§8.6). | A live sandbox can pick changing coordinates against current state without rebuilding native code for every request, while preserving the verifier, generation and import gates, guarded traps and transient-resource boundary. |

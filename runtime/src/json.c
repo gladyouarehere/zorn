@@ -238,6 +238,7 @@ bool zorn_json_raw(zorn_json_t *w, const char *fragment, size_t len) {
 struct zorn_json_value {
     uint32_t span, key, key_len;
     zorn_json_kind_t kind;
+    bool integer_literal;
     union {
         struct { uint32_t offset, len; } string;
         bool boolean;
@@ -427,6 +428,7 @@ static bool read_number(parser_t *p, zorn_json_value_t *v) {
         } while (digit(peek(p)));
         if (minus) exponent = -exponent;
     }
+    v->integer_literal = p->pos == start + whole;
 
     /* A binary64 rounding midpoint terminates within 800 significant decimal
      * digits. One sticky digit preserves which side of it a longer input is on. */
@@ -617,6 +619,11 @@ bool zorn_json_get_i64(const zorn_json_value_t *value, int64_t *out) {
     *out = value->as.i64;
     return true;
 }
+bool zorn_json_is_integer_literal(const zorn_json_value_t *value) {
+    return value && value->integer_literal &&
+           (value->kind == ZORN_JSON_I64 || value->kind == ZORN_JSON_U64);
+}
+
 
 bool zorn_json_get_u64(const zorn_json_value_t *value, uint64_t *out) {
     switch (zorn_json_kind(value)) {

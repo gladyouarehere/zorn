@@ -1060,6 +1060,9 @@ static void test_wire(void)
         {"{\"v\":1,\"id\":\"nl\",\"method\":\"\\u0000shutdown\"}", "E_BAD_REQUEST", "nl"},
         {"{\"v\":1,\"id\":\"nu\",\"method\":\"unknown\\u0000name\"}", "E_BAD_REQUEST", "nu"},
         {"{\"v\":1,\"id\":\"empty\",\"method\":\"\"}", "E_UNKNOWN_METHOD", "empty"},
+        {"{\"v\":1,\"id\":\"dup\",\"method\":\"eval_run\",\"\\u006dethod\":\"ping\"}", "E_BAD_REQUEST", NULL},
+        {"{\"v\":1,\"id\":\"dup-param\",\"method\":\"eval_release\","
+         "\"params\":{\"unit_id\":\"x\",\"unit_\\u0069d\":\"x\"}}", "E_BAD_REQUEST", "dup-param"},
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         reply_t r = cl_call(&c, bad[i].req);

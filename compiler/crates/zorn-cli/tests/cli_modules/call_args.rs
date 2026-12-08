@@ -1,4 +1,5 @@
 use super::*;
+use zorn_ir::ProgramIr;
 
 fn checked_program() -> ProgramIr {
     let (program, diagnostics) = zorn_syntax::parse_program(include_str!("../fixtures/unit_counter.zorn"), "unit_counter.zorn");

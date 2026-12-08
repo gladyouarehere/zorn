@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Command, connect, verify};
+use super::{Command, connect};
 use crate::args::{Args, Spec};
 use crate::client::Client;
 use crate::output::{Ctx, Failure, Outcome, Success};
@@ -37,7 +37,7 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let grants = args.list("--grant");
     let params = params(args, &grants)?;
     let (_, mut client) = connect(ctx, args)?;
-    let live = verify::fetch_live(&mut client)?;
+    let live = zorn_cli::parameterized_call::fetch_live(&mut client)?;
     let verified = pipeline::verify(ctx, &live, &args.pos[1], &grants)?;
     submit(&mut client, &live, &verified, params)
 }

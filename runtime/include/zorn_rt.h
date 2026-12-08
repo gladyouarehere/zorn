@@ -203,6 +203,15 @@ typedef struct zorn_unit_descriptor {
     void (*run_exec)(zorn_ctx_t *, void *state, void *result_out);
 } zorn_unit_descriptor_t;
 
+typedef union zorn_unit_arg { uint64_t u64; int64_t i64; } zorn_unit_arg_t;
+enum { ZORN_UNIT_ARG_U64 = 1, ZORN_UNIT_ARG_I64 = 2 };
+typedef struct zorn_param_unit_descriptor {
+    zorn_unit_descriptor_t base;
+    uint32_t param_count;
+    const uint8_t *param_types;
+    void (*run_eval_params)(zorn_ctx_t *, const void *state, const zorn_unit_arg_t *args, void *result_out);
+} zorn_param_unit_descriptor_t;
+
 __attribute__((visibility("default"))) const zorn_cell_descriptor_t *zorn_cell_describe(void);
 __attribute__((visibility("default"))) const zorn_unit_descriptor_t *zorn_unit_describe(void);
 

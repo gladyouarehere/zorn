@@ -1,12 +1,18 @@
+#define _XOPEN_SOURCE 700
 #include "zorn_unit.h"
 #include "zorn_native.h"
 #include "zorn_platform.h"
 #include "zorn_reflect.h"
 #include "zorn_resource.h"
 
+#include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static bool bad_param(zorn_host_reply_t *reply, const char *key, const char *expected)
 {
@@ -28,15 +34,16 @@ static bool required_string(const zorn_host_req_t *req, zorn_host_reply_t *reply
 }
 
 static bool unit_gates(const zorn_unit_descriptor_t *d, const zorn_cell_descriptor_t *active,
-                       const char *base, bool exec, zorn_host_error_t *err)
+                       const char *base, bool exec, bool parameterized, zorn_host_error_t *err)
 {
-    if (d->abi_version != ZORN_RT_ABI_VERSION || d->descriptor_size != sizeof(*d)) {
+    size_t expected = parameterized ? sizeof(zorn_param_unit_descriptor_t) : sizeof(*d);
+    if (d->abi_version != ZORN_RT_ABI_VERSION || d->descriptor_size != expected) {
         zorn_host_error_set(err, "E_ABI_MISMATCH", "descriptor ABI %u (size %u), host ABI %u (size %zu)",
-                          d->abi_version, d->descriptor_size, ZORN_RT_ABI_VERSION, sizeof(*d));
+                          d->abi_version, d->descriptor_size, ZORN_RT_ABI_VERSION, expected);
         zorn_host_error_u64(err, "abi_version", d->abi_version);
         zorn_host_error_u64(err, "expected_abi_version", ZORN_RT_ABI_VERSION);
         zorn_host_error_u64(err, "descriptor_size", d->descriptor_size);
-        zorn_host_error_u64(err, "expected_descriptor_size", sizeof(*d));
+        zorn_host_error_u64(err, "expected_descriptor_size", expected);
         return false;
     }
     if (!d->cell_name || !d->base_ir_hash || !d->state_type_hash || !d->source ||
@@ -65,9 +72,21 @@ static bool unit_gates(const zorn_unit_descriptor_t *d, const zorn_cell_descript
         return false;
     }
     if (d->kind != (exec ? ZORN_UNIT_EXEC : ZORN_UNIT_EVAL) ||
-        (exec ? !d->run_exec : !d->run_eval)) {
+        (parameterized ? (d->run_eval || d->run_exec) : (exec ? !d->run_exec : !d->run_eval))) {
         zorn_host_error_set(err, "E_LOAD_FAILED", "the unit does not implement %s", exec ? "exec" : "eval");
         return false;
+    }
+    if (parameterized) {
+        const zorn_param_unit_descriptor_t *p = (const zorn_param_unit_descriptor_t *)d;
+        if (!p->param_count || p->param_count > 128 || !p->param_types || !p->run_eval_params) {
+            zorn_host_error_set(err, "E_LOAD_FAILED", "invalid parameterized unit descriptor");
+            return false;
+        }
+        for (uint32_t i = 0; i < p->param_count; i++)
+            if (p->param_types[i] != ZORN_UNIT_ARG_U64 && p->param_types[i] != ZORN_UNIT_ARG_I64) {
+                zorn_host_error_set(err, "E_LOAD_FAILED", "invalid unit parameter type");
+                return false;
+            }
     }
     uint32_t index;
     const char *problem = zorn_reflect_types_problem(d->types, d->type_count, &index);
@@ -117,14 +136,21 @@ static bool resolve_imports(zorn_host_t *host, const zorn_unit_descriptor_t *d, 
 typedef struct unit_call {
     const zorn_unit_descriptor_t *unit;
     void *state, *result;
+    const zorn_unit_arg_t *args;
 } unit_call_t;
 
 /* Keep separate native dispatch edges so qualification can bound each frame. */
 ZORN_SERVICE static void call_eval(zorn_ctx_t *ctx, void *arg)
 {
     unit_call_t *c = arg;
-    c->unit->run_eval(ctx, c->state, c->result);
+    if (c->args) {
+        const zorn_param_unit_descriptor_t *p = (const zorn_param_unit_descriptor_t *)c->unit;
+        p->run_eval_params(ctx, c->state, c->args, c->result);
+    } else {
+        c->unit->run_eval(ctx, c->state, c->result);
+    }
 }
+
 
 ZORN_SERVICE static void call_exec(zorn_ctx_t *ctx, void *arg)
 {
@@ -180,7 +206,7 @@ static void m_unit(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_repl
     zorn_host_image_t *image = zorn_host_image_load(host, path, ZORN_UNIT_DESCRIBE_SYMBOL, &err);
     if (!image) goto done;
     const zorn_unit_descriptor_t *d = zorn_host_image_descriptor(image);
-    if (!unit_gates(d, zorn_host_active_descriptor(host), base, exec, &err)) goto done;
+    if (!unit_gates(d, zorn_host_active_descriptor(host), base, exec, false, &err)) goto done;
     if (d->import_count) {
         imports = malloc((size_t)d->import_count * sizeof(*imports));
         if (!imports) goto oom;
@@ -255,10 +281,20 @@ done:
     if (err.code) zorn_host_reply_host_error(reply, &err);
 }
 
+#include "unit_params.inc"
+
 static bool post_create(zorn_host_t *host, zorn_host_error_t *err)
 {
-    if (zorn_host_register_method(host, "eval", m_unit, NULL) &&
-        zorn_host_register_method(host, "exec", m_unit, NULL)) return true;
+    unit_store_t *s = calloc(1, sizeof(*s));
+    if (s && zorn_host_set_unit_data(host, s, destroy_units)) {
+        if (zorn_host_register_method(host, "eval", m_unit, NULL) &&
+            zorn_host_register_method(host, "exec", m_unit, NULL) &&
+            zorn_host_register_method(host, "eval_prepare", m_prepared, s) &&
+            zorn_host_register_method(host, "eval_run", m_prepared, s) &&
+            zorn_host_register_method(host, "eval_release", m_prepared, s)) return true;
+    } else {
+        free(s);
+    }
     zorn_host_error_set(err, "E_OOM", "cannot register unit methods");
     return false;
 }

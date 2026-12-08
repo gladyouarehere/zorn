@@ -1,6 +1,6 @@
 //! Checked wrappers around source submitted to a running cell (DESIGN.md §8.6).
-use zorn_ir::{DropPlan, ProgramIr, TypeTable, visit_block_exprs};
-use zorn_syntax::{Block, CellMemberKind, Diagnostic, ItemKind, Node, Span, StmtKind, diag::Severity,
+use zorn_ir::{DropPlan, ProgramIr, TypeTable, type_name, visit_block_exprs};
+use zorn_syntax::{Block, CellMemberKind, Diagnostic, ExprKind, ItemKind, Mode, Node, Span, StmtKind, diag::Severity,
     parse_expr, parse_stmts, parse_type};
 use serde_json::json;
 
@@ -16,6 +16,7 @@ pub struct CheckedUnit {
     kind: UnitKind,
     base_ir_hash: String,
     source: String,
+    parameters: Vec<(String, String)>,
     body: Block,
     result_type: Option<String>,
     expression_types: Vec<Option<String>>,
@@ -28,6 +29,7 @@ impl CheckedUnit {
     pub fn kind(&self) -> UnitKind { self.kind }
     pub fn base_ir_hash(&self) -> &str { &self.base_ir_hash }
     pub fn source(&self) -> &str { &self.source }
+    pub fn parameters(&self) -> &[(String, String)] { &self.parameters }
     /// Eval's expression is a synthetic `return`; its source locations are unchanged.
     pub fn body(&self) -> &Block { &self.body }
     /// Canonical type spelling, or `None` for a void exec.
@@ -43,15 +45,64 @@ impl CheckedUnit {
 
 /// Check a single expression against an already verified live program.
 pub fn check_eval(live: &ProgramIr, expr_src: &str) -> Result<CheckedUnit, Vec<Diagnostic>> {
+    check_parameterized_eval(live, expr_src, &[])
+}
+
+/// Check a direct pure cell-entry call with by-value scalar arguments named `arg0`, `arg1`, and so on.
+pub fn check_parameterized_eval(live: &ProgramIr, expr_src: &str, params: &[(String, String)])
+    -> Result<CheckedUnit, Vec<Diagnostic>>
+{
+    if params.len() > 128 {
+        let span = Span { file: "<eval>".into(), start: 0, end: 0, line: 1, col: 1, end_line: 1, end_col: 1 };
+        return Err(vec![error("E_TYPE_MISMATCH", &span, "Too many eval parameters", json!({"limit": 128, "count": params.len()}))]);
+    }
+    for (index, (name, ty)) in params.iter().enumerate() {
+        if *name != format!("arg{index}") || !matches!(ty.as_str(), "u64" | "i64") {
+            let span = Span { file: "<eval>".into(), start: 0, end: 0, line: 1, col: 1, end_line: 1, end_col: 1 };
+            return Err(vec![error("E_TYPE_MISMATCH", &span, "Invalid eval parameter", json!({"name": name, "type": ty}))]);
+        }
+    }
     check_source(expr_src, "<eval>")?;
     let (expr, diagnostics) = parse_expr(expr_src, "<eval>");
     let expr = expr.ok_or(diagnostics)?;
+    if !params.is_empty() {
+        let valid = if let ExprKind::Call(q, args) = &expr.kind {
+            if let Some(member) = &q.member {
+                let expected = format!("{}.{member}(in state, {})", q.name,
+                    params.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", "));
+                let state = program_items(live).iter().find_map(|item| match &item.kind {
+                    ItemKind::Cell { name, members } if name == &q.name => members.iter().find_map(|m| match &m.kind {
+                        CellMemberKind::State(ty) => Some(ty),
+                        _ => None,
+                    }),
+                    _ => None,
+                });
+                let entry = program_items(live).iter().any(|item| match &item.kind {
+                    ItemKind::Function(f) if f.signature.name == *q => f.signature.params.first().is_some_and(|p|
+                        p.mode == Mode::In && state.is_some_and(|ty| type_name(&p.ty) == *ty)),
+                    _ => false,
+                });
+                entry && expr_src == expected && args.len() == params.len() + 1
+                    && args[0].mode == Mode::In && matches!(&args[0].value.kind, ExprKind::Name(n) if n == "state")
+                    && args[1..].iter().zip(params).all(|(arg, (name, _))|
+                        arg.mode == Mode::Value && matches!(&arg.value.kind, ExprKind::Name(n) if n == name))
+            } else { false }
+        } else { false };
+        if !valid {
+            return Err(vec![error("E_TYPE_MISMATCH", &expr.span,
+                "Parameterized eval requires a direct cell entry call", json!(null))]);
+        }
+    }
     let span = expr.span.clone();
     let ret = node(StmtKind::Return(Some(Box::new(expr))), span.clone());
     let mut block = node(vec![ret], span);
     prepare_block(live, &mut block, None)?;
     let StmtKind::Return(Some(expr)) = &block.kind[0].kind else { unreachable!() };
-    let mut checked = check_expr(live, expr, None, &scope(live, UnitKind::Eval, &expr.span)?);
+    let mut scope = scope(live, UnitKind::Eval, &expr.span)?;
+    scope.bindings.extend(params.iter().map(|(name, ty)| Binding {
+        name: name.clone(), ty: ty.clone(), access: Access::ReadOnly,
+    }));
+    let mut checked = check_expr(live, expr, None, &scope);
     for diagnostic in &mut checked.diagnostics {
         if diagnostic.code == "E_MUTATE_IN" { impure_mutation(diagnostic); }
     }
@@ -62,7 +113,9 @@ pub fn check_eval(live: &ProgramIr, expr_src: &str) -> Result<CheckedUnit, Vec<D
         checked.diagnostics.push(error("E_EVAL_RESULT_NOT_COPY", &expr.span,
             format!("An eval result must be Copy, found {ty}. {hint}"), json!({"type": ty, "hint": hint})));
     }
-    finish(live, UnitKind::Eval, expr_src, block, checked)
+    let mut unit = finish(live, UnitKind::Eval, expr_src, block, checked)?;
+    unit.parameters = params.to_vec();
+    Ok(unit)
 }
 
 /// Check unbraced statements with exclusive access to `state` and the cell's capability ceiling.
@@ -152,7 +205,7 @@ fn finish(live: &ProgramIr, kind: UnitKind, source: &str, block: Block, checked:
         return Err(diagnostics);
     }
     let base_ir_hash = zorn_ir::finalize(live, None).map_err(|why| invalid_live(&block.span, &why))?.ir_hash;
-    Ok(CheckedUnit { kind, base_ir_hash, source: source.into(), body: block, result_type: ty,
+    Ok(CheckedUnit { kind, base_ir_hash, source: source.into(), parameters: Vec::new(), body: block, result_type: ty,
         expression_types, drops, new_types, diagnostics })
 }
 
