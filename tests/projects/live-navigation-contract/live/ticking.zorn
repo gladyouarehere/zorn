@@ -1,0 +1,15 @@
+struct World {
+    ticks: u64,
+}
+
+cell world {
+    state: World;
+}
+
+fn world.init() -> World {
+    return World { ticks: 18446744073709551615u64 };
+}
+
+fn world.step(inout w: World, _dt: f64) -> void {
+    w.ticks = wrapping_add(w.ticks, 1u64);
+}

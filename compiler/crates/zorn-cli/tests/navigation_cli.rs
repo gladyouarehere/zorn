@@ -1032,7 +1032,7 @@ fn store_trust_and_default_locations() {
 #[test]
 fn running_host_and_restart() {
     let t = Tmp::new("running");
-    let Some(started) = start(&t, "v1.zorn", &[]) else { return skip_note() };
+    let Some(started) = start(&t, "ticking.zorn", &["--step-deadline-ms", "0"]) else { return skip_note() };
     let id = started["id"].as_str().unwrap().to_string();
     let cold = t.ask(&id, &["accesses", "World.ticks", "--read"]);
     let base = cold["response"]["base"].clone();
@@ -1044,7 +1044,7 @@ fn running_host_and_restart() {
         assert_eq!(r["response"], cold["response"], "query {i}");
     }
     let brief = t.json(&["inspect", &id, "--brief"], 0)["result"].clone();
-    assert_eq!(brief["status"], "running");
+    assert_eq!(brief["status"], "running", "last fault: {}", brief["last_fault"]);
     assert!(brief["tick"].as_u64().unwrap() > tick0, "the cell kept ticking: {tick0} -> {}", brief["tick"]);
     assert_eq!(brief["generation"], base["generation"]);
     t.json(&["stop", &id], 0);
@@ -1052,7 +1052,7 @@ fn running_host_and_restart() {
 
     // A restart is a new host incarnation: a different target, the old base is stale, and the
     // published index of the same program is loaded.
-    let Some(restarted) = start(&t, "v1.zorn", &["--paused"]) else { return skip_note() };
+    let Some(restarted) = start(&t, "ticking.zorn", &["--paused"]) else { return skip_note() };
     let id = restarted["id"].as_str().unwrap().to_string();
     let r = t.ask(&id, &["accesses", "World.ticks", "--read"]);
     assert_ne!(r["response"]["base"]["target"], base["target"], "a restarted host has a new target");
@@ -1062,7 +1062,10 @@ fn running_host_and_restart() {
     assert_eq!(r["response"]["items"], cold["response"]["items"]);
     let v = t.refused(&id, &["accesses", "World.ticks", "--read", "--base", &s(&base)], 4, "E_NAVIGATION_STALE_BASE");
     assert_eq!(v["error"]["details"]["actual"], r["response"]["base"]);
-    assert_eq!(t.ask(&id, &["symbols", "hp"])["response"]["base"]["target"], r["response"]["base"]["target"], "stable per process");
+    assert_eq!(t.ask(&id, &["symbols", "ticks"])["response"]["base"]["target"], r["response"]["base"]["target"], "stable per process");
+    let stepped = t.json(&["tick", &id, "300"], 0);
+    assert_eq!(stepped["result"]["ticks_run"], 300, "{stepped}");
+    assert_eq!(t.json(&["state", &id, "--path", "ticks"], 0)["result"]["value"], 299);
     t.json(&["stop", &id], 0);
     t.assert_clean();
 }
