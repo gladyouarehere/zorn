@@ -17,7 +17,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
-| [tk-b33b55](.tickets/tk-b33b55.md) | in_progress | medium | bug | Keep scaling pacing observations across stale-unit races | swarm/omp until 2026-12-08T07:32:06Z |
 | [tk-7544b7](.tickets/tk-7544b7.md) | in_progress | medium | bug | Keep managed benchmark replies correlated after a timeout | swarm/omp until 2026-12-08T07:32:07Z |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
@@ -417,6 +416,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-1585b7](.tickets/tk-1585b7.md) | done | medium | bug | Avoid rebuilding an unchanged compiler on repeated benchmark-container invocations |  |
 | [tk-43d977](.tickets/tk-43d977.md) | done | medium | bug | Repair frozen live-edit scorer fixture after rename |  |
 | [tk-fece9e](.tickets/tk-fece9e.md) | done | medium | task | Measure production live-edit phases without a parallel microbenchmark |  |
+| [tk-b33b55](.tickets/tk-b33b55.md) | done | medium | bug | Keep scaling pacing observations across stale-unit races |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
