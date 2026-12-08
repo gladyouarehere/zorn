@@ -112,7 +112,8 @@ class PortTests(unittest.TestCase):
 
     def test_ports_reject_bad_programs_and_the_dfa_limit(self):
         limit = b'(a|b)*a(a|b){13}c'
-        data = bytes(random.Random(3).choice(b'ab') for _ in range(300000))
+        rng = random.Random(3)
+        data = bytes(rng.choice(b'ab') for _ in range(300000))
         with self.assertRaisesRegex(ValueError, 'DFA state limit'):
             oracle.regex_expected(limit, data)
         valid = oracle.program(b'a')
