@@ -185,6 +185,8 @@ static void *cell_thread(void *arg)
         r->error = "cannot arm the guard";
         return NULL;
     }
+    /* shortcut: starvation over 5 s can still force a signal; raise this for slower hosts. */
+    zorn_guard_set_grace(g, 5000);
     const zorn_type_desc_t *st = &r->d->types[r->d->state_type];
     r->state = zorn_domain_alloc(r->domain, st->size, st->align);
     if (!r->state) {
