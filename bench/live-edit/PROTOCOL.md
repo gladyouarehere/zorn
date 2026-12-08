@@ -372,3 +372,85 @@ without presenting it as a large-tier timing result. Local-body, fanout and
 migration edits produced the requested effects on one managed host; stale-base
 and transfer-quota controls were refused. Managed state mutation remains
 unsupported. The archive also includes the separate standard smoke report.
+
+### Production phase trace
+
+The [phase evidence](scale-results/linux-phases-2026-12-08.tar.gz) retains the
+instrumented scaling reports from revision `83ee4dd`. On the 1,041-line
+fixture, the operator-session smoke completed four local edits and three
+managed wire-2 edits correctly; managed state mutation was unsupported. None
+of the eight eligible effects completed within one second. The local stale-base
+and quota controls and managed stale-base control passed; wire 2 has no
+transfer-reservation control.
+The workstation reported an Intel Core Ultra 7 255H, 31,728,040 KiB of
+memory and Linux 7.3.6-11-omarchy x86-64.
+
+The following times are milliseconds from that smoke. Verification includes
+both the separate `verify` request and the verification inside `submit` for
+managed edits. Clone is shown for code-only edits and migration for schema
+edits. Other time includes discovery, transport, gates and observation; it is
+the end-to-end interval less the measured, non-overlapping phases.
+
+| Route and edit | Effect | Verification | C generation | C build | Clone or migration | Publication | Other |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Local body | 4,122.735 | 39.492 | 101.560 | 2,118.765 | 0.007 | 0.001 | 1,862.910 |
+| Local fanout | 5,381.785 | 40.542 | 104.614 | 3,476.521 | 0.009 | 0.001 | 1,760.097 |
+| Local schema | 2,773.973 | 115.097 | 95.460 | 1,186.802 | 0.010 | 0.001 | 1,376.603 |
+| Managed body | 3,285.301 | 304.308 | 88.008 | 1,923.218 | 0.007 | 2.147 | 967.613 |
+| Managed fanout | 3,513.615 | 281.684 | 81.611 | 1,970.677 | 0.006 | 1.828 | 1,177.809 |
+| Managed schema | 2,069.798 | 310.988 | 83.736 | 847.955 | 0.007 | 1.963 | 825.148 |
+
+The local cold, warm and post-edit navigation requests took 265.075, 115.006
+and 264.795 ms. The local body, fanout and schema editors received 9,739,
+8,419 and 4,265 bytes of query JSON respectively. The managed route exchanged
+31,927 bytes of query requests and 38,311 bytes of replies, without delivering
+the full source to the agent. The local fanout had 31 direct callers; its
+logical monitor recorded four missed frames and three dropped inputs. The
+other local trials recorded neither. These are logical pacing samples, not
+physical presentation measurements. Sampled process-tree peak RSS was
+210,984,960 bytes and sampled scratch disk was 4,738,698 bytes.
+
+A separate small-fixture run with the large-tier wire-3 budget completed the
+three supported managed edits and refused both stale-base and transfer-quota
+controls. It is not a large-corpus result. The archive also preserves a direct
+smoke attempt whose managed namespace failed with `newuidmap: Could not set
+caps`; the successful smoke was started through the user manager.
+
+The instrumented three-tier run is retained separately in the
+[large-profile evidence](scale-results/linux-phases-million-2026-12-08.tar.gz).
+At 110,200 checked lines, all four local edits and the managed body edit
+produced their requested effects; none finished within one second. Local
+stale-base and input-quota controls passed. Cold, warm and post-edit local
+navigation took 17.562, 3.822 and 16.402 seconds. The fanout function had
+3,847 direct callers. Local body, fanout and schema discovery delivered
+12,798, 8,475 and 4,343 bytes of query JSON to the editor; the managed route
+exchanged 54,306 request bytes and 62,097 response bytes without returning
+the full source. Sampled process-tree RSS peaked at 4,646,584,320 bytes and
+scratch disk at 521,214,054 bytes.
+
+These are the measured production phases for the successful 100k code edits.
+Times are seconds except for the clone or migration and publication columns.
+Managed verification includes both requests, as in the smoke table.
+
+| Route and edit | Effect (s) | Verification (s) | C generation (s) | C build (s) | Clone or migration (µs) | Publication (ms) | Other (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Local body | 125.002 | 3.044 | 7.396 | 12.989 | 8.961 | 0.001 | 101.573 |
+| Local fanout | 177.591 | 3.451 | 8.960 | 67.022 | 9.987 | 0.001 | 98.158 |
+| Local schema | 148.788 | 7.395 | 7.077 | 57.774 | 11.384 | 0.002 | 76.542 |
+| Managed body | 138.869 | 23.009 | 6.437 | 60.865 | 7.228 | 157.624 | 48.399 |
+
+During the 100k state transaction the logical monitor counted 249 missed
+frames and 248 dropped inputs. Pacing for the three local code edits is
+unknown: publication raced a monitor call built for the previous generation
+(`E_UNIT_STALE_BASE`; tk-b33b55). The managed fanout exceeded its 120-second
+build deadline, and the schema edit and controls were not observed afterward.
+The benchmark's wire-3 client can misattribute a late reply after a timeout
+(tk-7544b7), so those later records do not establish control outcomes.
+
+At 1,100,299 lines, the local complete-program check took 82.331 seconds and
+the native build reached the frozen 120-second command limit before a live
+session. Managed bootstrap stopped after 97.651 seconds with `E_CC_FAILED`:
+the worker terminated by a signal under the configured resource limit. No
+million-tier navigation, edit, phase or control result was observed. Sampled
+process-tree peak RSS was 14,159,237,120 bytes and sampled scratch disk was
+58,849,679 bytes. The profile exited nonzero with those limits recorded.
