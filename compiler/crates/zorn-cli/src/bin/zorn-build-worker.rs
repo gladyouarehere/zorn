@@ -17,7 +17,8 @@ use std::process::ExitCode;
 
 use zorn_cli::managed_wire::{Hash, RESPONSE_FRAME_LIMIT, SOURCE_LIMIT, encode_frame};
 use zorn_cli::output::{Ctx, EXIT_DIAGNOSTICS, EXIT_REFUSED, Failure};
-use zorn_cli::pipeline::{self, Live, Scratch, Verified};
+use zorn_cli::pipeline::{self, Live, LiveBase, Scratch, Verified};
+use zorn_cli::reuse_store;
 use zorn_codegen_c::BundleReport;
 use zorn_ir::{FinalIr, ProgramIr};
 use zorn_syntax::{CellMemberKind, PatchItemKind};
@@ -30,8 +31,9 @@ const BUNDLE: &str = "candidate.zornbundle";
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Job {
-    Seed { source: String, granted: Vec<String>, build: bool },
-    Patch { base_source: String, base_ir_hash: Hash, granted: Vec<String>, source: String, build: bool },
+    Seed { source: String, granted: Vec<String>, build: bool, #[serde(default)] cache_limit: u64 },
+    Patch { base_source: String, base_ir_hash: Hash, granted: Vec<String>, source: String, build: bool,
+        #[serde(default)] cache_limit: u64, #[serde(default)] reuse: Option<String> },
 }
 
 fn build_limit() -> Failure {
@@ -79,43 +81,83 @@ impl Checked {
     }
 }
 
-/// The checks of every managed job: parse, check and finalize the program (the seed or the base),
-/// its capabilities against the grants, then for an edit the base anchor, the patch's embedded
-/// base (through `verify_patch`) and the merged program. `size_limit` applies the legacy 1 MiB
-/// canonical program policy, which wire 3 does not have.
-fn check(ctx: &mut Ctx, program: &str, patch: Option<(Hash, String)>, granted: Vec<String>, size_limit: bool)
-    -> Result<Checked, Failure>
+#[cfg(test)]
+thread_local! { static COLD_BASE_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
+/// Verify a seed or an exact captured base and patch. A validated operator pack supplies the
+/// already-verified base; current grants, patch lineage and the merged program are still checked.
+/// `size_limit` applies the legacy 1 MiB canonical program policy, which wire 3 does not have.
+fn check(ctx: &mut Ctx, program: &str, patch: Option<(Hash, String)>, granted: Vec<String>, size_limit: bool,
+    reuse: Option<&[u8]>, cache_limit: u64) -> Result<(Checked, Vec<(String, Vec<u8>)>), Failure>
 {
-    let ast = pipeline::parse_bytes(ctx, program.as_bytes(), if patch.is_some() { "<base>" } else { "<seed>" })?;
-    let ir = pipeline::check(ctx, ast)?;
-    let base = pipeline::finalize(&ir)?;
-    if size_limit { check_size(&base)?; }
-    let missing = delta(&base, &granted);
-    if !missing.is_empty() {
-        return Err(Failure::new(EXIT_REFUSED, "E_CAP_NOT_GRANTED", "program requires capabilities outside durable grants", json!({"missing":missing})));
-    }
-    let Some((hash, source)) = patch else {
-        return Ok(Checked::Seed { ir, program: base });
+    let cached = patch.as_ref().and_then(|(hash, _)| {
+        reuse.filter(|bytes| bytes.len() as u64 <= cache_limit)
+            .and_then(|bytes| reuse_store::decode_pack(bytes, hash.as_str()))
+    }).filter(|cached| cached.source == program
+        && (!size_limit || cached.source.len() <= SOURCE_LIMIT)
+        && cached.manifest.caps.iter().all(|cap| granted.contains(cap)));
+    #[cfg(feature = "bench-managed")]
+    let cached_base = cached.is_some();
+    let mut packs = Vec::new();
+    let live = if let Some(cached) = cached {
+        Live { ir: cached.ir, cell_name: cached.manifest.cell_name.clone(), ir_hash: cached.ir_hash, granted,
+            generation: Value::Null, base: Some(Box::new(LiveBase { ir_json: cached.ir_json, source: cached.source,
+                manifest: cached.manifest, certificates: cached.certificates, store: None })) }
+    } else {
+        #[cfg(test)]
+        COLD_BASE_CHECKS.with(|count| count.set(count.get() + 1));
+        let ast = pipeline::parse_bytes(ctx, program.as_bytes(), if patch.is_some() { "<base>" } else { "<seed>" })?;
+        let (ir, certificates) = if cache_limit == 0 {
+            (pipeline::check(ctx, ast)?, None)
+        } else {
+            let (ir, certificates) = pipeline::check_certified(ctx, ast)?;
+            (ir, Some(certificates))
+        };
+        let base = pipeline::finalize(&ir)?;
+        if size_limit { check_size(&base)?; }
+        let missing = delta(&base, &granted);
+        if !missing.is_empty() {
+            return Err(Failure::new(EXIT_REFUSED, "E_CAP_NOT_GRANTED", "program requires capabilities outside durable grants", json!({"missing":missing})));
+        }
+        if let Some(certificates) = &certificates {
+            if let Some(pack) = reuse_store::encode_pack(&base.ir_hash, &base.ir_json, &base.source, &base.manifest,
+                &ir.expression_types, Some(certificates)).filter(|p| p.len() as u64 <= cache_limit) {
+                packs.push((base.ir_hash.clone(), pack));
+            }
+        }
+        if patch.is_none() { return Ok((Checked::Seed { ir, program: base }, packs)); }
+        let live_base = (cache_limit != 0).then(|| Box::new(LiveBase { ir_json: base.ir_json, source: base.source,
+            manifest: base.manifest.clone(), certificates, store: None }));
+        Live { ir, cell_name: base.manifest.cell_name, ir_hash: base.ir_hash, granted, generation: Value::Null, base: live_base }
     };
+    let (hash, source) = patch.expect("seed returned above");
     // verify_patch diagnoses the merged program, including any inherited warnings.
     ctx.diagnostics.clear();
-    if hash.as_str() != base.ir_hash {
+    if hash.as_str() != live.ir_hash {
         return Err(Failure::new(EXIT_REFUSED, "E_PATCH_STALE_BASE", "base source does not match the proposal anchor",
-            json!({"expected":base.ir_hash, "actual":hash})));
+            json!({"expected":live.ir_hash, "actual":hash})));
     }
     let ast = pipeline::parse_bytes(ctx, source.as_bytes(), "<patch>")?;
     let patch = pipeline::into_patch(ctx, ast)?;
-    let live = Live { ir, cell_name: base.manifest.cell_name, ir_hash: base.ir_hash, granted, generation: Value::Null, base: None };
     // Only the last caps declaration replaces the base ceiling. This hypothetical extension
     // is for verification only; report the actual delta from the checked, merged manifest.
     let requested = patch.kind.items.iter().rev().find_map(|item| match &item.kind {
         PatchItemKind::Member(CellMemberKind::Caps(caps)) => Some(caps.as_slice()), _ => None,
     }).unwrap_or(&[]);
     let verified = pipeline::checked_patch(ctx, source, live.verify(&patch, requested))?;
+    #[cfg(feature = "bench-managed")]
+    eprintln!("zorn_reuse {} {} {} {}", cached_base, verified.outcome.reuse.check.units,
+        verified.outcome.reuse.check.units_checked, verified.outcome.reuse.check.units_reused);
     let merged = verified.outcome.merged.as_ref().expect("checked_patch requires a merged program");
     if size_limit { check_size(merged)?; }
     let added = delta(merged, &live.granted);
-    Ok(Checked::Patch { live, verified, added })
+    if let Some(certified) = &verified.outcome.certified {
+        if let Some(pack) = reuse_store::encode_pack(&merged.ir_hash, &merged.ir_json, &merged.source, &merged.manifest,
+            &certified.slots, Some(&certified.certificates)).filter(|p| p.len() as u64 <= cache_limit) {
+            packs.push((merged.ir_hash.clone(), pack));
+        }
+    }
+    Ok((Checked::Patch { live, verified, added }, packs))
 }
 
 fn frame(ctx: &Ctx, ok: bool, result: Option<Value>, error: Option<Value>) -> Result<Vec<u8>, Failure> {
@@ -138,11 +180,12 @@ fn run(ctx: &mut Ctx) -> Result<Vec<u8>, Failure> {
     if bytes.len() > RESPONSE_FRAME_LIMIT { return Err(build_limit()); }
     let job: Job = serde_json::from_slice(&bytes).map_err(|e| Failure::new(EXIT_REFUSED, "E_BAD_REQUEST", e.to_string(), json!({})))?;
     drop(bytes);
-    let (program, granted, build, patch) = match job {
-        Job::Seed { source, granted, build } => (source, granted, build, None),
-        Job::Patch { base_source, base_ir_hash, granted, source, build } => (base_source, granted, build, Some((base_ir_hash, source))),
+    let (program, granted, build, patch, cache_limit, reuse) = match job {
+        Job::Seed { source, granted, build, cache_limit } => (source, granted, build, None, cache_limit, None),
+        Job::Patch { base_source, base_ir_hash, granted, source, build, cache_limit, reuse } =>
+            (base_source, granted, build, Some((base_ir_hash, source)), cache_limit, reuse.and_then(|s| zorn_cli::managed_transfer::base64_decode(&s))),
     };
-    let checked = check(ctx, &program, patch, granted, true)?;
+    let (checked, packs) = check(ctx, &program, patch, granted, true, reuse.as_deref(), cache_limit)?;
     let reply = frame(ctx, true, Some(checked.facts()), None)?;
     if build {
         // Same filesystem as the final directory. Never expose a partly written bundle.
@@ -152,6 +195,7 @@ fn run(ctx: &mut Ctx) -> Result<Vec<u8>, Failure> {
         checked.compile(&stage.0)?;
         std::fs::rename(&stage.0, BUNDLE).map_err(|e| Failure::io(BUNDLE, "publish", &e))?;
     }
+    for (hash, pack) in packs { let _ = std::fs::write(format!("cache-{hash}"), pack); }
     Ok(reply)
 }
 
@@ -222,7 +266,7 @@ mod wire3 {
     #[derive(Deserialize)]
     #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
     enum JobOpen {
-        Seed { seed: Artifact, granted: Vec<String>, build: bool },
+        Seed { seed: Artifact, granted: Vec<String>, build: bool, #[serde(default)] cache_limit: u64 },
         Patch {
             base: Artifact,
             // The worker checks the base by content; the commit is the supervisor's concern.
@@ -232,6 +276,10 @@ mod wire3 {
             patch: Artifact,
             granted: Vec<String>,
             build: bool,
+            #[serde(default)]
+            reuse: Option<Artifact>,
+            #[serde(default)]
+            cache_limit: u64,
         },
     }
 
@@ -247,12 +295,14 @@ mod wire3 {
         granted: Vec<String>,
         build: bool,
         base_ir_hash: Option<Hash>,
+        cache_limit: u64,
     }
 
     struct Worker {
         job: Option<Job>,
         finished: bool,
         native: Option<(TransferId, Download)>,
+        caches: Vec<(TransferId, Download)>,
         reply_limit: usize,
     }
 
@@ -330,6 +380,8 @@ mod wire3 {
                     let p: TransferRef = params(raw)?;
                     if self.native.as_ref().is_some_and(|(id, _)| *id == p.transfer_id) {
                         self.native = None;
+                    } else if let Some(index) = self.caches.iter().position(|(id, _)| *id == p.transfer_id) {
+                        self.caches.remove(index);
                     } else if let Some(slot) = self.slot(&p.transfer_id) {
                         // Aborts a staged upload; a closed input can no longer finish the job.
                         slot.upload = None;
@@ -349,12 +401,18 @@ mod wire3 {
             if self.native.as_ref().is_some_and(|(native, _)| native == id) {
                 return Err(TransferError::state("wrong_direction", None));
             }
+            if self.caches.iter().any(|(cache, _)| cache == id) {
+                return Err(TransferError::state("wrong_direction", None));
+            }
             self.slot(id).and_then(|s| s.upload.as_mut()).ok_or_else(TransferError::unknown)
         }
 
         fn download(&mut self, id: &TransferId) -> Result<&Download, TransferError> {
             if self.slot(id).is_some_and(|s| s.upload.is_some()) {
                 return Err(TransferError::state("wrong_direction", None));
+            }
+            if let Some((_, download)) = self.caches.iter().find(|(cache, _)| cache == id) {
+                return Ok(download);
             }
             match &self.native {
                 Some((native, download)) if native == id => Ok(download),
@@ -366,10 +424,12 @@ mod wire3 {
             if self.job.is_some() {
                 return Err(bad_request("job_open", "this worker already opened its job"));
             }
-            let (roles, granted, build, base_ir_hash) = match open {
-                JobOpen::Seed { seed, granted, build } => (vec![("seed", seed)], granted, build, None),
-                JobOpen::Patch { base, base_ir_hash, patch, granted, build, .. } => {
-                    (vec![("base", base), ("patch", patch)], granted, build, Some(base_ir_hash))
+            let (roles, granted, build, base_ir_hash, cache_limit) = match open {
+                JobOpen::Seed { seed, granted, build, cache_limit } => (vec![("seed", seed)], granted, build, None, cache_limit),
+                JobOpen::Patch { base, base_ir_hash, patch, granted, build, reuse, cache_limit, .. } => {
+                    let mut roles = vec![("base", base), ("patch", patch)];
+                    if let Some(reuse) = reuse { roles.push(("reuse", reuse)); }
+                    (roles, granted, build, Some(base_ir_hash), cache_limit)
                 }
             };
             if !granted.windows(2).all(|p| p[0] < p[1]) {
@@ -380,12 +440,14 @@ mod wire3 {
             for (role, artifact) in roles {
                 let id = new_transfer_id().map_err(|e| RpcError::from(TransferError::store(&e)))?;
                 let path = format!("input-{role}");
-                let upload = Upload::create(Path::new(&path), artifact, Kind::Text)
-                    .map_err(|e| RpcError::from(TransferError::store(&e)))?;
+                let upload = Upload::create(Path::new(&path), artifact, if role == "reuse" { Kind::Binary } else { Kind::Text });
+                let upload = if role == "reuse" { upload.ok() } else {
+                    Some(upload.map_err(|e| RpcError::from(TransferError::store(&e)))?)
+                };
                 result.insert(role.into(), json!(id));
-                slots.push(Slot { role, id, upload: Some(upload) });
+                slots.push(Slot { role, id, upload });
             }
-            self.job = Some(Job { slots, granted, build, base_ir_hash });
+            self.job = Some(Job { slots, granted, build, base_ir_hash, cache_limit });
             Ok(Value::Object(result))
         }
 
@@ -397,6 +459,7 @@ mod wire3 {
                 return Err(bad_request("job_finish", "this worker already finished its job"));
             }
             for slot in &job.slots {
+                if slot.role == "reuse" { continue; }
                 match &slot.upload {
                     Some(u) if u.status().1 => {}
                     Some(u) => return Err(TransferError::state("incomplete", Some(u.status().0)).into()),
@@ -423,7 +486,7 @@ mod wire3 {
         }
 
         fn compile(&mut self, ctx: &mut Ctx) -> Result<Value, Failure> {
-            let job = self.job.as_ref().expect("finish checked the job");
+            let job = self.job.as_mut().expect("finish checked the job");
             let text = |role: &str| -> Result<String, Failure> {
                 let slot = job.slots.iter().find(|s| s.role == role).expect("job roles");
                 let file = slot.upload.as_ref().and_then(Upload::sealed_file).expect("finish checked the seal");
@@ -433,7 +496,15 @@ mod wire3 {
                 None => (text("seed")?, None),
                 Some(hash) => (text("base")?, Some((hash.clone(), text("patch")?))),
             };
-            let checked = check(ctx, &program, patch, job.granted.clone(), false)?;
+            let reuse = job.slots.iter_mut().find(|s| s.role == "reuse").and_then(|slot| {
+                let upload = slot.upload.take()?;
+                let mut file = upload.sealed_file()?;
+                file.seek(SeekFrom::Start(0)).ok()?;
+                let mut bytes = Vec::new();
+                file.read_to_end(&mut bytes).ok()?;
+                Some(bytes)
+            });
+            let (checked, packs) = check(ctx, &program, patch, job.granted.clone(), false, reuse.as_deref(), job.cache_limit)?;
             drop(program);
             let mut result = checked.facts();
             result["diagnostics"] = json!(ctx.diagnostics);
@@ -445,6 +516,7 @@ mod wire3 {
                 return Err(Failure::new(1, e.code, e.message, Value::Object(e.details)));
             }
             if !job.build {
+                self.add_caches(&mut result, packs);
                 return Ok(result);
             }
             let stage = Path::new(NATIVE_STAGE);
@@ -459,7 +531,48 @@ mod wire3 {
             let id = new_transfer_id().map_err(|e| Failure::io("getrandom", "read", &e))?;
             result["native"] = json!({"transfer_id": id, "artifact": download.artifact()});
             self.native = Some((id, download));
+            self.add_caches(&mut result, packs);
             Ok(result)
+        }
+
+        fn add_caches(&mut self, result: &mut Value, packs: Vec<(String, Vec<u8>)>) {
+            let mut refs = Vec::new();
+            for (hash, pack) in packs {
+                let Ok(download) = Download::pin_bytes(Path::new(&format!("cache-{hash}")), &pack) else { continue };
+                let Ok(id) = new_transfer_id() else { continue };
+                refs.push(json!({"ir_hash": hash, "transfer_id": id, "artifact": download.artifact()}));
+                self.caches.push((id, download));
+            }
+            if !refs.is_empty() { result["caches"] = json!(refs); }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use zorn_cli::managed_transfer::Chunk;
+
+        #[test]
+        fn missing_optional_reuse_upload_does_not_block_job() {
+            let scratch = Scratch::new("worker-optional-reuse").unwrap();
+            let seed = include_str!("../../tests/fixtures/counter.zorn");
+            let mut ctx = Ctx::new(true, None);
+            let (base, _) = check(&mut ctx, seed, None, vec![], false, None, 0).unwrap();
+            let program = base.program();
+            let hash: Hash = program.ir_hash.parse().unwrap();
+            let patch = include_str!("../../tests/fixtures/patch_step3.zorn").replace("{{ir_hash}}", hash.as_str());
+            let mut slots = Vec::new();
+            for (role, bytes) in [("base", program.source.as_bytes()), ("patch", patch.as_bytes())] {
+                let id = new_transfer_id().unwrap();
+                let mut upload = Upload::create(&scratch.0.join(role), Artifact::of(bytes), Kind::Text).unwrap();
+                upload.put(&Chunk::new(0, bytes)).unwrap();
+                upload.seal().unwrap();
+                slots.push(Slot { role, id, upload: Some(upload) });
+            }
+            slots.push(Slot { role: "reuse", id: new_transfer_id().unwrap(), upload: None });
+            let mut worker = Worker { job: Some(Job { slots, granted: vec![], build: false,
+                base_ir_hash: Some(hash), cache_limit: 0 }), finished: false, native: None, caches: Vec::new(), reply_limit: 8 << 20 };
+            assert!(worker.finish().is_ok());
         }
     }
 
@@ -470,7 +583,7 @@ mod wire3 {
         let mut input = stdin.lock();
         let mut out = io::stdout().lock();
         let mut negotiation = Negotiation::new(&[3], reply_limit);
-        let mut worker = Worker { job: None, finished: false, native: None, reply_limit };
+        let mut worker = Worker { job: None, finished: false, native: None, caches: Vec::new(), reply_limit };
         let overflow = reply_overflow(reply_limit);
         loop {
             let Ok(Some(line)) = read_request(&mut input) else { return ExitCode::SUCCESS };
@@ -491,5 +604,41 @@ mod wire3 {
                 return ExitCode::FAILURE;
             }
         }
+
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validated_base_reuses_units_without_changing_results() {
+        let seed = include_str!("../../tests/fixtures/counter.zorn");
+        let patch = include_str!("../../tests/fixtures/patch_step3.zorn");
+        let mut uncached_ctx = Ctx::new(true, None);
+        let (uncached, _) = check(&mut uncached_ctx, seed, None, vec![], false, None, 0).unwrap();
+        let mut ctx = Ctx::new(true, None);
+        let (base, packs) = check(&mut ctx, seed, None, vec![], false, None, 1 << 20).unwrap();
+        assert_eq!(uncached.program().ir_json, base.program().ir_json);
+        assert_eq!(json!(uncached_ctx.diagnostics), json!(ctx.diagnostics));
+        let program = base.program();
+        let hash: Hash = program.ir_hash.parse().unwrap();
+        let source = program.source.clone();
+        let patch = patch.replace("{{ir_hash}}", hash.as_str());
+        let pack = &packs.iter().find(|(h, _)| h == hash.as_str()).unwrap().1;
+        assert!(reuse_store::decode_pack(pack, hash.as_str()).is_some());
+
+        let mut cold_ctx = Ctx::new(true, None);
+        COLD_BASE_CHECKS.with(|count| count.set(0));
+        let (cold, _) = check(&mut cold_ctx, &source, Some((hash.clone(), patch.clone())), vec![], false, None, 0).unwrap();
+        assert_eq!(COLD_BASE_CHECKS.with(|count| count.get()), 1);
+        let mut warm_ctx = Ctx::new(true, None);
+        let (warm, _) = check(&mut warm_ctx, &source, Some((hash, patch)), vec![], false, Some(pack), 1 << 20).unwrap();
+        assert_eq!(COLD_BASE_CHECKS.with(|count| count.get()), 1);
+        assert_eq!(cold.facts(), warm.facts());
+        assert_eq!(json!(cold_ctx.diagnostics), json!(warm_ctx.diagnostics));
+        assert_eq!(cold.program().ir_json, warm.program().ir_json);
+        let Checked::Patch { verified, .. } = warm else { panic!("expected patch") };
+        assert!(verified.outcome.reuse.check.units_reused > 0);
     }
 }

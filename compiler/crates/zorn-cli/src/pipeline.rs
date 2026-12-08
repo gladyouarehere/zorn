@@ -133,10 +133,27 @@ fn file_kind_error(ctx: &mut Ctx, ast: &Program, expected: &str) -> Failure {
 
 /// Lowers and verifies a complete program. On success the IR is elaborated (ready to build).
 pub fn check(ctx: &mut Ctx, ast: Program) -> Result<ProgramIr, Failure> {
+    check_inner(ctx, ast, None)
+}
+
+/// Verify a complete program and collect its reusable unit certificates in the same pass.
+pub fn check_certified(ctx: &mut Ctx, ast: Program) -> Result<(ProgramIr, Certificates), Failure> {
+    let mut certificates = Certificates::default();
+    let ir = check_inner(ctx, ast, Some(&mut certificates))?;
+    Ok((ir, certificates))
+}
+
+fn check_inner(ctx: &mut Ctx, ast: Program, certificates: Option<&mut Certificates>) -> Result<ProgramIr, Failure> {
     if !matches!(ast.kind, FileKind::Program(_)) { return Err(file_kind_error(ctx, &ast, "program")); }
     let (mut ir, mut diagnostics) = zorn_ir::lower(ast);
     if !diagnostics.iter().any(|d| d.severity == Severity::Error) {
-        diagnostics.extend(zorn_check::check_program(&mut ir, Platform::base(), &Options::default()));
+        if let Some(certificates) = certificates {
+            let (checked, collected, _) = zorn_check::check_program_reusing(&mut ir, Platform::base(), &Options::default(), None);
+            diagnostics.extend(checked);
+            *certificates = collected;
+        } else {
+            diagnostics.extend(zorn_check::check_program(&mut ir, Platform::base(), &Options::default()));
+        }
     }
     // Both passes sort by byte offset. Offsets restart at zero in each project member.
     if let Some((first, rest)) = diagnostics.split_first()
