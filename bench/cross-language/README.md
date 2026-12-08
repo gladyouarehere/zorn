@@ -1292,6 +1292,16 @@ all requested sizes, raw wall times, node throughput, process peak RSS, source
 hashes, and output digests; it is a smoke run, not a steady-state comparison.
 The CPU was not isolated, other work was active, and AC power was reported offline.
 
+## Regex state machines and source lexer
+
+The [regex and lexer suite](regex_lexer/README.md) runs a Thompson-NFA
+simulation, a lazily built DFA and a source lexer in Zorn, C, C++, Rust, Zig,
+Go, Java, Node.js and Python. It compares the standard-library regex engines
+of C, C++, Go, Java, Node.js and Python as separate controls. Pathological
+patterns check that the simulation's step count is exactly linear in the input
+size. Every match count, step count, DFA state count and token-stream hash must
+equal the independent oracle.
+
 ## Binary text and bounded HTTP
 
 [The shared-corpus I/O benchmark](stream/README.md) compares strict UTF-8

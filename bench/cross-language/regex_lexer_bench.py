@@ -30,10 +30,10 @@ STRICT = ('-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror')
 GO_ENV = {'GOENV': 'off', 'GOFLAGS': '', 'GOEXPERIMENT': '', 'GOTOOLCHAIN': 'local', 'CGO_ENABLED': '0'}
 # SHA-256 of the generated fixtures; a change in a generator must be deliberate.
 FIXTURE_SHA256 = {
-    ('log', 1): None,
-    ('log', 10): None,
-    ('source', 1): None,
-    ('source', 10): None,
+    ('log', 1): 'cd4fb137d5f5cbb6df0aea4c4e269daac516bb41b48319d47d2b7365adc9d03a',
+    ('log', 10): 'f5dd282081759cb15f9bed514d323c15e2afccf73e72f7646e1c624f9cfb9a77',
+    ('source', 1): '45a68bc3e3b067214177644e6809c1c7485313a744f749c2953203a8649d6238',
+    ('source', 10): '52c592ea739cef4eef994afce60415167a36663fb01d130c727a35557a158061',
 }
 
 
