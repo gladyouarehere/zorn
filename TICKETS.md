@@ -19,7 +19,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
 | [tk-a51df9](.tickets/tk-a51df9.md) | open | medium | task | Load a 3D model into the running sandbox |  |
-| [tk-64463f](.tickets/tk-64463f.md) | open | medium | improvement | zorn&#95;clock&#95;now&#95;ns advances in 1 ms steps, so Zorn programs cannot time sub-millisecond work |  |
 | [tk-fece9e](.tickets/tk-fece9e.md) | open | medium | task | Measure production live-edit phases without a parallel microbenchmark |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
@@ -411,6 +410,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-7e301b](.tickets/tk-7e301b.md) | done | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
 | [tk-7120db](.tickets/tk-7120db.md) | done | medium | bug | E&#95;UNKNOWN&#95;FIELD span lands on the next line when a doc comment follows a field in assert() |  |
 | [tk-a346e1](.tickets/tk-a346e1.md) | done | medium | task | Measure Zorn fdatasync group commit in the B+ tree WAL benchmark once a files sync import exists |  |
+| [tk-64463f](.tickets/tk-64463f.md) | done | medium | improvement | zorn&#95;clock&#95;now&#95;ns advances in 1 ms steps, so Zorn programs cannot time sub-millisecond work |  |
 | [tk-1585b7](.tickets/tk-1585b7.md) | done | medium | bug | Avoid rebuilding an unchanged compiler on repeated benchmark-container invocations |  |
 | [tk-43d977](.tickets/tk-43d977.md) | done | medium | bug | Repair frozen live-edit scorer fixture after rename |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
