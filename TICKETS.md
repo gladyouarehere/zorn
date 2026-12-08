@@ -11,7 +11,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
-| [tk-a7f773](.tickets/tk-a7f773.md) | open | medium | bug | Standalone native cache stays cold in rootless user namespaces |  |
 
 ## Closed tickets
 
@@ -445,6 +444,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-c86e2b](.tickets/tk-c86e2b.md) | cancelled | medium | task | Run strict runtime verification after sandbox picking |  |
 | [tk-e28c72](.tickets/tk-e28c72.md) | cancelled | medium | task | Run the compiler workspace gate after sandbox capture |  |
 | [tk-1c04b2](.tickets/tk-1c04b2.md) | done | medium | bug | Link the capture runtime into the benchmark harness checks |  |
+| [tk-a7f773](.tickets/tk-a7f773.md) | done | medium | bug | Standalone native cache stays cold in rootless user namespaces |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
