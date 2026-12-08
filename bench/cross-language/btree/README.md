@@ -156,6 +156,61 @@ reported as `unsupported`; its buffered WAL and recovery are measured like the
 others. The peak RSS of a Zorn process is that of `zorn run` and the host it
 waits for (the larger of the two, as `wait4` reports it).
 
+## Reference run
+
+The [raw run](../btree-reference-run.json) was recorded on 8 December 2026 from
+revision `1c73833` with the default parameters (N = 100,000, one warmup and ten
+timed rounds, group commit every 128 records) on CPU 10 of an Intel Core Ultra 7
+255H (`powersave` governor). The WAL lived on a btrfs `--io-dir` (zstd
+compression, NVMe SSD). The load average was 12.3 at the start and 14.5 at the
+end. Other agents' builds and tests kept every CPU busy, including CPU 10 before
+the run, so treat differences of 10–20 % as noise. Each implementation ran once,
+in the order of the table. Every round of every implementation matched the
+oracle's digests and tree shapes, and every WAL file matched the oracle's SHA-256.
+
+| Measure | Zorn | C | C++ | Rust | Go | Java | Node.js |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| insert (M/s) | 4.95 | 9.59 | 10.20 | 10.77 | 7.92 | 3.71 | 5.35 |
+| lookup (M/s) | 8.71 | 11.33 | 11.72 | 10.78 | 10.28 | 4.98 | 6.59 |
+| range scan of 100 (k/s) | < 1 ms † | 2,573 | 2,711 | 2,659 | 2,323 | 2,428 | 1,123 |
+| full scan (M entries/s) | < 1 ms † | 333 | 348 | 359 | 295 | 333 | 136 |
+| delete (M/s) | 6.89 | 9.64 | 9.86 | 9.59 | 7.93 | 3.70 | 5.17 |
+| insert p95 / p99 (ns) | ‡ | 141 / 222 | 148 / 246 | 144 / 214 | 177 / 353 | 334 / 496 | 411 / 1,126 |
+| lookup p95 / p99 (ns) | ‡ | 132 / 213 | 132 / 145 | 129 / 142 | 151 / 245 | 278 / 372 | 344 / 498 |
+| delete p95 / p99 (ns) | ‡ | 155 / 222 | 147 / 198 | 161 / 210 | 208 / 274 | 321 / 483 | 425 / 1,254 |
+| range scan p99 (µs) | ‡ | 0.6 | 0.5 | 0.4 | 0.9 | 0.8 | 1.1 |
+| peak RSS, memory mode (MiB) | 12.1 | 6.7 | 11.6 | 6.7 | 15.2 | 93.9 | 91.8 |
+| buffered WAL write (M records/s) | 5.05 | 9.00 | 9.52 | 10.08 | 7.34 | 4.63 | 3.19 |
+| buffered WAL write (MiB/s) | 154 | 275 | 291 | 308 | 224 | 141 | 97 |
+| buffered WAL mutation p99 (ns) | ‡ | 1,301 | 1,242 | 297 | 636 | 901 | 1,360 |
+| recovery replay (M records/s) | 5.50 | 9.22 | 9.57 | 10.50 | 8.26 | 4.50 | 3.71 |
+| group 128 WAL write (k records/s) | unsupported | 183 | 179 | 186 | 178 | 170 | 151 |
+| group 128 fdatasyncs/s | unsupported | 1,434 | 1,399 | 1,451 | 1,393 | 1,330 | 1,183 |
+| group 128 write + fdatasync p50 / p99 (µs) | unsupported | 618 / 1,164 | 612 / 1,341 | 598 / 1,437 | 635 / 1,270 | 3,322 / 16,656 | 624 / 1,778 |
+| peak RSS, buffered WAL (MiB) | 15.1 | 6.1 | 11.4 | 6.0 | 14.6 | 94.6 | 103.2 |
+
+† Zorn's clock advances in 1 ms steps; these phases take less than 1 ms, so most
+rounds read 0 (scan: 3 of 10 rounds read one step; full scan: 5 of 10). The
+other Zorn phases took 6–33 ms per round and use the mean.
+‡ Not measurable with Zorn's 1 ms clock (see [Zorn](#zorn)).
+
+Reading the results:
+
+- Zorn's tree operations run at 52–77 % of C's rate: inserts (which shift keys
+  within a node on every call) are furthest behind, lookups closest. Every array
+  and arena access in Zorn is checked, and every function entry and loop
+  back-edge is a safepoint.
+- Zorn's buffered WAL and recovery run at 56–60 % of C. Each 4 KiB page is one
+  host import call, like one `write` in C, so the gap is the record encoding
+  and tree work, not the I/O path.
+- With `fdatasync` every 128 records all six comparison languages are limited by
+  the device at about 1,200–1,450 syncs per second. Java's sync latency was
+  higher in this run (p50 3.3 ms); an earlier run on the same host showed the
+  same spike for C++ instead, so it reflects concurrent host I/O, not the language.
+- The JVM and V8 account for most of their ~92–103 MiB peak RSS; the tree itself
+  is about 3 MiB (2,115 nodes of 1.5 KiB). Zorn's 12–15 MiB includes the
+  `zorn run` CLI and host.
+
 ## Limits of the comparison
 
 - The CPU is pinned, not isolated. Other work on the host moves these short,
