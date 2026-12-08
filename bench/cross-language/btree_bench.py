@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime, timezone
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,8 +19,12 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SRC = HERE / "btree"
-sys.path.insert(0, str(SRC))
-import oracle  # noqa: E402
+# Loaded under its own name: other suites (graph/) also have an `oracle` module, and
+# unittest discovery imports every suite into one process.
+_spec = importlib.util.spec_from_file_location("btree_oracle", SRC / "oracle.py")
+oracle = importlib.util.module_from_spec(_spec)
+sys.modules["btree_oracle"] = oracle
+_spec.loader.exec_module(oracle)
 
 IMPLEMENTATIONS = ("zorn", "C", "C++", "Rust", "Go", "Java", "Node.js")
 MEMORY_PHASES = ("insert", "lookup", "scan", "full_scan", "delete")
