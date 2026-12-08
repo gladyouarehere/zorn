@@ -17,7 +17,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-e266da](.tickets/tk-e266da.md) | in_progress | high | task | Add host-side atomic observation guard and window watermark | swarm/omp-host-guard until 2026-12-08T09:47:18Z |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
-| [tk-44e6d6](.tickets/tk-44e6d6.md) | in_progress | medium | bug | Restore the locked benchmark helper build in the container | swarm/omp until 2026-12-08T09:28:42Z |
+| [tk-44e6d6](.tickets/tk-44e6d6.md) | open | medium | bug | Restore the locked benchmark helper build in the container |  |
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
 | [tk-545f09](.tickets/tk-545f09.md) | open | medium | task | Qualify 30 paired managed 50000-line local edits |  |
 | [tk-719352](.tickets/tk-719352.md) | open | medium | task | Run the standalone conformance and E2E gate after managed reuse |  |
