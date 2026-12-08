@@ -111,6 +111,8 @@ struct zorn_host {
     size_t hist_reserved; /* slots promised to commits in flight (hist_len + reserved <= cap) */
     method_t *methods;
     size_t method_count, method_cap;
+    void *unit_data;
+    void (*unit_data_destroy)(zorn_host_t *, void *);
 
     bool scheduled_step_started;
     /* prev_step_start and last_step_end bracket the most recent step on CLOCK_MONOTONIC. */
@@ -2367,6 +2369,27 @@ bool zorn_host_register_method(zorn_host_t *host, const char *name, zorn_host_me
     host->methods[host->method_count++] = (method_t){copy, fn, user};
     return true;
 }
+bool zorn_host_set_unit_data(zorn_host_t *host, void *data, void (*destroy)(zorn_host_t *, void *))
+{
+    if (host->unit_data) return false;
+    host->unit_data = data;
+    host->unit_data_destroy = destroy;
+    return true;
+}
+
+static bool unique_members(const zorn_json_doc_t *doc, const zorn_json_value_t *obj)
+{
+    for (const zorn_json_value_t *a = zorn_json_first(obj); a; a = zorn_json_next(obj, a)) {
+        size_t an;
+        const char *ak = zorn_json_get_key(doc, a, &an);
+        for (const zorn_json_value_t *b = zorn_json_next(obj, a); b; b = zorn_json_next(obj, b)) {
+            size_t bn;
+            const char *bk = zorn_json_get_key(doc, b, &bn);
+            if (an == bn && !memcmp(ak, bk, an)) return false;
+        }
+    }
+    return true;
+}
 
 void zorn_host_request(zorn_host_t *host, const zorn_json_doc_t *doc, const zorn_json_value_t *request,
                      zorn_json_t *out)
@@ -2404,6 +2427,7 @@ void zorn_host_request_ex(zorn_host_t *host, const zorn_json_doc_t *doc, const z
         if (version && !zorn_json_get_u64(version, &v)) v = 0;
     }
     if (!method || memchr(method, '\0', method_len) || v != wire ||
+        !unique_members(doc, request) ||
         (params && zorn_json_kind(params) != ZORN_JSON_OBJECT && zorn_json_kind(params) != ZORN_JSON_NULL)) {
         reply_error_text(&r, "E_BAD_REQUEST", wire == 3 ? "expected {\"v\":3,\"id\",\"method\",\"params\":{...}}"
                                                         : "expected {\"v\":1,\"id\",\"method\",\"params\":{...}}");
@@ -2679,6 +2703,7 @@ static bool start_recovered(zorn_host_t *host, code_t *code, zorn_host_error_t *
 
 static void host_free(zorn_host_t *host)
 {
+    if (host->unit_data_destroy) host->unit_data_destroy(host, host->unit_data);
     zorn_resources_destroy(&host->resources);
     inst_free(&host->live);
     for (uint32_t i = 0; i < host->ring_len; i++) gen_release(host, &host->ring[i]);

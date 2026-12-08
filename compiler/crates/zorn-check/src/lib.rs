@@ -31,7 +31,7 @@ pub use reuse::{Certificate, Certificates, CheckBase, CheckReport};
 pub use platform::Platform;
 pub use structure::check_structure;
 use types::{Model, Ty};
-pub use unit::{CheckedUnit, UnitKind, check_call_eval, check_eval, check_exec};
+pub use unit::{CheckedUnit, UnitKind, check_call_eval, check_eval, check_exec, check_parameterized_eval};
 
 #[derive(Debug, Clone)]
 pub struct Options {

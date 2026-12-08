@@ -86,6 +86,8 @@ const char *zorn_json_get_key(const zorn_json_doc_t *doc,
 bool zorn_json_get_bool(const zorn_json_value_t *value, bool *out);
 bool zorn_json_get_i64(const zorn_json_value_t *value, int64_t *out);
 bool zorn_json_get_u64(const zorn_json_value_t *value, uint64_t *out);
+/* True only for a JSON number written without a fraction or exponent. */
+bool zorn_json_is_integer_literal(const zorn_json_value_t *value);
 /* Numbers outside either integer range are rounded to finite binary64 or
  * rejected on overflow. Negative zero is a float; this getter also promotes
  * integers, which may round. Use the integer getters for exact integers. */
