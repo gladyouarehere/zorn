@@ -71,7 +71,7 @@ To make every service boundable, the cell-reachable paths no longer reach unboun
 | Path | Now |
 |---|---|
 | Log `str`/`i64`/`f64` | Appends a typed record to a 64 KiB thread-local buffer. `zorn_host_run_guarded` formats the records and delivers them to the sink after every activation, whatever its outcome (DESIGN §8.5, A44). After the first record that does not fit, the rest of the activation's records are dropped too; the delivered prefix is followed by one loss line. |
-| Clock | Reads a published `CLOCK_MONOTONIC` value; no vDSO on the cell stack. It is refreshed before each activation and at each watchdog wake while the activation runs: every ≤ 1 ms once the watchdog has seen the activation, which takes up to one idle period (≤ 10 ms). |
+| Clock | Each clock import samples `CLOCK_MONOTONIC` through a Linux syscall, never the vDSO on the cell stack. Successful samples are published; a failure returns the last published reading. The host also refreshes it before each activation and on watchdog wakes for poll timers. |
 | `floor`/`ceil` | Pure C on the IEEE representation. `sqrt` compiles to `sqrtss`/`sqrtsd` (`-fno-math-errno`). |
 | Domain allocator | Each block is its own anonymous mapping: only libc `mmap`/`munmap`, which are bounded from libc's machine code. |
 | `memcpy`, `memmove`, `memset`, `memcmp`, `__stack_chk_fail` | Defined and exported by the host (`services.c`, `exports.list`). Bundles bind to them, not to libc IFUNC choices. A smashed canary in a guarded activation is a tier-2 SIGABRT fault of that activation. |

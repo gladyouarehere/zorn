@@ -100,7 +100,7 @@ static int collect(struct dl_phdr_info *info, size_t size, void *arg)
     }
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
-    /* The kernel's vDSO is on no service path: the cell clock is published. */
+    /* The cell clock uses a syscall, not the kernel's vDSO. */
     if (strncmp(base, "linux-vdso", 10) == 0 || strncmp(base, "linux-gate", 10) == 0) return 0;
     if (l->count == MAX_OBJECTS || strlen(base) >= NAME_CHARS) {
         l->overflow = true;

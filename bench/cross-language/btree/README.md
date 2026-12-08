@@ -38,8 +38,7 @@ and after every operation (every insert, lookup, scan, delete and WAL mutation,
 and every page write plus `fdatasync`). The p50, p95, p99 and maximum come only
 from that round, so per-operation clock reads never slow the throughput rounds.
 The report gives every round, the median, mean, minimum and maximum of the
-timed rounds, and the throughput at the median (for Zorn, at the mean; see
-below).
+timed rounds, and the throughput at the median.
 
 ## Workload
 
@@ -134,22 +133,10 @@ and the program opens `btree.wal` beneath it. Each `zorn_files_write` or
 `zorn_files_read` call moves at most 4,096 bytes, which is why every
 implementation uses 4 KiB pages.
 
-The program times itself with `zorn_clock_now_ns`, which returns the host's
-published monotonic reading. The host's guard thread refreshes it once per
-millisecond (`CLOCK_REFRESH_NS` in `runtime/src/guard.c`), so a Zorn phase reads
-a whole number of 1 ms steps, and a phase shorter than a step often reads 0.
-The harness therefore:
-
-- accepts 0 ns phase times from Zorn only;
-- computes Zorn's throughput from the **mean** of the timed rounds, which is
-  unbiased when phase starts fall at random between clock steps, and reports
-  none (`null`, "below clock resolution") when every round read 0;
-- reports Zorn's per-operation latencies as `unsupported`, keeping the raw
-  values under `raw`.
-
-At 100,000 keys the scan and full-scan phases take well under 1 ms, so their
-Zorn figures carry a large sampling error even with 10 rounds; the other
-phases take several milliseconds. A finer clock is requested in `tk-64463f`.
+The program times itself with `zorn_clock_now_ns`, which samples the monotonic
+clock on each call. The report includes Zorn's per-operation latencies just
+like the other implementations. A phase with a zero median has no reported
+throughput; clock resolution and call overhead depend on the host.
 
 The peak RSS of a Zorn process is that of `zorn run` and the host it
 waits for (the larger of the two, as `wait4` reports it).
@@ -190,10 +177,10 @@ Zorn group commit was unsupported in that historical run.
 | group 128 write + fdatasync p50 / p99 (µs) | unsupported | 618 / 1,164 | 612 / 1,341 | 598 / 1,437 | 635 / 1,270 | 3,322 / 16,656 | 624 / 1,778 |
 | peak RSS, buffered WAL (MiB) | 15.1 | 6.1 | 11.4 | 6.0 | 14.6 | 94.6 | 103.2 |
 
-† Zorn's clock advances in 1 ms steps; these phases take less than 1 ms, so most
-rounds read 0 (scan: 3 of 10 rounds read one step; full scan: 5 of 10). The
-other Zorn phases took 6–33 ms per round and use the mean.
-‡ Not measurable with Zorn's 1 ms clock (see [Zorn](#zorn)).
+† In this run Zorn's clock advanced in 1 ms steps; these phases took less than
+1 ms, so most rounds read 0 (scan: 3 of 10 rounds read one step; full scan: 5 of
+10). The other Zorn phases took 6–33 ms per round and used the mean.
+‡ Not measurable with the 1 ms clock used for this run.
 
 Reading the results:
 

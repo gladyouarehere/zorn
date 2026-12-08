@@ -120,20 +120,21 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "WAL file SHA-256"):
             bench.wal_run("C", fake, config(), self.launcher, dict(os.environ), self.io, self.deleted, 0)
 
-    def test_zorn_rounds_may_read_zero_and_use_the_mean(self):
+    def test_rounds_use_the_median_and_zero_is_below_resolution(self):
         report = self.memory_report()
+        report["rounds"].append(copy.deepcopy(report["rounds"][0]))
         for r in [*report["rounds"], report["latency_round"]]:
             r["ns"]["scan"] = 0
-        report["rounds"][1]["ns"]["full_scan"] = 1_000_000
-        report["rounds"][0]["ns"]["full_scan"] = 0
-        bench.check_report("zorn", report, "memory", 300, 0, 2, self.memory, bench.MEMORY_PHASES,
-                           ("insert", "lookup", "scan", "delete"))
-        with self.assertRaisesRegex(ValueError, "timings"):
-            bench.check_report("C", report, "memory", 300, 0, 2, self.memory, bench.MEMORY_PHASES,
+        for r, value in zip(report["rounds"], (0, 1_000_000, 9_000_000)):
+            r["ns"]["full_scan"] = value
+        for name in ("zorn", "C"):
+            bench.check_report(name, report, "memory", 300, 0, 3, self.memory, bench.MEMORY_PHASES,
                                ("insert", "lookup", "scan", "delete"))
-        phases = bench.summarize("zorn", report, 0, {"scan": 3, "full_scan": 300})
+        phases = bench.summarize(report, 0, {"scan": 3, "full_scan": 300})
         self.assertIsNone(phases["scan"]["per_second"])
-        self.assertEqual(phases["full_scan"]["per_second"], 300 * 1e9 / 500_000)
+        self.assertEqual(phases["full_scan"]["per_second"], 300 * 1e9 / 1_000_000)
+        bench.per(phases["full_scan"], "entries_per_second", 300)
+        self.assertEqual(phases["full_scan"]["entries_per_second"], phases["full_scan"]["per_second"])
 
     def test_every_implementation_passes_every_check(self):
         command = [sys.executable, "-IB", str(HERE / "btree_bench.py"), "--zorn", os.environ["ZORN"],
@@ -145,13 +146,14 @@ class HarnessTests(unittest.TestCase):
                 self.assertEqual(set(runs["memory"]["phases"]), set(bench.MEMORY_PHASES))
                 self.assertEqual(runs["wal"]["buffered"]["wal_sha256"], oracle.wal_sha256(3000))
                 self.assertEqual(runs["wal"]["group_64"]["wal_sha256"], oracle.wal_sha256(3000))
+                self.assertEqual(set(runs["memory"]["latency_ns"]), {"insert", "lookup", "scan", "delete"})
+                self.assertEqual(set(runs["wal"]["buffered"]["latency_ns"]), {"wal_write"})
+                self.assertEqual(set(runs["wal"]["group_64"]["latency_ns"]), {"wal_write", "fsync"})
+                self.assertEqual(runs["memory"]["phases"]["insert"]["throughput_statistic"], "median")
                 if name == "zorn":
-                    self.assertIn("1 ms", runs["memory"]["latency_ns"]["unsupported"])
-                    self.assertEqual(runs["memory"]["phases"]["insert"]["throughput_statistic"], "mean")
-                    latency = runs["wal"]["group_64"]["latency_ns"]["raw"]
-                else:
-                    latency = runs["wal"]["group_64"]["latency_ns"]
-                self.assertEqual(set(latency), {"wal_write", "fsync"})
+                    self.assertGreater(runs["memory"]["latency_ns"]["insert"]["p50"], 0)
+                    self.assertGreater(runs["wal"]["buffered"]["latency_ns"]["wal_write"]["p50"], 0)
+                    self.assertGreater(runs["wal"]["group_64"]["latency_ns"]["fsync"]["p50"], 0)
 
     def test_zorn_group_boundaries_match_oracle(self):
         commands, launcher, _, env = bench.build(self.out, os.environ["ZORN"], ["zorn"])
@@ -164,7 +166,7 @@ class HarnessTests(unittest.TestCase):
                 self.assertEqual(result["wal_sha256"], oracle.wal_sha256(n))
                 self.assertEqual(result["rounds"][0]["check"], oracle.wal_check(n, group, deleted[n]))
                 self.assertEqual(result["rounds"][0]["check"]["written"]["fsyncs"], syncs)
-                latency = result["latency_ns"]["raw"]
+                latency = result["latency_ns"]
                 self.assertEqual(set(latency), {"wal_write", "fsync"} if group else {"wal_write"})
 
 
