@@ -319,7 +319,7 @@ and the operator's is `zorn --json operator --socket "$RUNTIME/operator.sock" re
 
 ## Architecture & Implementation Stack (v0.1)
 
-- **Compiler, verifier & CLI (`compiler/`):** Rust workspace (`zorn-syntax`, `zorn-ir`, `zorn-check`, `zorn-codegen-c`, `zorn-cli`).
+- **Compiler, verifier & CLI (`compiler/`):** Rust workspace (`zorn-syntax`, `zorn-ir`, `zorn-check`, `zorn-codegen-c`, `zorn-cli`). A [language server prototype](compiler/crates/zorn-cli/LSP.md) provides editor diagnostics and navigation for local projects.
 - **Runtime (`runtime/`):** pure C17, zero dependencies: allocation domains, generational arenas, the trap guard with safepoints and a deadline watchdog, a reflective state walker (JSON, paths, clone, checkpoints), the swap state machine with probation and parking, a Unix-socket control plane, and a durable generation store.
 - **Code generation:** deterministic, UB-free C17 compiled by the system `cc` into a content-addressed Cell Bundle; every layout is proven with `_Static_assert`. C17 remains the v0.3 backend. [Admission criteria for an alternative](DESIGN.md#102-choosing-what-follows).
 

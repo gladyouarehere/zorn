@@ -1,0 +1,4 @@
+fn helper(value: u32) -> u32 {
+    let x: u32 = value;
+    return x;
+}
