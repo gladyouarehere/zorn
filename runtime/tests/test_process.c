@@ -54,10 +54,13 @@ static zorn_handle_t start(const process_t *p, zorn_ctx_t *ctx, const char *path
     zorn_handle_t h = p->start(ctx, &a, &b); assert(zorn_resource_token(h)); return h;
 }
 static int64_t await_status(const process_t *p, zorn_ctx_t *ctx, zorn_handle_t h, bool exited) {
+    int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_PROCESS, h); assert(fd >= 0);
     for (int i = 0; i < 500; ++i) {
         int64_t n = p->status(ctx, h);
         if (n != -EINPROGRESS && (!exited || n != 0)) return n;
-        pause_short();
+        struct pollfd f = {fd, POLLIN, 0}; int ready;
+        do ready = poll(&f, 1, 5000); while (ready < 0 && errno == EINTR);
+        assert(ready > 0);
     }
     assert(!"process status timed out"); return 0;
 }
@@ -77,6 +80,42 @@ static void stale(const process_t *p, zorn_ctx_t *ctx, zorn_handle_t h) {
     assert(p->out(ctx, h, &b, 0, 1) == -EBADF && p->err(ctx, h, &b, 0, 1) == -EBADF);
     assert(p->write(ctx, h, &b, 0, 1) == -EBADF && !p->close(ctx, h));
 }
+static void quick_children(const process_t *p, zorn_ctx_t *ctx, unsigned batch) {
+    for (unsigned base = 0; base < 1000; base += batch) {
+        zorn_handle_t handles[16];
+        unsigned count = 1000 - base < batch ? 1000 - base : batch;
+        for (unsigned i = 0; i < count; ++i) {
+            char args[32];
+            int n = snprintf(args, sizeof args, "-c%cexit %u%c", 0, (base + i) % 256, 0);
+            assert(n > 0 && (size_t)n < sizeof args);
+            handles[i] = start(p, ctx, "/usr/bin/sh", args, (size_t)n);
+        }
+        for (unsigned i = 0; i < count; ++i) {
+            assert(await_status(p, ctx, handles[i], true) == 1 + (base + i) % 256);
+            assert(p->close(ctx, handles[i]));
+        }
+    }
+}
+
+static void pipe_children(const process_t *p, zorn_ctx_t *ctx) {
+    static const char args[] = "-c\0" "1048576\0" "/dev/zero\0";
+    for (unsigned i = 0; i < 40; ++i) {
+        zorn_handle_t h = start(p, ctx, "/usr/bin/head", args, sizeof args - 1);
+        uint8_t data[8192]; zorn_bytes_t b = bytes(data, sizeof data); size_t total = 0;
+        for (;;) {
+            int64_t n = p->out(ctx, h, &b, 0, sizeof data);
+            if (n == -EINPROGRESS || n == -EAGAIN) {
+                struct timespec t = {0, 100000}; nanosleep(&t, NULL); continue;
+            }
+            assert(n >= 0);
+            if (!n) break;
+            for (int64_t j = 0; j < n; ++j) assert(data[j] == 0);
+            total += (size_t)n; assert(total <= 1048576);
+        }
+        assert(total == 1048576 && await_status(p, ctx, h, true) == 1);
+        assert(p->close(ctx, h));
+    }
+}
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "child")) {
         assert(argc == 4 && !strcmp(argv[2], "white space") && !strcmp(argv[3], ""));
@@ -86,7 +125,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "close-input")) { close(0); struct timespec t = {2, 0}; nanosleep(&t, NULL); return 0; }
     signal(SIGPIPE, SIG_IGN);
     if (argc == 1) {
-        signal(SIGABRT, die); signal(SIGALRM, die); alarm(30); atexit(cleanup);
+        signal(SIGABRT, die); signal(SIGALRM, die); alarm(120); atexit(cleanup);
         const char *tmp = getenv("TMPDIR");
         if (!tmp || snprintf(dir, sizeof dir, "%s/zorn-p.XXXXXX", tmp) >= 80)
             snprintf(dir, sizeof dir, "/tmp/zorn-p.XXXXXX");
@@ -112,7 +151,7 @@ int main(int argc, char **argv) {
     }
     assert(argc == 3 && !strcmp(argv[1], "driver"));
     assert(snprintf(executable, sizeof executable, "%s", argv[2]) > 0);
-    alarm(25);
+    alarm(115);
     int i;
     process_t p = imports(); zorn_resources_t table = {0}; zorn_ctx_host_t host = {.resources = &table}; zorn_ctx_t ctx = {.host = &host};
     zorn_bytes_t blocked_path = bytes(executable, strlen(executable)), blocked_args = bytes("", 0);
@@ -165,6 +204,18 @@ int main(int argc, char **argv) {
     zorn_handle_t trial = start(&p, &ctx, "/usr/bin/sleep", "30\0", 3);
     assert(await_status(&p, &ctx, trial, false) == 0); zorn_resources_finish(&table, false);
     stale(&p, &ctx, trial); assert(p.status(&ctx, h) == 0); assert(p.close(&ctx, h));
+    zorn_handle_t busy[16];
+    for (i = 0; i < 16; ++i) busy[i] = start(&p, &ctx, "/usr/bin/sleep", "30\0", 3);
+    for (i = 0; i < 16; ++i) assert(await_status(&p, &ctx, busy[i], false) == 0);
+    h = start(&p, &ctx, "/usr/bin/true", "", 0);
+    assert(await_status(&p, &ctx, h, true) == -EBUSY && p.close(&ctx, h));
+    assert(p.close(&ctx, busy[0]));
+    h = start(&p, &ctx, "/usr/bin/true", "", 0);
+    assert(await_status(&p, &ctx, h, true) == 1 && p.close(&ctx, h));
+    for (i = 1; i < 16; ++i) assert(p.close(&ctx, busy[i]));
+    quick_children(&p, &ctx, 1);
+    quick_children(&p, &ctx, 16);
+    pipe_children(&p, &ctx);
     h = start(&p, &ctx, "/usr/bin/sleep", "30\0", 3); assert(await_status(&p, &ctx, h, false) == 0);
     zorn_resources_destroy(&table); alarm(0); return 0;
 }
