@@ -15,11 +15,11 @@ bench/run.sh --json        # the same, one JSON document on stdout
 bench/run.sh --quick       # small run (under 60 s); part of `make test`
 ```
 
-`bench/run.sh` needs a built `agentlang-host` (`make all`), gcc and/or clang, python3 and
+`bench/run.sh` needs a built `zorn-host` (`make all`), gcc and/or clang, python3 and
 cargo (offline). Quick mode uses the debug CLI built by `make all`; full mode builds and uses
-`compiler/target/release/agentlang`. `AGENTLANG` overrides the CLI in either mode; since the
+`compiler/target/release/zorn`. `ZORN` overrides the CLI in either mode; since the
 build profile of an arbitrary executable is not known, the report records it as `unknown`.
-Other environment settings: `AGENTLANG_HOST` (default `runtime/build/agentlang-host`),
+Other environment settings: `ZORN_HOST` (default `runtime/build/zorn-host`),
 `BENCH_BUILD` (private build directory, default the ignored `build/bench`), and `BENCH_CPU`
 (CPU to pin steady-state runs to).
 
@@ -35,12 +35,12 @@ and peak memory for 100,000 and 1,000,000 entities in the shared benchmark conta
 
 | Part | Entry point | Measures | Method |
 |---|---|---|---|
-| Steady state | `steady/steady.py` with `harness/bench_host.c`, `programs/*.al`, `ref/*.c` | ticket items 1–3 and the snapshot clone of item 6 | [steady/NOTES.md](steady/NOTES.md) |
-| Latency | `latency/` (standalone Cargo package `al-bench-latency`, linked against the compiler crates) | items 4, 5 and `eval` / checkpoint of item 6, against real `agentlang-host` processes | [latency/NOTES.md](latency/NOTES.md) |
+| Steady state | `steady/steady.py` with `harness/bench_host.c`, `programs/*.zorn`, `ref/*.c` | ticket items 1–3 and the snapshot clone of item 6 | [steady/NOTES.md](steady/NOTES.md) |
+| Latency | `latency/` (standalone Cargo package `zorn-bench-latency`, linked against the compiler crates) | items 4, 5 and `eval` / checkpoint of item 6, against real `zorn-host` processes | [latency/NOTES.md](latency/NOTES.md) |
 | Merge and report | `run.sh`, `report.py` | machine description, schema validation, table | below |
 | Stereo audio DSP | `cross-language/audio_bench.py` | cross-language rendering throughput and 2.67 ms callback budget | [Audio benchmark](cross-language/audio/README.md) |
 
-**Project authoring.** Run `cargo build --manifest-path compiler/Cargo.toml --release --locked -p al-cli --bin agentlang`, then `python3 -B bench/project_authoring.py` (or set `AGENTLANG` to that binary). It times fresh CLI processes over warm files: `check` of one file vs. its three-member project, `pack`, offline `diff` of the documented FIFO edit, and a native project `build` into a private output directory. One warm-up and 21 measured samples per case, rotating order, monotonic wall time through stdout receipt; oracle checks are outside the timed interval. No daemon, live patch, latency threshold or claim about other machines.
+**Project authoring.** Run `cargo build --manifest-path compiler/Cargo.toml --release --locked -p zorn-cli --bin zorn`, then `python3 -B bench/project_authoring.py` (or set `ZORN` to that binary). It times fresh CLI processes over warm files: `check` of one file vs. its three-member project, `pack`, offline `diff` of the documented FIFO edit, and a native project `build` into a private output directory. One warm-up and 21 measured samples per case, rotating order, monotonic wall time through stdout receipt; oracle checks are outside the timed interval. No daemon, live patch, latency threshold or claim about other machines.
 
 **Managed production boundary.** Run the following on an unprivileged operator account with
 the [two-UID launcher prerequisites](../examples/managed-counter/README.md#prerequisites).
@@ -48,15 +48,15 @@ Run the production and ASan/UBSan profiles separately; each JSON report contains
 standalone comparison using that exact host binary. `bench/run.sh` remains a separate baseline:
 
 ```sh
-cargo build --manifest-path compiler/Cargo.toml --release --locked --workspace --features al-cli/bench-managed
+cargo build --manifest-path compiler/Cargo.toml --release --locked --workspace --features zorn-cli/bench-managed
 make -C runtime all
 make -C runtime BUILD=build/asan SANITIZE='-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1' all
-AGENTLANG="$PWD/compiler/target/release/agentlang" bench/run.sh --json > standalone.json
-AGENTLANG_BIN_DIR="$PWD/compiler/target/release" examples/managed-counter/run.sh --bench-managed > managed-production.json
-AGENTLANG_BIN_DIR="$PWD/compiler/target/release" AGENTLANG_HOST="$PWD/runtime/build/asan/agentlang-host" examples/managed-counter/run.sh --bench-managed > managed-asan.json
+ZORN="$PWD/compiler/target/release/zorn" bench/run.sh --json > standalone.json
+ZORN_BIN_DIR="$PWD/compiler/target/release" examples/managed-counter/run.sh --bench-managed > managed-production.json
+ZORN_BIN_DIR="$PWD/compiler/target/release" ZORN_HOST="$PWD/runtime/build/asan/zorn-host" examples/managed-counter/run.sh --bench-managed > managed-asan.json
 ```
 
-A successful run outputs one `agentlang.managed-boundary-benchmark/v1` JSON object, including host
+A successful run outputs one `zorn.managed-boundary-benchmark/v1` JSON object, including host
 SHA-256, principal UIDs, raw samples, nearest-rank p50/p95/p99, absolute deltas and ratios.
 It uses the launcher's real subordinate UID, confined build, private host channel and
 quota-limited tmpfs; no single-UID fallback is allowed. A warmup and 21 fresh-store samples
@@ -91,12 +91,12 @@ isolate a single instruction-level privilege-switch cost.
 measure the game, HTTP server, CLI startup, word count and a live handler edit. Run
 `sh tests/e2e/linux-language/perf.sh` to print the checked measurements.
 
-**Checkpoints.** The [durable checkpoint benchmark](checkpoint/README.md) measures ALSTATE1
+**Checkpoints.** The [durable checkpoint benchmark](checkpoint/README.md) measures ZRSTATE1
 write/read throughput, `fsync`, journal replay, cold restore and peak RSS for String, Bytes, Seq,
 payload-enum and Arena states from 1 KiB to 100 MiB on tmpfs and a real filesystem.
 
 **Cross-language kernels.** The [Are We Fast Yet? comparison](cross-language/README.md) runs
-Sieve, Queens, Mandelbrot and Permute in agentlang, C++, Rust, Zig, optional Java and Python on one pinned CPU.
+Sieve, Queens, Mandelbrot and Permute in Zorn, C++, Rust, Zig, optional Java and Python on one pinned CPU.
 
 **Compiler scaling.** The [multi-module benchmark](COMPILER-SCALING.md) generates projects
 from 500 to 50,000 lines and measures compiler stages, a one-function patch, full builds,
@@ -104,7 +104,7 @@ and equivalent programs in five reference compilers in the shared container. The
 two-binary checker audit remains available as `python3 -IB bench/check_scaling.py BEFORE_CLI
 AFTER_CLI --cpu 5`; its [audit run](check-scaling-reference.json) compares `584f1b3` and `41e410e`.
 
-`bench/programs/state.al.tmpl` is the shared sized state: `{{N}}` arena elements of 32 bytes,
+`bench/programs/state.zorn.tmpl` is the shared sized state: `{{N}}` arena elements of 32 bytes,
 instantiated with N = 32 / 32768 / 3276800 for nominal 1 KiB / 1 MiB / 100 MiB, and an O(1)
 `step` that records the longest gap between two ticks through the `clock` capability.
 
@@ -122,8 +122,8 @@ instantiated with N = 32 / 32768 / 3276800 for nominal 1 KiB / 1 MiB / 100 MiB, 
 Each workload has a hand-written C reference (`ref/<name>.c`) compiled with gcc and clang at
 `-O2`. Overhead is attributed by recompiling the cell's own `generated.c` with individual
 checks removed — overflow, bounds and handle checks through a private copy of
-`agentlang_rt.h`, entry checks and back-edge polls by deleting their lines from a private copy
-of `generated.c`. Shipped code and `runtime/include/agentlang_rt.h` are never changed, and
+`zorn_rt.h`, entry checks and back-edge polls by deleting their lines from a private copy
+of `generated.c`. Shipped code and `runtime/include/zorn_rt.h` are never changed, and
 every textual edit must match exactly, so a change in the header or the generator fails the
 benchmark instead of silently measuring something else.
 
@@ -164,7 +164,7 @@ predates `wall_ns_per_call` and `budget_basis`; see [RESULTS.md](RESULTS.md) for
 [Benchmark history](../.github/workflows/benchmark-history.yml) publishes a Markdown
 dashboard and a versioned JSON archive in GitHub Actions. The Linux x86-64 and ARM64
 jobs measure the steady-state and AWFY workloads on native runners, pinned to one CPU
-per job. AWFY compares agentlang, C, C++, Rust, Zig, Go, Java, Node.js and CPython. Each
+per job. AWFY compares Zorn, C, C++, Rust, Zig, Go, Java, Node.js and CPython. Each
 benchmark checks the result against its oracle. The steady-state job also runs the
 generated C and its harness under UBSan before timing the uninstrumented builds.
 

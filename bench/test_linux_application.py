@@ -19,8 +19,8 @@ from unittest import mock
 
 # The benchmark reads its tool paths at import time; none of them is run here.
 os.environ.setdefault("E2E_TMP", tempfile.gettempdir())
-os.environ.setdefault("AGENTLANG", sys.executable)
-os.environ.setdefault("AGENTLANG_HOST", sys.executable)
+os.environ.setdefault("ZORN", sys.executable)
+os.environ.setdefault("ZORN_HOST", sys.executable)
 # Load by path: isolated mode (-I) leaves this directory off sys.path.
 SPEC = importlib.util.spec_from_file_location("linux_application",
                                               Path(__file__).with_name("linux_application.py"))

@@ -33,14 +33,14 @@ class WordCountFixtureTests(unittest.TestCase):
                 self.assertTrue(chr(c) in text, f'missing separator U+{c:04X}')
 
 
-@unittest.skipUnless(os.environ.get('AGENTLANG'), 'requires the shared benchmark container')
+@unittest.skipUnless(os.environ.get('ZORN'), 'requires the shared benchmark container')
 class WordCountImplementationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory(prefix='al-word-test-')
+        cls.temporary = tempfile.TemporaryDirectory(prefix='zorn-word-test-')
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.out = Path(cls.temporary.name)
-        cls.commands, cls.launcher, cls.env = bench.build(cls.out, Path(os.environ['AGENTLANG']))
+        cls.commands, cls.launcher, cls.env = bench.build(cls.out, Path(os.environ['ZORN']))
 
     def check_all(self, data, expected, tokens):
         (self.out / 'input.txt').write_bytes(data)
@@ -73,7 +73,7 @@ class WordCountImplementationTests(unittest.TestCase):
             (self.out / 'input.txt').write_bytes(b'valid ' + data)
             for label, command in self.commands.items():
                 with self.subTest(implementation=label, data=data):
-                    env = {**self.env, 'AGENTLANG_FILES_ROOT': str(self.out), 'TMPDIR': str(self.out)}
+                    env = {**self.env, 'ZORN_FILES_ROOT': str(self.out), 'TMPDIR': str(self.out)}
                     result = subprocess.run([str(x) for x in bench.command_for(label, command, self.out)],
                                             env=env, capture_output=True, timeout=30)
                     self.assertNotEqual(result.returncode, 0, result.stderr)

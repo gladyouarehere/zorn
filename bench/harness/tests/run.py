@@ -27,7 +27,7 @@ def run(command, *, env=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--asan", action="store_true", help="instrument host, tests and cell with ASan/UBSan")
-    parser.add_argument("--agentlang", default=os.environ.get("AGENTLANG", ROOT / "compiler/target/debug/agentlang"))
+    parser.add_argument("--zorn", default=os.environ.get("ZORN", ROOT / "compiler/target/debug/zorn"))
     args = parser.parse_args()
     cc = shlex.split(os.environ.get("CC", "cc"))
     flags = ["-std=c17", "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
@@ -38,10 +38,10 @@ def main():
         env["ASAN_OPTIONS"] = "detect_leaks=1:halt_on_error=1:abort_on_error=1"
         env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
 
-    with tempfile.TemporaryDirectory(prefix="agentlang-bench-host-") as temp:
+    with tempfile.TemporaryDirectory(prefix="zorn-bench-host-") as temp:
         temp = Path(temp)
-        bundle = temp / "owned.albundle"
-        run([args.agentlang, "--json", "build", HERE / "owned_state.al", "-o", bundle])
+        bundle = temp / "owned.zornbundle"
+        run([args.zorn, "--json", "build", HERE / "owned_state.zorn", "-o", bundle])
         cell = temp / "owned.so"
         run(cc + flags + ["-fPIC", "-shared", "-fvisibility=hidden", "-fno-strict-aliasing",
                           "-ffp-contract=off", bundle / "generated.c", "-o", cell])

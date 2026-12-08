@@ -1,7 +1,7 @@
 #define _GNU_SOURCE
-#include "agentlang_platform.h"
-#include "agentlang_reflect.h"
-#include "agentlang_unit.h"
+#include "zorn_platform.h"
+#include "zorn_reflect.h"
+#include "zorn_unit.h"
 #include "fixtures/unit_fixture.h"
 
 #include <dirent.h>
@@ -16,7 +16,7 @@
     fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond); abort(); \
 } } while (0)
 #define EXPECT(r, cond) do { if (!(cond)) { \
-    fprintf(stderr, "%s:%d: %s\n%s\n", __FILE__, __LINE__, #cond, al_json_data(&(r)->json)); abort(); \
+    fprintf(stderr, "%s:%d: %s\n%s\n", __FILE__, __LINE__, #cond, zorn_json_data(&(r)->json)); abort(); \
 } } while (0)
 
 static const char *build;
@@ -30,42 +30,42 @@ static const char *fixture(const char *name)
 }
 
 typedef struct {
-    al_json_t json;
-    al_json_doc_t doc;
+    zorn_json_t json;
+    zorn_json_doc_t doc;
 } reply_t;
 
-static reply_t call(al_host_t *h, const char *method, const char *params)
+static reply_t call(zorn_host_t *h, const char *method, const char *params)
 {
     char req[2048];
     int n = snprintf(req, sizeof(req), "{\"v\":1,\"id\":\"test\",\"method\":\"%s\",\"params\":%s}", method, params);
-    al_json_doc_t doc = {0};
-    CHECK(n > 0 && (size_t)n < sizeof(req) && al_json_parse(&doc, req, (size_t)n, NULL));
+    zorn_json_doc_t doc = {0};
+    CHECK(n > 0 && (size_t)n < sizeof(req) && zorn_json_parse(&doc, req, (size_t)n, NULL));
     reply_t r = {0};
-    al_host_request(h, &doc, al_json_root(&doc), &r.json);
-    al_json_doc_destroy(&doc);
-    CHECK(al_json_data(&r.json));
-    CHECK(al_json_parse(&r.doc, al_json_data(&r.json), al_json_size(&r.json), NULL));
+    zorn_host_request(h, &doc, zorn_json_root(&doc), &r.json);
+    zorn_json_doc_destroy(&doc);
+    CHECK(zorn_json_data(&r.json));
+    CHECK(zorn_json_parse(&r.doc, zorn_json_data(&r.json), zorn_json_size(&r.json), NULL));
     return r;
 }
 
 static void drop(reply_t *r)
 {
-    al_json_doc_destroy(&r->doc);
-    al_json_destroy(&r->json);
+    zorn_json_doc_destroy(&r->doc);
+    zorn_json_destroy(&r->json);
 }
 
-static const al_json_value_t *at(const reply_t *r, const char *path)
+static const zorn_json_value_t *at(const reply_t *r, const char *path)
 {
-    const al_json_value_t *v = al_json_root(&r->doc);
+    const zorn_json_value_t *v = zorn_json_root(&r->doc);
     for (const char *p = path; v && *p;) {
         size_t n = strcspn(p, ".");
-        if (al_json_kind(v) == AL_JSON_ARRAY) {
+        if (zorn_json_kind(v) == ZORN_JSON_ARRAY) {
             size_t index = strtoul(p, NULL, 10);
-            const al_json_value_t *child = al_json_first(v);
-            while (child && index--) child = al_json_next(v, child);
+            const zorn_json_value_t *child = zorn_json_first(v);
+            while (child && index--) child = zorn_json_next(v, child);
             v = child;
         } else {
-            v = al_json_get_n(&r->doc, v, p, n);
+            v = zorn_json_get_n(&r->doc, v, p, n);
         }
         p += n + (p[n] == '.');
     }
@@ -74,35 +74,35 @@ static const al_json_value_t *at(const reply_t *r, const char *path)
 
 static bool text_is(const reply_t *r, const char *path, const char *want)
 {
-    const char *s = al_json_get_string(&r->doc, at(r, path), NULL);
+    const char *s = zorn_json_get_string(&r->doc, at(r, path), NULL);
     return s && strcmp(s, want) == 0;
 }
 
 static bool flag(const reply_t *r, const char *path)
 {
     bool result;
-    EXPECT(r, al_json_get_bool(at(r, path), &result));
+    EXPECT(r, zorn_json_get_bool(at(r, path), &result));
     return result;
 }
 
 static uint64_t unum(const reply_t *r, const char *path)
 {
     uint64_t result;
-    EXPECT(r, al_json_get_u64(at(r, path), &result));
+    EXPECT(r, zorn_json_get_u64(at(r, path), &result));
     return result;
 }
 
 static int64_t sint(const reply_t *r, const char *path)
 {
     int64_t result;
-    EXPECT(r, al_json_get_i64(at(r, path), &result));
+    EXPECT(r, zorn_json_get_i64(at(r, path), &result));
     return result;
 }
 
 static double real(const reply_t *r, const char *path)
 {
     double result;
-    EXPECT(r, al_json_get_f64(at(r, path), &result));
+    EXPECT(r, zorn_json_get_f64(at(r, path), &result));
     return result;
 }
 
@@ -112,7 +112,7 @@ static void error_is(const reply_t *r, const char *code)
 }
 
 typedef struct {
-    al_host_t *host;
+    zorn_host_t *host;
     char dir[64];
     unsigned logs, exec_entries;
 } test_host_t;
@@ -130,7 +130,7 @@ static int count_mapping(struct dl_phdr_info *info, size_t size, void *arg)
 
 static void images(const test_host_t *t, size_t expected)
 {
-    if (t->host) CHECK(al_host_images_loaded(t->host) == expected);
+    if (t->host) CHECK(zorn_host_images_loaded(t->host) == expected);
     DIR *dir = opendir(t->dir);
     CHECK(dir);
     size_t files = 0;
@@ -148,7 +148,7 @@ static reply_t unit(test_host_t *t, const char *method, const char *name, const 
     int n = snprintf(params, sizeof(params), "{\"so_path\":\"%s\",\"base_ir_hash\":\"%s\"%s}",
                      fixture(name), base, extras);
     CHECK(n > 0 && (size_t)n < sizeof(params));
-    size_t before = al_host_images_loaded(t->host);
+    size_t before = zorn_host_images_loaded(t->host);
     reply_t r = call(t->host, method, params);
     images(t, before);
     return r;
@@ -161,11 +161,11 @@ static void log_message(void *user, const char *bytes, size_t len)
     t->logs++;
 }
 
-static void notify(void *user, al_host_t *host, const al_host_event_t *event)
+static void notify(void *user, zorn_host_t *host, const zorn_host_event_t *event)
 {
     test_host_t *t = user;
-    if (event->kind != AL_HOST_EV_HISTORY || strcmp(event->entry->kind, "exec")) return;
-    CHECK(event->entry->has_gen && event->entry->gen == al_host_generation(host));
+    if (event->kind != ZORN_HOST_EV_HISTORY || strcmp(event->entry->kind, "exec")) return;
+    CHECK(event->entry->has_gen && event->entry->gen == zorn_host_generation(host));
     CHECK(strcmp(event->entry->status, "applied") == 0 && event->entry->source);
     CHECK(strcmp(event->entry->source, UNIT_EXEC_SOURCE) == 0 ||
           strcmp(event->entry->source, UNIT_REPAIR_SOURCE) == 0);
@@ -174,32 +174,32 @@ static void notify(void *user, al_host_t *host, const al_host_event_t *event)
 
 static void start(test_host_t *t, const char *name, size_t quota)
 {
-    strcpy(t->dir, "/tmp/al-unit-XXXXXX");
+    strcpy(t->dir, "/tmp/zorn-unit-XXXXXX");
     CHECK(mkdtemp(t->dir));
-    al_host_config_t cfg;
-    al_host_config_init(&cfg);
+    zorn_host_config_t cfg;
+    zorn_host_config_init(&cfg);
     cfg.gen_dir = t->dir;
     cfg.so_path = fixture(name);
     cfg.mem_limit = quota;
-    const al_host_observer_t observer = {.on_event = notify, .user = t};
-    CHECK(al_host_config_add_observer(&cfg, &observer));
-    al_platform_set_log_sink(log_message, t);
-    al_json_t json = {0};
-    t->host = al_host_create(&cfg, &json);
-    if (!t->host) fprintf(stderr, "host creation failed: %s\n", al_json_data(&json));
+    const zorn_host_observer_t observer = {.on_event = notify, .user = t};
+    CHECK(zorn_host_config_add_observer(&cfg, &observer));
+    zorn_platform_set_log_sink(log_message, t);
+    zorn_json_t json = {0};
+    t->host = zorn_host_create(&cfg, &json);
+    if (!t->host) fprintf(stderr, "host creation failed: %s\n", zorn_json_data(&json));
     CHECK(t->host);
-    al_json_destroy(&json);
-    al_host_error_t err;
-    al_host_error_init(&err);
-    CHECK(al_ext_unit.post_create(t->host, &err));
+    zorn_json_destroy(&json);
+    zorn_host_error_t err;
+    zorn_host_error_init(&err);
+    CHECK(zorn_ext_unit.post_create(t->host, &err));
     images(t, 1);
 }
 
 static void stop(test_host_t *t)
 {
-    al_host_destroy(t->host);
+    zorn_host_destroy(t->host);
     t->host = NULL;
-    al_platform_set_log_sink(NULL, NULL);
+    zorn_platform_set_log_sink(NULL, NULL);
     images(t, 0);
     CHECK(rmdir(t->dir) == 0);
 }
@@ -219,15 +219,15 @@ static void patch(test_host_t *t, const char *name, const char *ir, const char *
 
 static const unit_state_t *live(const test_host_t *t)
 {
-    return al_host_live_state(t->host);
+    return zorn_host_live_state(t->host);
 }
 
 static void step(test_host_t *t, int64_t want)
 {
-    uint64_t tick = al_host_tick_count(t->host);
-    al_host_tick(t->host);
-    CHECK(al_host_status(t->host) == AL_HOST_RUNNING && live(t)->amount == want);
-    CHECK(al_host_tick_count(t->host) == tick + 1);
+    uint64_t tick = zorn_host_tick_count(t->host);
+    zorn_host_tick(t->host);
+    CHECK(zorn_host_status(t->host) == ZORN_HOST_RUNNING && live(t)->amount == want);
+    CHECK(zorn_host_tick_count(t->host) == tick + 1);
 }
 
 typedef struct {
@@ -248,12 +248,12 @@ static state_copy_t save(const test_host_t *t)
     CHECK(s->items.cap <= 16 && s->items.stride == sizeof(c.slots[0]));
     memcpy(c.slots, s->items.slots, s->items.cap * sizeof(c.slots[0]));
     memcpy(c.gens, s->items.gens, s->items.cap * sizeof(c.gens[0]));
-    c.bytes = al_domain_bytes(al_host_live_domain(t->host));
-    c.blocks = al_domain_count(al_host_live_domain(t->host));
-    (void)al_host_history(t->host, &c.history);
-    c.tick = al_host_tick_count(t->host);
-    c.status = al_host_status(t->host);
-    c.dirty = al_host_dirty_since_parent(t->host);
+    c.bytes = zorn_domain_bytes(zorn_host_live_domain(t->host));
+    c.blocks = zorn_domain_count(zorn_host_live_domain(t->host));
+    (void)zorn_host_history(t->host, &c.history);
+    c.tick = zorn_host_tick_count(t->host);
+    c.status = zorn_host_status(t->host);
+    c.dirty = zorn_host_dirty_since_parent(t->host);
     return c;
 }
 
@@ -266,12 +266,12 @@ static void unchanged(const test_host_t *t, state_copy_t c)
     CHECK(memcmp(&c.root, s, sizeof(*s)) == 0);
     CHECK(memcmp(c.slots, s->items.slots, s->items.cap * sizeof(c.slots[0])) == 0);
     CHECK(memcmp(c.gens, s->items.gens, s->items.cap * sizeof(c.gens[0])) == 0);
-    CHECK(al_domain_bytes(al_host_live_domain(t->host)) == c.bytes);
-    CHECK(al_domain_count(al_host_live_domain(t->host)) == c.blocks);
-    CHECK(al_host_tick_count(t->host) == c.tick && al_host_status(t->host) == c.status);
-    CHECK(al_host_dirty_since_parent(t->host) == c.dirty && al_host_generation(t->host) == 2);
+    CHECK(zorn_domain_bytes(zorn_host_live_domain(t->host)) == c.bytes);
+    CHECK(zorn_domain_count(zorn_host_live_domain(t->host)) == c.blocks);
+    CHECK(zorn_host_tick_count(t->host) == c.tick && zorn_host_status(t->host) == c.status);
+    CHECK(zorn_host_dirty_since_parent(t->host) == c.dirty && zorn_host_generation(t->host) == 2);
     size_t history;
-    (void)al_host_history(t->host, &history);
+    (void)zorn_host_history(t->host, &history);
     CHECK(history == c.history);
 }
 
@@ -293,7 +293,7 @@ static void typed_eval(test_host_t *t, int64_t amount)
     EXPECT(&r, unum(&r, "result.value.a.64") == 45 && unum(&r, "result.value.b.64") == 67);
     EXPECT(&r, !at(&r, "result.value.a.65") && !at(&r, "result.value.b.65"));
     EXPECT(&r, sint(&r, "result.value.some.some") == amount);
-    EXPECT(&r, al_json_kind(at(&r, "result.value.none")) == AL_JSON_NULL);
+    EXPECT(&r, zorn_json_kind(at(&r, "result.value.none")) == ZORN_JSON_NULL);
     EXPECT(&r, unum(&r, "result.value.handle.index") == 0 && unum(&r, "result.value.handle.gen") == 1);
     drop(&r);
     unchanged(t, before);
@@ -406,8 +406,8 @@ static void test_units(void)
     test_host_t t = {0};
     start(&t, "unit_cell", 0);
     patch(&t, "unit_cell_next", UNIT_IR2, UNIT_IR1);
-    CHECK(!al_host_dirty_since_parent(t.host));
-    size_t snapshot_bytes = al_domain_bytes(al_host_live_domain(t.host));
+    CHECK(!zorn_host_dirty_since_parent(t.host));
+    size_t snapshot_bytes = zorn_domain_bytes(zorn_host_live_domain(t.host));
     gates(&t);
 
     /* Each unit uses a different import table from the ordinary step/invariant code. */
@@ -435,21 +435,21 @@ static void test_units(void)
     EXPECT(&r, text_is(&r, "result.type", "usize") && text_is(&r, "result.type_hash", H64("bd000019")));
     drop(&r);
     CHECK(t.logs == 4 && t.exec_entries == 1 && live(&t)->amount == 16);
-    const al_arena_t *a = &live(&t)->items;
-    CHECK(a->cap == 16 && a->len == 9 && a->free_head == AL_ARENA_NIL);
-    CHECK(a->gens[1] == 3 && a->gens[2] == 3 && *(const int64_t *)al_arena_slot(a, 0) == 77);
-    CHECK(al_domain_count(al_host_live_domain(t.host)) == 3);
-    CHECK(al_domain_bytes(al_host_live_domain(t.host)) == sizeof(unit_state_t) + 16 * (8 + 4));
+    const zorn_arena_t *a = &live(&t)->items;
+    CHECK(a->cap == 16 && a->len == 9 && a->free_head == ZORN_ARENA_NIL);
+    CHECK(a->gens[1] == 3 && a->gens[2] == 3 && *(const int64_t *)zorn_arena_slot(a, 0) == 77);
+    CHECK(zorn_domain_count(zorn_host_live_domain(t.host)) == 3);
+    CHECK(zorn_domain_bytes(zorn_host_live_domain(t.host)) == sizeof(unit_state_t) + 16 * (8 + 4));
     step(&t, 17);
-    al_host_tick(t.host);
-    CHECK(al_host_status(t.host) == AL_HOST_PARKED);
+    zorn_host_tick(t.host);
+    CHECK(zorn_host_status(t.host) == ZORN_HOST_PARKED);
 
     fault(&t, false, "E_EVAL_TRAP", "TRAP_ASSERT", false);
     fault(&t, true, "E_EXEC_TRAP", "TRAP_ASSERT", false);
     r = unit(&t, "exec", "unit_repair", UNIT_IR2, "");
-    EXPECT(&r, flag(&r, "ok") && al_json_kind(at(&r, "result")) == AL_JSON_OBJECT && !al_json_first(at(&r, "result")));
+    EXPECT(&r, flag(&r, "ok") && zorn_json_kind(at(&r, "result")) == ZORN_JSON_OBJECT && !zorn_json_first(at(&r, "result")));
     drop(&r);
-    CHECK(t.logs == 5 && t.exec_entries == 2 && al_host_status(t.host) == AL_HOST_PARKED);
+    CHECK(t.logs == 5 && t.exec_entries == 2 && zorn_host_status(t.host) == ZORN_HOST_PARKED);
     typed_eval(&t, 3);
     r = call(t.host, "inspect", "{\"brief\":true}");
     EXPECT(&r, text_is(&r, "result.last_fault.function", "unit_cell.step"));
@@ -471,8 +471,8 @@ static void test_units(void)
     r = call(t.host, "rollback", "{\"generation\":1,\"mode\":\"snapshot\",\"probation_ticks\":0}");
     EXPECT(&r, flag(&r, "ok") && unum(&r, "result.new_gen") == 3);
     drop(&r);
-    CHECK(al_host_tick_count(t.host) == 0 && live(&t)->amount == 4 && live(&t)->items.len == 2);
-    CHECK(live(&t)->items.gens[1] == 2 && *(const int64_t *)al_arena_slot(&live(&t)->items, 0) == 11);
+    CHECK(zorn_host_tick_count(t.host) == 0 && live(&t)->amount == 4 && live(&t)->items.len == 2);
+    CHECK(live(&t)->items.gens[1] == 2 && *(const int64_t *)zorn_arena_slot(&live(&t)->items, 0) == 11);
     images(&t, 2);
     stop(&t);
 }
@@ -511,20 +511,20 @@ static void test_quota(void)
     start(&t, "unit_cell", sizeof(unit_result_t) + 112);
     step(&t, 5);
     patch(&t, "unit_cell_next", UNIT_IR2, UNIT_IR1);
-    CHECK(!al_host_dirty_since_parent(t.host));
-    const al_cell_descriptor_t *d = al_host_active_descriptor(t.host);
-    al_domain_t *domain = al_domain_create(0);
-    unit_state_t *state = domain ? al_domain_alloc(domain, sizeof(*state), _Alignof(unit_state_t)) : NULL;
-    CHECK(state && al_reflect_clone(d->types, d->state_type, live(&t), state, domain));
-    al_host_error_t err;
-    al_host_error_init(&err);
-    CHECK(al_host_replace_state(t.host, state, domain, &err));
+    CHECK(!zorn_host_dirty_since_parent(t.host));
+    const zorn_cell_descriptor_t *d = zorn_host_active_descriptor(t.host);
+    zorn_domain_t *domain = zorn_domain_create(0);
+    unit_state_t *state = domain ? zorn_domain_alloc(domain, sizeof(*state), _Alignof(unit_state_t)) : NULL;
+    CHECK(state && zorn_reflect_clone(d->types, d->state_type, live(&t), state, domain));
+    zorn_host_error_t err;
+    zorn_host_error_init(&err);
+    CHECK(zorn_host_replace_state(t.host, state, domain, &err));
     fault(&t, false, "E_EVAL_TRAP", "TRAP_OOM", false);
     fault(&t, true, "E_EXEC_TRAP", "TRAP_ASSERT", false);
     reply_t r = unit(&t, "exec", "unit_repair", UNIT_IR2, "");
     EXPECT(&r, flag(&r, "ok"));
     drop(&r);
-    CHECK(al_host_dirty_since_parent(t.host) && t.exec_entries == 1);
+    CHECK(zorn_host_dirty_since_parent(t.host) && t.exec_entries == 1);
     step(&t, 4);
     stop(&t);
 }
@@ -593,8 +593,8 @@ static void *run(void *arg)
 
 int main(void)
 {
-    build = getenv("AGENTLANG_BUILD_DIR");
+    build = getenv("ZORN_BUILD_DIR");
     if (!build) build = "build";
-    CHECK(al_host_run_cell_thread(0, run, NULL, NULL) == 0);
+    CHECK(zorn_host_run_cell_thread(0, run, NULL, NULL) == 0);
     return 0;
 }

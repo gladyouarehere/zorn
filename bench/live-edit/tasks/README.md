@@ -22,7 +22,7 @@ rows. Requirements match the [Grid Runner smoke workload](../PROTOCOL.md#grid-ru
 ## Scenes and held-out seeds
 
 [`grid_scenes.py`](grid_scenes.py) turns a seed into one variant of
-`examples/grid-runner/game.al`. Each variant renames the cell, types, fields, enum
+`examples/grid-runner/game.zorn`. Each variant renames the cell, types, fields, enum
 variants and functions. Its divider column, pickup columns and colours are
 different, and comments are removed because the canonical source keeps them. Every
 variant has a wall/pickup lookalike, so a colour-only resolver cannot tell the two
@@ -67,8 +67,8 @@ reaches the trial only through the harness broker, which allows brief `inspect`,
 follows program facts. The classifying entry shows which function chose the pixel's
 colour. That function's branch for the picked role names the appearance member. The
 state type's only field of that type holds the live value. The platform imports
-`al_window_next` and `al_sound_write` lead to the movement bound and the PCM
-buffer. Indexed rows read these facts through `agentlang query`, pinned to the
+`zorn_window_next` and `zorn_sound_write` lead to the movement bound and the PCM
+buffer. Indexed rows read these facts through `zorn query`, pinned to the
 observed IR hash. The baseline row reads the complete canonical source once and
 searches it.
 

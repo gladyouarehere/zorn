@@ -1,5 +1,5 @@
 {
-  "agentlang_ir_hash": "f5a16a92d68c64df801d4679400ed90e4865179731cdbb3948ef23e0ebb292ff",
+  "zorn_ir_hash": "f5a16a92d68c64df801d4679400ed90e4865179731cdbb3948ef23e0ebb292ff",
   "conditions": {
     "cpu_affinity": [
       15
@@ -37,7 +37,7 @@
     "fanin_size": 64,
     "fanin_warmup": 5000,
     "implementations": [
-      "agentlang",
+      "zorn",
       "C",
       "Rust",
       "Go",
@@ -149,7 +149,7 @@
         "value": 4
       }
     },
-    "agentlang": {
+    "zorn": {
       "ping": [
         "cell_name",
         "pid",
@@ -3506,7 +3506,7 @@
         }
       }
     },
-    "agentlang": {
+    "zorn": {
       "fanin": {
         "16": {
           "connections": 16,
@@ -4312,20 +4312,20 @@
       }
     }
   },
-  "schema": "agentlang.sysio/v1",
+  "schema": "zorn.sysio/v1",
   "source_sha256": {
     "bench/cross-language/sysio/README.md": "5607d827cb45e96d3bcd5afff702b3e72f70b87947dcc2d48ae14908bd8616dd",
     "bench/cross-language/sysio/SysIo.java": "55b242697bf4f9fc2d7df149056bd35f2badd3af9c9ee7fceeb264da154248ed",
     "bench/cross-language/sysio/child.c": "13fef24b66844880750ae00c5c14ca52388a4a88aab6e36b0072202b95b9295b",
     "bench/cross-language/sysio/driver.c": "e61051ce446d4af65cff9a5ff4c6d204007b6824dc986ac5a026fd256909875b",
-    "bench/cross-language/sysio/sysio.al": "b6f066082c4ae685f7cea0ebb3bc8fb6cfb7fc35b46f721bc8d8ba881eb99218",
+    "bench/cross-language/sysio/sysio.zorn": "b6f066082c4ae685f7cea0ebb3bc8fb6cfb7fc35b46f721bc8d8ba881eb99218",
     "bench/cross-language/sysio/sysio.c": "607d349cad5d94dfa05d3de0af0189b4a1a3d2584aec49ca241f25f0df9e3adc",
     "bench/cross-language/sysio/sysio.go": "b025a60f0707cac94e3d127d62fd17d0ad58b182bfa93801a3d2d5cdf943ec93",
     "bench/cross-language/sysio/sysio.py": "34e352c414d7ade795d6af9003e73cfdc73114d01dad18acc5897e9e4e26051a",
     "bench/cross-language/sysio/sysio.rs": "3c5b59ab6ec66f487660da2ebe2d47786c3753c01b17bb1d2c50e4f5c62d33f4",
     "bench/cross-language/sysio_bench.py": "949d2bdddf1b7f2fc959485859d5f4091bbd0a27e7829dc830d410902898e106",
     "bench/docker/Dockerfile": "47260857ab628f90464dfd65da236de437bebd4f297de6e6699f018fd0bfb762",
-    "runtime/tools/agentlang_process.c": "51d1aa95fc94f40b42c1e817cbfe4880da8075f2b36adf99c29118f70e48ca1d"
+    "runtime/tools/zorn_process.c": "51d1aa95fc94f40b42c1e817cbfe4880da8075f2b36adf99c29118f70e48ca1d"
   },
   "started_utc": "2026-12-07T16:04:52.330653+00:00",
   "toolchains": {

@@ -6,17 +6,17 @@
 #
 # Each case prints one machine-readable line `{"case": NAME, ...}` on stdout.
 #
-#   session_text    the existing counter runs; `agentlang repl counter counter.al` reads its lines
+#   session_text    the existing counter runs; `zorn repl counter counter.zorn` reads its lines
 #                   from a pipe the test keeps open. It inspects state, evaluates expressions,
-#                   steps the cell; the test edits a function in counter.al (and adds an entry)
+#                   steps the cell; the test edits a function in counter.zorn (and adds an entry)
 #                   while the session waits, `:apply` commits it against the session base, the
 #                   count is retained (not reset by init), `:call` uses the new entry and a tick
 #                   uses the new step. An invalid expression shows its diagnostic with excerpt;
 #                   the corrected one answers, and `:quit` ends the session with exit 0 while the
 #                   process keeps running the edited code
-#   stale_base      a session without a program writes the live source with `:source mine.al`;
+#   stale_base      a session without a program writes the live source with `:source mine.zorn`;
 #                   another writer then changes the program. The session's `:apply` of its edit
-#                   is E_PATCH_STALE_BASE and changes nothing; `:source mine.al` rebases, the
+#                   is E_PATCH_STALE_BASE and changes nothing; `:source mine.zorn` rebases, the
 #                   re-made edit commits and the other writer's entry is still there
 #   session_json    --json: exactly one envelope whose entries are the per-line envelopes (the
 #                   failed eval with its <eval> span, the corrected eval, a call, an unknown
@@ -28,7 +28,7 @@
 e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
+case $ZORN in /*) ;; *) ZORN=$root/$ZORN ;; esac
 
 result() {
     name=$1
@@ -72,7 +72,7 @@ wait_for() {
     done
 }
 
-# session_open NAME ARGS...: starts `agentlang repl ARGS` in $work with stdin from a pipe the test
+# session_open NAME ARGS...: starts `zorn repl ARGS` in $work with stdin from a pipe the test
 # writes with `say`; stdout and stderr go to $E2E_TMP/NAME.out and .err.
 session_open() {
     S_OUT=$E2E_TMP/$1.out
@@ -80,7 +80,7 @@ session_open() {
     fifo=$E2E_TMP/$1.in
     shift
     mkfifo "$fifo" || e2e_fail "mkfifo"
-    (cd "$work" && exec timeout 120 "$AGENTLANG" repl "$@" <"$fifo" >"$S_OUT" 2>"$S_ERR") &
+    (cd "$work" && exec timeout 120 "$ZORN" repl "$@" <"$fifo" >"$S_OUT" 2>"$S_ERR") &
     S_PID=$!
     exec 3>"$fifo"
 }
@@ -96,19 +96,19 @@ session_close() {
 
 work=$E2E_TMP/work
 mkdir "$work"
-cp "$root/examples/counter/counter.al" "$work/counter.al"
-e2e_start "$work/counter.al" --paused
-al inspect counter
+cp "$root/examples/counter/counter.zorn" "$work/counter.zorn"
+e2e_start "$work/counter.zorn" --paused
+zr inspect counter
 assert_exit 0
-base1=$(json_field "$AL_OUT" result.ir_hash)
-type_hash=$(json_field "$AL_OUT" result.state_type_hash)
+base1=$(json_field "$ZORN_OUT" result.ir_hash)
+type_hash=$(json_field "$ZORN_OUT" result.state_type_hash)
 
 # ---- session_text ------------------------------------------------------------------------------
-session_open text counter counter.al
-wait_for "$S_ERR" '^agentlang: attached to counter-[0-9]+ \(generation 1, #'"$base1"'\)'
+session_open text counter counter.zorn
+wait_for "$S_ERR" '^zorn: attached to counter-[0-9]+ \(generation 1, #'"$base1"'\)'
 say 'state.count' ':state' 'state.count + 1' '// a comment line is skipped' '' ':tick 2'
 # The author edits a function in their editor and adds an entry while the session waits.
-python3 - "$work/counter.al" <<'PY'
+python3 - "$work/counter.zorn" <<'PY'
 import sys
 path = sys.argv[1]
 text = open(path).read()
@@ -125,10 +125,10 @@ PY
 say ':apply --probation-ticks 0' 'state.count' ':call add 5' ':tick' 'state.cout' 'state.count' ':quit'
 session_close
 [ "$S_RC" -eq 0 ] || e2e_fail "session exited $S_RC: $(cat "$S_ERR")"
-al inspect counter
+zr inspect counter
 assert_exit 0
-assert_field "$AL_OUT" result.generation 2
-base2=$(json_field "$AL_OUT" result.ir_hash)
+assert_field "$ZORN_OUT" result.generation 2
+base2=$(json_field "$ZORN_OUT" result.ir_hash)
 [ "$base2" != "$base1" ] || e2e_fail "the edit did not change the program"
 exact "$S_OUT" "41
 CounterState #$type_hash
@@ -154,35 +154,35 @@ grep -Fqx 'error[E_UNKNOWN_FIELD]: CounterState has no field cout' "$S_ERR" || e
 grep -Fqx '  --> <eval>:1:7' "$S_ERR" || e2e_fail "no location: $(cat "$S_ERR")"
 grep -Fqx '1 | state.cout' "$S_ERR" || e2e_fail "no excerpt: $(cat "$S_ERR")"
 # Leaving the session left the process running the edited code.
-al source counter
+zr source counter
 assert_exit 0
-json_eval "$AL_OUT" '"s.count = s.count + s.step_size * 10;" in v["result"]["text"] and "fn counter.add(" in v["result"]["text"]'
-al state counter
-json_eval "$AL_OUT" 'v["result"]["value"] == {"count": 58, "step_size": 1}'
+json_eval "$ZORN_OUT" '"s.count = s.count + s.step_size * 10;" in v["result"]["text"] and "fn counter.add(" in v["result"]["text"]'
+zr state counter
+json_eval "$ZORN_OUT" 'v["result"]["value"] == {"count": 58, "step_size": 1}'
 result session_text retained_count=43 after_call=48 after_tick=58 generation=2 exit=0
 
 # ---- stale_base --------------------------------------------------------------------------------
 session_open stale counter
-wait_for "$S_ERR" '^agentlang: attached to counter-'
-say ':source mine.al'
-wait_for "$S_OUT" '^wrote the running source \(#'"$base2"'\) to mine\.al'
-cmp -s "$work/mine.al" "$work/counter.al" || e2e_fail ":source did not write the running program"
+wait_for "$S_ERR" '^zorn: attached to counter-'
+say ':source mine.zorn'
+wait_for "$S_OUT" '^wrote the running source \(#'"$base2"'\) to mine\.zorn'
+cmp -s "$work/mine.zorn" "$work/counter.zorn" || e2e_fail ":source did not write the running program"
 # Another writer changes the program after the session read it.
-cp "$work/counter.al" "$work/other.al"
-cat >>"$work/other.al" <<'AL'
+cp "$work/counter.zorn" "$work/other.zorn"
+cat >>"$work/other.zorn" <<'ZORN'
 
 fn counter.get(in s: CounterState) -> i64 {
     return s.count;
 }
-AL
-al apply counter "$work/other.al" --base "$base2" --probation-ticks 0
+ZORN
+zr apply counter "$work/other.zorn" --base "$base2" --probation-ticks 0
 assert_exit 0
-base3=$(json_field "$AL_OUT" result.ir_hash)
-sed 's/s.step_size \* 10;/s.step_size * 100;/' "$work/mine.al" >"$E2E_TMP/mine.al" && cat "$E2E_TMP/mine.al" >"$work/mine.al"
-say ':apply --probation-ticks 0' ':source mine.al'
+base3=$(json_field "$ZORN_OUT" result.ir_hash)
+sed 's/s.step_size \* 10;/s.step_size * 100;/' "$work/mine.zorn" >"$E2E_TMP/mine.zorn" && cat "$E2E_TMP/mine.zorn" >"$work/mine.zorn"
+say ':apply --probation-ticks 0' ':source mine.zorn'
 wait_for "$S_OUT" '^wrote the running source \(#'"$base3"'\)'
-grep -q 'fn counter.get(' "$work/mine.al" || e2e_fail "the rebased file lacks the other writer's entry"
-sed 's/s.step_size \* 10;/s.step_size * 100;/' "$work/mine.al" >"$E2E_TMP/mine.al" && cat "$E2E_TMP/mine.al" >"$work/mine.al"
+grep -q 'fn counter.get(' "$work/mine.zorn" || e2e_fail "the rebased file lacks the other writer's entry"
+sed 's/s.step_size \* 10;/s.step_size * 100;/' "$work/mine.zorn" >"$E2E_TMP/mine.zorn" && cat "$E2E_TMP/mine.zorn" >"$work/mine.zorn"
 say ':apply --probation-ticks 0' ':call get' ':quit'
 session_close
 [ "$S_RC" -eq 0 ] || e2e_fail "session exited $S_RC: $(cat "$S_ERR")"
@@ -191,13 +191,13 @@ grep -q '^error\[E_PATCH_STALE_BASE\]' "$S_ERR" || e2e_fail "no stale-base refus
 [ "$(grep -c '^committed generation' "$S_OUT")" -eq 1 ] || e2e_fail "commits: $(cat "$S_OUT")"
 grep -q '^committed generation 4 (from 3): #'"$base3"' → ' "$S_OUT" || e2e_fail "commit: $(cat "$S_OUT")"
 [ "$(tail -n 1 "$S_OUT")" = 58 ] || e2e_fail ":call get after the rebased edit: $(cat "$S_OUT")"
-al source counter
-json_eval "$AL_OUT" '"s.step_size * 100;" in v["result"]["text"] and "fn counter.get(" in v["result"]["text"]'
+zr source counter
+json_eval "$ZORN_OUT" '"s.step_size * 100;" in v["result"]["text"] and "fn counter.get(" in v["result"]["text"]'
 result stale_base refused='"E_PATCH_STALE_BASE"' rebased=true other_writer_kept=true
 
 # ---- session_json ------------------------------------------------------------------------------
 (cd "$work" && printf '%s\n' 'state.cout' 'state.count' ':call add 1' ':bogus' ':quit' 'state.count' |
-    timeout 60 "$AGENTLANG" --json repl counter >"$E2E_TMP/json.out" 2>"$E2E_TMP/json.err")
+    timeout 60 "$ZORN" --json repl counter >"$E2E_TMP/json.out" 2>"$E2E_TMP/json.err")
 rc=$?
 [ "$rc" -eq 0 ] || e2e_fail "--json session exited $rc: $(cat "$E2E_TMP/json.out" "$E2E_TMP/json.err")"
 [ "$(wc -l <"$E2E_TMP/json.out")" -eq 1 ] || e2e_fail "stdout is not one envelope: $(cat "$E2E_TMP/json.out")"
@@ -211,18 +211,18 @@ json_eval "$ENV" '[(d["code"], d["span"]["file"], d["span"]["line"], d["span"]["
 json_eval "$ENV" 'v["result"]["entries"][1]["result"]["value"] == 58 and v["result"]["entries"][1]["result"]["type"] == "i64"'
 json_eval "$ENV" 'v["result"]["entries"][2]["result"]["value"] == 59'
 json_eval "$ENV" 'v["result"]["entries"][3]["error"]["code"] == "E_USAGE"'
-al state counter --path count
-json_eval "$AL_OUT" 'v["result"]["value"] == 59'
+zr state counter --path count
+json_eval "$ZORN_OUT" 'v["result"]["value"] == 59'
 result session_json envelopes=1 lines=5 failed=2 after_quit_ran=false
 
 # ---- attach_refused ----------------------------------------------------------------------------
-al repl counter "$root/examples/counter/counter.al"
-[ "$AL_RC" -eq 1 ] || e2e_fail "a stale program attached (exit $AL_RC): $AL_OUT"
-json_eval "$AL_OUT" 'v["ok"] is False and v["command"] == "repl" and v["error"]["code"] == "E_PATCH_STALE_BASE"'
-json_eval "$AL_OUT" 'v["error"]["details"]["expected"] != v["error"]["details"]["actual"] and v["error"]["details"]["program"].endswith("counter.al")'
-al repl no-such-cell </dev/null
+zr repl counter "$root/examples/counter/counter.zorn"
+[ "$ZORN_RC" -eq 1 ] || e2e_fail "a stale program attached (exit $ZORN_RC): $ZORN_OUT"
+json_eval "$ZORN_OUT" 'v["ok"] is False and v["command"] == "repl" and v["error"]["code"] == "E_PATCH_STALE_BASE"'
+json_eval "$ZORN_OUT" 'v["error"]["details"]["expected"] != v["error"]["details"]["actual"] and v["error"]["details"]["program"].endswith("counter.zorn")'
+zr repl no-such-cell </dev/null
 assert_exit 3
-assert_field "$AL_OUT" error.code E_TARGET_NOT_FOUND
+assert_field "$ZORN_OUT" error.code E_TARGET_NOT_FOUND
 e2e_stop counter
 e2e_assert_clean
 result attach_refused stale='"E_PATCH_STALE_BASE"' unknown='"E_TARGET_NOT_FOUND"'

@@ -16,17 +16,17 @@ rt_sources := $(filter-out src/main.c,$(wildcard src/*.c))
 provider := $(BUILD)/providers/event/event.o
 host_provider := $(BUILD)/host/providers/event/event.o
 rt_objects := $(patsubst %.c,$(BUILD)/%.o,$(rt_sources)) $(provider)
-archive := $(BUILD)/libagentlang_rt.a
-host := $(if $(wildcard src/main.c),$(BUILD)/agentlang-host)
+archive := $(BUILD)/libzorn_rt.a
+host := $(if $(wildcard src/main.c),$(BUILD)/zorn-host)
 fixture_host := $(BUILD)/tests/fixture-host
 tool_sources := $(wildcard tools/*.c)
 tools := $(patsubst %.c,$(BUILD)/%,$(tool_sources))
 test_sources := $(wildcard tests/test_*.c)
 tests := $(patsubst %.c,$(BUILD)/%,$(test_sources))
-# test_abi again, against the portable overflow fallback of agentlang_rt.h.
+# test_abi again, against the portable overflow fallback of zorn_rt.h.
 tests += $(if $(filter tests/test_abi.c,$(test_sources)),$(BUILD)/tests/test_abi_portable)
 fixtures := $(patsubst %.c,$(BUILD)/%.so,$(wildcard tests/fixtures/*.c))
-objects := $(rt_objects) $(host:$(BUILD)/agentlang-host=$(BUILD)/src/main.o) \
+objects := $(rt_objects) $(host:$(BUILD)/zorn-host=$(BUILD)/src/main.o) \
            $(patsubst %.c,$(BUILD)/%.o,$(tool_sources) $(test_sources))
 objects += $(addsuffix .o,$(filter %/test_abi_portable,$(tests)))
 objects += $(BUILD)/qualification/profile.o $(BUILD)/qualification/services.o $(BUILD)/tests/fixture-main.o
@@ -37,14 +37,14 @@ objects += $(BUILD)/qualification/profile.o $(BUILD)/qualification/services.o $(
 loop_patterns := $(shell $(CC) -Werror -fno-tree-loop-distribute-patterns -x c -c -o /dev/null /dev/null \
                    2>/dev/null && echo -fno-tree-loop-distribute-patterns)
 $(BUILD)/qualification/services.o: object_cflags := -ffreestanding -fno-builtin -fno-stack-protector $(loop_patterns) \
-                                                    $(if $(SANITIZE),-fno-sanitize=all -DAL_SANITIZED_SERVICES)
+                                                    $(if $(SANITIZE),-fno-sanitize=all -DZORN_SANITIZED_SERVICES)
 host_services := $(BUILD)/qualification/services.o
 host_exports := -Wl,--dynamic-list=qualification/exports.list
-profile := $(if $(host),$(BUILD)/agentlang-host.profile)
+profile := $(if $(host),$(BUILD)/zorn-host.profile)
 
 # A sanitizer host links its own copy of the runtime, compiled with
-# AL_SANITIZED_SERVICES: the native-service closure stays uninstrumented and does
-# not enter the sanitizer runtime (include/agentlang_native.h), so check.py can
+# ZORN_SANITIZED_SERVICES: the native-service closure stays uninstrumented and does
+# not enter the sanitizer runtime (include/zorn_native.h), so check.py can
 # bound it. Everything else in it is instrumented, and the tests keep linking
 # the fully instrumented archive. A release host links the archive itself.
 host_rt := $(if $(SANITIZE),$(patsubst %.c,$(BUILD)/host/%.o,$(rt_sources)) $(host_provider),$(archive))
@@ -58,7 +58,7 @@ fuzz_targets := $(patsubst fuzz/fuzz_%.c,%,$(wildcard fuzz/fuzz_*.c))
 fuzz_replay := $(addprefix $(BUILD)/fuzz/replay-,$(fuzz_targets))
 fuzz_libfuzzer := $(addprefix $(BUILD)/fuzz/libfuzzer-,$(fuzz_targets))
 fuzz_gen := $(if $(wildcard fuzz/gen_corpus.c),$(BUILD)/fuzz/gen_corpus)
-fuzz_generated := alstate reflect
+fuzz_generated := zornstate reflect
 objects += $(patsubst %.c,$(BUILD)/%.o,$(wildcard fuzz/*.c)) $(BUILD)/fuzz/fuzz_rpc-strict.o
 FUZZ_CC ?= clang
 FUZZ_SECONDS ?= 60
@@ -82,19 +82,19 @@ fuzz_replay_corpus = set -e; for t in $(fuzz_targets); do \
 all: $(archive) $(host) $(tools) $(profile)
 
 test: all $(tests) $(fixtures) $(fixture_host) $(fuzz_replay) $(fuzz_gen)
-	@awk 'sub(/^[[:space:]]*#[[:space:]]*include[[:space:]]*/, "") { sub(/>.*/, ">"); if ($$0 !~ /^<(float|stdatomic|stdbool|stddef|stdint)\.h>$$/) { print "abi_header_includes: unexpected " $$0; exit 1 } if (!seen[$$0]++) n++ } END { if (n != 5) { print "abi_header_includes: expected five headers"; exit 1 } }' include/agentlang_rt.h
-	@echo "standalone agentlang_rt.h ($(CC))"; \
-	printf '#include "agentlang_rt.h"\n' | $(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -x c -c -o /dev/null -
+	@awk 'sub(/^[[:space:]]*#[[:space:]]*include[[:space:]]*/, "") { sub(/>.*/, ">"); if ($$0 !~ /^<(float|stdatomic|stdbool|stddef|stdint)\.h>$$/) { print "abi_header_includes: unexpected " $$0; exit 1 } if (!seen[$$0]++) n++ } END { if (n != 5) { print "abi_header_includes: expected five headers"; exit 1 } }' include/zorn_rt.h
+	@echo "standalone zorn_rt.h ($(CC))"; \
+	printf '#include "zorn_rt.h"\n' | $(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -x c -c -o /dev/null -
 	@set -e; \
-	export AGENTLANG_BUILD_DIR='$(abspath $(BUILD))' AGENTLANG_HOST='$(abspath $(host))'; \
-	export AGENTLANG_HOST_QUALIFIED='$(if $(wildcard $(profile)),1,0)'; \
+	export ZORN_BUILD_DIR='$(abspath $(BUILD))' ZORN_HOST='$(abspath $(host))'; \
+	export ZORN_HOST_QUALIFIED='$(if $(wildcard $(profile)),1,0)'; \
 	echo "production host profile: $(if $(wildcard $(profile)),qualified ($(profile)),NOT qualified: the production host refuses cells)"; \
 	for test in $(tests); do echo "$$test"; "$$test"; done
 	@set -e; \
 	actual=$$(mktemp); \
 	trap 'rm -f "$$actual"' EXIT; \
 	"$(BUILD)/tools/print_platform" > "$$actual"; \
-	cmp platform/base.alplatform.json "$$actual"
+	cmp platform/base.zornplatform.json "$$actual"
 	@if command -v python3 >/dev/null 2>&1; then cd qualification && python3 -m unittest -q test_check; fi
 	@$(fuzz_check_corpus)
 	@$(fuzz_replay_corpus)
@@ -173,7 +173,7 @@ $(archive): $(rt_objects) $(wildcard src) Makefile
 # Cell-reachable providers: sqrt must compile to an instruction, not a libm call.
 $(BUILD)/src/platform.o $(BUILD)/host/src/platform.o: object_cflags := -fno-math-errno
 # The sanitizer host's allocator is cell-reachable as a whole, including the
-# inline helpers of agentlang_rt.h it instantiates.
+# inline helpers of zorn_rt.h it instantiates.
 $(BUILD)/host/src/arena.o $(BUILD)/host/src/bytes.o $(BUILD)/host/src/domain.o: object_cflags := -fno-sanitize=all
 # The provider's own Makefile tracks its sources and the runtime headers they
 # include, so it is consulted on every build; its dependency files name paths
@@ -185,16 +185,16 @@ $(provider): Makefile
 		CFLAGS="$(CFLAGS)" CPPFLAGS="$(CPPFLAGS)" SANITIZE="$(SANITIZE)" $(if $(filter Makefile,$?),-B)
 $(host_provider): Makefile
 	$(MAKE) -C ../providers/event BUILD="$(abspath $(BUILD))/host/providers/event" CC="$(CC)" AR="$(AR)" \
-		CFLAGS="$(CFLAGS)" CPPFLAGS="$(CPPFLAGS) -DAL_SANITIZED_SERVICES" SANITIZE="$(SANITIZE)" \
+		CFLAGS="$(CFLAGS)" CPPFLAGS="$(CPPFLAGS) -DZORN_SANITIZED_SERVICES" SANITIZE="$(SANITIZE)" \
 		$(if $(filter Makefile,$?),-B)
 FORCE:
 $(BUILD)/host/%.o: %.c Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -pthread $(SANITIZE) -DAL_SANITIZED_SERVICES $(object_cflags) \
+	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -pthread $(SANITIZE) -DZORN_SANITIZED_SERVICES $(object_cflags) \
 		-MMD -MP -c $< -o $@
 $(BUILD)/tests/test_abi_portable.o: tests/test_abi.c Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -pthread $(SANITIZE) -DAL_FORCE_PORTABLE_OVERFLOW \
+	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -pthread $(SANITIZE) -DZORN_FORCE_PORTABLE_OVERFLOW \
 		-MMD -MP -c $< -o $@
 $(BUILD)/%.o: %.c Makefile
 	@mkdir -p $(@D)
@@ -210,17 +210,17 @@ $(host): $(BUILD)/src/main.o $(host_rt) $(BUILD)/qualification/profile.o $(host_
 ifneq ($(profile),)
 $(profile): $(host) qualification/check.py
 	@$(RM) "$@"
-	@if python3 qualification/check.py --host $(host) --record $@ > $(BUILD)/agentlang-host.evidence.json; then \
-		echo "qualified $(host): $(BUILD)/agentlang-host.evidence.json"; \
+	@if python3 qualification/check.py --host $(host) --record $@ > $(BUILD)/zorn-host.evidence.json; then \
+		echo "qualified $(host): $(BUILD)/zorn-host.evidence.json"; \
 	else \
-		echo "warning: $(host) is NOT qualified; see $(BUILD)/agentlang-host.evidence.json" >&2; \
+		echo "warning: $(host) is NOT qualified; see $(BUILD)/zorn-host.evidence.json" >&2; \
 	fi
 endif
 
 # Native fixture integration tests are not evidence for a shipped profile.
 $(BUILD)/tests/fixture-main.o: src/main.c Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -pthread $(SANITIZE) -DAL_NATIVE_FIXTURE_HOST -MMD -MP -c $< -o $@
+	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -pthread $(SANITIZE) -DZORN_NATIVE_FIXTURE_HOST -MMD -MP -c $< -o $@
 
 $(fixture_host): $(BUILD)/tests/fixture-main.o $(archive)
 	$(CC) $(LDFLAGS) $(SANITIZE) -Wl,-z,now -o $@ $^ $(LDLIBS) $(runtime_libs)
@@ -228,7 +228,7 @@ endif
 
 $(BUILD)/tests/test_guard: private override LDFLAGS += -Wl,--wrap=pthread_mutex_lock
 $(BUILD)/tests/test_host $(BUILD)/tests/test_store: private override LDFLAGS += -Wl,--wrap=realloc -Wl,--wrap=strdup
-$(BUILD)/tests/test_host: private override LDFLAGS += -Wl,--wrap=al_domain_alloc
+$(BUILD)/tests/test_host: private override LDFLAGS += -Wl,--wrap=zorn_domain_alloc
 
 ifneq ($(strip $(tools) $(tests)),)
 $(tools) $(tests): %: %.o $(archive)
@@ -237,18 +237,18 @@ endif
 
 # fuzz_rpc compiles src/rpc.c in and replaces the host (fuzz/fuzz_rpc.c).
 $(BUILD)/fuzz/replay-rpc $(BUILD)/fuzz/replay-rpc-strict $(BUILD)/fuzz/libfuzzer-rpc: private override LDFLAGS += \
-	-Wl,--wrap=al_host_request -Wl,--wrap=al_host_cell_name -Wl,--wrap=al_host_step_started_ns \
-	-Wl,--wrap=al_host_guard -Wl,--wrap=al_guard_request
+	-Wl,--wrap=zorn_host_request -Wl,--wrap=zorn_host_cell_name -Wl,--wrap=zorn_host_step_started_ns \
+	-Wl,--wrap=zorn_host_guard -Wl,--wrap=zorn_guard_request
 $(BUILD)/fuzz/replay-%: $(BUILD)/fuzz/fuzz_%.o $(BUILD)/fuzz/driver.o $(archive)
 	$(CC) $(LDFLAGS) $(SANITIZE) -o $@ $^ $(LDLIBS) $(runtime_libs)
 $(BUILD)/fuzz/libfuzzer-%: $(BUILD)/fuzz/fuzz_%.o $(archive)
 	$(CC) $(LDFLAGS) $(SANITIZE) -fsanitize=fuzzer -o $@ $^ $(LDLIBS) $(runtime_libs)
 # Keep the harness objects that only the pattern rules above name.
 .SECONDARY: $(patsubst %.c,$(BUILD)/%.o,$(wildcard fuzz/fuzz_*.c)) $(BUILD)/fuzz/fuzz_rpc-strict.o
-$(BUILD)/fuzz/%.o: object_cflags := $(if $(fuzz_strict),-DAL_FUZZ_STRICT)
+$(BUILD)/fuzz/%.o: object_cflags := $(if $(fuzz_strict),-DZORN_FUZZ_STRICT)
 $(BUILD)/fuzz/fuzz_rpc-strict.o: fuzz/fuzz_rpc.c Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -pthread $(SANITIZE) -DAL_FUZZ_STRICT \
+	$(CC) $(CPPFLAGS) -Iinclude $(CFLAGS) $(strict_cflags) -pthread $(SANITIZE) -DZORN_FUZZ_STRICT \
 		-MMD -MP -c $< -o $@
 ifneq ($(fuzz_gen),)
 $(fuzz_gen): $(BUILD)/fuzz/gen_corpus.o $(archive)

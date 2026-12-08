@@ -50,23 +50,23 @@ class HttpLoadTests(unittest.TestCase):
 
     def test_all_servers_validate_bodies_counters_modes_and_rejections(self):
         command = [sys.executable, "-IB", str(HERE / "http_load_bench.py"),
-                   "--agentlang", os.environ["AGENTLANG"], "--samples", "8", "--warmup", "2",
+                   "--zorn", os.environ["ZORN"], "--samples", "8", "--warmup", "2",
                    "--levels", "1", "8"]
         report = json.loads(subprocess.check_output(command, text=True))
         self.assertFalse(report["qualifying_request_count"])
         self.assertEqual(set(report["runs"]), set(bench.IMPLEMENTATIONS))
         for name, variants in report["runs"].items():
             with self.subTest(implementation=name):
-                self.assertEqual(set(variants), {"single"} if name == "agentlang" else {"single", "multi"})
+                self.assertEqual(set(variants), {"single"} if name == "zorn" else {"single", "multi"})
                 for sizes in variants.values():
                     for entry in sizes.values():
                         self.assertEqual(set(entry["rejections"]), {"malformed", "oversized"})
                         self.assertIn("close", entry["tiers"])
                         self.assertIn("keep-alive", entry["tiers"])
-                        if name == "agentlang":
+                        if name == "zorn":
                             self.assertIn("unsupported", entry["tiers"]["keep-alive"])
                         for mode, levels in entry["tiers"].items():
-                            if mode == "keep-alive" and name == "agentlang":
+                            if mode == "keep-alive" and name == "zorn":
                                 continue
                             self.assertEqual(set(levels), {"1", "8"})
                             for sample in levels.values():

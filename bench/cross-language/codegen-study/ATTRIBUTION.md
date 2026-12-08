@@ -4,8 +4,8 @@ The checked kernels, references and private diagnostic builds ran in the shared 
 
 ## Measurement boundaries
 
-- The agentlang baseline loads the binary produced by `agentlang build` and calls it through `al_guard_run`. The reference adapter calls the C++ or Rust kernel directly. Initialization, warmup and the two checksum reads sit outside the timers. Each size uses the independent sweep oracle, which also counts workload units. Each build appears in every run position twice, once in each direction. Every batch starts a fresh process and checks the oracle before warming up and after timing. [Sweep oracle](../sweep.py)
-- The C++ upstream build keeps AWFY's algorithms and storage. Sieve and Queens use upstream headers with only their fixed size constants specialized. Mandelbrot uses the original upstream verifier at its four published sizes. The matched C++ and Rust builds take the size from the harness and keep the existing matched layout and observable Queens board stores. Upstream Queens also measures its own per-board allocations and optimizer-visible stores. C++ matched with Clang gives a same-backend comparison for agentlang with Clang.
+- The Zorn baseline loads the binary produced by `zorn build` and calls it through `zorn_guard_run`. The reference adapter calls the C++ or Rust kernel directly. Initialization, warmup and the two checksum reads sit outside the timers. Each size uses the independent sweep oracle, which also counts workload units. Each build appears in every run position twice, once in each direction. Every batch starts a fresh process and checks the oracle before warming up and after timing. [Sweep oracle](../sweep.py)
+- The C++ upstream build keeps AWFY's algorithms and storage. Sieve and Queens use upstream headers with only their fixed size constants specialized. Mandelbrot uses the original upstream verifier at its four published sizes. The matched C++ and Rust builds take the size from the harness and keep the existing matched layout and observable Queens board stores. Upstream Queens also measures its own per-board allocations and optimizer-visible stores. C++ matched with Clang gives a same-backend comparison for Zorn with Clang.
 - The private variants independently omit fixed-array bounds, integer arithmetic overflow, all generated safepoint polls, loop polls only, or stack checks. The overflow variant retains checked casts and shift counts. Queens also isolates the initializer polls, the getter's combined entry checks, and setter and getter inlining with checks intact. The four-class combination measures interaction among the check removals. Only the test harness loads these temporary diagnostic objects on the verified inputs.
 - Linux `perf_event_open` counts the user-mode cell thread over the timed batch. CPU 5 uses the `cpu_core` PMU. Each recorded counter is `[value, enabled_ns, running_ns]` in the order named in `pmu.events`. For a per-invocation count, scale the raw value by `enabled_ns / running_ns` and divide by the batch size. `null` identifies an unavailable or unscheduled counter and `counter_open_errno` distinguishes open failures. Wall time includes descheduling.
 
@@ -13,7 +13,7 @@ The checked kernels, references and private diagnostic builds ran in the shared 
 
 Median microseconds per invocation. Queens invokes the search for ten boards and Mandelbrot renders one full image.
 
-| Kernel | Input | Checksum | agentlang GCC | agentlang Clang | C++ upstream | C++ matched | C++ matched Clang | Rust |
+| Kernel | Input | Checksum | Zorn GCC | Zorn Clang | C++ upstream | C++ matched | C++ matched Clang | Rust |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Sieve | 5,000 | 669 | 42.214 | 42.760 | 21.167 | 21.374 | 26.680 | 36.881 |
 | Sieve | 50,000 | 5,133 | 479.931 | 504.934 | 227.731 | 223.906 | 266.474 | 315.916 |
@@ -95,40 +95,40 @@ The table uses the same paired percentage of baseline time saved as the first ab
 
 ## Hardware counters at the historical input sizes
 
-Median scaled counts per invocation. These include the timed dispatch and guard work for agentlang and the direct adapter call for the references. The raw file contains counts for every build and input.
+Median scaled counts per invocation. These include the timed dispatch and guard work for Zorn and the direct adapter call for the references. The raw file contains counts for every build and input.
 
 | Kernel | Build | Cycles | Instructions | Branches | Branch misses | Cache misses |
 | --- | --- | --- | --- | --- | --- | --- |
 | Sieve | C++/matched | 19,213 | 83,702 | 21,749 | 39 | 0 |
 | Sieve | Rust | 32,152 | 166,643 | 37,817 | 145 | 0 |
 | Sieve | Rust/no_bounds | 30,059 | 104,139 | 26,748 | 136 | 0 |
-| Sieve | agentlang/gcc | 36,494 | 242,476 | 89,646 | 65 | 0 |
-| Sieve | agentlang/gcc/no_overflow | 27,023 | 176,561 | 51,214 | 30 | 0 |
-| Sieve | agentlang/gcc/no_bounds | 31,028 | 177,471 | 64,272 | 94 | 0 |
-| Sieve | agentlang/clang | 37,077 | 219,158 | 85,557 | 28 | 0 |
-| Sieve | agentlang/clang/no_measured_checks | 25,286 | 145,437 | 40,783 | 39 | 0 |
+| Sieve | zorn/gcc | 36,494 | 242,476 | 89,646 | 65 | 0 |
+| Sieve | zorn/gcc/no_overflow | 27,023 | 176,561 | 51,214 | 30 | 0 |
+| Sieve | zorn/gcc/no_bounds | 31,028 | 177,471 | 64,272 | 94 | 0 |
+| Sieve | zorn/clang | 37,077 | 219,158 | 85,557 | 28 | 0 |
+| Sieve | zorn/clang/no_measured_checks | 25,286 | 145,437 | 40,783 | 39 | 0 |
 | Queens | C++/upstream | 27,737 | 106,289 | 25,348 | 9 | 0 |
 | Queens | C++/upstream-noinline | 31,834 | 123,810 | 28,706 | 11 | 0 |
 | Queens | C++/matched | 30,685 | 118,551 | 29,055 | 12 | 0 |
 | Queens | Rust | 28,449 | 155,374 | 45,756 | 8 | 0 |
-| Queens | agentlang/gcc | 43,285 | 300,342 | 85,758 | 9 | 0 |
-| Queens | agentlang/gcc/no_getter_entry | 40,458 | 251,092 | 67,108 | 9 | 0 |
-| Queens | agentlang/gcc/inline_setter | 39,256 | 232,922 | 74,858 | 9 | 0 |
-| Queens | agentlang/clang | 47,324 | 390,509 | 108,127 | 11 | 0 |
-| Queens | agentlang/clang/no_getter_entry | 43,836 | 344,599 | 89,627 | 7 | 0 |
-| Queens | agentlang/clang/inline_setter | 38,662 | 311,259 | 87,457 | 8 | 0 |
+| Queens | zorn/gcc | 43,285 | 300,342 | 85,758 | 9 | 0 |
+| Queens | zorn/gcc/no_getter_entry | 40,458 | 251,092 | 67,108 | 9 | 0 |
+| Queens | zorn/gcc/inline_setter | 39,256 | 232,922 | 74,858 | 9 | 0 |
+| Queens | zorn/clang | 47,324 | 390,509 | 108,127 | 11 | 0 |
+| Queens | zorn/clang/no_getter_entry | 43,836 | 344,599 | 89,627 | 7 | 0 |
+| Queens | zorn/clang/inline_setter | 38,662 | 311,259 | 87,457 | 8 | 0 |
 | Mandelbrot | C++/matched-clang | 6,826,159 | 10,271,022 | 1,148,536 | 2,134 | 17 |
-| Mandelbrot | agentlang/gcc | 6,847,674 | 10,499,613 | 1,770,837 | 2,162 | 7 |
-| Mandelbrot | agentlang/clang | 8,197,790 | 13,963,016 | 1,824,031 | 6,499 | 6 |
-| Mandelbrot | agentlang/clang/no_loop_polls | 6,850,269 | 10,297,668 | 1,165,636 | 1,854 | 7 |
-| Mandelbrot | agentlang/clang/no_overflow | 7,604,380 | 13,831,843 | 1,756,430 | 2,923 | 6 |
-| Mandelbrot | agentlang/clang/early_exit | 6,870,622 | 10,555,840 | 1,817,247 | 2,849 | 8 |
+| Mandelbrot | zorn/gcc | 6,847,674 | 10,499,613 | 1,770,837 | 2,162 | 7 |
+| Mandelbrot | zorn/clang | 8,197,790 | 13,963,016 | 1,824,031 | 6,499 | 6 |
+| Mandelbrot | zorn/clang/no_loop_polls | 6,850,269 | 10,297,668 | 1,165,636 | 1,854 | 7 |
+| Mandelbrot | zorn/clang/no_overflow | 7,604,380 | 13,831,843 | 1,756,430 | 2,923 | 6 |
+| Mandelbrot | zorn/clang/early_exit | 6,870,622 | 10,555,840 | 1,817,247 | 2,849 | 8 |
 
 ## What explains the gaps
 
 ### Sieve
 
-The checked marking loop contains signed overflow checks for `k - 1` and `k + i`, the checked conversion of the index, and a comparison against the fixed array length. The earlier audit predated non-unit-stride strip-mining. For positive strides the current compiler emits `al_strip_end_i32` and polls between chunks of at most 4,096 iterations. The per-iteration poll remains in the fallback for nonpositive strides. The loop-poll ablation keeps the generated chunk bookkeeping.
+The checked marking loop contains signed overflow checks for `k - 1` and `k + i`, the checked conversion of the index, and a comparison against the fixed array length. The earlier audit predated non-unit-stride strip-mining. For positive strides the current compiler emits `zorn_strip_end_i32` and polls between chunks of at most 4,096 iterations. The per-iteration poll remains in the fallback for nonpositive strides. The loop-poll ablation keeps the generated chunk bookkeeping.
 
 At 5,000 flags, removing arithmetic overflow checks saved 25.8% with GCC and 20.7% with Clang. Removing fixed-array bounds checks saved 15.3% and 20.0%. Removing all generated polls saved 0.6% and 2.1%, and removing the stack checks slightly increased wall time. GCC retired about 242,500 instructions per checked invocation and about 133,600 after removing the four measured check classes together. That combined variant used about 20,389 cycles per invocation against 19,213 for matched G++. Checked casts, chunk bookkeeping and the guard call can still contribute to the residual. At 1,000,000 flags the paired overflow savings shrink to 11.0% and 5.8%, with bounds savings of 9.8% and 6.4%. Median cycles for the checked builds remain 28% and 24% above their respective matched references, while the much larger wall-time ratios reflect the shared host’s timing dispersion.
 
@@ -136,7 +136,7 @@ Rust's marking loop branches to a bounds failure path. Replacing just its two in
 
 ### Queens
 
-At size 8, agentlang took 24.56 µs with GCC and 26.92 µs with Clang. The matched C++ builds took 17.24 µs and 16.56 µs respectively, and upstream G++ and Rust each took about 16 µs. Preventing G++ from self-inlining upstream `Queens::place_queen` cost 13.5% paired wall time and raised median cycles from 27,738 to 31,834. The upstream adapter still allocates its boards and exposes fewer board stores to subsequent code. The upstream-to-matched difference also includes those choices.
+At size 8, Zorn took 24.56 µs with GCC and 26.92 µs with Clang. The matched C++ builds took 17.24 µs and 16.56 µs respectively, and upstream G++ and Rust each took about 16 µs. Preventing G++ from self-inlining upstream `Queens::place_queen` cost 13.5% paired wall time and raised median cycles from 27,738 to 31,834. The upstream adapter still allocates its boards and exposes fewer board stores to subsequent code. The upstream-to-matched difference also includes those choices.
 
 Both C compilers inline `get_row_column` and emit its stack comparison and poll in the row-search loop. Suppressing that entry pair saved 5.8% with GCC and 7.4% with Clang. Both initially leave `set_row_column` out of line. Forcing it inline with checks present saved 8.1% and 18.2%, and retired about 67,400 and 79,300 fewer instructions per invocation. Forcing the getter out of line increased time by 34.7% and 66.7%. Those changes include the call itself and which checks and loads the compiler can fold or reuse with the helper in view.
 
@@ -144,11 +144,11 @@ The recursive function's entry poll and first row-loop poll are both present. Th
 
 ### Mandelbrot
 
-At 130 pixels, agentlang with GCC was 0.5% slower than matched G++ and 0.3% slower than Rust. Agentlang with Clang was 20.1% slower than agentlang with GCC and 21.5% slower than matched Clang C++. Removing loop polls from the GCC build retired about 1.85 million fewer instructions per image, while the median user cycles were nearly identical. The floating-point recurrence leaves room for the poll in that build.
+At 130 pixels, Zorn with GCC was 0.5% slower than matched G++ and 0.3% slower than Rust. Zorn with Clang was 20.1% slower than Zorn with GCC and 21.5% slower than matched Clang C++. Removing loop polls from the GCC build retired about 1.85 million fewer instructions per image, while the median user cycles were nearly identical. The floating-point recurrence leaves room for the poll in that build.
 
 Across all four sizes, the within-round Clang/GCC ratio was 1.18–1.21 for wall time and 1.19–1.20 for user cycles. At size 1,000 the unpaired wall medians reverse order, amid per-image ranges of 131–412 ms for GCC and 148–592 ms for Clang. The paired ratios and hardware counts are more stable on this shared host.
 
-The Clang baseline carries `not_done` through the polled loop header. Its optimized IR has a boolean phi, an atomic load, and a `select` that combines the saved escape condition with `z < 50`. In `al_g_step` at `0x12c0`, the poll leads into `cmp 50`, `setb`, `and`, `cmp 1` and a branch. After the floating-point compare, `setbe` and `cmova` update the values taken through the unconditional back-edge. GCC branches on the floating-point result and uses a countdown. Clang does the same direct escape branch in matched C++, where there is no poll separating the floating-point compare from loop control. Both use the same scalar floating-point recurrence with contraction disabled.
+The Clang baseline carries `not_done` through the polled loop header. Its optimized IR has a boolean phi, an atomic load, and a `select` that combines the saved escape condition with `z < 50`. In `zorn_g_step` at `0x12c0`, the poll leads into `cmp 50`, `setb`, `and`, `cmp 1` and a branch. After the floating-point compare, `setbe` and `cmova` update the values taken through the unconditional back-edge. GCC branches on the floating-point result and uses a countdown. Clang does the same direct escape branch in matched C++, where there is no poll separating the floating-point compare from loop control. Both use the same scalar floating-point recurrence with contraction disabled.
 
 With loop polls omitted, Clang branches directly on the floating-point result, retires about 3.67 million fewer instructions per image and consumes 16.4% fewer user cycles at size 130. In the source-shaped diagnostic, an explicit `break` after the checked increment also gives Clang a direct escape branch. The continuing path still polls, with the final visit to the header eliminated on an escaped pixel. This version saves 17.1% paired wall time at size 130 and removes most of the excess instructions while recording roughly the same branch count as the checked baseline. Overflow and stack ablations change timing while preserving most of the baseline instruction count. Their measured deltas include overlapping changes to the compiled loop's layout and scheduling.
 

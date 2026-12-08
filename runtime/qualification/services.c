@@ -16,8 +16,8 @@
 #include <signal.h>
 #include <unistd.h>
 
-#include "agentlang_guard.h"
-#include "agentlang_native.h"
+#include "zorn_guard.h"
+#include "zorn_native.h"
 
 /* The prototypes of <string.h>, declared here so that a fortified header
  * cannot replace them with inline wrappers. */
@@ -68,9 +68,9 @@ int memcmp(const void *a, const void *b, size_t n)
  * but without formatting a message on a possibly corrupted stack. */
 _Noreturn void __stack_chk_fail(void)
 {
-    al_guard_stack_smash();
+    zorn_guard_stack_smash();
     for (;;) {
         kill(getpid(), SIGABRT);
-        AL_EXIT(128 + SIGABRT);
+        ZORN_EXIT(128 + SIGABRT);
     }
 }

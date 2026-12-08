@@ -1,13 +1,13 @@
 #!/bin/sh
 # Command-line arguments and the exit status of a run-once program (DESIGN.md §10.6, §10.6.5):
-# a .al tool reads its arguments with arg_count() and arg(i) and ends with exit(code). Run from
+# a .zorn tool reads its arguments with arg_count() and arg(i) and ends with exit(code). Run from
 # the repository root:
 #
 #   sh tests/e2e/linux-language/args.sh
 #
 # Each case prints one machine-readable line `{"case": NAME, ...}` on stdout.
 #
-#   whitespace_and_empty  `run tool.al -- "two words" ""`: the tool compares both arguments byte
+#   whitespace_and_empty  `run tool.zorn -- "two words" ""`: the tool compares both arguments byte
 #                         for byte, prints its verdict and exits 0; a changed argument changes the
 #                         status the tool chose (11, 12, 13) and the CLI exits with it
 #   json_status           --json: one envelope with ok true and result.exit_status equal to the
@@ -21,16 +21,16 @@
 #   out_of_range          arg(arg_count()) traps TRAP_INDEX_OOB at its source site: E_INIT_FAILED
 #   grant                 --grant '' and --grant stdout refuse a program that reads arguments
 #                         (E_CAP_NOT_GRANTED for args) before it prints
-#   lowering              check/build: caps ["args", "stdout"], the three al_arg_* imports, the u8
+#   lowering              check/build: caps ["args", "stdout"], the three zorn_arg_* imports, the u8
 #                         exit-status state; E_EXIT_OUTSIDE_MAIN for exit in a function
 #   cell_cli              an explicit cell keeps its lifecycle and reads the arguments of its
-#                         launch: `run cell.al --paused --detach -- a b` stores 2, tick, stop
+#                         launch: `run cell.zorn --paused --detach -- a b` stores 2, tick, stop
 : "${E2E_LIB:=$(cd "$(dirname "$0")/../lib" && pwd)}"
 . "$E2E_LIB/common.sh"
 e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
+case $ZORN in /*) ;; *) ZORN=$root/$ZORN ;; esac
 
 result() {
     name=$1
@@ -45,17 +45,17 @@ print(json.dumps(out, sort_keys=True))
 ' "$name" "$@"
 }
 
-# run_text ARGS...: `agentlang ARGS` in the tool directory without --json, bounded by a timeout;
+# run_text ARGS...: `zorn ARGS` in the tool directory without --json, bounded by a timeout;
 # stdout and stderr in files, exit code in TEXT_RC.
 run_text() {
-    (cd "$tools" && timeout 60 "$AGENTLANG" "$@" >"$E2E_TMP/text.out" 2>"$E2E_TMP/text.err")
+    (cd "$tools" && timeout 60 "$ZORN" "$@" >"$E2E_TMP/text.out" 2>"$E2E_TMP/text.err")
     TEXT_RC=$?
 }
 
-# run_json ARGS...: `agentlang --json ARGS` in the tool directory; the envelope in JSON_OUT, the
+# run_json ARGS...: `zorn --json ARGS` in the tool directory; the envelope in JSON_OUT, the
 # program's output (stderr) in a file, the exit code in JSON_RC. stdout must be one line.
 run_json() {
-    (cd "$tools" && timeout 60 "$AGENTLANG" --json "$@" >"$E2E_TMP/json.out" 2>"$E2E_TMP/json.err")
+    (cd "$tools" && timeout 60 "$ZORN" --json "$@" >"$E2E_TMP/json.out" 2>"$E2E_TMP/json.err")
     JSON_RC=$?
     [ "$(wc -l <"$E2E_TMP/json.out")" -eq 1 ] || e2e_fail "stdout is not one envelope: $(cat "$E2E_TMP/json.out")"
     JSON_OUT=$(cat "$E2E_TMP/json.out")
@@ -79,9 +79,9 @@ sys.exit(0 if eval(sys.argv[1]) else 1)
 tools=$E2E_TMP/tools
 mkdir "$tools"
 
-# tool.al: exactly two arguments, "two words" and the empty argument. It decides in agentlang and
+# tool.zorn: exactly two arguments, "two words" and the empty argument. It decides in zorn and
 # reports its verdict as output and as its exit status.
-cat >"$tools/tool.al" <<'AL'
+cat >"$tools/tool.zorn" <<'ZORN'
 fn same(in a: Bytes, want: [u8; 9]) -> bool {
     if bytes_len(in a) != 9 {
         return false;
@@ -110,10 +110,10 @@ if bytes_len(in second) != 0 {
 }
 println("two words");
 println("<empty>");
-AL
+ZORN
 
-# status.al: exits with the decimal status given as its only argument (0..255).
-cat >"$tools/status.al" <<'AL'
+# status.zorn: exits with the decimal status given as its only argument (0..255).
+cat >"$tools/status.zorn" <<'ZORN'
 let text = arg(0);
 let mut code: u8 = 0;
 for i in 0usize..bytes_len(in text) {
@@ -121,30 +121,30 @@ for i in 0usize..bytes_len(in text) {
 }
 println("chosen");
 exit(code);
-AL
+ZORN
 
 # ---- whitespace_and_empty ----------------------------------------------------------------------
-run_text run tool.al -- "two words" ""
+run_text run tool.zorn -- "two words" ""
 [ "$TEXT_RC" -eq 0 ] || e2e_fail "tool exited $TEXT_RC: $(cat "$E2E_TMP/text.out" "$E2E_TMP/text.err")"
 exact "$E2E_TMP/text.out" 'two words\n<empty>\n'
 [ ! -s "$E2E_TMP/text.err" ] || e2e_fail "unexpected stderr: $(cat "$E2E_TMP/text.err")"
-run_text run tool.al -- "two words"
+run_text run tool.zorn -- "two words"
 [ "$TEXT_RC" -eq 11 ] || e2e_fail "one argument: exit $TEXT_RC, expected 11"
-run_text run tool.al -- "two  words" ""
+run_text run tool.zorn -- "two  words" ""
 [ "$TEXT_RC" -eq 12 ] || e2e_fail "two spaces: exit $TEXT_RC, expected 12"
 exact "$E2E_TMP/text.out" 'first argument differs\n'
-run_text run tool.al -- "two words" " "
+run_text run tool.zorn -- "two words" " "
 [ "$TEXT_RC" -eq 13 ] || e2e_fail "a blank instead of empty argument: exit $TEXT_RC, expected 13"
 e2e_assert_clean
 result whitespace_and_empty exit=0 one_argument=11 changed_space=12 blank_not_empty=13
 
 # ---- json_status -------------------------------------------------------------------------------
 for code in 0 1 4 255; do
-    run_json run status.al -- "$code"
+    run_json run status.zorn -- "$code"
     [ "$JSON_RC" -eq "$code" ] || e2e_fail "--json status $code: CLI exited $JSON_RC: $JSON_OUT"
     json_eval "$JSON_OUT" "v['ok'] is True and v['result']['run_once'] is True and v['result']['exit_status'] == $code"
     exact "$E2E_TMP/json.err" 'chosen\n'
-    run_text run status.al -- "$code"
+    run_text run status.zorn -- "$code"
     [ "$TEXT_RC" -eq "$code" ] || e2e_fail "status $code: CLI exited $TEXT_RC"
     exact "$E2E_TMP/text.out" 'chosen\n'
 done
@@ -152,12 +152,12 @@ e2e_assert_clean
 result json_status statuses='[0, 1, 4, 255]' ok=true cli_exit_equals_status=true
 
 # ---- failures ----------------------------------------------------------------------------------
-printf 'let n = arg_cuont();\nexit(1);\n' >"$tools/broken.al"
-run_json run broken.al
+printf 'let n = arg_cuont();\nexit(1);\n' >"$tools/broken.zorn"
+run_json run broken.zorn
 [ "$JSON_RC" -eq 1 ] || e2e_fail "compile error: CLI exited $JSON_RC"
 json_eval "$JSON_OUT" 'v["ok"] is False and v["error"]["code"] == "E_UNKNOWN_NAME" and "result" not in v'
-printf 'println("before");\nlet a = arg(0);\nassert bytes_len(in a) == 0;\nexit(1);\n' >"$tools/trap.al"
-run_json run trap.al -- x
+printf 'println("before");\nlet a = arg(0);\nassert bytes_len(in a) == 0;\nexit(1);\n' >"$tools/trap.zorn"
+run_json run trap.zorn -- x
 [ "$JSON_RC" -eq 4 ] || e2e_fail "trap: CLI exited $JSON_RC"
 json_eval "$JSON_OUT" 'v["ok"] is False and v["error"]["code"] == "E_INIT_FAILED"'
 json_eval "$JSON_OUT" 'v["error"]["details"]["fault"]["trap"] == "TRAP_ASSERT"'
@@ -168,15 +168,15 @@ e2e_assert_clean
 result failures compile='"E_UNKNOWN_NAME"' compile_exit=1 trap='"E_INIT_FAILED"' trap_exit=4 ok=false
 
 # ---- statuses ----------------------------------------------------------------------------------
-printf 'println("done");\n' >"$tools/end.al"
-run_text run end.al
+printf 'println("done");\n' >"$tools/end.zorn"
+run_text run end.zorn
 [ "$TEXT_RC" -eq 0 ] || e2e_fail "falling off the end exited $TEXT_RC"
-printf 'if arg_count() == 0 {\n    return;\n}\nexit(9);\n' >"$tools/ret.al"
-run_text run ret.al
+printf 'if arg_count() == 0 {\n    return;\n}\nexit(9);\n' >"$tools/ret.zorn"
+run_text run ret.zorn
 [ "$TEXT_RC" -eq 0 ] || e2e_fail "return; exited $TEXT_RC"
-run_text run ret.al -- x
+run_text run ret.zorn -- x
 [ "$TEXT_RC" -eq 9 ] || e2e_fail "exit(9) after return check exited $TEXT_RC"
-cat >"$tools/loop.al" <<'AL'
+cat >"$tools/loop.zorn" <<'ZORN'
 let mut kept = bytes_new();
 let mut i: usize = 0;
 while true {
@@ -188,15 +188,15 @@ while true {
     }
     i = i + 1;
 }
-AL
-run_text run loop.al -- a b "" c
+ZORN
+run_text run loop.zorn -- a b "" c
 [ "$TEXT_RC" -eq 22 ] || e2e_fail "exit in a loop exited $TEXT_RC: $(cat "$E2E_TMP/text.err")"
 exact "$E2E_TMP/text.out" 'empty argument\n'
 e2e_assert_clean
 result statuses end=0 return=0 exit_in_loop=22
 
 # ---- raw_arguments -----------------------------------------------------------------------------
-cat >"$tools/raw.al" <<'AL'
+cat >"$tools/raw.zorn" <<'ZORN'
 // -x, --json, then one byte 0xff and one byte 0x01: exit 0 when all match, else 30 + index.
 let a = arg(0);
 if bytes_len(in a) != 2 || bytes_get(in a, 0) != 45 || bytes_get(in a, 1) != 120 {
@@ -211,20 +211,20 @@ if bytes_len(in c) != 2 || bytes_get(in c, 0) != 255 || bytes_get(in c, 1) != 1 
     exit(32);
 }
 exit(cast<u8>(arg_count()));
-AL
-run_text run raw.al -- -x --json "$(printf '\377\001')"
+ZORN
+run_text run raw.zorn -- -x --json "$(printf '\377\001')"
 [ "$TEXT_RC" -eq 3 ] || e2e_fail "raw arguments exited $TEXT_RC: $(cat "$E2E_TMP/text.err")"
-run_json run raw.al -- -x --json "$(printf '\377\001')" extra
+run_json run raw.zorn -- -x --json "$(printf '\377\001')" extra
 [ "$JSON_RC" -eq 4 ] || e2e_fail "--json raw arguments exited $JSON_RC: $JSON_OUT"
 json_eval "$JSON_OUT" 'v["ok"] is True and v["result"]["exit_status"] == 4'
-run_text run status.al 7
+run_text run status.zorn 7
 [ "$TEXT_RC" -eq 7 ] || e2e_fail "a plain positional argument exited $TEXT_RC"
 e2e_assert_clean
 result raw_arguments dash_flags=true non_utf8=true positional=true
 
 # ---- out_of_range ------------------------------------------------------------------------------
-printf 'println("before");\nlet a = arg(arg_count());\nexit(1);\n' >"$tools/oob.al"
-run_json run oob.al -- one
+printf 'println("before");\nlet a = arg(arg_count());\nexit(1);\n' >"$tools/oob.zorn"
+run_json run oob.zorn -- one
 [ "$JSON_RC" -eq 4 ] || e2e_fail "arg past the last: CLI exited $JSON_RC: $JSON_OUT"
 json_eval "$JSON_OUT" 'v["ok"] is False and v["error"]["code"] == "E_INIT_FAILED"'
 json_eval "$JSON_OUT" 'v["error"]["details"]["fault"]["trap"] == "TRAP_INDEX_OOB"'
@@ -236,41 +236,41 @@ result out_of_range code='"E_INIT_FAILED"' trap='"TRAP_INDEX_OOB"' line=2
 
 # ---- grant -------------------------------------------------------------------------------------
 for grant in '' stdout; do
-    run_json run tool.al --grant "$grant" -- "two words" ""
+    run_json run tool.zorn --grant "$grant" -- "two words" ""
     [ "$JSON_RC" -eq 4 ] || e2e_fail "--grant '$grant': CLI exited $JSON_RC"
     json_eval "$JSON_OUT" 'v["ok"] is False and v["error"]["code"] == "E_CAP_NOT_GRANTED" and v["error"]["details"]["cap"] == "args"'
     ! grep -q -e 'two words' -e '<empty>' -e usage "$E2E_TMP/json.err" || e2e_fail "a refused program printed: $(cat "$E2E_TMP/json.err")"
 done
-run_text run tool.al --grant args,stdout -- "two words" ""
+run_text run tool.zorn --grant args,stdout -- "two words" ""
 [ "$TEXT_RC" -eq 0 ] || e2e_fail "--grant args,stdout exited $TEXT_RC"
 e2e_assert_clean
 result grant code='"E_CAP_NOT_GRANTED"' cap='"args"' exit=4
 
 # ---- lowering ----------------------------------------------------------------------------------
-al check "$tools/tool.al"
+zr check "$tools/tool.zorn"
 assert_exit 0
-json_eval "$AL_OUT" 'v["result"]["caps"] == ["args", "stdout"] and v["result"]["cell_name"] == "main"'
-al fmt "$tools/tool.al" --check
+json_eval "$ZORN_OUT" 'v["result"]["caps"] == ["args", "stdout"] and v["result"]["cell_name"] == "main"'
+zr fmt "$tools/tool.zorn" --check
 assert_exit 0
-al build "$tools/tool.al" -o "$E2E_TMP/tool.albundle"
+zr build "$tools/tool.zorn" -o "$E2E_TMP/tool.zornbundle"
 assert_exit 0
-manifest=$(cat "$E2E_TMP/tool.albundle/manifest.json")
+manifest=$(cat "$E2E_TMP/tool.zornbundle/manifest.json")
 json_eval "$manifest" 'v["state_type"] == "u8" and v["caps"] == ["args", "stdout"]'
-json_eval "$manifest" '[i["name"] for i in v["imports"]] == ["al_arg_byte", "al_arg_count", "al_arg_len", "al_stdout_line"]'
-json_eval "$manifest" 'all(i["cap"] == "args" for i in v["imports"] if i["name"].startswith("al_arg"))'
-run_text run "$E2E_TMP/tool.albundle" -- "two words" ""
+json_eval "$manifest" '[i["name"] for i in v["imports"]] == ["zorn_arg_byte", "zorn_arg_count", "zorn_arg_len", "zorn_stdout_line"]'
+json_eval "$manifest" 'all(i["cap"] == "args" for i in v["imports"] if i["name"].startswith("zorn_arg"))'
+run_text run "$E2E_TMP/tool.zornbundle" -- "two words" ""
 [ "$TEXT_RC" -eq 0 ] || e2e_fail "the built bundle exited $TEXT_RC"
-printf 'fn fail() -> void {\n    exit(3);\n}\n\nfail();\n' >"$tools/outside.al"
-al check "$tools/outside.al"
+printf 'fn fail() -> void {\n    exit(3);\n}\n\nfail();\n' >"$tools/outside.zorn"
+zr check "$tools/outside.zorn"
 assert_exit 1
-json_eval "$AL_OUT" '[(d["code"], d["span"]["line"], d["span"]["col"]) for d in v["diagnostics"]] == [("E_EXIT_OUTSIDE_MAIN", 2, 5)]'
-al explain E_EXIT_OUTSIDE_MAIN
+json_eval "$ZORN_OUT" '[(d["code"], d["span"]["line"], d["span"]["col"]) for d in v["diagnostics"]] == [("E_EXIT_OUTSIDE_MAIN", 2, 5)]'
+zr explain E_EXIT_OUTSIDE_MAIN
 assert_exit 0
 e2e_assert_clean
 result lowering caps='["args", "stdout"]' state='"u8"' imports=4 outside='"E_EXIT_OUTSIDE_MAIN"'
 
 # ---- cell_cli ----------------------------------------------------------------------------------
-cat >"$tools/argcell.al" <<'AL'
+cat >"$tools/argcell.zorn" <<'ZORN'
 struct Seen {
     args: usize,
     ticks: i64,
@@ -288,19 +288,19 @@ fn argcell.init() caps [args] -> Seen {
 fn argcell.step(inout s: Seen, _dt: f64) -> void {
     s.ticks = s.ticks + 1;
 }
-AL
+ZORN
 # e2e_start appends --detach, which after `--` would be a program argument.
-al run "$tools/argcell.al" --paused --detach -- a b
+zr run "$tools/argcell.zorn" --paused --detach -- a b
 assert_exit 0
-E2E_ID=$(json_field "$AL_OUT" result.id)
-al tick "$E2E_ID" 2
+E2E_ID=$(json_field "$ZORN_OUT" result.id)
+zr tick "$E2E_ID" 2
 assert_exit 0
-al state "$E2E_ID"
+zr state "$E2E_ID"
 assert_exit 0
-json_eval "$AL_OUT" 'v["result"]["value"] == {"args": 2, "ticks": 2}'
+json_eval "$ZORN_OUT" 'v["result"]["value"] == {"args": 2, "ticks": 2}'
 e2e_stop "$E2E_ID"
-e2e_start "$root/examples/counter/counter.al" --paused
-al tick "$E2E_ID" 1
+e2e_start "$root/examples/counter/counter.zorn" --paused
+zr tick "$E2E_ID" 1
 assert_exit 0
 e2e_stop "$E2E_ID"
 e2e_assert_clean

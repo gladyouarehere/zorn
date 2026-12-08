@@ -1,6 +1,6 @@
 #define _XOPEN_SOURCE 700
 /* libFuzzer target: request framing and validation of the RPC server
- * (src/rpc.c, DESIGN.md §8.2, include/agentlang_rpc.h "Wire limits").
+ * (src/rpc.c, DESIGN.md §8.2, include/zorn_rpc.h "Wire limits").
  *
  * The input is the byte stream one client sends on a standalone connection.
  * The harness compiles src/rpc.c into this translation unit to reach its
@@ -12,11 +12,11 @@
  * points; the write side is shut down at the end (end of stream).
  *
  * Only the host is replaced, at link time (-Wl,--wrap, see the Makefile):
- * al_host_request answers {"result":{"method":...}} for every queued request,
+ * zorn_host_request answers {"result":{"method":...}} for every queued request,
  * and the accessors used by ping and interrupt return fixed values.
  *
  * Asserted for every input, independently of rpc.c's own parser:
- *   - each complete non-blank line of at most AL_RPC_MAX_REQUEST bytes, and an
+ *   - each complete non-blank line of at most ZORN_RPC_MAX_REQUEST bytes, and an
  *     unterminated non-blank last line, is answered by exactly one reply line,
  *     in order; blank lines (spaces, tabs, CRs) are not answered;
  *   - a longer line is answered with E_BAD_REQUEST and the connection closes:
@@ -27,7 +27,7 @@
  *     an object or null and "timeout_ms" a non-negative integer or null;
  *   - nothing is left queued or outstanding, and nothing leaks.
  *
- * Known issue tolerated unless built with -DAL_FUZZ_STRICT: tk-54fc62 (a method
+ * Known issue tolerated unless built with -DZORN_FUZZ_STRICT: tk-54fc62 (a method
  * containing a NUL byte is dispatched by its prefix), see classify. */
 #include "../src/rpc.c"
 
@@ -42,48 +42,48 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 /* ---- The host, replaced at link time ------------------------------------------ */
 
-const char *__wrap_al_host_cell_name(const al_host_t *host);
-uint64_t __wrap_al_host_step_started_ns(const al_host_t *host);
-al_guard_t *__wrap_al_host_guard(al_host_t *host);
-bool __wrap_al_guard_request(al_guard_t *guard, uint32_t poll_flags);
-void __wrap_al_host_request(al_host_t *host, const al_json_doc_t *doc, const al_json_value_t *request,
-                            al_json_t *reply);
+const char *__wrap_zorn_host_cell_name(const zorn_host_t *host);
+uint64_t __wrap_zorn_host_step_started_ns(const zorn_host_t *host);
+zorn_guard_t *__wrap_zorn_host_guard(zorn_host_t *host);
+bool __wrap_zorn_guard_request(zorn_guard_t *guard, uint32_t poll_flags);
+void __wrap_zorn_host_request(zorn_host_t *host, const zorn_json_doc_t *doc, const zorn_json_value_t *request,
+                            zorn_json_t *reply);
 
-const char *__wrap_al_host_cell_name(const al_host_t *host)
+const char *__wrap_zorn_host_cell_name(const zorn_host_t *host)
 {
     (void)host;
     return "fuzz";
 }
 
-uint64_t __wrap_al_host_step_started_ns(const al_host_t *host)
+uint64_t __wrap_zorn_host_step_started_ns(const zorn_host_t *host)
 {
     (void)host;
     return 0;
 }
 
-al_guard_t *__wrap_al_host_guard(al_host_t *host)
+zorn_guard_t *__wrap_zorn_host_guard(zorn_host_t *host)
 {
     (void)host;
     return NULL;
 }
 
-bool __wrap_al_guard_request(al_guard_t *guard, uint32_t poll_flags)
+bool __wrap_zorn_guard_request(zorn_guard_t *guard, uint32_t poll_flags)
 {
     (void)guard;
     (void)poll_flags;
     return false;
 }
 
-void __wrap_al_host_request(al_host_t *host, const al_json_doc_t *doc, const al_json_value_t *request,
-                            al_json_t *reply)
+void __wrap_zorn_host_request(zorn_host_t *host, const zorn_json_doc_t *doc, const zorn_json_value_t *request,
+                            zorn_json_t *reply)
 {
     (void)host;
     size_t len = 0;
-    const char *method = al_json_get_string(doc, al_json_get(doc, request, "method"), &len);
+    const char *method = zorn_json_get_string(doc, zorn_json_get(doc, request, "method"), &len);
     REQUIRE(method != NULL); /* handle_line queues only requests with a method */
-    (void)(envelope(reply, doc, al_json_get(doc, request, "id"), true) && al_json_key(reply, "result") &&
-           al_json_object_begin(reply) && al_json_key(reply, "method") &&
-           al_json_string_n(reply, method, len) && al_json_object_end(reply) && al_json_object_end(reply));
+    (void)(envelope(reply, doc, zorn_json_get(doc, request, "id"), true) && zorn_json_key(reply, "result") &&
+           zorn_json_object_begin(reply) && zorn_json_key(reply, "method") &&
+           zorn_json_string_n(reply, method, len) && zorn_json_object_end(reply) && zorn_json_object_end(reply));
 }
 
 /* ---- The expected replies, from the framing rules ------------------------------ */
@@ -92,8 +92,8 @@ enum { EXP_BAD, EXP_PING, EXP_INTERRUPT, EXP_QUEUED, EXP_OVERSIZED };
 
 typedef struct {
     int what;
-    al_json_doc_t doc; /* the request, when it parsed */
-    const al_json_value_t *id;
+    zorn_json_doc_t doc; /* the request, when it parsed */
+    const zorn_json_value_t *id;
     const char *method;
     size_t method_len;
     bool known_nul_method; /* tk-54fc62, see classify */
@@ -109,23 +109,23 @@ static bool is_blank(const uint8_t *p, size_t n)
 static void classify(const uint8_t *line, size_t len, expect_t *e)
 {
     *e = (expect_t){.what = EXP_BAD};
-    if (!al_json_parse(&e->doc, (const char *)line, len, NULL)) return;
-    const al_json_value_t *root = al_json_root(&e->doc);
-    if (al_json_kind(root) != AL_JSON_OBJECT) return;
-    e->id = al_json_get(&e->doc, root, "id");
-    const al_json_value_t *v = al_json_get(&e->doc, root, "v");
-    const al_json_value_t *params = al_json_get(&e->doc, root, "params");
-    const al_json_value_t *timeout = al_json_get(&e->doc, root, "timeout_ms");
-    e->method = al_json_get_string(&e->doc, al_json_get(&e->doc, root, "method"), &e->method_len);
+    if (!zorn_json_parse(&e->doc, (const char *)line, len, NULL)) return;
+    const zorn_json_value_t *root = zorn_json_root(&e->doc);
+    if (zorn_json_kind(root) != ZORN_JSON_OBJECT) return;
+    e->id = zorn_json_get(&e->doc, root, "id");
+    const zorn_json_value_t *v = zorn_json_get(&e->doc, root, "v");
+    const zorn_json_value_t *params = zorn_json_get(&e->doc, root, "params");
+    const zorn_json_value_t *timeout = zorn_json_get(&e->doc, root, "timeout_ms");
+    e->method = zorn_json_get_string(&e->doc, zorn_json_get(&e->doc, root, "method"), &e->method_len);
     uint64_t u;
     if (!e->method) return;
-    if (v && !(al_json_get_u64(v, &u) && u == 1)) return;
-    if (params && al_json_kind(params) != AL_JSON_OBJECT && al_json_kind(params) != AL_JSON_NULL) return;
-    if (timeout && al_json_kind(timeout) != AL_JSON_NULL && !al_json_get_u64(timeout, &u)) return;
+    if (v && !(zorn_json_get_u64(v, &u) && u == 1)) return;
+    if (params && zorn_json_kind(params) != ZORN_JSON_OBJECT && zorn_json_kind(params) != ZORN_JSON_NULL) return;
+    if (timeout && zorn_json_kind(timeout) != ZORN_JSON_NULL && !zorn_json_get_u64(timeout, &u)) return;
     if (e->method_len == 4 && !memcmp(e->method, "ping", 4)) e->what = EXP_PING;
     else if (e->method_len == 9 && !memcmp(e->method, "interrupt", 9)) e->what = EXP_INTERRUPT;
     else e->what = EXP_QUEUED;
-#ifndef AL_FUZZ_STRICT
+#ifndef ZORN_FUZZ_STRICT
     /* Known issue tk-54fc62: rpc.c and host.c dispatch a method by its C string,
      * so "ping\u0000x" is answered as ping. Only the dispatch assertion is
      * skipped for a valid request whose method contains a NUL byte; remove this
@@ -136,79 +136,79 @@ static void classify(const uint8_t *line, size_t len, expect_t *e)
 }
 
 /* The id written back: the request's string or integer id, otherwise null. */
-static void check_id(const expect_t *e, const al_json_doc_t *rdoc, const al_json_value_t *rid)
+static void check_id(const expect_t *e, const zorn_json_doc_t *rdoc, const zorn_json_value_t *rid)
 {
     REQUIRE(rid != NULL);
     size_t a = 0, b = 0;
     int64_t i, j;
     uint64_t u, w;
-    const char *s = e->id ? al_json_get_string(&e->doc, e->id, &a) : NULL;
+    const char *s = e->id ? zorn_json_get_string(&e->doc, e->id, &a) : NULL;
     if (s) {
-        const char *t = al_json_get_string(rdoc, rid, &b);
+        const char *t = zorn_json_get_string(rdoc, rid, &b);
         REQUIRE(t && a == b && memcmp(s, t, a) == 0);
-    } else if (e->id && al_json_get_i64(e->id, &i)) {
-        REQUIRE(al_json_get_i64(rid, &j) && i == j);
-    } else if (e->id && al_json_get_u64(e->id, &u)) {
-        REQUIRE(al_json_kind(rid) == AL_JSON_U64 && al_json_get_u64(rid, &w) && u == w);
+    } else if (e->id && zorn_json_get_i64(e->id, &i)) {
+        REQUIRE(zorn_json_get_i64(rid, &j) && i == j);
+    } else if (e->id && zorn_json_get_u64(e->id, &u)) {
+        REQUIRE(zorn_json_kind(rid) == ZORN_JSON_U64 && zorn_json_get_u64(rid, &w) && u == w);
     } else {
-        REQUIRE(al_json_kind(rid) == AL_JSON_NULL);
+        REQUIRE(zorn_json_kind(rid) == ZORN_JSON_NULL);
     }
 }
 
 static void check_reply(const expect_t *e, const char *line, size_t len)
 {
-    al_json_doc_t doc = {0};
-    REQUIRE(al_json_parse_artifact(&doc, line, len, NULL));
-    const al_json_value_t *root = al_json_root(&doc);
-    REQUIRE(al_json_kind(root) == AL_JSON_OBJECT);
+    zorn_json_doc_t doc = {0};
+    REQUIRE(zorn_json_parse_artifact(&doc, line, len, NULL));
+    const zorn_json_value_t *root = zorn_json_root(&doc);
+    REQUIRE(zorn_json_kind(root) == ZORN_JSON_OBJECT);
     uint64_t v;
     bool ok;
-    REQUIRE(al_json_get_u64(al_json_get(&doc, root, "v"), &v) && v == 1);
-    REQUIRE(al_json_get_bool(al_json_get(&doc, root, "ok"), &ok));
+    REQUIRE(zorn_json_get_u64(zorn_json_get(&doc, root, "v"), &v) && v == 1);
+    REQUIRE(zorn_json_get_bool(zorn_json_get(&doc, root, "ok"), &ok));
     if (e->what == EXP_OVERSIZED) {
-        REQUIRE(al_json_kind(al_json_get(&doc, root, "id")) == AL_JSON_NULL);
+        REQUIRE(zorn_json_kind(zorn_json_get(&doc, root, "id")) == ZORN_JSON_NULL);
     } else {
-        check_id(e, &doc, al_json_get(&doc, root, "id"));
+        check_id(e, &doc, zorn_json_get(&doc, root, "id"));
     }
-    const al_json_value_t *result = al_json_get(&doc, root, "result");
-    const al_json_value_t *error = al_json_get(&doc, root, "error");
-    const char *code = al_json_get_string(&doc, al_json_get(&doc, error, "code"), NULL);
+    const zorn_json_value_t *result = zorn_json_get(&doc, root, "result");
+    const zorn_json_value_t *error = zorn_json_get(&doc, root, "error");
+    const char *code = zorn_json_get_string(&doc, zorn_json_get(&doc, error, "code"), NULL);
     size_t mlen = 0;
     const char *method;
     switch (e->known_nul_method ? -1 : e->what) {
     case EXP_BAD:
     case EXP_OVERSIZED:
         REQUIRE(!ok && code && !strcmp(code, "E_BAD_REQUEST"));
-        REQUIRE(al_json_kind(al_json_get(&doc, error, "message")) == AL_JSON_STRING);
-        REQUIRE(al_json_kind(al_json_get(&doc, error, "details")) == AL_JSON_OBJECT);
+        REQUIRE(zorn_json_kind(zorn_json_get(&doc, error, "message")) == ZORN_JSON_STRING);
+        REQUIRE(zorn_json_kind(zorn_json_get(&doc, error, "details")) == ZORN_JSON_OBJECT);
         break;
     case EXP_PING:
-        REQUIRE(ok && al_json_kind(result) == AL_JSON_OBJECT);
-        REQUIRE(al_json_get(&doc, result, "pid") && al_json_get(&doc, result, "queued"));
+        REQUIRE(ok && zorn_json_kind(result) == ZORN_JSON_OBJECT);
+        REQUIRE(zorn_json_get(&doc, result, "pid") && zorn_json_get(&doc, result, "queued"));
         break;
     case EXP_INTERRUPT:
-        REQUIRE(ok && al_json_kind(al_json_get(&doc, result, "interrupted")) == AL_JSON_BOOL);
+        REQUIRE(ok && zorn_json_kind(zorn_json_get(&doc, result, "interrupted")) == ZORN_JSON_BOOL);
         break;
     case -1: /* tk-54fc62: accepted, but which method answered is not checked */
         REQUIRE(ok);
         break;
     case EXP_QUEUED:
-        method = al_json_get_string(&doc, al_json_get(&doc, result, "method"), &mlen);
+        method = zorn_json_get_string(&doc, zorn_json_get(&doc, result, "method"), &mlen);
         REQUIRE(ok && method && mlen == e->method_len && !memcmp(method, e->method, mlen));
         break;
     }
-    al_json_doc_destroy(&doc);
+    zorn_json_doc_destroy(&doc);
 }
 
 /* ---- One connection ------------------------------------------------------------- */
 
-static al_rpc_t *server_new(void)
+static zorn_rpc_t *server_new(void)
 {
-    al_rpc_t *s = calloc(1, sizeof(*s));
+    zorn_rpc_t *s = calloc(1, sizeof(*s));
     REQUIRE(s != NULL);
     s->listen_fd = s->wake[0] = s->wake[1] = s->cell_wake[0] = s->cell_wake[1] = -1;
-    s->timeout_ms = AL_RPC_DEFAULT_TIMEOUT_MS;
-    atomic_init(&s->status, AL_HOST_RUNNING);
+    s->timeout_ms = ZORN_RPC_DEFAULT_TIMEOUT_MS;
+    atomic_init(&s->status, ZORN_HOST_RUNNING);
     atomic_init(&s->pending, 0u);
     pthread_condattr_t attr;
     REQUIRE(pthread_condattr_init(&attr) == 0);
@@ -253,7 +253,7 @@ static size_t next_chunk(uint32_t *state)
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
-    al_rpc_t *s = server_new();
+    zorn_rpc_t *s = server_new();
     int sv[2];
     REQUIRE(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
     REQUIRE(configure_fd(sv[0]) && configure_fd(sv[1]));
@@ -313,7 +313,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     while (pos < size) {
         const uint8_t *nl = memchr(data + pos, '\n', size - pos);
         size_t len = nl ? (size_t)(nl - (data + pos)) : size - pos;
-        expect_t e = {.what = len > AL_RPC_MAX_REQUEST ? EXP_OVERSIZED : EXP_BAD};
+        expect_t e = {.what = len > ZORN_RPC_MAX_REQUEST ? EXP_OVERSIZED : EXP_BAD};
         bool answer = true;
         if (e.what != EXP_OVERSIZED) {
             answer = !is_blank(data + pos, len);
@@ -325,7 +325,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             check_reply(&e, out.data + at, (size_t)(end - (out.data + at)));
             at = (size_t)(end - out.data) + 1;
         }
-        al_json_doc_destroy(&e.doc);
+        zorn_json_doc_destroy(&e.doc);
         if (e.what == EXP_OVERSIZED) {
             REQUIRE(c->closing);
             break;

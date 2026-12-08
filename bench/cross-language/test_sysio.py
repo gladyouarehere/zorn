@@ -61,7 +61,7 @@ FAKE = textwrap.dedent("""
 class SysioTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory(prefix="al-sysio-test-")
+        cls.temp = tempfile.TemporaryDirectory(prefix="zorn-sysio-test-")
         cls.out = Path(cls.temp.name)
         cls.driver = cls.out / "driver"
         subprocess.run(["gcc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
@@ -134,7 +134,7 @@ class SysioTests(unittest.TestCase):
         self.assertIn("echoed byte 0 differs", p.stderr)
 
     def test_every_implementation_passes_every_check(self):
-        command = [sys.executable, "-IB", str(HERE / "sysio_bench.py"), "--agentlang", os.environ["AGENTLANG"],
+        command = [sys.executable, "-IB", str(HERE / "sysio_bench.py"), "--zorn", os.environ["ZORN"],
                    "--rounds", "1", "--warmup-rounds", "1", "--spawn-count", "20", "--spawn-inflight", "1", "16",
                    "--pipe-mib", "1", "--fanin-conns", "16", "256", "--fanin-messages", "1000",
                    "--fanin-warmup", "256", "--rpc-requests", "300", "--rpc-warmup", "20"]
@@ -151,7 +151,7 @@ class SysioTests(unittest.TestCase):
                 for direction in ("pipe-read", "pipe-write"):
                     self.assertEqual(runs[direction]["1"]["checksum_oracle"], bench.checksum_oracle(bench.MIB))
                 self.assertEqual(runs["fanin"]["16"]["messages"], 1000)
-                if name == "agentlang":
+                if name == "zorn":
                     self.assertIn("unsupported", runs["fanin"]["256"])
                     self.assertEqual(set(runs["spawn"]["1"]["broker_retries"]),
                                      {"busy_retries", "start_retries", "pipe_restarts"})

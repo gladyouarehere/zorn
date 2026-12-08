@@ -9,26 +9,26 @@ struct numeric_run {
     uint32_t mode;
     FILE *input;
     uint64_t elapsed;
-    al_seq_t *a, *b, *c, *pixels;
+    zorn_seq_t *a, *b, *c, *pixels;
 };
 static void *field(bench_t *b, const char *name, uint32_t kind, uint32_t elem)
 {
-    const al_type_desc_t *state = &b->d->types[b->d->state_type];
-    if (state->kind != AL_K_STRUCT) return NULL;
+    const zorn_type_desc_t *state = &b->d->types[b->d->state_type];
+    if (state->kind != ZORN_K_STRUCT) return NULL;
     for (uint32_t i = 0; i < state->count; ++i) {
-        const al_field_desc_t *f = &state->fields[i];
-        const al_type_desc_t *t = &b->d->types[f->type];
+        const zorn_field_desc_t *f = &state->fields[i];
+        const zorn_type_desc_t *t = &b->d->types[f->type];
         if (!strcmp(f->name, name) && t->kind == kind &&
-            (kind != AL_K_SEQ || b->d->types[t->elem].kind == elem))
+            (kind != ZORN_K_SEQ || b->d->types[t->elem].kind == elem))
             return (unsigned char *)b->state + f->offset;
     }
     return NULL;
 }
-static bool setup(bench_t *b, al_seq_t *s, size_t count, size_t elem, FILE *f, bool read_input)
+static bool setup(bench_t *b, zorn_seq_t *s, size_t count, size_t elem, FILE *f, bool read_input)
 {
     if (count > UINT32_MAX || (count && count > SIZE_MAX / elem)) return false;
     if (count) {
-        s->data = al_domain_alloc(b->domain, count * elem, elem == sizeof(double) ? _Alignof(double) : 1);
+        s->data = zorn_domain_alloc(b->domain, count * elem, elem == sizeof(double) ? _Alignof(double) : 1);
         if (!s->data) return false;
         memset(s->data, 0, count * elem);
         if (read_input && fread(s->data, elem, count, f) != count) return false;
@@ -40,12 +40,12 @@ static bool setup(bench_t *b, al_seq_t *s, size_t count, size_t elem, FILE *f, b
 static void *numeric_thread(void *arg)
 {
     struct numeric_run *r = arg; bench_t *b = &r->bench;
-    al_guard_t *guard = al_guard_create(&b->ctx, 0);
+    zorn_guard_t *guard = zorn_guard_create(&b->ctx, 0);
     if (!guard) { b->error = "cannot arm guard"; return NULL; }
     if (!cell_start(b, guard)) goto done;
-    uint32_t *mode = field(b, "mode", AL_K_U32, 0);
-    r->a = field(b, "a", AL_K_SEQ, AL_K_F64); r->b = field(b, "b", AL_K_SEQ, AL_K_F64);
-    r->c = field(b, "c", AL_K_SEQ, AL_K_F64); r->pixels = field(b, "pixels", AL_K_SEQ, AL_K_U8);
+    uint32_t *mode = field(b, "mode", ZORN_K_U32, 0);
+    r->a = field(b, "a", ZORN_K_SEQ, ZORN_K_F64); r->b = field(b, "b", ZORN_K_SEQ, ZORN_K_F64);
+    r->c = field(b, "c", ZORN_K_SEQ, ZORN_K_F64); r->pixels = field(b, "pixels", ZORN_K_SEQ, ZORN_K_U8);
     if (!mode || !r->a || !r->b || !r->c || !r->pixels) { b->error = "missing state fields"; goto done; }
     *mode = r->mode;
     size_t n = b->input_size, count = r->mode == 0 ? n*n : r->mode == 1 ? n : 0;
@@ -61,7 +61,7 @@ static void *numeric_thread(void *arg)
     if (!guarded(b, guard, call_step, "numeric kernel")) goto done;
     r->elapsed = now_ns() - start;
 done:
-    al_guard_destroy(guard);
+    zorn_guard_destroy(guard);
     return NULL;
 }
 int main(int argc, char **argv)
@@ -74,7 +74,7 @@ int main(int argc, char **argv)
     r.input = fopen(argv[4], "rb"); if (!r.input) return fail("input", "cannot open fixture");
     void *dl = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL); if (!dl) return fail("dlopen", "cannot load cell");
     const char *why = NULL; if (!load_cell(&r.bench, dl, &why)) return fail("load", why);
-    int rc = al_host_run_cell_thread(0, numeric_thread, &r, NULL);
+    int rc = zorn_host_run_cell_thread(0, numeric_thread, &r, NULL);
     if (fclose(r.input) || rc || r.bench.error) {
         char detail[sizeof r.bench.detail + 128];
         snprintf(detail, sizeof detail, "%s %s", r.bench.error ? r.bench.error : "thread or input error", r.bench.detail);
@@ -88,6 +88,6 @@ int main(int argc, char **argv)
     else bad = fwrite(r.pixels->data, 1, r.pixels->len, f) != r.pixels->len;
     if (fclose(f) || bad) return fail("output", "cannot write result");
     printf("{\"elapsed_ns\":%" PRIu64 "}\n", r.elapsed);
-    al_resources_destroy(&r.bench.resources); al_domain_destroy(r.bench.domain);
+    zorn_resources_destroy(&r.bench.resources); zorn_domain_destroy(r.bench.domain);
     free(r.bench.imports); dlclose(dl); return 0;
 }

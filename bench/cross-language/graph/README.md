@@ -1,9 +1,9 @@
 # Deterministic graph and pathfinding benchmarks
 
-This suite compares agentlang (generated C compiled by GCC and Clang), C++,
+This suite compares Zorn (generated C compiled by GCC and Clang), C++,
 Rust, Go, Zig, Java, Node.js and Python on Dijkstra, A*, breadth-first search,
 depth-first search and Kahn topological sort. The production sizes are 10,000,
-50,000 and 200,000 vertices. The agentlang implementation stores vertices in
+50,000 and 200,000 vertices. The Zorn implementation stores vertices in
 `Arena<Vertex>`, links them with `Handle<Vertex>`, and uses `Seq` for the index,
 binary heap, queue/stack, observed visitation order and reconstructed path.
 
@@ -22,7 +22,7 @@ Without `--counters`, no PMU permission is needed and the counter fields are
 `null`. With `--counters`, missing or inaccessible hardware counters fail the
 run, not silently produce zeros. On a hybrid CPU the generic events can be
 unavailable on some cores; select a core on which they report running time.
-All compilers and programs, including agentlang, are built and run in the
+All compilers and programs, including Zorn, are built and run in the
 same pinned container.
 
 ## Graph contract and checks
@@ -64,7 +64,7 @@ fixed small traversal examples, including deliberately wrong results.
 Each sample launches a fresh process. The internal monotonic wall timer covers
 graph generation, allocation, one algorithm, checksum and reclamation that
 occurs before the call returns. It excludes process startup and JSON output.
-The agentlang timer includes cell dispatch and the teardown of its temporary
+The Zorn timer includes cell dispatch and the teardown of its temporary
 graph; its result sequences remain live for validation. C++ and Rust release
 their graphs on return; Zig's C launcher allocates and frees its workspace
 inside the timer. Go, Java and Node.js may reclaim their graphs later. Python

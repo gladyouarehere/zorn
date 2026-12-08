@@ -133,7 +133,7 @@
             "wall_ns": 17792432
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "allocation_throughput_nodes_per_second": 16159925.89963825,
             "checksum_per_tree": 8191,
@@ -149,7 +149,7 @@
       "iterations": 64,
       "order": [
         [
-          "agentlang",
+          "zorn",
           "C",
           "C++",
           "Rust",
@@ -289,7 +289,7 @@
             "wall_ns": 19048943
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "allocation_throughput_nodes_per_second": 18725335.286617257,
             "checksum_per_tree": 16383,
@@ -315,7 +315,7 @@
           "Java SerialGC",
           "Node.js (V8)",
           "Python",
-          "agentlang"
+          "zorn"
         ]
       ],
       "size": 13,
@@ -445,7 +445,7 @@
             "wall_ns": 21132803
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "allocation_throughput_nodes_per_second": 20326471.921182234,
             "checksum_per_tree": 32767,
@@ -470,7 +470,7 @@
           "Java SerialGC",
           "Node.js (V8)",
           "Python",
-          "agentlang",
+          "zorn",
           "C"
         ]
       ],
@@ -601,7 +601,7 @@
             "wall_ns": 25048019
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "allocation_throughput_nodes_per_second": 21764395.854497977,
             "checksum_per_tree": 65535,
@@ -625,7 +625,7 @@
           "Java SerialGC",
           "Node.js (V8)",
           "Python",
-          "agentlang",
+          "zorn",
           "C",
           "C++"
         ]
@@ -757,7 +757,7 @@
             "wall_ns": 35188000
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "allocation_throughput_nodes_per_second": 20928460.14008116,
             "checksum_per_tree": 131071,
@@ -780,7 +780,7 @@
           "Java SerialGC",
           "Node.js (V8)",
           "Python",
-          "agentlang",
+          "zorn",
           "C",
           "C++",
           "Rust"
@@ -913,7 +913,7 @@
             "wall_ns": 53514666
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "allocation_throughput_nodes_per_second": 20309964.675007652,
             "checksum_per_tree": 262143,
@@ -935,7 +935,7 @@
           "Java SerialGC",
           "Node.js (V8)",
           "Python",
-          "agentlang",
+          "zorn",
           "C",
           "C++",
           "Rust",
@@ -1069,7 +1069,7 @@
             "wall_ns": 91720334
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "allocation_throughput_nodes_per_second": 20090656.550304398,
             "checksum_per_tree": 524287,
@@ -1090,7 +1090,7 @@
           "Java SerialGC",
           "Node.js (V8)",
           "Python",
-          "agentlang",
+          "zorn",
           "C",
           "C++",
           "Rust",
@@ -1185,7 +1185,7 @@
             "wall_ns": 22330653
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "output_bytes": 1066131,
             "peak_rss_kib": 4944,
@@ -1201,7 +1201,7 @@
           "Java SerialGC",
           "Node.js (V8)",
           "Python",
-          "agentlang",
+          "zorn",
           "C",
           "C++",
           "Rust",
@@ -1297,7 +1297,7 @@
             "wall_ns": 4314470
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "output_bytes": 1066131,
             "peak_rss_kib": 6020,
@@ -1312,7 +1312,7 @@
           "Java SerialGC",
           "Node.js (V8)",
           "Python",
-          "agentlang",
+          "zorn",
           "C",
           "C++",
           "Rust",
@@ -1409,7 +1409,7 @@
             "wall_ns": 523518275
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "output_bytes": 26651385,
             "peak_rss_kib": 35492,
@@ -1423,7 +1423,7 @@
         [
           "Node.js (V8)",
           "Python",
-          "agentlang",
+          "zorn",
           "C",
           "C++",
           "Rust",
@@ -1521,7 +1521,7 @@
             "wall_ns": 85854936
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "output_bytes": 26651385,
             "peak_rss_kib": 61752,
@@ -1534,7 +1534,7 @@
       "order": [
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C",
           "C++",
           "Rust",
@@ -1614,7 +1614,7 @@
     "bench/cross-language/benchgame_dna/native.c": "1e5dc051402b7cd9de176b707a73cdc7665957653d66f55b3bd88e448822556d",
     "bench/cross-language/benchgame_dna/native.h": "3d766b595ded2e067d05b20cb978321e3b9ff9dfc727deb34a5bdd46f8fb4f87",
     "bench/cross-language/benchgame_dna/oracle.py": "be3158185a5a4e4f76d33f942798014374fa2872351dc18c1314868bddddf9fd",
-    "bench/cross-language/benchgame_dna/workload.al": "f25471870914727799386d683576687f9bb116d9b6a1a432650d810da07bd1ed",
+    "bench/cross-language/benchgame_dna/workload.zorn": "f25471870914727799386d683576687f9bb116d9b6a1a432650d810da07bd1ed",
     "bench/cross-language/benchgame_dna_bench.py": "3f1747ce9b0d25465459d90cfd569574967b256bf279851457342da8e72d15e6",
     "bench/cross-language/storage_rss.c": "476712bf4181b79f760d37808d04e69138026a3cdccfeb9c2d81d9758d166e9d",
     "bench/cross-language/test_benchgame_dna.py": "7fed976ca3d01df2d1f8a91d2c4452270939ece8d13c5a72c3f012f7b4852da8"

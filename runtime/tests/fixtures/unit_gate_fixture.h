@@ -1,10 +1,10 @@
 #include "unit_fixture.h"
 
 #ifndef UNIT_ABI
-#define UNIT_ABI AL_RT_ABI_VERSION
+#define UNIT_ABI ZORN_RT_ABI_VERSION
 #endif
 #ifndef UNIT_BYTES
-#define UNIT_BYTES sizeof(al_unit_descriptor_t)
+#define UNIT_BYTES sizeof(zorn_unit_descriptor_t)
 #endif
 #ifndef UNIT_GATE_CELL
 #define UNIT_GATE_CELL UNIT_NAME
@@ -17,19 +17,19 @@
 #endif
 
 #ifdef UNIT_IMPORT_NAME
-static const al_import_t imports[] = {{UNIT_IMPORT_NAME, UNIT_IMPORT_SIG, UNIT_IMPORT_CAP}};
+static const zorn_import_t imports[] = {{UNIT_IMPORT_NAME, UNIT_IMPORT_SIG, UNIT_IMPORT_CAP}};
 #endif
 
-static void exec(al_ctx_t *ctx, void *state, void *out)
+static void exec(zorn_ctx_t *ctx, void *state, void *out)
 {
-    AL_ENTER(ctx, 0);
+    ZORN_ENTER(ctx, 0);
     (void)out;
     ((unit_state_t *)state)->amount = 999;
 }
 
-static const al_unit_descriptor_t descriptor = {
+static const zorn_unit_descriptor_t descriptor = {
     .abi_version = UNIT_ABI, .descriptor_size = UNIT_BYTES,
-    .kind = AL_UNIT_EXEC, .cell_name = UNIT_GATE_CELL, .base_ir_hash = UNIT_GATE_BASE,
+    .kind = ZORN_UNIT_EXEC, .cell_name = UNIT_GATE_CELL, .base_ir_hash = UNIT_GATE_BASE,
     .state_type_hash = UNIT_GATE_STATE, .source = "state.amount = 999;",
     .result_type = UINT32_MAX, .run_exec = exec,
 #ifdef UNIT_IMPORT_NAME
@@ -37,4 +37,4 @@ static const al_unit_descriptor_t descriptor = {
 #endif
 };
 
-const al_unit_descriptor_t *al_unit_describe(void) { return &descriptor; }
+const zorn_unit_descriptor_t *zorn_unit_describe(void) { return &descriptor; }

@@ -10,7 +10,7 @@ import time
 from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
-RSS_MARKER = "__AL_PEAK_RSS_KIB__="
+RSS_MARKER = "__ZORN_PEAK_RSS_KIB__="
 
 # Environment variables that could silently alter interpreter behavior or inject flags.
 RUNTIME_ENV_PREFIXES = ("LUA_", "LUAJIT_", "PYTHON", "PYPY_", "RUBY", "GEM_", "BUNDLE_")
@@ -104,7 +104,7 @@ def tool_flags(tools):
 
 
 def build_lua_clock(out):
-    so = out / "al_lua_clock.so"
+    so = out / "zorn_lua_clock.so"
     cflags = []
     if shutil.which("pkg-config"):
         probe = subprocess.run(["pkg-config", "--cflags", "lua"], capture_output=True, text=True)

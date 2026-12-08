@@ -5,10 +5,10 @@
 e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-al run "$root/tests/conformance/http/parser.alproj"
+zr run "$root/tests/conformance/http/parser.zornproj"
 assert_exit 0
-e2e_start "$root/examples/http-server.alproj" --grant poll,tcp
-timeout 90 python3 - "$AGENTLANG" "$E2E_ID" <<'PY' || e2e_fail 'HTTP server workload'
+e2e_start "$root/examples/http-server.zornproj" --grant poll,tcp
+timeout 90 python3 - "$ZORN" "$E2E_ID" <<'PY' || e2e_fail 'HTTP server workload'
 import json
 import select
 import socket

@@ -8,8 +8,8 @@ bench/docker/run.sh test
 bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/audio_bench.py --cpu 5 > audio-dsp.json
 ```
 
-The runner compares agentlang, C17, C++17, Rust, Java with G1GC and ZGC, Go,
-Zig, and Node.js. Agentlang uses its regular C backend with GCC and guarded
+The runner compares Zorn, C17, C++17, Rust, Java with G1GC and ZGC, Go,
+Zig, and Node.js. Zorn uses its regular C backend with GCC and guarded
 cell entry on the benchmark host. GCC and G++ compile the same scalar baseline
 at `-O2`. Rust uses `opt-level=2`, Zig uses `ReleaseFast`, and the managed
 runtimes use their normal optimization settings with the named Java collectors.
@@ -49,7 +49,7 @@ the miss count and worst headroom. The callback timings include preemption
 during rendering. They measure service-time jitter under continuous load.
 Audio-device I/O and periodic wake-up latency are outside the measurement.
 
-The DSP state and capture storage are preallocated for every port. Agentlang
+The DSP state and capture storage are preallocated for every port. Zorn
 runs with its usual safety checks and zero tracing GC. The observed tails
 reflect each complete runtime and the system scheduler. A deadline miss is
 recorded in the report. Build, run, protocol, and PCM verification failures

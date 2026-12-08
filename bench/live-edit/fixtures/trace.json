@@ -1,5 +1,5 @@
 {
-  "schema": "agentlang.live-edit/v1",
+  "schema": "zorn.live-edit/v1",
   "plan_sha256": "3d613d257681b9b01521895682c3153684587fcddb15c7838fe6ca9ef67a1249",
   "clock": {
     "source": "CLOCK_MONOTONIC",
@@ -397,7 +397,7 @@
       }
     },
     {
-      "id": "ticks-al",
+      "id": "ticks-zorn",
       "started_ns": 18000000000,
       "finished_ns": 18240000000,
       "outcome": "ok",

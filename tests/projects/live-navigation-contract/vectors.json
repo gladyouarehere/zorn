@@ -113,7 +113,7 @@
         },
         {
             "name": "unknown schema",
-            "request": {"query": {"kind": "symbols", "name": "fill"}, "schema": "agentlang.navigation/v9"},
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "schema": "zorn.navigation/v9"},
             "expect": {"error": {"code": "E_BAD_REQUEST", "details": {}}}
         },
         {
@@ -144,7 +144,7 @@
         {
             "name": "instance owner",
             "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}},
-            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": null, "guard": true}
+            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"}}], "next_offset": null, "guard": true}
         },
         {
             "name": "shared material owner",
@@ -160,17 +160,17 @@
         {
             "name": "overlap even with one matching role",
             "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 4, "y": 1}, "role": "fill_color"}},
-            "expect": {"status": "ambiguous", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": null}
+            "expect": {"status": "ambiguous", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"}}], "next_offset": null}
         },
         {
             "name": "explicit visible object resolves overlap",
             "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 4, "y": 1}, "role": "fill_color", "object": {"space": "sprites", "index": 0, "gen": 1}}},
-            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": null, "guard": true}
+            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"}}], "next_offset": null, "guard": true}
         },
         {
             "name": "multiple owners stay ambiguous on first page",
             "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 5, "y": 1}, "role": "fill_color"}, "limit": 1},
-            "expect": {"status": "ambiguous", "total": 2, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": 1}
+            "expect": {"status": "ambiguous", "total": 2, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"}}], "next_offset": 1}
         },
         {
             "name": "multiple owners stay ambiguous on continuation",
@@ -230,38 +230,38 @@
         },
         {
             "name": "old frame does not pair with current base",
-            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "base": {"target": "game-1", "generation": 4, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}},
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "base": {"target": "game-1", "generation": 4, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}},
             "expect": {"status": "frame_missed", "total": 0, "items": [], "next_offset": null},
             "context": "same_ir"
         },
         {
             "name": "static-only delegate cannot see renderer",
-            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "base": {"target": "game-2", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}},
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "base": {"target": "game-2", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}},
             "expect": {"error": {"code": "E_NAVIGATION_DENIED", "details": {}}},
             "context": "static_delegate"
         },
         {
             "name": "new generation invalidates next symbol page",
             "request": {"query": {"kind": "symbols", "name": "fill"}, "offset": 1},
-            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "4827be8619886f4a2a46a8937e3282491204fda0c91023a5e306e3696524a97a", "commit_id": null}}}},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "4827be8619886f4a2a46a8937e3282491204fda0c91023a5e306e3696524a97a", "commit_id": null}}}},
             "context": "changed_base"
         },
         {
             "name": "same IR is a different generation",
             "request": {"query": {"kind": "symbols", "name": "fill"}},
-            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}}}},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}}}},
             "context": "same_ir"
         },
         {
             "name": "restart can reuse counters but not target",
             "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}},
-            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-2", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}}}},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "actual": {"target": "game-2", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}}}},
             "context": "new_host"
         },
         {
             "name": "delegated commit changed",
-            "request": {"query": {"kind": "symbols", "name": "fill"}, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10}},
-            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10}, "actual": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 11}}}},
+            "request": {"query": {"kind": "symbols", "name": "fill"}, "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": 10}},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": 10}, "actual": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": 11}}}},
             "context": "managed_advanced"
         },
         {
@@ -272,8 +272,8 @@
         },
         {
             "name": "managed selection pins the commit",
-            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10}},
-            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}}], "next_offset": null, "guard": true},
+            "request": {"query": {"kind": "property_owners", "frame": {"window": "play-1", "present": 41}, "at": {"x": 1, "y": 1}, "role": "fill_color"}, "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": 10}},
+            "expect": {"status": "ok", "total": 1, "items": [{"object": {"space": "sprites", "index": 0, "gen": 1}, "owner": {"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"}}], "next_offset": null, "guard": true},
             "context": "managed_live"
         }
     ],
@@ -297,13 +297,13 @@
         },
         {
             "name": "base replaced between selection and dispatch",
-            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "4827be8619886f4a2a46a8937e3282491204fda0c91023a5e306e3696524a97a", "commit_id": null}}}},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "4827be8619886f4a2a46a8937e3282491204fda0c91023a5e306e3696524a97a", "commit_id": null}}}},
             "from": "instance owner",
             "context": "changed_base"
         },
         {
             "name": "same-IR repair invalidates guard",
-            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}}}},
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "actual": {"target": "game-1", "generation": 4, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}}}},
             "from": "instance owner",
             "context": "same_ir"
         },
@@ -341,7 +341,7 @@
             "name": "commit changed while awaiting guarded dispatch",
             "from": "managed selection pins the commit",
             "context": "managed_advanced",
-            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10}, "actual": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 11}}}}
+            "expect": {"error": {"code": "E_NAVIGATION_STALE_BASE", "details": {"expected": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": 10}, "actual": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": 11}}}}
         }
     ]
 }

@@ -12,8 +12,8 @@
 *.so
 *.dylib
 *.out
-*.albundle/
-.agentlang-tmp/
+*.zornbundle/
+.zorn-tmp/
 
 # OS / editor artifacts
 .DS_Store

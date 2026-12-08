@@ -68,18 +68,18 @@ def build(out, upstream, cli, warmup, samples):
     common.output(*base, ROOT / "bench/harness/bench_host.c", *sources, *providers,
                   "-o", host, "-pthread", "-ldl", "-lm")
     probe = out / "domain_probe"
-    common.output(*base, "-DAL_BENCH_DOMAIN_PEAK", ROOT / "bench/harness/bench_host.c",
+    common.output(*base, "-DZORN_BENCH_DOMAIN_PEAK", ROOT / "bench/harness/bench_host.c",
                   HERE / "list_domain_probe.c", *sources, *providers, "-o", probe,
-                  "-Wl,--wrap=al_domain_alloc", "-pthread", "-ldl", "-lm")
+                  "-Wl,--wrap=zorn_domain_alloc", "-pthread", "-ldl", "-lm")
     launcher = out / "storage_rss"
     common.output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", launcher)
-    bundle = out / "list.albundle"
-    common.output(cli, "--json", "build", HERE / "list.al", "-o", bundle, env={**os.environ, "CC": "gcc"})
+    bundle = out / "list.zornbundle"
+    common.output(cli, "--json", "build", HERE / "list.zorn", "-o", bundle, env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     native_args = ["--steps", "1", "--samples", str(samples), "--warmup", str(warmup), "--validate", "1"]
     cell = bundle / manifest["binary"]
-    commands = {"agentlang (arena)": [host, "domain", cell, *native_args]}
-    memory = {"agentlang (arena)": [probe, "domain", cell, "--steps", "1", "--samples", "1", "--warmup", "0", "--validate", "1"]}
+    commands = {"zorn (arena)": [host, "domain", cell, *native_args]}
+    memory = {"zorn (arena)": [probe, "domain", cell, "--steps", "1", "--samples", "1", "--warmup", "0", "--validate", "1"]}
 
     cpp_base = ["g++", *common.CPP_FLAGS, "-I", ROOT / "bench/ref", "-isystem", upstream / "benchmarks/C++/src",
                 "-DAWFY_SIZE=15", "-DAWFY_EXPECTED=10", HERE / "reference.cpp"]
@@ -128,7 +128,7 @@ def build(out, upstream, cli, warmup, samples):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path, help="pinned Are We Fast Yet? checkout")
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--rounds", type=int, default=16)
     parser.add_argument("--samples", type=int, default=100)
@@ -152,7 +152,7 @@ def main():
     tools.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                   for name in ("java", "javac")})
     tools["python"] = platform.python_implementation() + " " + platform.python_version()
-    files = [HERE / name for name in ("list.al", "list.rs", "list.go", "list_arena.hpp", "list.js", "ListMemory.java",
+    files = [HERE / name for name in ("list.zorn", "list.rs", "list.go", "list_arena.hpp", "list.js", "ListMemory.java",
                                       "list_bench.py", "list_domain_probe.c", "list_heap.cpp", "reference.cpp",
                                       "CrossLanguageJava.java", "storage_bench.py", "storage_rss.c", "run.py",
                                       "go_bench.py", *go_bench.SOURCES)]
@@ -162,9 +162,9 @@ def main():
               "list_lengths": [15, 10, 6], "expected": EXPECTED, "tools": tools,
               "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
     os.sched_setaffinity(0, {args.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-list-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zorn-list-") as temporary:
         commands, memory, launcher, report["bundle"], report["go"] = build(
-            Path(temporary), upstream, args.agentlang.resolve(), args.warmup, args.samples)
+            Path(temporary), upstream, args.zorn.resolve(), args.warmup, args.samples)
         tools["go"] = report["go"]["version"]
         report["memory"] = {}
         for language, command in memory.items():
@@ -172,7 +172,7 @@ def main():
             result = json.loads(lines[-1])
             if result.get("result") != EXPECTED:
                 raise ValueError(f"{language}: memory probe oracle mismatch: {result}")
-            metric = "peak_domain_bytes" if language == "agentlang (arena)" else "peak_heap_bytes"
+            metric = "peak_domain_bytes" if language == "zorn (arena)" else "peak_heap_bytes"
             if result.get(metric, 0) <= 0:
                 raise ValueError(f"{language}: invalid memory probe: {result}")
             report["memory"][language] = result

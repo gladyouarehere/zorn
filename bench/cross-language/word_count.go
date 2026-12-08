@@ -1,4 +1,4 @@
-// Port of the stdin workload in examples/word-count/word-count.al.
+// Port of the stdin workload in examples/word-count/word-count.zorn.
 package main
 
 import (

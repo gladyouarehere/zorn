@@ -16,11 +16,11 @@ class NBodyTests(unittest.TestCase):
         cls.out = Path(directory.name)
         upstream = Path(os.environ["AWFY_CHECKOUT"])
         runner.verify_upstream(upstream)
-        cls.native, cls.managed, _, cls.go_build = runner.build(cls.out, upstream, Path(os.environ["AGENTLANG"]))
+        cls.native, cls.managed, _, cls.go_build = runner.build(cls.out, upstream, Path(os.environ["ZORN"]))
 
     def test_all_implementations_validate_each_runtime_step_count(self):
         self.assertEqual(set(self.native), {
-            "agentlang (gcc)", "agentlang (clang)", "C (gcc)", "C (clang)",
+            "zorn (gcc)", "zorn (clang)", "C (gcc)", "C (clang)",
             "Rust", "Zig (ReleaseSafe)", "Zig (ReleaseFast)",
         })
         self.assertEqual(set(self.managed), {"Go", "Java (upstream)", "Node.js (upstream)", "Python (upstream)"})

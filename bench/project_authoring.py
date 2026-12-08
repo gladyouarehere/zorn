@@ -8,7 +8,7 @@ import tempfile
 from time import monotonic_ns
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")).resolve()
+BIN = Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")).resolve()
 ORACLE = ROOT / "tests/projects/work_queue"
 SAMPLES = 21
 
@@ -35,7 +35,7 @@ def main():
             ("pack_project", ["pack", project], {"ir_hash": seed, "text": text}),
             ("diff_project", ["diff", source, workspace / project.name],
              {"base_ir_hash": seed, "ir_hash": edit["ir_hash"], "reordered": False}),
-            ("build_project", ["build", project, "-o", Path(tmp) / "fifo.albundle"], {"ir_hash": seed}),
+            ("build_project", ["build", project, "-o", Path(tmp) / "fifo.zornbundle"], {"ir_hash": seed}),
         ]
         timings = {name: [] for name, _, _ in cases}
         for n in range(SAMPLES + 1):  # Discard one warm-up per case and rotate the starting case.

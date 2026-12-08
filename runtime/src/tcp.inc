@@ -1,32 +1,32 @@
-#include "agentlang_host_base.h"
+#include "zorn_host_base.h"
 
 #ifdef __linux__
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 
-AL_SERVICE static al_resource_slot_t *tcp_listener(al_ctx_t *ctx, al_handle_t h)
+ZORN_SERVICE static zorn_resource_slot_t *tcp_listener(zorn_ctx_t *ctx, zorn_handle_t h)
 {
-    if (al_resource_fd(ctx, AL_RESOURCE_TCP_LISTENER, h) < 0) return NULL;
-    return &((al_ctx_host_t *)ctx->host)->resources->slots[h.index - AL_RESOURCE_INDEX_BASE];
+    if (zorn_resource_fd(ctx, ZORN_RESOURCE_TCP_LISTENER, h) < 0) return NULL;
+    return &((zorn_ctx_host_t *)ctx->host)->resources->slots[h.index - ZORN_RESOURCE_INDEX_BASE];
 }
 
-AL_SERVICE static al_handle_t al_tcp_listen(al_ctx_t *ctx, uint16_t port)
+ZORN_SERVICE static zorn_handle_t zorn_tcp_listen(zorn_ctx_t *ctx, uint16_t port)
 {
     long fd = syscall(SYS_socket, AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-    if (fd < 0) return (al_handle_t){0};
+    if (fd < 0) return (zorn_handle_t){0};
     struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(port),
                                .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     if (syscall(SYS_bind, fd, &addr, sizeof addr) < 0 || syscall(SYS_listen, fd, 128) < 0) {
         (void)syscall(SYS_close, fd);
-        return (al_handle_t){0};
+        return (zorn_handle_t){0};
     }
-    return al_resource_adopt(ctx, AL_RESOURCE_TCP_LISTENER, (int)fd);
+    return zorn_resource_adopt(ctx, ZORN_RESOURCE_TCP_LISTENER, (int)fd);
 }
 
-AL_SERVICE static int64_t al_tcp_port(al_ctx_t *ctx, al_handle_t h)
+ZORN_SERVICE static int64_t zorn_tcp_port(zorn_ctx_t *ctx, zorn_handle_t h)
 {
-    int fd = al_resource_fd(ctx, AL_RESOURCE_TCP_LISTENER, h);
+    int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_TCP_LISTENER, h);
     if (fd < 0) return -EBADF;
     struct sockaddr_in addr = {0};
     socklen_t len = sizeof addr;
@@ -34,30 +34,30 @@ AL_SERVICE static int64_t al_tcp_port(al_ctx_t *ctx, al_handle_t h)
     return ntohs(addr.sin_port);
 }
 
-AL_SERVICE static al_handle_t al_tcp_accept(al_ctx_t *ctx, al_handle_t h)
+ZORN_SERVICE static zorn_handle_t zorn_tcp_accept(zorn_ctx_t *ctx, zorn_handle_t h)
 {
-    al_resource_slot_t *listener = tcp_listener(ctx, h);
-    if (!listener) return (al_handle_t){0};
+    zorn_resource_slot_t *listener = tcp_listener(ctx, h);
+    if (!listener) return (zorn_handle_t){0};
     long fd = syscall(SYS_accept4, listener->fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
     if (fd < 0) {
         listener->accept_error = -errno;
-        return (al_handle_t){0};
+        return (zorn_handle_t){0};
     }
-    al_handle_t stream = al_resource_adopt(ctx, AL_RESOURCE_TCP_STREAM, (int)fd);
+    zorn_handle_t stream = zorn_resource_adopt(ctx, ZORN_RESOURCE_TCP_STREAM, (int)fd);
     listener->accept_error = stream.gen ? 0 : -EMFILE;
     return stream;
 }
 
-AL_SERVICE static int64_t al_tcp_accept_error(al_ctx_t *ctx, al_handle_t h)
+ZORN_SERVICE static int64_t zorn_tcp_accept_error(zorn_ctx_t *ctx, zorn_handle_t h)
 {
-    al_resource_slot_t *listener = tcp_listener(ctx, h);
+    zorn_resource_slot_t *listener = tcp_listener(ctx, h);
     return listener ? listener->accept_error : -EBADF;
 }
 
-AL_SERVICE static int64_t al_tcp_read(al_ctx_t *ctx, al_handle_t h, al_bytes_t *buf,
+ZORN_SERVICE static int64_t zorn_tcp_read(zorn_ctx_t *ctx, zorn_handle_t h, zorn_bytes_t *buf,
                                        uint64_t start, uint64_t count)
 {
-    int fd = al_resource_fd(ctx, AL_RESOURCE_TCP_STREAM, h);
+    int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_TCP_STREAM, h);
     if (fd < 0) return -EBADF;
     if (!stream_range(buf, start, count)) return -EINVAL;
     if (!count) return 0;
@@ -65,10 +65,10 @@ AL_SERVICE static int64_t al_tcp_read(al_ctx_t *ctx, al_handle_t h, al_bytes_t *
     return n < 0 ? -(int64_t)errno : (int64_t)n;
 }
 
-AL_SERVICE static int64_t al_tcp_write(al_ctx_t *ctx, al_handle_t h, const al_bytes_t *buf,
+ZORN_SERVICE static int64_t zorn_tcp_write(zorn_ctx_t *ctx, zorn_handle_t h, const zorn_bytes_t *buf,
                                         uint64_t start, uint64_t count)
 {
-    int fd = al_resource_fd(ctx, AL_RESOURCE_TCP_STREAM, h);
+    int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_TCP_STREAM, h);
     if (fd < 0) return -EBADF;
     if (!stream_range(buf, start, count)) return -EINVAL;
     if (!count) return 0;
@@ -77,43 +77,43 @@ AL_SERVICE static int64_t al_tcp_write(al_ctx_t *ctx, al_handle_t h, const al_by
     return n < 0 ? -(int64_t)errno : (int64_t)n;
 }
 #else
-AL_SERVICE static al_handle_t al_tcp_listen(al_ctx_t *ctx, uint16_t port)
-{ (void)ctx; (void)port; return (al_handle_t){0}; }
-AL_SERVICE static int64_t al_tcp_port(al_ctx_t *ctx, al_handle_t h)
+ZORN_SERVICE static zorn_handle_t zorn_tcp_listen(zorn_ctx_t *ctx, uint16_t port)
+{ (void)ctx; (void)port; return (zorn_handle_t){0}; }
+ZORN_SERVICE static int64_t zorn_tcp_port(zorn_ctx_t *ctx, zorn_handle_t h)
 { (void)ctx; (void)h; return -EBADF; }
-AL_SERVICE static al_handle_t al_tcp_accept(al_ctx_t *ctx, al_handle_t h)
-{ (void)ctx; (void)h; return (al_handle_t){0}; }
-AL_SERVICE static int64_t al_tcp_accept_error(al_ctx_t *ctx, al_handle_t h)
+ZORN_SERVICE static zorn_handle_t zorn_tcp_accept(zorn_ctx_t *ctx, zorn_handle_t h)
+{ (void)ctx; (void)h; return (zorn_handle_t){0}; }
+ZORN_SERVICE static int64_t zorn_tcp_accept_error(zorn_ctx_t *ctx, zorn_handle_t h)
 { (void)ctx; (void)h; return -EBADF; }
-AL_SERVICE static int64_t al_tcp_read(al_ctx_t *ctx, al_handle_t h, al_bytes_t *buf,
+ZORN_SERVICE static int64_t zorn_tcp_read(zorn_ctx_t *ctx, zorn_handle_t h, zorn_bytes_t *buf,
                                        uint64_t start, uint64_t count)
 { (void)ctx; (void)h; (void)buf; (void)start; (void)count; return -EBADF; }
-AL_SERVICE static int64_t al_tcp_write(al_ctx_t *ctx, al_handle_t h, const al_bytes_t *buf,
+ZORN_SERVICE static int64_t zorn_tcp_write(zorn_ctx_t *ctx, zorn_handle_t h, const zorn_bytes_t *buf,
                                         uint64_t start, uint64_t count)
 { (void)ctx; (void)h; (void)buf; (void)start; (void)count; return -EBADF; }
 #endif
 
-AL_SERVICE static bool al_tcp_close_listener(al_ctx_t *ctx, al_handle_t h)
+ZORN_SERVICE static bool zorn_tcp_close_listener(zorn_ctx_t *ctx, zorn_handle_t h)
 {
-    return al_resource_close(ctx, AL_RESOURCE_TCP_LISTENER, h);
+    return zorn_resource_close(ctx, ZORN_RESOURCE_TCP_LISTENER, h);
 }
 
-AL_SERVICE static bool al_tcp_close(al_ctx_t *ctx, al_handle_t h)
+ZORN_SERVICE static bool zorn_tcp_close(zorn_ctx_t *ctx, zorn_handle_t h)
 {
-    return al_resource_close(ctx, AL_RESOURCE_TCP_STREAM, h);
+    return zorn_resource_close(ctx, ZORN_RESOURCE_TCP_STREAM, h);
 }
 
-AL_SERVICE static int64_t al_poll_watch_tcp_listener(al_ctx_t *ctx, al_handle_t h, uint64_t id)
+ZORN_SERVICE static int64_t zorn_poll_watch_tcp_listener(zorn_ctx_t *ctx, zorn_handle_t h, uint64_t id)
 {
-    return al_resources_poll_watch(ctx, AL_RESOURCE_TCP_LISTENER, h, id, POLLIN);
+    return zorn_resources_poll_watch(ctx, ZORN_RESOURCE_TCP_LISTENER, h, id, POLLIN);
 }
 
-AL_SERVICE static int64_t al_poll_watch_tcp_read(al_ctx_t *ctx, al_handle_t h, uint64_t id)
+ZORN_SERVICE static int64_t zorn_poll_watch_tcp_read(zorn_ctx_t *ctx, zorn_handle_t h, uint64_t id)
 {
-    return al_resources_poll_watch(ctx, AL_RESOURCE_TCP_STREAM, h, id, POLLIN);
+    return zorn_resources_poll_watch(ctx, ZORN_RESOURCE_TCP_STREAM, h, id, POLLIN);
 }
 
-AL_SERVICE static int64_t al_poll_watch_tcp_write(al_ctx_t *ctx, al_handle_t h, uint64_t id)
+ZORN_SERVICE static int64_t zorn_poll_watch_tcp_write(zorn_ctx_t *ctx, zorn_handle_t h, uint64_t id)
 {
-    return al_resources_poll_watch(ctx, AL_RESOURCE_TCP_STREAM, h, id, POLLOUT);
+    return zorn_resources_poll_watch(ctx, ZORN_RESOURCE_TCP_STREAM, h, id, POLLOUT);
 }

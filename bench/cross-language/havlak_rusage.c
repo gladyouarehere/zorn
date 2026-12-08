@@ -4,7 +4,7 @@
  *
  * The child is forked by this small launcher, so its peak RSS does not inherit
  * the Python coordinator's high-water mark. After wait4, the last stderr line
- * is __AL_PEAK_RSS_KIB__=<kib>, preceded by __HAVLAK_RUSAGE__=<json> with the
+ * is __ZORN_PEAK_RSS_KIB__=<kib>, preceded by __HAVLAK_RUSAGE__=<json> with the
  * child's user and system CPU time, page faults and context switches. The
  * values cover the whole process: startup, warmup, timed work and exit. */
 #define _DEFAULT_SOURCE
@@ -52,7 +52,7 @@ int main(int argc, char **argv)
             "\"major_faults\":%ld,\"voluntary_switches\":%ld,\"involuntary_switches\":%ld}\n",
             nanoseconds(usage.ru_utime), nanoseconds(usage.ru_stime), usage.ru_minflt, usage.ru_majflt,
             usage.ru_nvcsw, usage.ru_nivcsw);
-    fprintf(stderr, "__AL_PEAK_RSS_KIB__=%ld\n", usage.ru_maxrss);
+    fprintf(stderr, "__ZORN_PEAK_RSS_KIB__=%ld\n", usage.ru_maxrss);
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 2;
 }

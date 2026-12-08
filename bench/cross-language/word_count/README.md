@@ -1,10 +1,10 @@
 # File word-count comparison
 
-This measures the shipped `examples/word-count` through `agentlang run` with a
+This measures the shipped `examples/word-count` through `zorn run` with a
 prebuilt bundle and its file capability, alongside GNU `wc`/`sort`, C, C++,
 Rust, Go, Java, Node.js and Python. Every invocation is a new process. Timings
 include opening the input, counting, sorting and writing the complete output,
-including CLI/host startup for agentlang. Compilation, corpus creation, SHA-256
+including CLI/host startup for Zorn. Compilation, corpus creation, SHA-256
 checking and removal of files are outside the timed interval.
 
 Run all sizes in the same pinned container, with a directory on a real host

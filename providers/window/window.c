@@ -24,7 +24,7 @@
 #include <SDL.h>
 #include <SDL_syswm.h>
 
-#define AL_WINDOW_RECEIVER
+#define ZORN_WINDOW_RECEIVER
 #include "frame.h"
 #include <stdatomic.h>
 
@@ -36,8 +36,8 @@
 #define EVENT_ARG_MAX 0xffffffu
 
 enum {
-    WINDOW_OPEN = AL_WINDOW_OPEN, WINDOW_PRESS = AL_WINDOW_PRESS, WINDOW_RELEASE = AL_WINDOW_RELEASE,
-    WINDOW_RESIZE = AL_WINDOW_RESIZE, WINDOW_CLOSE = AL_WINDOW_CLOSE, WINDOW_ERROR = AL_WINDOW_ERROR
+    WINDOW_OPEN = ZORN_WINDOW_OPEN, WINDOW_PRESS = ZORN_WINDOW_PRESS, WINDOW_RELEASE = ZORN_WINDOW_RELEASE,
+    WINDOW_RESIZE = ZORN_WINDOW_RESIZE, WINDOW_CLOSE = ZORN_WINDOW_CLOSE, WINDOW_ERROR = ZORN_WINDOW_ERROR
 };
 typedef uint32_t packet_t[3];
 typedef struct {
@@ -112,7 +112,7 @@ static void trace_frame(const window_peer_t *peer, uint64_t seq, uint32_t width,
 /* Each window process accounts for its arena and display storage here. The
  * supervisor clears the slot when it reaps the process. */
 static _Atomic uint64_t *reserved;
-static uint64_t provider_budget = AL_WINDOW_PROVIDER_BUDGET_DEFAULT;
+static uint64_t provider_budget = ZORN_WINDOW_PROVIDER_BUDGET_DEFAULT;
 
 /* Only the owning child changes its live slot. Concurrent increases can
  * refuse each other, but cannot both succeed above the aggregate budget. */
@@ -211,7 +211,7 @@ static SDL_Window *open_window(int fd, uint32_t width, uint32_t height, bool sce
 #else
     if (scene) flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 #endif
-    SDL_Window *window = SDL_CreateWindow("agentlang", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+    SDL_Window *window = SDL_CreateWindow("zorn", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
                                           (int)width, (int)height, flags);
     if (!window) {
         fprintf(stderr, "window SDL create: %s\n", SDL_GetError());
@@ -245,7 +245,7 @@ typedef struct {
     size_t slot;
     uint64_t arena, drawable;
     int w, h;
-    al_window_frame_msg_t last;
+    zorn_window_frame_msg_t last;
     unsigned char *pixels;
 } frame_display_t;
 
@@ -305,7 +305,7 @@ static int get_drawable(SDL_Window *window, frame_display_t *present, SDL_Surfac
  * Scaling uses global coordinates so tile boundaries cannot shift samples. */
 /* PRESENTED, if given, receives the monotonic times just before and just after
  * SDL_UpdateWindowSurface, which publishes the frame. */
-static int draw_frame(SDL_Window *window, SDL_Surface *surface, const al_window_frame_msg_t *frame,
+static int draw_frame(SDL_Window *window, SDL_Surface *surface, const zorn_window_frame_msg_t *frame,
                       const unsigned char *pixels, uint64_t presented[2])
 {
 #if SDL_BYTEORDER == SDL_BIG_ENDIAN
@@ -363,7 +363,7 @@ static int draw_frame(SDL_Window *window, SDL_Surface *surface, const al_window_
 }
 
 static int present_frame(SDL_Window *window, SDL_Surface *surface, frame_display_t *present,
-                         const al_window_frame_msg_t *frame, const unsigned char *pixels,
+                         const zorn_window_frame_msg_t *frame, const unsigned char *pixels,
                          uint64_t presented[2])
 {
     unsigned char *next = present->pixels;
@@ -427,11 +427,11 @@ static void serve(int fd, size_t slot)
         serve_scene_open(fd);
         return;
     }
-    al_window_rx_t rx = {0};
-    int refused = al_window_rx_open(fd, provider_budget, &rx);
+    zorn_window_rx_t rx = {0};
+    int refused = zorn_window_rx_open(fd, provider_budget, &rx);
     if (!refused && !reserve(slot, rx.capacity)) refused = ENOSPC;
     if (refused) {
-        al_window_rx_close(&rx);
+        zorn_window_rx_close(&rx);
         (void)send_event(fd, WINDOW_ERROR, (uint32_t)refused, 0);
         return;
     }
@@ -472,9 +472,9 @@ static void serve(int fd, size_t slot)
                 if (!surface) continue;
                 bool redraw = SDL_AtomicSet(&peer.redraw, 0) != 0;
                 if (frame_ready) {
-                    al_window_frame_msg_t frame;
+                    zorn_window_frame_msg_t frame;
                     const unsigned char *pixels;
-                    int got = al_window_rx_frame(fd, &rx, &frame, &pixels);
+                    int got = zorn_window_rx_frame(fd, &rx, &frame, &pixels);
                     if (got < 0) {
                         if (got == -EPROTO) failed = EPROTO;
                         break;
@@ -484,7 +484,7 @@ static void serve(int fd, size_t slot)
                         uint64_t presented[2] = {0, 0};
                         failed = present_frame(window, surface, &present, &frame, pixels, presented);
                         if (!failed) {
-                            al_window_rx_release(&rx, frame.seq);
+                            zorn_window_rx_release(&rx, frame.seq);
                             ++frames;
                             if (trace_fd >= 0) trace_frame(&peer, frames, frame.width, frame.height, received_ns, presented);
                         }
@@ -500,16 +500,16 @@ static void serve(int fd, size_t slot)
         SDL_DestroyWindow(window);
     }
     SDL_Quit();
-    al_window_rx_close(&rx);
+    zorn_window_rx_close(&rx);
 }
 
 static bool socket_address(struct sockaddr_un *addr, socklen_t *len)
 {
-    const char *path = getenv("AGENTLANG_WINDOW_SOCKET");
+    const char *path = getenv("ZORN_WINDOW_SOCKET");
     const char *dir = getenv("XDG_RUNTIME_DIR");
     int n;
     if (path && *path) n = snprintf(addr->sun_path, sizeof addr->sun_path, "%s", path);
-    else if (dir && *dir) n = snprintf(addr->sun_path, sizeof addr->sun_path, "%s/agentlang-window.sock", dir);
+    else if (dir && *dir) n = snprintf(addr->sun_path, sizeof addr->sun_path, "%s/zorn-window.sock", dir);
     else return false;
     if (n <= 0 || (size_t)n >= sizeof addr->sun_path || addr->sun_path[0] != '/') return false;
     char parent[sizeof addr->sun_path];
@@ -594,7 +594,7 @@ int main(int argc, char **argv)
         trace_fd = open(argv[2], O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
         if (trace_fd < 0) { perror("open window trace"); return EXIT_FAILURE; }
     } else if (argc != 1) {
-        fprintf(stderr, "usage: agentlang-window [--trace TRACE_FILE]\n");
+        fprintf(stderr, "usage: zorn-window [--trace TRACE_FILE]\n");
         return 2;
     }
     struct sockaddr_un address = {0};
@@ -603,8 +603,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "window socket needs an absolute path in a private, owned directory\n");
         return EXIT_FAILURE;
     }
-    provider_budget = al_window_parse_budget(getenv("AGENTLANG_WINDOW_PROVIDER_BUDGET"),
-                                             AL_WINDOW_PROVIDER_BUDGET_DEFAULT);
+    provider_budget = zorn_window_parse_budget(getenv("ZORN_WINDOW_PROVIDER_BUDGET"),
+                                             ZORN_WINDOW_PROVIDER_BUDGET_DEFAULT);
     reserved = mmap(NULL, CLIENTS_MAX * sizeof *reserved, PROT_READ | PROT_WRITE,
                           MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     if (reserved == MAP_FAILED) { perror("map window budget"); return EXIT_FAILURE; }

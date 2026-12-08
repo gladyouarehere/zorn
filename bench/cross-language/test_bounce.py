@@ -10,7 +10,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 
 
-@unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG"),
+@unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("ZORN"),
                      "requires the shared benchmark container")
 class BounceTests(unittest.TestCase):
     def test_all_implementations_report_the_exact_count(self):
@@ -19,7 +19,7 @@ class BounceTests(unittest.TestCase):
         report = json.loads(subprocess.check_output(command, text=True))
         self.assertEqual((report["balls"], report["ticks"], report["expected"]), (100, 50, 1331))
         self.assertEqual(set(report["implementations"]), {
-            "agentlang", "C++ (upstream)", "C++ (matched)", "Rust", "Go",
+            "zorn", "C++ (upstream)", "C++ (matched)", "Rust", "Go",
             "Java (upstream)", "Node.js (upstream)", "Python (upstream)",
         })
         for language, result in report["implementations"].items():

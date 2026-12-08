@@ -1,12 +1,12 @@
 # A work queue split across files
 
-One capability-free cell, `work_queue`, keeps a bounded FIFO of job ids. Its source is split across three members of [`queue.alproj`](queue.alproj). The manifest lists them in declaration order:
+One capability-free cell, `work_queue`, keeps a bounded FIFO of job ids. Its source is split across three members of [`queue.zornproj`](queue.zornproj). The manifest lists them in declaration order:
 
 | Member | Contents | Uses |
 |---|---|---|
-| [`types.al`](types.al) | `QueueState`, the ring buffer. A comment at the end of the file carries over to the first operation. | — |
-| [`queue/operations.al`](queue/operations.al) | `queue_capacity`, `queue_push`, `queue_pop`, `queue_front` | `QueueState` |
-| [`cell.al`](cell.al) | the cell, its invariants, `init`/`step` and the entries | `QueueState`, the operations |
+| [`types.zorn`](types.zorn) | `QueueState`, the ring buffer. A comment at the end of the file carries over to the first operation. | — |
+| [`queue/operations.zorn`](queue/operations.zorn) | `queue_capacity`, `queue_push`, `queue_pop`, `queue_front` | `QueueState` |
+| [`cell.zorn`](cell.zorn) | the cell, its invariants, `init`/`step` and the entries | `QueueState`, the operations |
 
 The program has one namespace, without imports. Moving complete declarations between members does not change the program as long as their order and comments stay the same.
 
@@ -27,19 +27,19 @@ In the state, `head` is the slot of the oldest job and `len` is the number of qu
 
 ## Run it now
 
-From the repository root, run `make build-compiler` once (the walkthrough also needs `jq`). This uses the v0.3 `.alproj` directly, from a private copy you can edit.
+From the repository root, run `make build-compiler` once (the walkthrough also needs `jq`). This uses the v0.3 `.zornproj` directly, from a private copy you can edit.
 
 ```sh
 (
 set -eu
 umask 077
-al=./compiler/target/debug/agentlang
-export AGENTLANG_HOST="$PWD/runtime/build/agentlang-host"
-tmp=$(mktemp -d /tmp/al-work-queue.XXXXXX)
-export AGENTLANG_RUNTIME_DIR="$tmp/rt"
+zorn=./compiler/target/debug/zorn
+export ZORN_HOST="$PWD/runtime/build/zorn-host"
+tmp=$(mktemp -d /tmp/zorn-work-queue.XXXXXX)
+export ZORN_RUNTIME_DIR="$tmp/rt"
 id=work_queue
 cleanup() {
-    if "$al" stop "$id" --json > "$tmp/stopped.json" &&
+    if "$zorn" stop "$id" --json > "$tmp/stopped.json" &&
         jq -e '.result.stopped == true' "$tmp/stopped.json" >/dev/null; then
         rm -rf -- "$tmp"
     else
@@ -49,26 +49,26 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-install -d -m 700 "$AGENTLANG_RUNTIME_DIR" "$tmp/project" "$tmp/project/queue"
-install -m 600 examples/work-queue/queue.alproj examples/work-queue/types.al examples/work-queue/cell.al "$tmp/project/"
-install -m 600 examples/work-queue/queue/operations.al "$tmp/project/queue/"
-project="$tmp/project/queue.alproj"
-"$al" run "$project" --paused --detach --json > "$tmp/started.json"
+install -d -m 700 "$ZORN_RUNTIME_DIR" "$tmp/project" "$tmp/project/queue"
+install -m 600 examples/work-queue/queue.zornproj examples/work-queue/types.zorn examples/work-queue/cell.zorn "$tmp/project/"
+install -m 600 examples/work-queue/queue/operations.zorn "$tmp/project/queue/"
+project="$tmp/project/queue.zornproj"
+"$zorn" run "$project" --paused --detach --json > "$tmp/started.json"
 id=$(jq -er '.result.id' "$tmp/started.json")
 
-"$al" call "$id" enqueue 101 --json | jq -e '.result.value == true'
-"$al" call "$id" enqueue 202 --json | jq -e '.result.value == true'
-"$al" call "$id" dequeue --json | jq -e '.result.value == {"some":101}'
-"$al" state "$id" --json | jq -e '.result.value == {"items":[0,202,0,0],"head":1,"len":1,"rejected":0}'
+"$zorn" call "$id" enqueue 101 --json | jq -e '.result.value == true'
+"$zorn" call "$id" enqueue 202 --json | jq -e '.result.value == true'
+"$zorn" call "$id" dequeue --json | jq -e '.result.value == {"some":101}'
+"$zorn" state "$id" --json | jq -e '.result.value == {"items":[0,202,0,0],"head":1,"len":1,"rejected":0}'
 # Optional: insert the reference edit commands below here, before this subshell exits.
 )
 ```
 
-`check`, `ir`, `build` and `run` accept `queue.alproj` directly. `pack` prints canonical `.al` without building it. `build` writes `queue.albundle` next to the manifest by default; use `-o` to build into a temporary directory instead. Do not commit generated bundles or live stores.
+`check`, `ir`, `build` and `run` accept `queue.zornproj` directly. `pack` prints canonical `.zorn` without building it. `build` writes `queue.zornbundle` next to the manifest by default; use `-o` to build into a temporary directory instead. Do not commit generated bundles or live stores.
 
 ## The reference edit: positive job ids
 
-The seed accepts any `i64`, including `0`, the value of a free slot. The reference edit refuses job ids of `0` or less. It changes only `queue_push` in `queue/operations.al`:
+The seed accepts any `i64`, including `0`, the value of a free slot. The reference edit refuses job ids of `0` or less. It changes only `queue_push` in `queue/operations.zorn`:
 
 ```diff
  /// Appends `job` at the tail. Returns false and leaves every queued job in place when the
@@ -85,18 +85,18 @@ The seed accepts any `i64`, including `0`, the value of a free slot. The referen
 The edit changes code, not the state layout. To try it on the still-running cell, insert these commands before the end of the subshell above. Make the edit shown in the diff when the editor opens.
 
 ```sh
-"$al" call "$id" enqueue -5 --json | jq -e '.result.value == true'
-"$al" source "$id" --json > "$tmp/base.json"
+"$zorn" call "$id" enqueue -5 --json | jq -e '.result.value == true'
+"$zorn" source "$id" --json > "$tmp/base.json"
 base=$(jq -er '.result.ir_hash' "$tmp/base.json")
-"${EDITOR:-vi}" "$tmp/project/queue/operations.al"
-"$al" apply "$id" "$project" --base "$base" --json > "$tmp/applied.json"
+"${EDITOR:-vi}" "$tmp/project/queue/operations.zorn"
+"$zorn" apply "$id" "$project" --base "$base" --json > "$tmp/applied.json"
 jq -e '.result | .changed == ["queue_push"] and .migrated == false and .new_gen == (.old_gen + 1)' "$tmp/applied.json"
-"$al" call "$id" enqueue 0 --json | jq -e '.ok and .result.value == false'
-"$al" call "$id" enqueue -1 --json | jq -e '.ok and .result.value == false'
-"$al" call "$id" enqueue 9 --json | jq -e '.result.value == true'
-"$al" call "$id" dequeue --json | jq -e '.result.value == {"some":202}'
-"$al" call "$id" dequeue --json | jq -e '.result.value == {"some":-5}'
-"$al" call "$id" dequeue --json | jq -e '.result.value == {"some":9}'
+"$zorn" call "$id" enqueue 0 --json | jq -e '.ok and .result.value == false'
+"$zorn" call "$id" enqueue -1 --json | jq -e '.ok and .result.value == false'
+"$zorn" call "$id" enqueue 9 --json | jq -e '.result.value == true'
+"$zorn" call "$id" dequeue --json | jq -e '.result.value == {"some":202}'
+"$zorn" call "$id" dequeue --json | jq -e '.result.value == {"some":-5}'
+"$zorn" call "$id" dequeue --json | jq -e '.result.value == {"some":9}'
 ```
 
 The capacity is part of the state layout. Changing it needs a patch with an explicit `migrate` block for `QueueState`.
@@ -112,9 +112,9 @@ To run this flow with real operator and subordinate agent UIDs, use `make test-m
 ```sh
 set -eu
 umask 077
-agentlang pack "$OPERATOR_PROJECT/queue.alproj" > "$OPERATOR_WORK/work_queue.al"
-agentlangd --cell work_queue --store "$STORE" --runtime-dir "$RUN" --agent-fd "$FD" \
-    --initial "$OPERATOR_WORK/work_queue.al"
+zorn pack "$OPERATOR_PROJECT/queue.zornproj" > "$OPERATOR_WORK/work_queue.zorn"
+zornd --cell work_queue --store "$STORE" --runtime-dir "$RUN" --agent-fd "$FD" \
+    --initial "$OPERATOR_WORK/work_queue.zorn"
 ```
 
 **Agent.** Use your own copy at `$AGENT_PROJECT`, in a `0700` workspace under your private home. `$AGENT_FD` is the inherited agent end of the connected socket pair. Save the base before editing:
@@ -122,17 +122,17 @@ agentlangd --cell work_queue --store "$STORE" --runtime-dir "$RUN" --agent-fd "$
 ```sh
 set -eu
 umask 077
-work=$(mktemp -d "$HOME/al-work-queue.XXXXXX")
-printf '%s\n' '{}' | agentlang --json managed --fd "$AGENT_FD" source > "$work/reply.json"
-jq -ej '.result.text | strings' "$work/reply.json" > "$work/base.al"
-agentlang --json check "$AGENT_PROJECT/queue.alproj" > "$work/pristine.json"
+work=$(mktemp -d "$HOME/zorn-work-queue.XXXXXX")
+printf '%s\n' '{}' | zorn --json managed --fd "$AGENT_FD" source > "$work/reply.json"
+jq -ej '.result.text | strings' "$work/reply.json" > "$work/base.zorn"
+zorn --json check "$AGENT_PROJECT/queue.zornproj" > "$work/pristine.json"
 jq -e --slurpfile saved "$work/reply.json" \
   '.ok and (.result.ir_hash == $saved[0].result.ir_hash)' "$work/pristine.json" >/dev/null
 ```
 
 If the hashes differ, **stop before editing**. Reconcile your unedited project with the saved source first. A diff from the correct live text to an older project can silently undo someone else's change. If your edits already exist, compare their pristine revision, not the edited files.
 
-For a visible change, replace the empty `work_queue.step` in your copy of `cell.al` with:
+For a visible change, replace the empty `work_queue.step` in your copy of `cell.zorn` with:
 
 ```text
 fn work_queue.step(inout s: QueueState, _dt: f64) -> void {
@@ -145,7 +145,7 @@ fn work_queue.step(inout s: QueueState, _dt: f64) -> void {
 Derive and verify the patch. Compare the saved hash and copy the commit as an exact integer; not every JSON processor preserves all 64 bits.
 
 ```sh
-agentlang --json diff "$work/base.al" "$AGENT_PROJECT/queue.alproj" > "$work/derived.json"
+zorn --json diff "$work/base.zorn" "$AGENT_PROJECT/queue.zornproj" > "$work/derived.json"
 python3 - "$work/reply.json" "$work/derived.json" > "$work/verify.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f: base = json.load(f)["result"]
@@ -155,32 +155,32 @@ if edit["base_ir_hash"] != base["ir_hash"]:
 json.dump(dict(base_commit=base["commit_id"], base_ir_hash=base["ir_hash"], source=edit["text"]),
           sys.stdout, ensure_ascii=False, separators=(",", ":"))
 PY
-agentlang --json managed --fd "$AGENT_FD" verify < "$work/verify.json" > "$work/verified.json"
+zorn --json managed --fd "$AGENT_FD" verify < "$work/verify.json" > "$work/verified.json"
 jq -e --slurpfile d "$work/derived.json" '.ok and .result.ir_hash == $d[0].result.ir_hash' "$work/verified.json"
 jq '.result.added_caps' "$work/verified.json"
 ```
 
-`verify` reports the capability delta without building or installing anything. The edited project's declared capabilities only set the ceiling for offline `diff`; they do not grant them. Run the `prepared-submit` block [below](#prepared-handoff-agentlang-prepare) on the saved `verify.json`; it also works for this manual procedure. Then inspect the queue:
+`verify` reports the capability delta without building or installing anything. The edited project's declared capabilities only set the ceiling for offline `diff`; they do not grant them. Run the `prepared-submit` block [below](#prepared-handoff-zorn-prepare) on the saved `verify.json`; it also works for this manual procedure. Then inspect the queue:
 
 ```sh
-printf '%s\n' '{}' | agentlang --json managed --fd "$AGENT_FD" state | jq '.result.value'
+printf '%s\n' '{}' | zorn --json managed --fd "$AGENT_FD" state | jq '.result.value'
 ```
 
 For this edit, `added_caps` is `[]`, the receipt is `committed`, and the empty queue now holds job `101`. For a pending capability request, hand the `proposal_id` to the operator. They can [review and decide that exact request](../managed-counter/README.md#operator-runbook). If submission exits 3, keep the request and [reconcile its receipt before retrying](../managed-counter/README.md#an-uncertain-result-exit-3). Remove only `"$work"` when the edit and receipt are settled.
 
 - A patch without added capabilities needs no operator approval. If it passes probation, its receipt has `status: "committed"`, the new `commit_id` and `generation`.
-- A patch that declares a new capability, such as `caps: [log]` with `extern "C" fn al_log_i64`, stays `pending`. Head, grants and state stay unchanged until the operator runs `review` and then `approve` with that exact `proposal_id`. `deny` makes it terminal with `E_CAP_NOT_GRANTED`. Another nonce produces another proposal, and approving the first one does not cover it.
+- A patch that declares a new capability, such as `caps: [log]` with `extern "C" fn zorn_log_i64`, stays `pending`. Head, grants and state stay unchanged until the operator runs `review` and then `approve` with that exact `proposal_id`. `deny` makes it terminal with `E_CAP_NOT_GRANTED`. Another nonce produces another proposal, and approving the first one does not cover it.
 - A request whose pair is no longer the live head fails with `E_PATCH_STALE_BASE`, even if a same-hash repair committed in between. No receipt is recorded. Fetch one new `source` reply, reconcile the pristine project and reapply the intended edit; never just replace the commit ID.
 - A manifest or a path in place of patch text is a compiler diagnostic (exit 1). The service never opens agent files.
 - The service has no `pack`, `diff` or `apply`, and no entry calls. The agent observes a change through `state`, for example by editing `step`.
 
 The managed gate also checks a stale pair after an intervening same-hash commit, a denied capability and an exact approval, and reopening the durable store. See [`tests/e2e/managed/projects.py`](../../tests/e2e/managed/projects.py).
 
-### Prepared handoff: `agentlang prepare`
+### Prepared handoff: `zorn prepare`
 
 > **Qualified in v0.5.0** ([DESIGN.md §10.4](../../DESIGN.md#104-v05-exact-base-managed-handoff); [release record and limits](../../tests/verification/README.md#v050-release--qualified)). The manual procedure above stays valid.
 
-`agentlang prepare` does the agent's offline steps from above in one command. It reads the saved `source` reply, the unedited copy of your project that the edit started from and your edited project. It checks the copy against the reply and derives the ordinary patch. Its output is exactly the `verify` params, or with `--nonce` the `submit` params. It has no socket and no target, writes no files and generates no nonce. It grants nothing. The operator's side is unchanged.
+`zorn prepare` does the agent's offline steps from above in one command. It reads the saved `source` reply, the unedited copy of your project that the edit started from and your edited project. It checks the copy against the reply and derives the ordinary patch. Its output is exactly the `verify` params, or with `--nonce` the `submit` params. It has no socket and no target, writes no files and generates no nonce. It grants nothing. The operator's side is unchanged.
 
 **Save the base and freeze the unedited copy, before editing.** `$AGENT_PROJECT` is your project directory in your private home, `$AGENT_FD` is the inherited agent end of the connected stream:
 
@@ -188,8 +188,8 @@ The managed gate also checks a stale pair after an intervening same-hash commit,
 ```sh
 set -eu
 umask 077
-work=$(mktemp -d "$HOME/al-handoff.XXXXXX")
-printf '%s\n' '{}' | agentlang --json managed --fd "$AGENT_FD" source > "$work/reply.json"
+work=$(mktemp -d "$HOME/zorn-handoff.XXXXXX")
+printf '%s\n' '{}' | zorn --json managed --fd "$AGENT_FD" source > "$work/reply.json"
 cp -R "$AGENT_PROJECT" "$work/pristine"
 chmod -R a-w "$work/pristine"
 ```
@@ -198,9 +198,9 @@ Now edit `$AGENT_PROJECT`, for example the `step` change above. **Verify.** `pre
 
 <!-- guide: prepared-verify -->
 ```sh
-agentlang prepare "$work/reply.json" "$work/pristine/queue.alproj" "$AGENT_PROJECT/queue.alproj" \
+zorn prepare "$work/reply.json" "$work/pristine/queue.zornproj" "$AGENT_PROJECT/queue.zornproj" \
     > "$work/verify.json"
-agentlang --json managed --fd "$AGENT_FD" verify < "$work/verify.json" > "$work/verified.json"
+zorn --json managed --fd "$AGENT_FD" verify < "$work/verify.json" > "$work/verified.json"
 cat "$work/verified.json"
 ```
 
@@ -217,11 +217,11 @@ params["nonce"] = secrets.token_hex(16)
 with open(sys.argv[2], "x", encoding="utf-8") as f:
     json.dump(params, f, ensure_ascii=False, separators=(",", ":"))
 PY
-agentlang --json managed --fd "$AGENT_FD" submit < "$work/submit.json" > "$work/receipt.json"
+zorn --json managed --fd "$AGENT_FD" submit < "$work/submit.json" > "$work/receipt.json"
 cat "$work/receipt.json"
 ```
 
-Place an added declaration, such as an `extern`, where the merge puts it: at the end of the last member. Otherwise the committed program orders its declarations differently from your project, and your next `prepare` from that project stops with a stale base. `agentlang --json diff "$work/pristine/queue.alproj" "$AGENT_PROJECT/queue.alproj"` shows this as `result.reordered`. `prepare` prints only the params.
+Place an added declaration, such as an `extern`, where the merge puts it: at the end of the last member. Otherwise the committed program orders its declarations differently from your project, and your next `prepare` from that project stops with a stale base. `zorn --json diff "$work/pristine/queue.zornproj" "$AGENT_PROJECT/queue.zornproj"` shows this as `result.reordered`. `prepare` prints only the params.
 
 Without added capabilities the receipt is `committed` with the new `commit_id` and `generation`. With added capabilities it is `pending`. Nothing is installed until the operator [reviews and approves that exact `proposal_id`](../managed-counter/README.md#operator-runbook). Start the next edit with a new `prepared-save` **before** editing. When everything is settled, remove the directory with `chmod -R u+w "$work" && rm -rf "$work"`.
 
@@ -230,7 +230,7 @@ Without added capabilities the receipt is `committed` with the new `commit_id` a
 <!-- guide: prepared-reconcile -->
 ```sh
 printf '{"proposal_id":"%s"}\n' "$proposal_id" | \
-    agentlang --json managed --fd "$AGENT_FD" proposal > "$work/status.json"
+    zorn --json managed --fd "$AGENT_FD" proposal > "$work/status.json"
 cat "$work/status.json"
 ```
 
@@ -247,52 +247,52 @@ In either case, preserve your intended changes separately. Reconcile the **unedi
 
 ## One capacity literal: `with-extents/`
 
-Growing the queue above from four to eight slots takes five edits in three members: the array type, `queue_capacity`, both invariants and the initializer. Its migration also repeats the old modulus. [`with-extents/queue.alproj`](with-extents/queue.alproj) has the same three members, entries and behavior, but states the capacity only in `items: [i64; 4]`:
+Growing the queue above from four to eight slots takes five edits in three members: the array type, `queue_capacity`, both invariants and the initializer. Its migration also repeats the old modulus. [`with-extents/queue.zornproj`](with-extents/queue.zornproj) has the same three members, entries and behavior, but states the capacity only in `items: [i64; 4]`:
 
 - the operations and both invariants read the declared extent, `q.items.len` and `state.items.len`, never the number of queued jobs;
 - `init` writes `items: [0; _]`, which takes its count from the field type;
 - there is no `queue_capacity` helper.
 
-The four-slot state type hash equals the v0.3 queue's (`8fe98006…`), so either v0.3 program adopts this spelling without a migration. To resize the queue, change one line in `with-extents/types.al` and nothing else:
+The four-slot state type hash equals the v0.3 queue's (`8f1ea184…`), so either v0.3 program adopts this spelling without a migration. To resize the queue, change one line in `with-extents/types.zorn` and nothing else:
 
 ```diff
 -    items: [i64; 4],
 +    items: [i64; 8],
 ```
 
-This changes the state layout, so the patch needs [`with-extents/migrate_capacity.al`](with-extents/migrate_capacity.al). It contains no capacity literal either. It reads the old capacity as `old.items.len`, copies the queued jobs oldest first into a `QueueState { items: [0; _], head: 0usize, ..old }` and returns it. A wrapped ring therefore keeps its FIFO order. The file is anchored to the four-slot program hash, `3631565…`, so the same file serves every cell running that program.
+This changes the state layout, so the patch needs [`with-extents/migrate_capacity.zorn`](with-extents/migrate_capacity.zorn). It contains no capacity literal either. It reads the old capacity as `old.items.len`, copies the queued jobs oldest first into a `QueueState { items: [0; _], head: 0usize, ..old }` and returns it. A wrapped ring therefore keeps its FIFO order. The file is anchored to the four-slot program hash, `8ec52e8…`, so the same file serves every cell running that program.
 
 To try it, run the `with-extents/` copy instead of the v0.3 members. Do this in the walkthrough under [Run it now](#run-it-now): replace the two `install` lines with these.
 
 ```sh
-install -m 600 examples/work-queue/with-extents/queue.alproj examples/work-queue/with-extents/types.al \
-    examples/work-queue/with-extents/cell.al examples/work-queue/with-extents/migrate_capacity.al "$tmp/project/"
-install -m 600 examples/work-queue/with-extents/queue/operations.al "$tmp/project/queue/"
+install -m 600 examples/work-queue/with-extents/queue.zornproj examples/work-queue/with-extents/types.zorn \
+    examples/work-queue/with-extents/cell.zorn examples/work-queue/with-extents/migrate_capacity.zorn "$tmp/project/"
+install -m 600 examples/work-queue/with-extents/queue/operations.zorn "$tmp/project/queue/"
 ```
 
 Then add these commands before the subshell exits. They wrap the ring, refuse a job and resize the running cell:
 
 ```sh
-"$al" call "$id" enqueue 303 --json | jq -e '.result.value == true'
-"$al" call "$id" enqueue 404 --json | jq -e '.result.value == true'
-"$al" call "$id" enqueue 505 --json | jq -e '.result.value == true'
-"$al" call "$id" enqueue 606 --json | jq -e '.result.value == false'
-"$al" state "$id" --json | jq -e '.result.value == {"items":[505,202,303,404],"head":1,"len":4,"rejected":1}'
-base=$("$al" source "$id" --json | jq -er '.result.ir_hash')
-sed -i 's/items: \[i64; 4\]/items: [i64; 8]/' "$tmp/project/types.al"
-"$al" apply "$id" "$project" --base "$base" --migrate "$tmp/project/migrate_capacity.al" --json > "$tmp/resized.json"
+"$zorn" call "$id" enqueue 303 --json | jq -e '.result.value == true'
+"$zorn" call "$id" enqueue 404 --json | jq -e '.result.value == true'
+"$zorn" call "$id" enqueue 505 --json | jq -e '.result.value == true'
+"$zorn" call "$id" enqueue 606 --json | jq -e '.result.value == false'
+"$zorn" state "$id" --json | jq -e '.result.value == {"items":[505,202,303,404],"head":1,"len":4,"rejected":1}'
+base=$("$zorn" source "$id" --json | jq -er '.result.ir_hash')
+sed -i 's/items: \[i64; 4\]/items: [i64; 8]/' "$tmp/project/types.zorn"
+"$zorn" apply "$id" "$project" --base "$base" --migrate "$tmp/project/migrate_capacity.zorn" --json > "$tmp/resized.json"
 jq -e '.result.migrated == true' "$tmp/resized.json"
-"$al" state "$id" --json | jq -e '.result.value == {"items":[202,303,404,505,0,0,0,0],"head":0,"len":4,"rejected":1}'
-"$al" call "$id" enqueue 707 --json | jq -e '.result.value == true'
-"$al" source "$id" --json | jq -e '.result.text | contains("items: [0; _]") and contains("q.items.len")'
+"$zorn" state "$id" --json | jq -e '.result.value == {"items":[202,303,404,505,0,0,0,0],"head":0,"len":4,"rejected":1}'
+"$zorn" call "$id" enqueue 707 --json | jq -e '.result.value == true'
+"$zorn" source "$id" --json | jq -e '.result.text | contains("items: [0; _]") and contains("q.items.len")'
 ```
 
-Without `--migrate`, `apply` refuses the edit with `E_MIGRATE_UNDERIVABLE` and leaves the cell unchanged. An agent without a live target derives the same ordinary patch offline: `agentlang diff <four-slot base> <edited project> --migrate migrate_capacity.al`. The patch adds no capability.
+Without `--migrate`, `apply` refuses the edit with `E_MIGRATE_UNDERIVABLE` and leaves the cell unchanged. An agent without a live target derives the same ordinary patch offline: `zorn diff <four-slot base> <edited project> --migrate migrate_capacity.zorn`. The patch adds no capability.
 
-[`tests/projects/work_queue/extents/oracle.py`](../../tests/projects/work_queue/extents/oracle.py) checks this project against the hand-written single-file programs [`four.al`](../../tests/projects/work_queue/extents/four.al) and [`eight.al`](../../tests/projects/work_queue/extents/eight.al), and against the independent expectations in [`expectations.json`](../../tests/projects/work_queue/extents/expectations.json):
+[`tests/projects/work_queue/extents/oracle.py`](../../tests/projects/work_queue/extents/oracle.py) checks this project against the hand-written single-file programs [`four.zorn`](../../tests/projects/work_queue/extents/four.zorn) and [`eight.zorn`](../../tests/projects/work_queue/extents/eight.zorn), and against the independent expectations in [`expectations.json`](../../tests/projects/work_queue/extents/expectations.json):
 
 - pinned IR hashes, state type hashes and layouts for both capacities; the only literal besides 0 and 1 is the capacity;
-- the members pack to `four.al`, and one edited line packs to `eight.al`, with equal IR;
+- the members pack to `four.zorn`, and one edited line packs to `eight.zorn`, with equal IR;
 - explicit `[0; N]` and `[0; _]` have the same layout but are distinct programs;
 - offline `diff` refuses the resize without a migration and derives the exact-base patch with it;
 - live: the v0.3 behavioral cases at four slots, then a wrapped four-slot ring resized by the derived patch, refilled, refused and drained, and a fresh eight-slot cell;
@@ -312,7 +312,7 @@ make build-compiler && python3 -B tests/projects/work_queue/extents/oracle.py
 - draining the queue back to empty;
 - the reference edit and a stale-base reapplication.
 
-It pins the seed and edited IR hashes, and checks that the single-file formatter reproduces `expected.al` when given the joined members. The oracle never uses a project-aware command:
+It pins the seed and edited IR hashes, and checks that the single-file formatter reproduces `expected.zorn` when given the joined members. The oracle never uses a project-aware command:
 
 ```sh
 make build-compiler && python3 -IB tests/projects/work_queue/oracle.py
@@ -321,7 +321,7 @@ make build-compiler && python3 -IB tests/projects/work_queue/oracle.py
 To check compatibility with an already-built v0.2.0 CLI and host, run the oracle from the v0.3 checkout with both paths set:
 
 ```sh
-AGENTLANG=/path/to/v0.2.0/agentlang AGENTLANG_HOST=/path/to/v0.2.0/agentlang-host \
+ZORN=/path/to/v0.2.0/zorn ZORN_HOST=/path/to/v0.2.0/zorn-host \
   python3 -IB tests/projects/work_queue/oracle.py
 ```
 
@@ -341,7 +341,7 @@ umask 077
 work=$(mktemp -d)
 cp -R "$AGENT_PROJECT" "$work/pristine"
 printf '%s\n' '{}' |
-    agentlang --json managed --fd "$SOURCE_FD" --wire 3 source --out "$work/base.al" > "$work/base.json"
+    zorn --json managed --fd "$SOURCE_FD" --wire 3 source --out "$work/base.zorn" > "$work/base.json"
 ```
 
 Edit your project, then prepare the patch offline. Create the nonce once and
@@ -350,16 +350,16 @@ accepts those same inputs and leaves the nonce unused.
 
 ```sh
 nonce=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
-agentlang --json prepare "$work/base.json" "$work/pristine/queue.alproj" "$AGENT_PROJECT/queue.alproj" \
-    --base-source "$work/base.al" --patch-out "$work/patch.al" --nonce "$nonce" > "$work/submit.json"
-agentlang --json managed --fd "$VERIFY_FD" --wire 3 verify --in "$work/patch.al" \
+zorn --json prepare "$work/base.json" "$work/pristine/queue.zornproj" "$AGENT_PROJECT/queue.zornproj" \
+    --base-source "$work/base.zorn" --patch-out "$work/patch.zorn" --nonce "$nonce" > "$work/submit.json"
+zorn --json managed --fd "$VERIFY_FD" --wire 3 verify --in "$work/patch.zorn" \
     < "$work/submit.json" > "$work/verified.json"
 ```
 
 After verification succeeds, submit the saved pair.
 
 ```sh
-agentlang --json managed --fd "$SUBMIT_FD" --wire 3 submit --in "$work/patch.al" \
+zorn --json managed --fd "$SUBMIT_FD" --wire 3 submit --in "$work/patch.zorn" \
     < "$work/submit.json" > "$work/receipt.json"
 ```
 
@@ -376,7 +376,7 @@ proposal` on a fresh delegation to the same store. Use the ID from
 [proposal identity calculation](../managed-counter/README.md#an-uncertain-result-exit-3)
 uses the saved metadata and the exact patch bytes as `source`. A known receipt
 answers the lookup. If the ID is unknown and you still intend to submit the
-edit, resend the same `submit.json` and `patch.al` with the original nonce.
+edit, resend the same `submit.json` and `patch.zorn` with the original nonce.
 
 For a pending capability grant, the operator can run `operator --wire 3 review
 --out FILE` with `{"proposal_id":"…"}` on stdin. The returned `result.approval`

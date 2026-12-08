@@ -15,12 +15,12 @@ use crate::navigation_index::{Base, Def, DefKind, SCHEMA};
 
 const FRAME: [u32; 2] = [8, 4];
 const BACKGROUND: [u8; 3] = [0, 0, 0];
-const TINT: &str = "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe";
+const TINT: &str = "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2";
 
 fn base() -> Base {
     let source = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../examples/frame-pick/scene.al"
+        "/../../../examples/frame-pick/scene.zorn"
     );
     let mut ctx = crate::output::Ctx::new(true, None);
     let ir = crate::pipeline::check_file(&mut ctx, source).unwrap();
@@ -159,7 +159,7 @@ impl Drop for Paused {
 #[test]
 #[ignore = "requires the isolated native X11 display in frame-pick.sh"]
 fn native_window_frame_pick() {
-    let path = PathBuf::from(std::env::var_os("AGENTLANG_WINDOW_SOCKET").unwrap());
+    let path = PathBuf::from(std::env::var_os("ZORN_WINDOW_SOCKET").unwrap());
     let current = base();
     let red = [255, 0, 0, 255];
     let green = [0, 255, 0, 255];

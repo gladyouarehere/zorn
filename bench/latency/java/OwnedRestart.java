@@ -49,7 +49,7 @@ public final class OwnedRestart {
         }
         void save(String path) throws IOException {
             try (DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(path),65536))) {
-                out.writeBytes("ALOWNED1"); out.writeLong(size); out.write(raw);
+                out.writeBytes("ZROWNED1"); out.writeLong(size); out.write(raw);
                 for(long value: values) out.writeLong(value); for(long value: arena) out.writeLong(value);
                 writeString(out,label); out.writeInt(lines.size()); for(String line:lines) writeString(out,line);
                 out.writeByte(1); writeString(out,message); out.writeInt(counts.size());
@@ -59,7 +59,7 @@ public final class OwnedRestart {
         static State load(String path) throws IOException {
             try (DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(path),65536))) {
                 byte[] magic=new byte[8]; in.readFully(magic);
-                require(Arrays.equals(magic,"ALOWNED1".getBytes(StandardCharsets.US_ASCII)),"bad magic");
+                require(Arrays.equals(magic,"ZROWNED1".getBytes(StandardCharsets.US_ASCII)),"bad magic");
                 long n=in.readLong(); require(n>=0 && n<=Integer.MAX_VALUE && sizeOK((int)n),"invalid size");
                 State s=new State((int)n); in.readFully(s.raw);
                 for(int i=0;i<s.values.length;i++) s.values[i]=in.readLong();

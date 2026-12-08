@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs or removes the agentlang toolchain in a prefix (DESIGN.md §10.6, "First program").
+# Installs or removes the Zorn toolchain in a prefix (DESIGN.md §10.6, "First program").
 # `make install` and `make uninstall` call it; it can also be run directly from the repository
 # root after `make install-build`:
 #
@@ -8,23 +8,23 @@
 #
 # Environment:
 #   DESTDIR      staging root for packaging; files go to $DESTDIR$PREFIX
-#   AL_CLI       the agentlang executable to install  (default: compiler/target/release/agentlang)
-#   AL_RUNTIME   the runtime build directory holding agentlang-host, its qualification record
-#                agentlang-host.profile and agentlang-host.evidence.json (default: runtime/build)
+#   ZORN_CLI       the zorn executable to install  (default: compiler/target/release/zorn)
+#   ZORN_RUNTIME   the runtime build directory holding zorn-host, its qualification record
+#                zorn-host.profile and zorn-host.evidence.json (default: runtime/build)
 #   SKILLS_DIR   opt-in: register the installed agent skill with an agent that loads SKILL.md
 #                directories from this absolute directory, e.g. $HOME/.claude/skills for Claude
-#                Code. Install adds one symbolic link SKILLS_DIR/agentlang to
-#                PREFIX/share/agentlang/skill/agentlang and refuses, before writing anything, if
-#                SKILLS_DIR/agentlang exists and is not that link. Not allowed with DESTDIR.
+#                Code. Install adds one symbolic link SKILLS_DIR/zorn to
+#                PREFIX/share/zorn/skill/zorn and refuses, before writing anything, if
+#                SKILLS_DIR/zorn exists and is not that link. Not allowed with DESTDIR.
 #
 # Layout under PREFIX:
-#   bin/agentlang                                   the compiler and CLI
-#   bin/agentlang-host                              the production host (found next to agentlang)
-#   bin/agentlang-host.profile                      its stack qualification (read as <exe>.profile)
-#   share/agentlang/agentlang-host.evidence.json    the qualification evidence for that build
-#   share/agentlang/platform/base.alplatform.json   the platform manifest the host implements
-#   share/agentlang/skill/agentlang/SKILL.md        the agent skill for this CLI (skill/agentlang)
-#   share/agentlang/install-manifest                what this script installed (read by uninstall)
+#   bin/zorn                                   the compiler and CLI
+#   bin/zorn-host                              the production host (found next to zorn)
+#   bin/zorn-host.profile                      its stack qualification (read as <exe>.profile)
+#   share/zorn/zorn-host.evidence.json    the qualification evidence for that build
+#   share/zorn/platform/base.zornplatform.json   the platform manifest the host implements
+#   share/zorn/skill/zorn/SKILL.md        the agent skill for this CLI (skill/zorn)
+#   share/zorn/install-manifest                what this script installed (read by uninstall)
 #
 # The manifest lists every installed file with its SHA-256 and every directory the install
 # created (`.` is the prefix itself), plus the skill link (`link skill PATH`) and the directories
@@ -36,7 +36,7 @@
 set -eu
 
 die() {
-    echo "agentlang install: $*" >&2
+    echo "zorn install: $*" >&2
     exit 1
 }
 
@@ -51,10 +51,10 @@ prefix=${2:-${HOME:?HOME is not set}/.local}
 case $prefix in /*) ;; *) die "PREFIX must be an absolute path: $prefix" ;; esac
 case ${DESTDIR:-} in '' | /*) ;; *) die "DESTDIR must be an absolute path: $DESTDIR" ;; esac
 root=${DESTDIR:-}$prefix
-manifest_rel=share/agentlang/install-manifest
+manifest_rel=share/zorn/install-manifest
 manifest=$root/$manifest_rel
 # What a registered skill link points at: the installed skill directory, outside any DESTDIR.
-skill_target=$prefix/share/agentlang/skill/agentlang
+skill_target=$prefix/share/zorn/skill/zorn
 
 # ours LINK: LINK is a symbolic link to this prefix's installed skill.
 ours() {
@@ -67,7 +67,7 @@ hash_of() {
 
 do_uninstall() {
     if [ ! -f "$manifest" ]; then
-        echo "agentlang: nothing installed in $root"
+        echo "zorn: nothing installed in $root"
         return 0
     fi
     kept=0
@@ -80,7 +80,7 @@ do_uninstall() {
                 if [ -f "$path" ] && [ ! -L "$path" ] && [ "$(hash_of "$path")" = "$a" ]; then
                     rm -f "$path"
                 elif [ -e "$path" ] || [ -L "$path" ]; then
-                    echo "agentlang: kept $path: changed since it was installed" >&2
+                    echo "zorn: kept $path: changed since it was installed" >&2
                     kept=$((kept + 1))
                 fi
                 ;;
@@ -89,7 +89,7 @@ do_uninstall() {
                 if ours "$b"; then
                     rm -f "$b"
                 elif [ -e "$b" ] || [ -L "$b" ]; then
-                    echo "agentlang: kept $b: no longer the link to $skill_target" >&2
+                    echo "zorn: kept $b: no longer the link to $skill_target" >&2
                     kept=$((kept + 1))
                 fi
                 ;;
@@ -108,24 +108,24 @@ $linkdirs" ;;
         [ -n "$d" ] && [ -d "$d" ] && rmdir "$d" 2>/dev/null || :
     done
     if [ "$kept" -gt 0 ]; then
-        echo "agentlang: uninstalled from $root; kept $kept changed file(s)"
+        echo "zorn: uninstalled from $root; kept $kept changed file(s)"
     else
-        echo "agentlang: uninstalled from $root"
+        echo "zorn: uninstalled from $root"
     fi
 }
 
 do_install() {
-    cli=${AL_CLI:-compiler/target/release/agentlang}
-    rt=${AL_RUNTIME:-runtime/build}
-    host=$rt/agentlang-host
-    platform=runtime/platform/base.alplatform.json
-    skill=skill/agentlang/SKILL.md
-    [ -f runtime/include/agentlang_rt.h ] || die "run from the repository root"
+    cli=${ZORN_CLI:-compiler/target/release/zorn}
+    rt=${ZORN_RUNTIME:-runtime/build}
+    host=$rt/zorn-host
+    platform=runtime/platform/base.zornplatform.json
+    skill=skill/zorn/SKILL.md
+    [ -f runtime/include/zorn_rt.h ] || die "run from the repository root"
     [ -x "$cli" ] || die "$cli is not built (make install-build)"
     [ -x "$host" ] || die "$host is not built (make install-build)"
     # Without its record the production host refuses every cell (runtime/qualification/README.md).
-    [ -f "$host.profile" ] || die "$host is not qualified: no $host.profile (see $rt/agentlang-host.evidence.json)"
-    [ -f "$rt/agentlang-host.evidence.json" ] || die "no qualification evidence $rt/agentlang-host.evidence.json"
+    [ -f "$host.profile" ] || die "$host is not qualified: no $host.profile (see $rt/zorn-host.evidence.json)"
+    [ -f "$rt/zorn-host.evidence.json" ] || die "no qualification evidence $rt/zorn-host.evidence.json"
     # The installed platform data must describe the installed host.
     actual=$("$host" --print-platform) || die "$host --print-platform failed"
     [ "$actual" = "$(cat "$platform")" ] || die "$host does not implement $platform; rebuild the runtime"
@@ -135,9 +135,9 @@ do_install() {
     if [ -n "${SKILLS_DIR:-}" ]; then
         case $SKILLS_DIR in /*) ;; *) die "SKILLS_DIR must be an absolute path: $SKILLS_DIR" ;; esac
         [ -z "${DESTDIR:-}" ] || die "SKILLS_DIR registers a skill on this machine; it cannot be combined with DESTDIR"
-        link=${SKILLS_DIR%/}/agentlang
+        link=${SKILLS_DIR%/}/zorn
         if { [ -e "$link" ] || [ -L "$link" ]; } && ! ours "$link"; then
-            die "$link already exists and is not the agentlang skill link to $skill_target; not overwritten"
+            die "$link already exists and is not the zorn skill link to $skill_target; not overwritten"
         fi
         [ ! -e "$SKILLS_DIR" ] || [ -d "$SKILLS_DIR" ] || die "SKILLS_DIR is not a directory: $SKILLS_DIR"
     fi
@@ -152,7 +152,7 @@ do_install() {
         created="$created
 ."
     fi
-    for d in bin share share/agentlang share/agentlang/platform share/agentlang/skill share/agentlang/skill/agentlang; do
+    for d in bin share share/zorn share/zorn/platform share/zorn/skill share/zorn/skill/zorn; do
         if [ ! -d "$root/$d" ]; then
             mkdir -p "$root/$d"
             created="$created
@@ -160,10 +160,10 @@ $d"
         fi
     done
 
-    tmp=$root/share/agentlang/.install-manifest.$$
+    tmp=$root/share/zorn/.install-manifest.$$
     trap 'rm -f "$tmp"' EXIT
     {
-        echo "# agentlang install manifest: file SHA-256 PATH | dir PATH (relative to the prefix)"
+        echo "# zorn install manifest: file SHA-256 PATH | dir PATH (relative to the prefix)"
         printf '%s\n' "$created" | awk 'NF && !seen[$0]++ { print "dir " $0 }'
     } >"$tmp"
 
@@ -176,12 +176,12 @@ $d"
     }
     # The record before the host and the host before the CLI: an interrupted install never leaves
     # a new CLI starting an unqualified host.
-    put 0644 "$host.profile" bin/agentlang-host.profile
-    put 0755 "$host" bin/agentlang-host
-    put 0644 "$rt/agentlang-host.evidence.json" share/agentlang/agentlang-host.evidence.json
-    put 0644 "$platform" share/agentlang/platform/base.alplatform.json
-    put 0644 "$skill" share/agentlang/skill/agentlang/SKILL.md
-    put 0755 "$cli" bin/agentlang
+    put 0644 "$host.profile" bin/zorn-host.profile
+    put 0755 "$host" bin/zorn-host
+    put 0644 "$rt/zorn-host.evidence.json" share/zorn/zorn-host.evidence.json
+    put 0644 "$platform" share/zorn/platform/base.zornplatform.json
+    put 0644 "$skill" share/zorn/skill/zorn/SKILL.md
+    put 0755 "$cli" bin/zorn
 
     # The skill link: a previous registration is kept while it is still ours, and a new one is
     # added after the skill it points at is in place.
@@ -214,11 +214,11 @@ $missing"
     fi
     mv -f "$tmp" "$manifest"
     trap - EXIT
-    echo "agentlang: installed in $root"
-    [ -z "$link" ] || echo "agentlang: registered the agent skill as $link"
+    echo "zorn: installed in $root"
+    [ -z "$link" ] || echo "zorn: registered the agent skill as $link"
     case ":${PATH:-}:" in
         *":$prefix/bin:"*) ;;
-        *) [ -n "${DESTDIR:-}" ] || echo "agentlang: add $prefix/bin to PATH to run agentlang" ;;
+        *) [ -n "${DESTDIR:-}" ] || echo "zorn: add $prefix/bin to PATH to run zorn" ;;
     esac
 }
 

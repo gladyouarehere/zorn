@@ -1,6 +1,6 @@
 # Recover a failed job in a running processor
 
-[`jobs.al`](jobs.al) is a capability-free cell that finishes one submitted job per tick. A job splits the cost of `qty` items at `unit_cents` each among `people`; the result is each person's share in cents. Two kinds of record break the feed's rules:
+[`jobs.zorn`](jobs.zorn) is a capability-free cell that finishes one submitted job per tick. A job splits the cost of `qty` items at `unit_cents` each among `people`; the result is each person's share in cents. Two kinds of record break the feed's rules:
 
 | Record | Domain error | Trap |
 |---|---|---|
@@ -32,10 +32,10 @@ After a trap, `next` still points at the failing job and every earlier slot hold
 From the repository root, after `make build-compiler`:
 
 ```sh
-al=./compiler/target/debug/agentlang
-export AGENTLANG_RUNTIME_DIR=$(mktemp -d /tmp/al-jobs.XXXXXX)
-"$al" run examples/job-processor/jobs.al --detach
-"$al" repl jobs
+zorn=./compiler/target/debug/zorn
+export ZORN_RUNTIME_DIR=$(mktemp -d /tmp/zorn-jobs.XXXXXX)
+"$zorn" run examples/job-processor/jobs.zorn --detach
+"$zorn" repl jobs
 ```
 
 In the session (the prompt is `jobs> `):
@@ -79,7 +79,7 @@ jobs> :resume
 status: running
 ```
 
-`:quit` ends the session; the process keeps running. Stop it with `"$al" stop jobs`.
+`:quit` ends the session; the process keeps running. Stop it with `"$zorn" stop jobs`.
 
 A state edit that breaks an invariant, such as `:exec state.next = 9usize;`, is refused with `E_INVARIANT_VIOLATION` and the state is restored; the cell stays parked. `:resume` on a running cell is `E_NOT_PARKED`. `:history` lists each accepted `submit`, `skip` and `exec` once, with its status; the refused edit is not recorded.
 

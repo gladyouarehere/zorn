@@ -24,7 +24,7 @@ FANNKUCH = {10: (73196, 38), 11: (556355, 51), 12: (3968050, 65)}
 SPECTRAL = {500: 1274224116, 2000: 1274224152, 5500: 1274224153}
 CASES = {"fannkuch": {n: (c + 1) * 128 + flips for n, (c, flips) in FANNKUCH.items()},
          "spectral": SPECTRAL}
-PORTS = ("fannkuch.al", "spectral_norm.al", "benchgame_ref.c", "benchgame.rs", "benchgame.zig",
+PORTS = ("fannkuch.zorn", "spectral_norm.zorn", "benchgame_ref.c", "benchgame.rs", "benchgame.zig",
          "benchgame.go", "BenchGameJava.java", "benchgame.js", "benchgame.lua", "benchgame.py",
          "benchgame_bench.py")
 TOOLS = ("gcc", "clang", "g++", "rustc", "zig", "go", "java", "javac", "node", "luajit", "python3")
@@ -57,15 +57,15 @@ def build(out, cli):
     bundles = {}
     for name in CASES:
         fn = "fannkuch" if name == "fannkuch" else "spectral_norm"
-        source = HERE / f"{fn}.al"
+        source = HERE / f"{fn}.zorn"
         define = ["-DFANNKUCH"] if name == "fannkuch" else []
         native = {}
         for cc in ("gcc", "clang"):
-            bundle = out / f"{fn}-{cc}.albundle"
+            bundle = out / f"{fn}-{cc}.zornbundle"
             common.output(cli, "--json", "build", source, "-o", bundle, env={**os.environ, "CC": cc})
             manifest = json.loads((bundle / "manifest.json").read_text())
             bundles[f"{name} ({cc})"] = {key: manifest[key] for key in ("ir_hash", "bundle_hash", "build")}
-            native[f"agentlang ({cc})"] = [host, "step", bundle / manifest["binary"]]
+            native[f"zorn ({cc})"] = [host, "step", bundle / manifest["binary"]]
             lib = out / f"{fn}-c-{cc}.so"
             common.output(cc, *common.C_FLAGS[2], *define, "-I", include, HERE / "benchgame_ref.c", "-o", lib, "-lm")
             native[f"C ({cc})"] = [host, "ref", lib]
@@ -111,8 +111,8 @@ def measure(command, native, name, size, expected, warmup, samples):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get(
-        "AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get(
+        "ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--workload", choices=["both", *CASES], default="both")
     parser.add_argument("--rounds", type=int, default=1)
@@ -141,8 +141,8 @@ def main():
         "rounds": args.rounds, "warmup": args.warmup, "samples": args.samples,
         "cases": {},
     }
-    with tempfile.TemporaryDirectory(prefix="al-benchgame-") as temp:
-        builds, report["bundles"] = build(Path(temp), args.agentlang.resolve())
+    with tempfile.TemporaryDirectory(prefix="zorn-benchgame-") as temp:
+        builds, report["bundles"] = build(Path(temp), args.zorn.resolve())
         report["conditions_before"] = common.conditions(args.cpu)
         for name, sizes in CASES.items():
             if args.workload not in ("both", name):

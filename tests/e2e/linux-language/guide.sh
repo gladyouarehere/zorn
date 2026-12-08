@@ -13,14 +13,14 @@ command -v pkg-config >/dev/null && pkg-config --exists sdl2 x11 xtst libpulse-s
 # tests/e2e/run.sh starts it from tests/e2e/linux-language.
 root=$(cd "$(dirname "$0")/../../.." && pwd -P)
 cd "$root"
-tmp=$(mktemp -d /tmp/al-guide-test.XXXXXX)
+tmp=$(mktemp -d /tmp/zorn-guide-test.XXXXXX)
 work= server_id= game_id= window_pid= sound_pid= xvfb_pid=
 cleanup() {
     status=$?
     trap - EXIT INT TERM
-    if [ -n "${AGENTLANG_RUNTIME_DIR:-}" ] && [ -d "$AGENTLANG_RUNTIME_DIR" ] && [ -x "${prefix:-}/bin/agentlang" ]; then
-        [ -z "$game_id" ] || "$prefix/bin/agentlang" --json stop "$game_id" >/dev/null 2>&1 || :
-        [ -z "$server_id" ] || "$prefix/bin/agentlang" --json stop "$server_id" >/dev/null 2>&1 || :
+    if [ -n "${ZORN_RUNTIME_DIR:-}" ] && [ -d "$ZORN_RUNTIME_DIR" ] && [ -x "${prefix:-}/bin/zorn" ]; then
+        [ -z "$game_id" ] || "$prefix/bin/zorn" --json stop "$game_id" >/dev/null 2>&1 || :
+        [ -z "$server_id" ] || "$prefix/bin/zorn" --json stop "$server_id" >/dev/null 2>&1 || :
     fi
     for pid in "$window_pid" "$sound_pid" "$xvfb_pid"; do
         [ -z "$pid" ] || kill "$pid" 2>/dev/null || :
@@ -65,15 +65,15 @@ HOME=$tmp/home
 PREFIX=$HOME/.local
 export HOME PREFIX
 mkdir "$HOME"
-unset AGENTLANG_HOST AGENTLANG_RUNTIME_DIR AGENTLANG_WINDOW_SOCKET AGENTLANG_SOUND_SOCKET AGENTLANG_FILES_ROOT
+unset ZORN_HOST ZORN_RUNTIME_DIR ZORN_WINDOW_SOCKET ZORN_SOUND_SOCKET ZORN_FILES_ROOT
 
 block linux-setup
-[ "$(command -v agentlang)" = "$prefix/bin/agentlang" ]
+[ "$(command -v zorn)" = "$prefix/bin/zorn" ]
 [ "$PWD" = "$work/project" ]
 block linux-error
 [ "$error_status" -eq 1 ]
 grep -Fq 'error[E_UNKNOWN_NAME]: Unknown function printn' "$work/error.txt"
-grep -Fq 'hello.al:1:1' "$work/error.txt"
+grep -Fq 'hello.zorn:1:1' "$work/error.txt"
 [ ! -s "$work/broken.out" ]
 printf 'Hello, world!\n' > "$tmp/expected"
 cmp "$tmp/expected" "$work/hello.out"
@@ -89,7 +89,7 @@ grep -Fq 'word-count: cannot open file' "$work/missing.err"
 block linux-server
 server_pid=$(field pid < "$work/server.json")
 kill -0 "$server_pid"
-[ "$(readlink -f "/proc/$server_pid/exe")" = "$prefix/bin/agentlang-host" ]
+[ "$(readlink -f "/proc/$server_pid/exe")" = "$prefix/bin/zorn-host" ]
 printf '200\nok\n' > "$tmp/expected"
 cmp "$tmp/expected" "$work/http.txt"
 [ "$(field value < "$work/server-requests.json")" = 1 ]
@@ -107,7 +107,7 @@ export DISPLAY SDL_VIDEODRIVER XAUTHORITY
 block linux-game
 game_pid=$(field pid < "$work/game.json")
 kill -0 "$game_pid"
-[ "$(readlink -f "/proc/$game_pid/exe")" = "$prefix/bin/agentlang-host" ]
+[ "$(readlink -f "/proc/$game_pid/exe")" = "$prefix/bin/zorn-host" ]
 xid=$("$tmp/game-x11" "$DISPLAY" "$xvfb_pid" find)
 "$tmp/game-x11" "$DISPLAY" "$xvfb_pid" pixel "$xid" 2 6 green
 
@@ -117,7 +117,7 @@ key_right() {
     "$tmp/game-x11" "$DISPLAY" "$xvfb_pid" key "$xid" Right
     n=0
     while :; do
-        count=$(agentlang --json state "$game_id" --path input_count | field value)
+        count=$(zorn --json state "$game_id" --path input_count | field value)
         [ "$count" = "$expected" ] && break
         n=$((n + 1))
         [ "$n" -lt 200 ] || { echo "game did not consume key $expected" >&2; exit 1; }
@@ -164,12 +164,12 @@ skill_block() {
         inside && /^```$/ { done = 1; exit }
         inside { print }
         END { if (!done) exit 1 }
-    ' "$prefix/share/agentlang/skill/agentlang/SKILL.md" > "$tmp/block.sh"
+    ' "$prefix/share/zorn/skill/zorn/SKILL.md" > "$tmp/block.sh"
     . "$tmp/block.sh"
 }
-al=agentlang
+zorn=zorn
 cell=$(field socket < "$work/game.json")
-game_tick() { agentlang --json inspect "$cell" --brief | field tick; }
+game_tick() { zorn --json inspect "$cell" --brief | field tick; }
 skill_block state-edit > "$tmp/state-edit.out"
 grep -Fq '"value":false' "$tmp/state-edit.out"
 first=$(game_tick)
@@ -179,8 +179,8 @@ until [ $(($(game_tick) - first)) -ge 3 ]; do
     [ "$n" -lt 200 ] || { echo 'the game stopped stepping' >&2; exit 1; }
     sleep .05
 done
-[ "$(agentlang --json state "$cell" --path player | python3 -c 'import json, sys; print(json.load(sys.stdin)["result"]["value"])')" = "{'x': 3, 'y': 6}" ]
-[ "$(agentlang --json state "$cell" --path dirty | field value)" = False ]
+[ "$(zorn --json state "$cell" --path player | python3 -c 'import json, sys; print(json.load(sys.stdin)["result"]["value"])')" = "{'x': 3, 'y': 6}" ]
+[ "$(zorn --json state "$cell" --path dirty | field value)" = False ]
 "$tmp/game-x11" "$DISPLAY" "$xvfb_pid" pixel "$xid" 7 6 green
 skill_block redraw > "$tmp/redraw.out"
 "$tmp/game-x11" "$DISPLAY" "$xvfb_pid" pixel "$xid" 3 6 green

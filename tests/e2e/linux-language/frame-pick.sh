@@ -36,22 +36,22 @@ ${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror \
 xvfb_start "$E2E_TMP" -screen 0 640x480x24 -nolisten tcp -noreset ||
     e2e_fail "Xvfb did not start: $(cat "$E2E_TMP/xvfb.log")"
 DISPLAY=$xvfb_display SDL_VIDEODRIVER=x11 XAUTHORITY=$E2E_TMP/Xauthority
-AGENTLANG_WINDOW_SOCKET=$E2E_TMP/window.sock
+ZORN_WINDOW_SOCKET=$E2E_TMP/window.sock
 FRAME_PICK_XVFB=$xvfb_pid FRAME_PICK_ORACLE=$E2E_TMP/frame-pick-x11
-export DISPLAY SDL_VIDEODRIVER XAUTHORITY AGENTLANG_WINDOW_SOCKET FRAME_PICK_XVFB FRAME_PICK_ORACLE
+export DISPLAY SDL_VIDEODRIVER XAUTHORITY ZORN_WINDOW_SOCKET FRAME_PICK_XVFB FRAME_PICK_ORACLE
 "$window_provider" >"$E2E_TMP/provider.log" 2>&1 &
 provider_pid=$!
 FRAME_PICK_PROVIDER=$provider_pid
 export FRAME_PICK_PROVIDER
 tries=0
-while [ ! -S "$AGENTLANG_WINDOW_SOCKET" ]; do
+while [ ! -S "$ZORN_WINDOW_SOCKET" ]; do
     tries=$((tries + 1))
     [ "$tries" -lt 100 ] && kill -0 "$provider_pid" 2>/dev/null ||
         e2e_fail "provider did not start: $(cat "$E2E_TMP/provider.log")"
     sleep .05
 done
 
-cargo test --manifest-path "$root/compiler/Cargo.toml" -p al-cli --lib \
+cargo test --manifest-path "$root/compiler/Cargo.toml" -p zorn-cli --lib \
     window_scene::fixture::native_window_frame_pick -- --ignored --nocapture ||
     e2e_fail "frame picking fixture failed: $(cat "$E2E_TMP/provider.log")"
 

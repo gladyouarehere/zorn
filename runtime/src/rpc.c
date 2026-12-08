@@ -1,8 +1,8 @@
 #define _XOPEN_SOURCE 700
 #define _GNU_SOURCE /* SO_PEERCRED, struct ucred and ppoll */
-#include "agentlang_rpc.h"
-#include "agentlang_resource.h"
-#include "agentlang_transfer.h"
+#include "zorn_rpc.h"
+#include "zorn_resource.h"
+#include "zorn_transfer.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -23,16 +23,16 @@
 
 #define NS_PER_MS UINT64_C(1000000)
 #define NS_PER_SEC UINT64_C(1000000000)
-#define IN_MAX ((size_t)AL_RPC_MAX_REQUEST + 1) /* one maximal line plus its newline */
-#define OUT_SOFT ((size_t)AL_RPC_MAX_REQUEST)   /* stop executing a client's lines while it lags */
+#define IN_MAX ((size_t)ZORN_RPC_MAX_REQUEST + 1) /* one maximal line plus its newline */
+#define OUT_SOFT ((size_t)ZORN_RPC_MAX_REQUEST)   /* stop executing a client's lines while it lags */
 /* Private v1 envelope allowance above the 16 MiB public managed frame. */
 #define MANAGED_FRAME_MAX (((size_t)16 << 20) + 32)
 #define FLUSH_NS (2 * NS_PER_SEC)               /* bound on flushing replies at shutdown */
 #define ACCEPT_RETRY_NS (100 * NS_PER_MS)       /* accept paused after running out of descriptors */
 #define DIR_MAX 4096
 
-_Static_assert(sizeof(((struct sockaddr_un *)0)->sun_path) == AL_RPC_PATH_MAX,
-               "AL_RPC_PATH_MAX must equal sizeof(sun_path)");
+_Static_assert(sizeof(((struct sockaddr_un *)0)->sun_path) == ZORN_RPC_PATH_MAX,
+               "ZORN_RPC_PATH_MAX must equal sizeof(sun_path)");
 
 static uint64_t now_ns(void)
 {
@@ -50,24 +50,24 @@ static int64_t wall_ms(void)
 
 /* ==== Discovery and paths (DESIGN.md §8.1) =================================== */
 
-static bool env_error(al_host_error_t *err, const char *reason, const char *path, int errnum,
+static bool env_error(zorn_host_error_t *err, const char *reason, const char *path, int errnum,
                       const char *message)
 {
     if (errnum)
-        al_host_error_set(err, "E_INIT_FAILED", "%s: %s", message, strerror(errnum));
+        zorn_host_error_set(err, "E_INIT_FAILED", "%s: %s", message, strerror(errnum));
     else
-        al_host_error_set(err, "E_INIT_FAILED", "%s", message);
-    al_host_error_str(err, "reason", reason);
-    if (path) al_host_error_str(err, "path", path);
+        zorn_host_error_set(err, "E_INIT_FAILED", "%s", message);
+    zorn_host_error_str(err, "reason", reason);
+    if (path) zorn_host_error_str(err, "path", path);
     return false;
 }
 
-bool al_rpc_peer_allowed(uid_t peer, uid_t self)
+bool zorn_rpc_peer_allowed(uid_t peer, uid_t self)
 {
     return peer == self;
 }
 
-bool al_rpc_peer_uid(int fd, uid_t *uid)
+bool zorn_rpc_peer_uid(int fd, uid_t *uid)
 {
     struct ucred cred;
     socklen_t len = sizeof(cred);
@@ -83,7 +83,7 @@ static bool configure_fd(int fd)
            fcntl(fd, F_SETFD, FD_CLOEXEC) == 0;
 }
 
-bool al_rpc_prepare_control_fd(int fd, al_host_error_t *err)
+bool zorn_rpc_prepare_control_fd(int fd, zorn_host_error_t *err)
 {
     struct sockaddr_storage peer;
     socklen_t len = sizeof(peer);
@@ -104,18 +104,18 @@ bool al_rpc_prepare_control_fd(int fd, al_host_error_t *err)
     return true;
 }
 
-bool al_rpc_runtime_dir(const char *explicit_dir, char *out, size_t cap, al_host_error_t *err)
+bool zorn_rpc_runtime_dir(const char *explicit_dir, char *out, size_t cap, zorn_host_error_t *err)
 {
     const char *env;
     int n;
     if (explicit_dir && *explicit_dir)
         n = snprintf(out, cap, "%s", explicit_dir);
-    else if ((env = getenv("AGENTLANG_RUNTIME_DIR")) && *env)
+    else if ((env = getenv("ZORN_RUNTIME_DIR")) && *env)
         n = snprintf(out, cap, "%s", env);
     else if ((env = getenv("XDG_RUNTIME_DIR")) && *env)
-        n = snprintf(out, cap, "%s/agentlang", env);
+        n = snprintf(out, cap, "%s/zorn", env);
     else
-        n = snprintf(out, cap, "/tmp/agentlang-%lu", (unsigned long)getuid());
+        n = snprintf(out, cap, "/tmp/zorn-%lu", (unsigned long)getuid());
     if (n < 0 || (size_t)n >= cap) return env_error(err, "path_too_long", NULL, 0, "the runtime directory path is too long");
     /* Clients need an absolute socket path. */
     if (out[0] != '/') {
@@ -130,7 +130,7 @@ bool al_rpc_runtime_dir(const char *explicit_dir, char *out, size_t cap, al_host
     return true;
 }
 
-static bool private_dir(const char *dir, al_host_error_t *err, const char *what)
+static bool private_dir(const char *dir, zorn_host_error_t *err, const char *what)
 {
     struct stat st;
     char message[160];
@@ -152,36 +152,36 @@ static bool private_dir(const char *dir, al_host_error_t *err, const char *what)
     }
     if (st.st_mode & 077) {
         snprintf(message, sizeof(message), "the %s must have mode 0700", what);
-        al_host_error_u64(err, "mode", (uint64_t)(st.st_mode & 07777));
+        zorn_host_error_u64(err, "mode", (uint64_t)(st.st_mode & 07777));
         return env_error(err, "permissions", dir, 0, message);
     }
     return true;
 }
 
-bool al_rpc_prepare_dir(const char *dir, al_host_error_t *err)
+bool zorn_rpc_prepare_dir(const char *dir, zorn_host_error_t *err)
 {
     if (mkdir(dir, 0700) != 0 && errno != EEXIST)
         return env_error(err, "mkdir_failed", dir, errno, "cannot create the runtime directory");
     return private_dir(dir, err, "runtime directory");
 }
 
-bool al_rpc_socket_path(const char *dir, const char *cell, long pid, char out[AL_RPC_PATH_MAX],
-                        al_host_error_t *err)
+bool zorn_rpc_socket_path(const char *dir, const char *cell, long pid, char out[ZORN_RPC_PATH_MAX],
+                        zorn_host_error_t *err)
 {
     out[0] = '\0';
     if (!cell || !*cell || cell[0] == '.' || strchr(cell, '/'))
         return env_error(err, "bad_cell_name", NULL, 0, "the cell name cannot form a socket file name");
     int n = snprintf(NULL, 0, "%s/%s-%ld.sock", dir, cell, pid);
-    if (n < 0 || n >= AL_RPC_PATH_MAX) {
+    if (n < 0 || n >= ZORN_RPC_PATH_MAX) {
         char path[DIR_MAX];
         snprintf(path, sizeof(path), "%s/%s-%ld.sock", dir, cell, pid);
         env_error(err, "socket_path_too_long", path, 0,
                   "the socket path must be shorter than 108 bytes (UNIX_PATH_MAX); use a shorter --socket-dir");
-        al_host_error_u64(err, "bytes", n < 0 ? 0 : (uint64_t)n);
-        al_host_error_u64(err, "max_bytes", AL_RPC_PATH_MAX - 1);
+        zorn_host_error_u64(err, "bytes", n < 0 ? 0 : (uint64_t)n);
+        zorn_host_error_u64(err, "max_bytes", ZORN_RPC_PATH_MAX - 1);
         return false;
     }
-    snprintf(out, AL_RPC_PATH_MAX, "%s/%s-%ld.sock", dir, cell, pid);
+    snprintf(out, ZORN_RPC_PATH_MAX, "%s/%s-%ld.sock", dir, cell, pid);
     return true;
 }
 
@@ -207,7 +207,7 @@ static bool clear_dir(const char *path)
     return empty;
 }
 
-bool al_rpc_make_gen_dir(const char *dir, long pid, char *out, size_t cap, al_host_error_t *err)
+bool zorn_rpc_make_gen_dir(const char *dir, long pid, char *out, size_t cap, zorn_host_error_t *err)
 {
     int n = snprintf(out, cap, "%s/host-%ld.d", dir, pid);
     if (n < 0 || (size_t)n >= cap) return env_error(err, "path_too_long", NULL, 0, "the generation directory path is too long");
@@ -219,7 +219,7 @@ bool al_rpc_make_gen_dir(const char *dir, long pid, char *out, size_t cap, al_ho
     return true;
 }
 
-void al_rpc_remove_gen_dir(const char *path)
+void zorn_rpc_remove_gen_dir(const char *path)
 {
     if (!path || !*path) return;
     (void)clear_dir(path);
@@ -237,7 +237,7 @@ static void on_signal(int signo)
     if (signal_count < 1000) signal_count = signal_count + 1; /* only records the signal */
 }
 
-bool al_rpc_signals_install(void)
+bool zorn_rpc_signals_install(void)
 {
     struct sigaction ignore = {.sa_handler = SIG_IGN};
     sigemptyset(&ignore.sa_mask);
@@ -264,13 +264,13 @@ typedef struct req {
     struct req *qnext;    /* cell queue (mutex) */
     struct req *anext;    /* outstanding list (RPC thread) */
     conn_t *conn;         /* RPC thread; NULL once the client is gone */
-    al_json_doc_t doc;
+    zorn_json_doc_t doc;
     uint64_t deadline_ns; /* RPC thread; 0: no timeout or already claimed */
     uint64_t timeout_ms;
     int state;            /* mutex */
-    al_json_t reply;      /* complete before state becomes REQ_DONE */
+    zorn_json_t reply;      /* complete before state becomes REQ_DONE */
     uint32_t wire;        /* envelope version: 1, or 3 on a negotiated managed stream */
-    al_transfer_call_t call; /* wire 3: the transfer context of the host method */
+    zorn_transfer_call_t call; /* wire 3: the transfer context of the host method */
 } req_t;
 
 struct conn {
@@ -281,18 +281,18 @@ struct conn {
     size_t out_len, out_off, out_cap;
     req_t *inflight; /* this client's request in the queue or running */
     bool eof, closing, dead;
-    int wire;        /* managed streams: AL_WIRE_UNDECIDED, AL_WIRE_LEGACY or AL_WIRE_3 */
+    int wire;        /* managed streams: ZORN_WIRE_UNDECIDED, ZORN_WIRE_LEGACY or ZORN_WIRE_3 */
 };
 
-struct al_rpc {
-    al_host_t *host;
-    char sidecar[DIR_MAX], socket[AL_RPC_PATH_MAX];
+struct zorn_rpc {
+    zorn_host_t *host;
+    char sidecar[DIR_MAX], socket[ZORN_RPC_PATH_MAX];
     int listen_fd, wake[2], cell_wake[2];
     bool bound, sidecar_written, thread_started, sync_ready;
     bool managed;
-    al_transfer_t *transfers; /* managed wire 3 support, or NULL */
+    zorn_transfer_t *transfers; /* managed wire 3 support, or NULL */
     uint32_t timeout_ms;
-    void (*after_tick)(al_host_t *host);
+    void (*after_tick)(zorn_host_t *host);
     pthread_t thread;
 
     pthread_mutex_t mu;
@@ -321,13 +321,13 @@ struct al_rpc {
  * a request arrives cannot lose a wake-up. */
 enum { PENDING_REQUEST = 1u, PENDING_SIGNAL = 2u, PENDING_DISCONNECT = 4u };
 
-static void publish_pending(al_rpc_t *s) /* mu held */
+static void publish_pending(zorn_rpc_t *s) /* mu held */
 {
     unsigned p = (s->qhead ? PENDING_REQUEST : 0u) | s->stop_pending;
     atomic_store_explicit(&s->pending, p, memory_order_release);
 }
 
-static void wake_cell(al_rpc_t *s)
+static void wake_cell(zorn_rpc_t *s)
 {
     char byte = 1;
     ssize_t n;
@@ -335,7 +335,7 @@ static void wake_cell(al_rpc_t *s)
     while (n < 0 && errno == EINTR);
 }
 
-static void request_stop(al_rpc_t *s, unsigned reason)
+static void request_stop(zorn_rpc_t *s, unsigned reason)
 {
     pthread_mutex_lock(&s->mu);
     s->stop_pending |= reason;
@@ -345,7 +345,7 @@ static void request_stop(al_rpc_t *s, unsigned reason)
     pthread_mutex_unlock(&s->mu);
 }
 
-static void wake_rpc(al_rpc_t *s)
+static void wake_rpc(zorn_rpc_t *s)
 {
     char byte = 1;
     ssize_t n;
@@ -355,81 +355,81 @@ static void wake_rpc(al_rpc_t *s)
 
 static const char *status_name(int status)
 {
-    return status == AL_HOST_PAUSED ? "paused" : status == AL_HOST_PARKED ? "parked" : "running";
+    return status == ZORN_HOST_PAUSED ? "paused" : status == ZORN_HOST_PARKED ? "parked" : "running";
 }
 
-static uint64_t step_running_ms(const al_rpc_t *s)
+static uint64_t step_running_ms(const zorn_rpc_t *s)
 {
-    uint64_t started = al_host_step_started_ns(s->host), now = now_ns();
+    uint64_t started = zorn_host_step_started_ns(s->host), now = now_ns();
     return started && now > started ? (now - started) / NS_PER_MS : 0;
 }
 
 /* ==== Replies built outside the host ============================================== */
 
-static bool write_id(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id)
+static bool write_id(zorn_json_t *j, const zorn_json_doc_t *doc, const zorn_json_value_t *id)
 {
     int64_t i;
     uint64_t u;
     size_t len;
     const char *str;
-    if (id && (str = al_json_get_string(doc, id, &len))) return al_json_string_n(j, str, len);
-    if (id && al_json_get_i64(id, &i)) return al_json_i64(j, i);
-    if (id && al_json_get_u64(id, &u)) return al_json_u64(j, u);
-    return al_json_null(j);
+    if (id && (str = zorn_json_get_string(doc, id, &len))) return zorn_json_string_n(j, str, len);
+    if (id && zorn_json_get_i64(id, &i)) return zorn_json_i64(j, i);
+    if (id && zorn_json_get_u64(id, &u)) return zorn_json_u64(j, u);
+    return zorn_json_null(j);
 }
 
-static bool envelope_v(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id, bool ok)
+static bool envelope_v(zorn_json_t *j, uint32_t v, const zorn_json_doc_t *doc, const zorn_json_value_t *id, bool ok)
 {
-    return al_json_object_begin(j) && al_json_key(j, "v") && al_json_u64(j, v) && al_json_key(j, "id") &&
-           write_id(j, doc, id) && al_json_key(j, "ok") && al_json_bool(j, ok);
+    return zorn_json_object_begin(j) && zorn_json_key(j, "v") && zorn_json_u64(j, v) && zorn_json_key(j, "id") &&
+           write_id(j, doc, id) && zorn_json_key(j, "ok") && zorn_json_bool(j, ok);
 }
 
-static bool envelope(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id, bool ok)
+static bool envelope(zorn_json_t *j, const zorn_json_doc_t *doc, const zorn_json_value_t *id, bool ok)
 {
     return envelope_v(j, 1, doc, id, ok);
 }
 
 /* Opens {"v","id","ok":false,"error":{"code","message","details":{ for the caller's details. */
-static bool error_begin_v(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id,
+static bool error_begin_v(zorn_json_t *j, uint32_t v, const zorn_json_doc_t *doc, const zorn_json_value_t *id,
                           const char *code, const char *message)
 {
-    al_json_destroy(j);
-    return envelope_v(j, v, doc, id, false) && al_json_key(j, "error") && al_json_object_begin(j) &&
-           al_json_key(j, "code") && al_json_string(j, code) && al_json_key(j, "message") &&
-           al_json_string(j, message) && al_json_key(j, "details") && al_json_object_begin(j);
+    zorn_json_destroy(j);
+    return envelope_v(j, v, doc, id, false) && zorn_json_key(j, "error") && zorn_json_object_begin(j) &&
+           zorn_json_key(j, "code") && zorn_json_string(j, code) && zorn_json_key(j, "message") &&
+           zorn_json_string(j, message) && zorn_json_key(j, "details") && zorn_json_object_begin(j);
 }
 
-static bool error_begin(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id,
+static bool error_begin(zorn_json_t *j, const zorn_json_doc_t *doc, const zorn_json_value_t *id,
                         const char *code, const char *message)
 {
     return error_begin_v(j, 1, doc, id, code, message);
 }
 
-static bool error_end(al_json_t *j)
+static bool error_end(zorn_json_t *j)
 {
-    return al_json_object_end(j) && al_json_object_end(j) && al_json_object_end(j);
+    return zorn_json_object_end(j) && zorn_json_object_end(j) && zorn_json_object_end(j);
 }
 
-static bool kv_u64(al_json_t *j, const char *k, uint64_t v)
+static bool kv_u64(zorn_json_t *j, const char *k, uint64_t v)
 {
-    return al_json_key(j, k) && al_json_u64(j, v);
+    return zorn_json_key(j, k) && zorn_json_u64(j, v);
 }
 
-static void simple_error_v(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id,
+static void simple_error_v(zorn_json_t *j, uint32_t v, const zorn_json_doc_t *doc, const zorn_json_value_t *id,
                            const char *code, const char *message)
 {
     (void)(error_begin_v(j, v, doc, id, code, message) && error_end(j));
 }
 
-static void simple_error(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id,
+static void simple_error(zorn_json_t *j, const zorn_json_doc_t *doc, const zorn_json_value_t *id,
                          const char *code, const char *message)
 {
     simple_error_v(j, 1, doc, id, code, message);
 }
 
-static const al_json_value_t *req_id(const req_t *r)
+static const zorn_json_value_t *req_id(const req_t *r)
 {
-    return al_json_get(&r->doc, al_json_root(&r->doc), "id");
+    return zorn_json_get(&r->doc, zorn_json_root(&r->doc), "id");
 }
 
 /* ==== Connections (RPC thread) ===================================================== */
@@ -457,16 +457,16 @@ static bool out_append(conn_t *c, const char *data, size_t len)
     return true;
 }
 
-static void send_json(conn_t *c, al_json_t *j)
+static void send_json(conn_t *c, zorn_json_t *j)
 {
-    if (al_json_data(j)) {
-        out_append(c, al_json_data(j), al_json_size(j));
+    if (zorn_json_data(j)) {
+        out_append(c, zorn_json_data(j), zorn_json_size(j));
     } else {
         static const char oom[] = "{\"v\":1,\"id\":null,\"ok\":false,\"error\":{\"code\":\"E_OOM\","
                                   "\"message\":\"cannot build the reply\",\"details\":{}}}";
         out_append(c, oom, sizeof(oom) - 1);
     }
-    al_json_destroy(j);
+    zorn_json_destroy(j);
 }
 
 static void conn_flush(conn_t *c)
@@ -511,9 +511,9 @@ static void conn_read(conn_t *c)
 
 static void free_req(req_t *r)
 {
-    al_transfer_pin_finish(&r->call, NULL, NULL, false, NULL); /* an undelivered pin */
-    al_json_doc_destroy(&r->doc);
-    al_json_destroy(&r->reply);
+    zorn_transfer_pin_finish(&r->call, NULL, NULL, false, NULL); /* an undelivered pin */
+    zorn_json_doc_destroy(&r->doc);
+    zorn_json_destroy(&r->reply);
     free(r);
 }
 
@@ -526,28 +526,28 @@ static void conn_free(conn_t *c)
     free(c);
 }
 
-static void reply_ping(al_rpc_t *s, conn_t *c, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id)
+static void reply_ping(zorn_rpc_t *s, conn_t *c, uint32_t v, const zorn_json_doc_t *doc, const zorn_json_value_t *id)
 {
     pthread_mutex_lock(&s->mu);
     size_t queued = s->queued;
     pthread_mutex_unlock(&s->mu);
-    al_json_t j = {0};
-    (void)(envelope_v(&j, v, doc, id, true) && al_json_key(&j, "result") && al_json_object_begin(&j) &&
-           kv_u64(&j, "pid", (uint64_t)getpid()) && al_json_key(&j, "cell_name") &&
-           al_json_string(&j, al_host_cell_name(s->host)) && al_json_key(&j, "status") &&
-           al_json_string(&j, status_name(atomic_load(&s->status))) &&
+    zorn_json_t j = {0};
+    (void)(envelope_v(&j, v, doc, id, true) && zorn_json_key(&j, "result") && zorn_json_object_begin(&j) &&
+           kv_u64(&j, "pid", (uint64_t)getpid()) && zorn_json_key(&j, "cell_name") &&
+           zorn_json_string(&j, zorn_host_cell_name(s->host)) && zorn_json_key(&j, "status") &&
+           zorn_json_string(&j, status_name(atomic_load(&s->status))) &&
            kv_u64(&j, "step_running_ms", step_running_ms(s)) && kv_u64(&j, "queued", queued) &&
-           al_json_object_end(&j) && al_json_object_end(&j));
+           zorn_json_object_end(&j) && zorn_json_object_end(&j));
     send_json(c, &j);
 }
 
-static void reply_interrupt(al_rpc_t *s, conn_t *c, const al_json_doc_t *doc, const al_json_value_t *id)
+static void reply_interrupt(zorn_rpc_t *s, conn_t *c, const zorn_json_doc_t *doc, const zorn_json_value_t *id)
 {
-    bool hit = al_guard_request(al_host_guard(s->host), AL_POLL_INTERRUPT);
-    al_json_t j = {0};
-    (void)(envelope(&j, doc, id, true) && al_json_key(&j, "result") && al_json_object_begin(&j) &&
-           al_json_key(&j, "interrupted") && al_json_bool(&j, hit) && al_json_object_end(&j) &&
-           al_json_object_end(&j));
+    bool hit = zorn_guard_request(zorn_host_guard(s->host), ZORN_POLL_INTERRUPT);
+    zorn_json_t j = {0};
+    (void)(envelope(&j, doc, id, true) && zorn_json_key(&j, "result") && zorn_json_object_begin(&j) &&
+           zorn_json_key(&j, "interrupted") && zorn_json_bool(&j, hit) && zorn_json_object_end(&j) &&
+           zorn_json_object_end(&j));
     send_json(c, &j);
 }
 
@@ -558,29 +558,29 @@ static bool blank(const char *line, size_t len)
     return true;
 }
 
-static void bad_request(conn_t *c, const al_json_doc_t *doc, const al_json_value_t *id, const char *message)
+static void bad_request(conn_t *c, const zorn_json_doc_t *doc, const zorn_json_value_t *id, const char *message)
 {
-    al_json_t j = {0};
+    zorn_json_t j = {0};
     simple_error(&j, doc, id, "E_BAD_REQUEST", message);
     send_json(c, &j);
 }
 
 /* Takes ownership of doc. */
-static void enqueue(al_rpc_t *s, conn_t *c, al_json_doc_t doc, uint32_t wire, uint64_t timeout_ms)
+static void enqueue(zorn_rpc_t *s, conn_t *c, zorn_json_doc_t doc, uint32_t wire, uint64_t timeout_ms)
 {
     req_t *r = calloc(1, sizeof(*r));
     if (!r) {
-        al_json_t j = {0};
-        simple_error_v(&j, wire, &doc, al_json_get(&doc, al_json_root(&doc), "id"), "E_OOM", "cannot queue the request");
+        zorn_json_t j = {0};
+        simple_error_v(&j, wire, &doc, zorn_json_get(&doc, zorn_json_root(&doc), "id"), "E_OOM", "cannot queue the request");
         send_json(c, &j);
-        al_json_doc_destroy(&doc);
+        zorn_json_doc_destroy(&doc);
         return;
     }
     if (timeout_ms > UINT32_MAX) timeout_ms = UINT32_MAX;
     r->doc = doc;
     r->conn = c;
     r->wire = wire;
-    r->call = (al_transfer_call_t){.table = s->transfers, .scope = AL_TRANSFER_SCOPE_CONTROL};
+    r->call = (zorn_transfer_call_t){.table = s->transfers, .scope = ZORN_TRANSFER_SCOPE_CONTROL};
     r->timeout_ms = timeout_ms;
     r->deadline_ns = timeout_ms ? now_ns() + timeout_ms * NS_PER_MS : 0;
     pthread_mutex_lock(&s->mu);
@@ -597,7 +597,7 @@ static void enqueue(al_rpc_t *s, conn_t *c, al_json_doc_t doc, uint32_t wire, ui
     }
     pthread_mutex_unlock(&s->mu);
     if (closed) {
-        al_json_t j = {0};
+        zorn_json_t j = {0};
         simple_error_v(&j, wire, &r->doc, req_id(r), "E_SHUTTING_DOWN", "the host is shutting down");
         send_json(c, &j);
         free_req(r);
@@ -608,22 +608,22 @@ static void enqueue(al_rpc_t *s, conn_t *c, al_json_doc_t doc, uint32_t wire, ui
     s->outstanding = r;
 }
 
-/* A validated wire 3 frame (agentlang_transfer.h): transfer verbs and ping run here,
+/* A validated wire 3 frame (zorn_transfer.h): transfer verbs and ping run here,
  * the host forms and the wire 3 host methods at the update point. */
-static void handle_wire3(al_rpc_t *s, conn_t *c, al_json_doc_t doc, const al_frame_info_t *info)
+static void handle_wire3(zorn_rpc_t *s, conn_t *c, zorn_json_doc_t doc, const zorn_frame_info_t *info)
 {
     static const char *const queued[] = {"inspect", "state", "checkpoint", "resume", "shutdown",
                                          "source_open", "patch"};
     const char *method = info->method;
-    al_json_t j = {0};
+    zorn_json_t j = {0};
     if (strcmp(method, "ping") == 0) {
         reply_ping(s, c, 3, &doc, info->id);
-        al_json_doc_destroy(&doc);
+        zorn_json_doc_destroy(&doc);
         return;
     }
-    if (al_transfer_verb(s->transfers, AL_TRANSFER_SCOPE_CONTROL, &doc, al_json_root(&doc), method, &j)) {
+    if (zorn_transfer_verb(s->transfers, ZORN_TRANSFER_SCOPE_CONTROL, &doc, zorn_json_root(&doc), method, &j)) {
         send_json(c, &j);
-        al_json_doc_destroy(&doc);
+        zorn_json_doc_destroy(&doc);
         return;
     }
     for (size_t i = 0; i < sizeof(queued) / sizeof(queued[0]); i++) {
@@ -633,71 +633,71 @@ static void handle_wire3(al_rpc_t *s, conn_t *c, al_json_doc_t doc, const al_fra
         }
     }
     (void)(error_begin_v(&j, 3, &doc, info->id, "E_UNKNOWN_METHOD", "unknown method on wire 3") &&
-           al_json_key(&j, "method") && al_json_string(&j, method) && error_end(&j));
+           zorn_json_key(&j, "method") && zorn_json_string(&j, method) && error_end(&j));
     send_json(c, &j);
-    al_json_doc_destroy(&doc);
+    zorn_json_doc_destroy(&doc);
 }
 
-static void handle_line(al_rpc_t *s, conn_t *c, const char *line, size_t len)
+static void handle_line(zorn_rpc_t *s, conn_t *c, const char *line, size_t len)
 {
     if (blank(line, len)) return;
-    al_json_doc_t doc = {0};
-    al_json_error_t perr = {0};
-    if (!al_json_parse(&doc, line, len, &perr)) {
-        al_json_t j = {0};
-        (void)(error_begin_v(&j, c->wire == AL_WIRE_3 ? 3 : 1, NULL, NULL, "E_BAD_REQUEST",
+    zorn_json_doc_t doc = {0};
+    zorn_json_error_t perr = {0};
+    if (!zorn_json_parse(&doc, line, len, &perr)) {
+        zorn_json_t j = {0};
+        (void)(error_begin_v(&j, c->wire == ZORN_WIRE_3 ? 3 : 1, NULL, NULL, "E_BAD_REQUEST",
                              "the request is not valid JSON") &&
-               kv_u64(&j, "offset", perr.offset) && al_json_key(&j, "reason") &&
-               al_json_string(&j, perr.message ? perr.message : "invalid JSON") && error_end(&j));
+               kv_u64(&j, "offset", perr.offset) && zorn_json_key(&j, "reason") &&
+               zorn_json_string(&j, perr.message ? perr.message : "invalid JSON") && error_end(&j));
         send_json(c, &j);
         return;
     }
     if (s->managed && s->transfers) {
-        al_json_t j = {0};
-        al_frame_info_t info;
-        switch (al_wire_frame(&c->wire, true, line, len, &doc, &j, &info)) {
-        case AL_FRAME_LEGACY:
+        zorn_json_t j = {0};
+        zorn_frame_info_t info;
+        switch (zorn_wire_frame(&c->wire, true, line, len, &doc, &j, &info)) {
+        case ZORN_FRAME_LEGACY:
             break;
-        case AL_FRAME_CLOSE:
+        case ZORN_FRAME_CLOSE:
             c->closing = true; /* nothing after this line is served */
             /* fall through */
-        case AL_FRAME_REPLY:
+        case ZORN_FRAME_REPLY:
             send_json(c, &j);
-            al_json_doc_destroy(&doc);
+            zorn_json_doc_destroy(&doc);
             return;
-        case AL_FRAME_WIRE3:
+        case ZORN_FRAME_WIRE3:
             handle_wire3(s, c, doc, &info);
             return;
         }
     }
-    const al_json_value_t *root = al_json_root(&doc);
-    if (al_json_kind(root) != AL_JSON_OBJECT) {
+    const zorn_json_value_t *root = zorn_json_root(&doc);
+    if (zorn_json_kind(root) != ZORN_JSON_OBJECT) {
         bad_request(c, &doc, NULL, "a request is a JSON object {\"v\":1,\"id\",\"method\",\"params\":{...}}");
-        al_json_doc_destroy(&doc);
+        zorn_json_doc_destroy(&doc);
         return;
     }
-    const al_json_value_t *id = al_json_get(&doc, root, "id");
-    const al_json_value_t *v = al_json_get(&doc, root, "v");
-    const al_json_value_t *params = al_json_get(&doc, root, "params");
-    const al_json_value_t *timeout = al_json_get(&doc, root, "timeout_ms");
-    const char *method = al_json_get_string(&doc, al_json_get(&doc, root, "method"), NULL);
+    const zorn_json_value_t *id = zorn_json_get(&doc, root, "id");
+    const zorn_json_value_t *v = zorn_json_get(&doc, root, "v");
+    const zorn_json_value_t *params = zorn_json_get(&doc, root, "params");
+    const zorn_json_value_t *timeout = zorn_json_get(&doc, root, "timeout_ms");
+    const char *method = zorn_json_get_string(&doc, zorn_json_get(&doc, root, "method"), NULL);
     uint64_t version = 1, timeout_ms = s->timeout_ms;
     const char *problem = NULL;
     if (!method) problem = "the request has no \"method\" string";
-    else if (v && (!al_json_get_u64(v, &version) || version != 1)) problem = "\"v\" must be 1";
-    else if (params && al_json_kind(params) != AL_JSON_OBJECT && al_json_kind(params) != AL_JSON_NULL)
+    else if (v && (!zorn_json_get_u64(v, &version) || version != 1)) problem = "\"v\" must be 1";
+    else if (params && zorn_json_kind(params) != ZORN_JSON_OBJECT && zorn_json_kind(params) != ZORN_JSON_NULL)
         problem = "\"params\" must be an object";
-    else if (timeout && al_json_kind(timeout) != AL_JSON_NULL && !al_json_get_u64(timeout, &timeout_ms))
+    else if (timeout && zorn_json_kind(timeout) != ZORN_JSON_NULL && !zorn_json_get_u64(timeout, &timeout_ms))
         problem = "\"timeout_ms\" must be a non-negative integer";
     if (problem) {
         bad_request(c, &doc, id, problem);
-        al_json_doc_destroy(&doc);
+        zorn_json_doc_destroy(&doc);
         return;
     }
     if (strcmp(method, "ping") == 0 || strcmp(method, "interrupt") == 0) {
         if (method[0] == 'p') reply_ping(s, c, 1, &doc, id);
         else reply_interrupt(s, c, &doc, id);
-        al_json_doc_destroy(&doc);
+        zorn_json_doc_destroy(&doc);
         return;
     }
     enqueue(s, c, doc, 1, timeout_ms);
@@ -705,17 +705,17 @@ static void handle_line(al_rpc_t *s, conn_t *c, const char *line, size_t len)
 
 static void oversized(conn_t *c)
 {
-    al_json_t j = {0};
-    (void)(error_begin_v(&j, c->wire == AL_WIRE_3 ? 3 : 1, NULL, NULL, "E_BAD_REQUEST",
+    zorn_json_t j = {0};
+    (void)(error_begin_v(&j, c->wire == ZORN_WIRE_3 ? 3 : 1, NULL, NULL, "E_BAD_REQUEST",
                        "the request line exceeds 1 MiB (1048576 bytes without its newline); "
                        "the connection is closed") &&
-           kv_u64(&j, "limit_bytes", AL_RPC_MAX_REQUEST) && error_end(&j));
+           kv_u64(&j, "limit_bytes", ZORN_RPC_MAX_REQUEST) && error_end(&j));
     send_json(c, &j);
     c->closing = true;
     c->in_len = 0;
 }
 
-static void process_lines(al_rpc_t *s, conn_t *c)
+static void process_lines(zorn_rpc_t *s, conn_t *c)
 {
     while (!c->dead && !c->closing && !c->inflight && c->out_len - c->out_off < OUT_SOFT) {
         size_t scan = c->in_len < IN_MAX ? c->in_len : IN_MAX;
@@ -724,7 +724,7 @@ static void process_lines(al_rpc_t *s, conn_t *c)
         if (nl) {
             len = (size_t)(nl - c->in);
             consume = len + 1;
-        } else if (c->in_len > AL_RPC_MAX_REQUEST) {
+        } else if (c->in_len > ZORN_RPC_MAX_REQUEST) {
             oversized(c);
             return;
         } else if (c->eof && c->in_len) {
@@ -740,7 +740,7 @@ static void process_lines(al_rpc_t *s, conn_t *c)
 
 /* ==== Queue outcomes (RPC thread) ================================================== */
 
-static void deliver_done(al_rpc_t *s)
+static void deliver_done(zorn_rpc_t *s)
 {
     req_t *done = NULL;
     pthread_mutex_lock(&s->mu);
@@ -758,7 +758,7 @@ static void deliver_done(al_rpc_t *s)
     while (done) {
         req_t *r = done;
         done = r->anext;
-        if (r->call.pin) al_transfer_pin_finish(&r->call, &r->doc, req_id(r), r->conn != NULL, &r->reply);
+        if (r->call.pin) zorn_transfer_pin_finish(&r->call, &r->doc, req_id(r), r->conn != NULL, &r->reply);
         if (r->conn) {
             r->conn->inflight = NULL;
             send_json(r->conn, &r->reply);
@@ -769,7 +769,7 @@ static void deliver_done(al_rpc_t *s)
 
 /* Timeout and execution compete for a queued request (DESIGN.md §8.2, A27): the
  * side that takes it under the mutex owns it. A cancelled request never runs. */
-static void expire_timeouts(al_rpc_t *s)
+static void expire_timeouts(zorn_rpc_t *s)
 {
     uint64_t now = now_ns();
     for (req_t **pp = &s->outstanding; *pp;) {
@@ -801,7 +801,7 @@ static void expire_timeouts(al_rpc_t *s)
         }
         *pp = r->anext;
         if (r->conn) {
-            al_json_t j = {0};
+            zorn_json_t j = {0};
             char message[160];
             snprintf(message, sizeof(message),
                      "the cell did not reach an update point within %llu ms; the request made no change "
@@ -816,7 +816,7 @@ static void expire_timeouts(al_rpc_t *s)
     }
 }
 
-static uint64_t next_deadline(const al_rpc_t *s)
+static uint64_t next_deadline(const zorn_rpc_t *s)
 {
     uint64_t next = 0;
     for (const req_t *r = s->outstanding; r; r = r->anext)
@@ -825,7 +825,7 @@ static uint64_t next_deadline(const al_rpc_t *s)
 }
 
 /* Takes ownership of fd, including on allocation failure. */
-static bool add_conn(al_rpc_t *s, int fd)
+static bool add_conn(zorn_rpc_t *s, int fd)
 {
     if (s->nconns == s->conns_cap) {
         size_t cap = s->conns_cap ? 2 * s->conns_cap : 8;
@@ -847,7 +847,7 @@ static bool add_conn(al_rpc_t *s, int fd)
     return true;
 }
 
-static void accept_clients(al_rpc_t *s)
+static void accept_clients(zorn_rpc_t *s)
 {
     for (;;) {
         int fd = accept(s->listen_fd, NULL, NULL);
@@ -860,7 +860,7 @@ static void accept_clients(al_rpc_t *s)
             return;
         }
         uid_t uid;
-        if (!al_rpc_peer_uid(fd, &uid) || !al_rpc_peer_allowed(uid, geteuid()) || !configure_fd(fd)) {
+        if (!zorn_rpc_peer_uid(fd, &uid) || !zorn_rpc_peer_allowed(uid, geteuid()) || !configure_fd(fd)) {
             close(fd); /* another user, or unusable */
             continue;
         }
@@ -887,17 +887,17 @@ static void collect_signals(void)
         if (signal_count < 1000) signal_count = signal_count + 1;
 }
 
-static void handle_signals(al_rpc_t *s)
+static void handle_signals(zorn_rpc_t *s)
 {
     collect_signals();
     sig_atomic_t seen = signal_count;
     if (seen == s->seen_signals) return;
     request_stop(s, PENDING_SIGNAL);
-    if (seen >= 2) (void)al_guard_request(al_host_guard(s->host), AL_POLL_INTERRUPT);
+    if (seen >= 2) (void)zorn_guard_request(zorn_host_guard(s->host), ZORN_POLL_INTERRUPT);
     s->seen_signals = seen;
 }
 
-static bool reserve_pfds(al_rpc_t *s, size_t n)
+static bool reserve_pfds(zorn_rpc_t *s, size_t n)
 {
     if (n <= s->pfd_cap) return true;
     size_t cap = s->pfd_cap ? s->pfd_cap : 16;
@@ -911,7 +911,7 @@ static bool reserve_pfds(al_rpc_t *s, size_t n)
 
 static void *rpc_main(void *arg)
 {
-    al_rpc_t *s = arg;
+    zorn_rpc_t *s = arg;
     sigset_t mask;
     pthread_sigmask(SIG_SETMASK, NULL, &mask);
     sigdelset(&mask, SIGINT);
@@ -950,7 +950,7 @@ static void *rpc_main(void *arg)
             pfds[2 + i] = (struct pollfd){.fd = c->fd, .events = events};
         }
         uint64_t wake_at = stop ? flush_until : next_deadline(s);
-        uint64_t expiry = stop ? 0 : al_transfer_next_expiry(s->transfers);
+        uint64_t expiry = stop ? 0 : zorn_transfer_next_expiry(s->transfers);
         if (expiry && (!wake_at || expiry < wake_at)) wake_at = expiry;
         if (!stop && s->accept_retry_ns && (!wake_at || s->accept_retry_ns < wake_at)) wake_at = s->accept_retry_ns;
         struct timespec ts, *tsp = NULL;
@@ -965,7 +965,7 @@ static void *rpc_main(void *arg)
             nanosleep(&pause, NULL);
         }
         handle_signals(s);
-        if (!stop) al_transfer_sweep(s->transfers); /* idle transfers expire and lose their files */
+        if (!stop) zorn_transfer_sweep(s->transfers); /* idle transfers expire and lose their files */
         if (n > 0 && (pfds[0].revents & POLLIN)) {
             char buf[64];
             while (read(s->wake[0], buf, sizeof(buf)) > 0) {}
@@ -1013,41 +1013,41 @@ static void *rpc_main(void *arg)
 
 /* ==== Life cycle ==================================================================== */
 
-static bool write_sidecar(al_rpc_t *s, const al_rpc_config_t *cfg, al_host_error_t *err)
+static bool write_sidecar(zorn_rpc_t *s, const zorn_rpc_config_t *cfg, zorn_host_error_t *err)
 {
-    al_json_t j = {0};
-    bool ok = al_json_object_begin(&j) && kv_u64(&j, "pid", (uint64_t)getpid()) &&
-              al_json_key(&j, "cell_name") && al_json_string(&j, al_host_cell_name(s->host)) &&
-              al_json_key(&j, "socket") && al_json_string(&j, s->socket) &&
-              al_json_key(&j, "started_at") && al_json_i64(&j, wall_ms()) &&
-              al_json_key(&j, "project_dir") &&
-              (cfg->project_dir ? al_json_string(&j, cfg->project_dir) : al_json_null(&j)) &&
-              al_json_key(&j, "store_dir") &&
-              (cfg->store_dir ? al_json_string(&j, cfg->store_dir) : al_json_null(&j)) &&
-              al_json_object_end(&j);
-    if (!ok || !al_json_data(&j)) {
-        al_json_destroy(&j);
-        al_host_error_set(err, "E_OOM", "cannot build the sidecar");
+    zorn_json_t j = {0};
+    bool ok = zorn_json_object_begin(&j) && kv_u64(&j, "pid", (uint64_t)getpid()) &&
+              zorn_json_key(&j, "cell_name") && zorn_json_string(&j, zorn_host_cell_name(s->host)) &&
+              zorn_json_key(&j, "socket") && zorn_json_string(&j, s->socket) &&
+              zorn_json_key(&j, "started_at") && zorn_json_i64(&j, wall_ms()) &&
+              zorn_json_key(&j, "project_dir") &&
+              (cfg->project_dir ? zorn_json_string(&j, cfg->project_dir) : zorn_json_null(&j)) &&
+              zorn_json_key(&j, "store_dir") &&
+              (cfg->store_dir ? zorn_json_string(&j, cfg->store_dir) : zorn_json_null(&j)) &&
+              zorn_json_object_end(&j);
+    if (!ok || !zorn_json_data(&j)) {
+        zorn_json_destroy(&j);
+        zorn_host_error_set(err, "E_OOM", "cannot build the sidecar");
         return false;
     }
     char tmp[DIR_MAX + 8]; /* <sidecar>.tmp: never matches the *.json of discovery */
     int n = snprintf(tmp, sizeof(tmp), "%s.tmp", s->sidecar);
     if (n < 0 || (size_t)n >= sizeof(tmp)) {
-        al_json_destroy(&j);
+        zorn_json_destroy(&j);
         return env_error(err, "path_too_long", s->sidecar, 0, "the sidecar path is too long");
     }
     (void)unlink(tmp);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     int e = fd < 0 ? errno : 0;
-    const char *data = al_json_data(&j);
-    size_t len = al_json_size(&j), done = 0;
+    const char *data = zorn_json_data(&j);
+    size_t len = zorn_json_size(&j), done = 0;
     while (!e && done <= len) {
         ssize_t n = done < len ? write(fd, data + done, len - done) : write(fd, "\n", 1);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) e = n < 0 ? errno : EIO;
         else done += (size_t)n;
     }
-    al_json_destroy(&j);
+    zorn_json_destroy(&j);
     if (!e && fsync(fd) != 0) e = errno;
     if (fd >= 0 && close(fd) != 0 && !e) e = errno;
     if (!e && rename(tmp, s->sidecar) != 0) e = errno;
@@ -1059,7 +1059,7 @@ static bool write_sidecar(al_rpc_t *s, const al_rpc_config_t *cfg, al_host_error
     return true;
 }
 
-static bool open_socket(al_rpc_t *s, al_host_error_t *err)
+static bool open_socket(zorn_rpc_t *s, zorn_host_error_t *err)
 {
     struct sockaddr_un addr = {.sun_family = AF_UNIX};
     memcpy(addr.sun_path, s->socket, strlen(s->socket) + 1);
@@ -1084,7 +1084,7 @@ static bool open_socket(al_rpc_t *s, al_host_error_t *err)
     return true;
 }
 
-static void release(al_rpc_t *s)
+static void release(zorn_rpc_t *s)
 {
     for (size_t i = 0; i < s->nconns; i++) conn_free(s->conns[i]);
     if (s->listen_fd >= 0) close(s->listen_fd);
@@ -1103,12 +1103,12 @@ static void release(al_rpc_t *s)
     free(s);
 }
 
-al_rpc_t *al_rpc_start(al_host_t *host, const al_rpc_config_t *cfg, al_host_error_t *err)
+zorn_rpc_t *zorn_rpc_start(zorn_host_t *host, const zorn_rpc_config_t *cfg, zorn_host_error_t *err)
 {
-    al_rpc_t *s = calloc(1, sizeof(*s));
+    zorn_rpc_t *s = calloc(1, sizeof(*s));
     if (!s) {
         if (!cfg->dir) close(cfg->control_fd);
-        al_host_error_set(err, "E_OOM", "cannot allocate the server");
+        zorn_host_error_set(err, "E_OOM", "cannot allocate the server");
         return NULL;
     }
     s->host = host;
@@ -1117,18 +1117,18 @@ al_rpc_t *al_rpc_start(al_host_t *host, const al_rpc_config_t *cfg, al_host_erro
     s->listen_fd = s->wake[0] = s->wake[1] = s->cell_wake[0] = s->cell_wake[1] = -1;
     s->timeout_ms = cfg->request_timeout_ms;
     s->after_tick = cfg->after_tick;
-    atomic_init(&s->status, al_host_status(host));
+    atomic_init(&s->status, zorn_host_status(host));
     atomic_init(&s->pending, 0u);
     if (s->managed) {
         if (!add_conn(s, cfg->control_fd)) {
-            al_host_error_set(err, "E_OOM", "cannot allocate the control connection");
+            zorn_host_error_set(err, "E_OOM", "cannot allocate the control connection");
             goto fail;
         }
         conn_t *c = s->conns[0];
-        if (s->transfers && cfg->wire3) c->wire = AL_WIRE_3;
+        if (s->transfers && cfg->wire3) c->wire = ZORN_WIRE_3;
         if (cfg->initial_input_len) {
             if (cfg->initial_input_len > IN_MAX || !(c->in = malloc(IN_MAX))) {
-                al_host_error_set(err, "E_OOM", "cannot keep the control stream input");
+                zorn_host_error_set(err, "E_OOM", "cannot keep the control stream input");
                 goto fail;
             }
             memcpy(c->in, cfg->initial_input, cfg->initial_input_len);
@@ -1141,14 +1141,14 @@ al_rpc_t *al_rpc_start(al_host_t *host, const al_rpc_config_t *cfg, al_host_erro
             conn_flush(c);
         }
     } else {
-        const char *cell = al_host_cell_name(host);
+        const char *cell = zorn_host_cell_name(host);
         long pid = (long)getpid();
         int n = snprintf(s->sidecar, sizeof(s->sidecar), "%s/%s-%ld.json", cfg->dir, cell, pid);
         if (n < 0 || (size_t)n >= sizeof(s->sidecar)) {
             env_error(err, "path_too_long", cfg->dir, 0, "the sidecar path is too long");
             goto fail;
         }
-        if (!al_rpc_socket_path(cfg->dir, cell, pid, s->socket, err)) goto fail;
+        if (!zorn_rpc_socket_path(cfg->dir, cell, pid, s->socket, err)) goto fail;
     }
 
     pthread_condattr_t attr;
@@ -1162,7 +1162,7 @@ al_rpc_t *al_rpc_start(al_host_t *host, const al_rpc_config_t *cfg, al_host_erro
         sync = false;
     }
     if (!sync) {
-        al_host_error_set(err, "E_INIT_FAILED", "cannot create the request queue");
+        zorn_host_error_set(err, "E_INIT_FAILED", "cannot create the request queue");
         goto fail;
     }
     s->sync_ready = true;
@@ -1199,12 +1199,12 @@ fail:
     return NULL;
 }
 
-const char *al_rpc_socket(const al_rpc_t *s) { return s->managed ? NULL : s->socket; }
-const char *al_rpc_sidecar(const al_rpc_t *s) { return s->managed ? NULL : s->sidecar; }
+const char *zorn_rpc_socket(const zorn_rpc_t *s) { return s->managed ? NULL : s->socket; }
+const char *zorn_rpc_sidecar(const zorn_rpc_t *s) { return s->managed ? NULL : s->sidecar; }
 
 /* ---- Cell thread ---------------------------------------------------------------- */
 
-static req_t *claim(al_rpc_t *s)
+static req_t *claim(zorn_rpc_t *s)
 {
     pthread_mutex_lock(&s->mu);
     req_t *r = s->stop_pending ? NULL : s->qhead;
@@ -1220,26 +1220,26 @@ static req_t *claim(al_rpc_t *s)
     return r;
 }
 
-static void execute(al_rpc_t *s, req_t *r)
+static void execute(zorn_rpc_t *s, req_t *r)
 {
-    const al_json_value_t *root = al_json_root(&r->doc);
+    const zorn_json_value_t *root = zorn_json_root(&r->doc);
     if (r->wire == 3) {
-        al_host_request_ex(s->host, &r->doc, root, 3, &r->call, &r->reply);
-        if (al_json_size(&r->reply) >= AL_WIRE3_REPLY_MAX) { /* with its LF the reply would exceed the frame */
-            al_transfer_pin_finish(&r->call, NULL, NULL, false, NULL);
+        zorn_host_request_ex(s->host, &r->doc, root, 3, &r->call, &r->reply);
+        if (zorn_json_size(&r->reply) >= ZORN_WIRE3_REPLY_MAX) { /* with its LF the reply would exceed the frame */
+            zorn_transfer_pin_finish(&r->call, NULL, NULL, false, NULL);
             (void)(error_begin_v(&r->reply, 3, &r->doc, req_id(r), "E_BAD_REQUEST",
                                  "the result exceeds the 16 MiB wire 3 frame; request a narrower projection") &&
-                   al_json_key(&r->reply, "reason") && al_json_string(&r->reply, "result_limit") &&
+                   zorn_json_key(&r->reply, "reason") && zorn_json_string(&r->reply, "result_limit") &&
                    error_end(&r->reply));
         }
     } else {
-        al_host_request(s->host, &r->doc, root, &r->reply);
+        zorn_host_request(s->host, &r->doc, root, &r->reply);
     }
-    if (s->managed && r->wire != 3 && al_json_size(&r->reply) >= MANAGED_FRAME_MAX) {
-        const al_json_value_t *id = al_json_get(&r->doc, root, "id");
+    if (s->managed && r->wire != 3 && zorn_json_size(&r->reply) >= MANAGED_FRAME_MAX) {
+        const zorn_json_value_t *id = zorn_json_get(&r->doc, root, "id");
         (void)(error_begin(&r->reply, &r->doc, id, "E_BAD_REQUEST",
                            "managed result exceeds the response byte limit; request a narrower projection") &&
-               al_json_key(&r->reply, "reason") && al_json_string(&r->reply, "result_limit") &&
+               zorn_json_key(&r->reply, "reason") && zorn_json_string(&r->reply, "result_limit") &&
                error_end(&r->reply));
     }
     pthread_mutex_lock(&s->mu);
@@ -1249,7 +1249,7 @@ static void execute(al_rpc_t *s, req_t *r)
 }
 
 /* Sleeps until the next tick; a queued request or a signal wakes it at once. */
-static void wait_until(al_rpc_t *s, uint64_t deadline)
+static void wait_until(zorn_rpc_t *s, uint64_t deadline)
 {
     if (now_ns() >= deadline) return; /* a late tick: no sleep, no lock */
     struct timespec ts = {.tv_sec = (time_t)(deadline / NS_PER_SEC), .tv_nsec = (long)(deadline % NS_PER_SEC)};
@@ -1260,15 +1260,15 @@ static void wait_until(al_rpc_t *s, uint64_t deadline)
 }
 
 /* The wake pipe closes the race between checking the request queue and ppoll. */
-static void wait_for_poll(al_rpc_t *s, al_resources_t *resources)
+static void wait_for_poll(zorn_rpc_t *s, zorn_resources_t *resources)
 {
     char bytes[128];
     while (read(s->cell_wake[0], bytes, sizeof bytes) > 0) {}
     if (atomic_load_explicit(&s->pending, memory_order_acquire)) return;
-    struct pollfd fds[AL_POLL_LIMIT + 1];
+    struct pollfd fds[ZORN_POLL_LIMIT + 1];
     fds[0] = (struct pollfd){.fd = s->cell_wake[0], .events = POLLIN};
     uint64_t deadline;
-    size_t count = 1 + al_resources_poll_fds(resources, fds + 1, &deadline);
+    size_t count = 1 + zorn_resources_poll_fds(resources, fds + 1, &deadline);
     uint64_t now = now_ns(), delay = deadline > now ? deadline - now : 0;
     struct timespec ts = {.tv_sec = (time_t)(delay / NS_PER_SEC), .tv_nsec = (long)(delay % NS_PER_SEC)};
     if (ppoll(fds, (nfds_t)count, &ts, NULL) < 0 && errno != EINTR) {
@@ -1277,15 +1277,15 @@ static void wait_for_poll(al_rpc_t *s, al_resources_t *resources)
     }
 }
 
-int al_rpc_run(al_rpc_t *s)
+int zorn_rpc_run(zorn_rpc_t *s)
 {
-    al_host_t *host = s->host;
-    al_resources_t *resources = al_host_resources(host);
-    uint64_t period = (uint64_t)al_host_tick_ms(host) * NS_PER_MS;
+    zorn_host_t *host = s->host;
+    zorn_resources_t *resources = zorn_host_resources(host);
+    uint64_t period = (uint64_t)zorn_host_tick_ms(host) * NS_PER_MS;
     uint64_t next = now_ns();
     for (;;) {
         int status = 0;
-        bool exiting = al_host_should_exit(host, &status);
+        bool exiting = zorn_host_should_exit(host, &status);
         /* Update point: one predicted-not-taken acquire load (DESIGN.md §7.2). */
         unsigned pending = atomic_load_explicit(&s->pending, memory_order_acquire);
         bool disconnected = (pending & PENDING_DISCONNECT) != 0;
@@ -1296,35 +1296,35 @@ int al_rpc_run(al_rpc_t *s)
                 publish_pending(s);
                 pthread_mutex_unlock(&s->mu);
             }
-            al_host_error_t err;
-            al_host_error_init(&err);
-            if (al_host_finalize(host, &err)) return status;
-            fprintf(stderr, "agentlang-host: final checkpoint: %s: %s\n", err.code, err.message);
-            if (exiting || disconnected || al_host_should_exit(host, NULL)) {
-                al_host_stop_service(host); /* teardown must not retry or run destroy */
-                return AL_HOST_EXIT_FAULT;
+            zorn_host_error_t err;
+            zorn_host_error_init(&err);
+            if (zorn_host_finalize(host, &err)) return status;
+            fprintf(stderr, "zorn-host: final checkpoint: %s: %s\n", err.code, err.message);
+            if (exiting || disconnected || zorn_host_should_exit(host, NULL)) {
+                zorn_host_stop_service(host); /* teardown must not retry or run destroy */
+                return ZORN_HOST_EXIT_FAULT;
             }
-            atomic_store(&s->status, al_host_status(host));
+            atomic_store(&s->status, zorn_host_status(host));
             continue; /* known signal veto: serve the paused/parked cell for retry */
         }
         if (pending) {
             /* Requests run one at a time in arrival order. */
-            for (req_t *r; !al_host_should_exit(host, NULL) && (r = claim(s));) {
+            for (req_t *r; !zorn_host_should_exit(host, NULL) && (r = claim(s));) {
                 execute(s, r);
-                atomic_store(&s->status, al_host_status(host));
+                atomic_store(&s->status, zorn_host_status(host));
             }
-            if (al_host_should_exit(host, NULL) ||
+            if (zorn_host_should_exit(host, NULL) ||
                 (atomic_load_explicit(&s->pending, memory_order_acquire) & (PENDING_SIGNAL | PENDING_DISCONNECT)))
                 continue;
         }
         uint64_t now = now_ns();
-        if (al_host_status(host) == AL_HOST_RUNNING && resources->poll.waiting) {
-            int ready = al_resources_poll_collect(resources, now);
+        if (zorn_host_status(host) == ZORN_HOST_RUNNING && resources->poll.waiting) {
+            int ready = zorn_resources_poll_collect(resources, now);
             if (ready > 0 || (ready < 0 && ready != -EINTR) || now >= resources->poll.wait_deadline_ns) {
                 resources->poll.waiting = false;
-                al_host_tick(host);
+                zorn_host_tick(host);
                 if (s->after_tick) s->after_tick(host);
-                atomic_store(&s->status, al_host_status(host));
+                atomic_store(&s->status, zorn_host_status(host));
                 next = now + period;
             } else {
                 wait_for_poll(s, resources);
@@ -1332,18 +1332,18 @@ int al_rpc_run(al_rpc_t *s)
             continue;
         }
         if (now >= next) {
-            al_host_tick(host);
+            zorn_host_tick(host);
             if (s->after_tick) s->after_tick(host);
-            atomic_store(&s->status, al_host_status(host));
+            atomic_store(&s->status, zorn_host_status(host));
             next += period;
             if (next <= now) next = now + period;
         }
-        if (resources->poll.waiting && al_host_status(host) == AL_HOST_RUNNING) continue;
+        if (resources->poll.waiting && zorn_host_status(host) == ZORN_HOST_RUNNING) continue;
         wait_until(s, next);
     }
 }
 
-void al_rpc_stop(al_rpc_t *s)
+void zorn_rpc_stop(zorn_rpc_t *s)
 {
     if (!s) return;
     pthread_mutex_lock(&s->mu);

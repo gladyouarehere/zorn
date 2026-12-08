@@ -42,8 +42,8 @@ def build(out, cli):
     spec.loader.exec_module(steady)
     runtime = [ROOT / "runtime/src" / f"{name}.c" for name in steady.HOST_SOURCES]
     providers = [ROOT / "providers" / name for name in getattr(steady, "PROVIDER_SOURCES", ())]
-    host, bundle = out / "audio_host", out / "audio.albundle"
-    command(cli, "--json", "build", AUDIO / "audio.al", "-o", bundle, env={**os.environ, "CC": "gcc"})
+    host, bundle = out / "audio_host", out / "audio.zornbundle"
+    command(cli, "--json", "build", AUDIO / "audio.zorn", "-o", bundle, env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     command("gcc", *steady.HOST_FLAGS, "-I", ROOT / "runtime/include", "-I", ROOT / "bench/ref",
             AUDIO / "audio_host.c", AUDIO / "measure.c", *runtime, *providers,
@@ -65,7 +65,7 @@ def build(out, cli):
     command("javac", "-d", out, AUDIO / "Audio.java")
     java = ["-cp", out, "Audio"]
     return {
-        "agentlang": [host, bundle / manifest["binary"]],
+        "zorn": [host, bundle / manifest["binary"]],
         "C": [c],
         "C++": [cpp],
         "Rust": [rust],
@@ -132,8 +132,8 @@ def summarize(runs, buffers, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", type=Path,
-                        default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path,
+                        default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--warmup", type=int, default=1024, help="untimed buffers before each measured run")
     parser.add_argument("--buffers", type=int, default=4096, help="measured buffers per run")
@@ -150,10 +150,10 @@ def main():
                        ("java", "--version"), ("go", "version"), ("zig", "version"), ("node", "--version")):
         tools[tool] = command(tool, flag).splitlines()[0]
 
-    with tempfile.TemporaryDirectory(prefix="al-audio-") as temp:
+    with tempfile.TemporaryDirectory(prefix="zorn-audio-") as temp:
         out = Path(temp)
         print("audio: building all implementations", file=sys.stderr)
-        ports = build(out, args.agentlang.resolve())
+        ports = build(out, args.zorn.resolve())
         print("audio: computing independent PCM SHA-256", file=sys.stderr)
         expected = oracle.pcm_sha256(args.warmup, args.buffers)
         runs = {port: [] for port in ports}

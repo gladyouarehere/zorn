@@ -11,9 +11,9 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
-use al_check::{Options, Platform, verify_patch};
-use al_codegen_c::{BuildOptions, GenOptions, PatchBuild, RT_HEADER, build_patch_bundle, detect_profile, generate, generate_patch};
-use al_syntax::{Diagnostic, FileKind, ProjectUnit, diag::Severity};
+use zorn_check::{Options, Platform, verify_patch};
+use zorn_codegen_c::{BuildOptions, GenOptions, PatchBuild, RT_HEADER, build_patch_bundle, detect_profile, generate, generate_patch};
+use zorn_syntax::{Diagnostic, FileKind, ProjectUnit, diag::Severity};
 use serde_json::{Value, json};
 
 fn errors(diagnostics: &[Diagnostic]) -> Result<(), String> {
@@ -58,7 +58,7 @@ fn units(config: &Value) -> Result<Vec<ProjectUnit>, String> {
         }).collect::<Result<Vec<_>, String>>()?;
         let element_type = match unit["element_type"].as_str() {
             Some(s) => {
-                let (ty, ds) = al_syntax::parse_type(s, "<element_type>");
+                let (ty, ds) = zorn_syntax::parse_type(s, "<element_type>");
                 errors(&ds)?;
                 Some(ty.ok_or("invalid element type")?.kind)
             },
@@ -71,24 +71,24 @@ fn units(config: &Value) -> Result<Vec<ProjectUnit>, String> {
     }).collect()
 }
 
-fn parse(units: &[ProjectUnit]) -> Result<al_syntax::Program, String> {
-    let (ast, ds) = al_syntax::parse_modules(units, 0);
+fn parse(units: &[ProjectUnit]) -> Result<zorn_syntax::Program, String> {
+    let (ast, ds) = zorn_syntax::parse_modules(units, 0);
     errors(&ds)?;
     ast.ok_or_else(|| "module composition produced no program".into())
 }
 
-fn lower(ast: al_syntax::Program) -> Result<al_ir::ProgramIr, String> {
-    let (ir, ds) = al_ir::lower(ast);
+fn lower(ast: zorn_syntax::Program) -> Result<zorn_ir::ProgramIr, String> {
+    let (ir, ds) = zorn_ir::lower(ast);
     errors(&ds)?;
     Ok(ir)
 }
 
-fn check(ir: &mut al_ir::ProgramIr) -> Result<(), String> {
-    errors(&al_check::check_program(ir, Platform::base(), &Options::default()))
+fn check(ir: &mut zorn_ir::ProgramIr) -> Result<(), String> {
+    errors(&zorn_check::check_program(ir, Platform::base(), &Options::default()))
 }
 
-fn patch_ir(base: &al_ir::ProgramIr, patch: &al_syntax::Node<al_syntax::PatchDecl>, expected: &str)
-    -> Result<al_check::PatchOutcome, String>
+fn patch_ir(base: &zorn_ir::ProgramIr, patch: &zorn_syntax::Node<zorn_syntax::PatchDecl>, expected: &str)
+    -> Result<zorn_check::PatchOutcome, String>
 {
     let outcome = verify_patch(base, &[], &[], patch, Platform::base(), &Options::default());
     errors(&outcome.diagnostics)?;
@@ -101,7 +101,7 @@ fn patch_ir(base: &al_ir::ProgramIr, patch: &al_syntax::Node<al_syntax::PatchDec
 
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args().collect();
-    if args.len() != 4 { return Err("usage: al-bench-scaling CONFIG EXPECTED_EDITED_IR OUT_DIR".into()); }
+    if args.len() != 4 { return Err("usage: zorn-bench-scaling CONFIG EXPECTED_EDITED_IR OUT_DIR".into()); }
     let config: Value = serde_json::from_slice(&fs::read(&args[1]).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let units = units(&config)?;
@@ -114,21 +114,21 @@ fn run() -> Result<(), String> {
     let platform = Platform::base();
     let gen_options = GenOptions { platform, lineage: None, triple: &profile.target.triple };
 
-    measure("al-syntax", || { parse(&units).map(|_| ()) })?;
+    measure("zorn-syntax", || { parse(&units).map(|_| ()) })?;
     let ast = parse(&units)?;
-    measure("al-ir-lower", || { lower(ast).map(|_| ()) })?;
+    measure("zorn-ir-lower", || { lower(ast).map(|_| ()) })?;
     // The consuming lowering operation ran in the child. Prepare it again for checking.
     let mut ir = lower(parse(&units)?)?;
     // The child mutates its copy-on-write IR; the parent's input stays unchecked.
-    measure("al-check", || check(&mut ir))?;
+    measure("zorn-check", || check(&mut ir))?;
     check(&mut ir)?;
-    measure("al-ir-finalize", || al_ir::finalize(&ir, None).map(|_| ()).map_err(|e| e.to_string()))?;
-    let fin = al_ir::finalize(&ir, None).map_err(|e| e.to_string())?;
-    measure("al-codegen-c", || generate(&ir, &gen_options).map(|_| ()).map_err(|e| e.to_string()))?;
+    measure("zorn-ir-finalize", || zorn_ir::finalize(&ir, None).map(|_| ()).map_err(|e| e.to_string()))?;
+    let fin = zorn_ir::finalize(&ir, None).map_err(|e| e.to_string())?;
+    measure("zorn-codegen-c", || generate(&ir, &gen_options).map(|_| ()).map_err(|e| e.to_string()))?;
     let generated = generate(&ir, &gen_options).map_err(|e| e.to_string())?;
     if generated.manifest.ir_hash != fin.ir_hash { return Err("base IR hash changed in codegen".into()); }
     fs::write(out.join("generated.c"), &generated.c_source).map_err(|e| e.to_string())?;
-    fs::write(out.join("agentlang_rt.h"), RT_HEADER).map_err(|e| e.to_string())?;
+    fs::write(out.join("zorn_rt.h"), RT_HEADER).map_err(|e| e.to_string())?;
     let generated_c_bytes = generated.c_source.len();
     drop(generated);
     measure("c-backend", || {
@@ -138,18 +138,18 @@ fn run() -> Result<(), String> {
                 "-I.", "generated.c", "-o", "generated.so"]).current_dir(out).output().map_err(|e| e.to_string())?;
         if result.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&result.stderr).into_owned()) }
     })?;
-    let base = al_ir::parse(&fin.ir_json).map_err(|e| e.to_string())?;
+    let base = zorn_ir::parse(&fin.ir_json).map_err(|e| e.to_string())?;
     let base_ir_hash = fin.ir_hash.clone();
     drop(fin);
     drop(ir);
     let text = config["patch"].as_str().ok_or("missing patch")?.replace("#BASE#", &base_ir_hash);
-    let (parsed, ds) = al_syntax::parse_program(text.as_bytes(), "<patch>");
+    let (parsed, ds) = zorn_syntax::parse_program(text.as_bytes(), "<patch>");
     errors(&ds)?;
     let patch = match parsed.map(|p| p.kind) {
         Some(FileKind::Patch(patch)) => patch,
         _ => return Err("expected a patch".into()),
     };
-    measure("al-patch", || patch_ir(&base, &patch, &args[2]).map(|_| ()))?;
+    measure("zorn-patch", || patch_ir(&base, &patch, &args[2]).map(|_| ()))?;
     let outcome = patch_ir(&base, &patch, &args[2])?;
     measure("patch-codegen", || {
         let build = PatchBuild::new(&base, &outcome, &text).map_err(|e| e.to_string())?;
@@ -159,7 +159,7 @@ fn run() -> Result<(), String> {
     measure("patch-check-codegen-compile", || {
         let checked = patch_ir(&base, &patch, &args[2])?;
         let build = PatchBuild::new(&base, &checked, &text).map_err(|e| e.to_string())?;
-        let report = build_patch_bundle(&build, platform, &out.join("patch.albundle"), &BuildOptions::default())
+        let report = build_patch_bundle(&build, platform, &out.join("patch.zornbundle"), &BuildOptions::default())
             .map_err(|e| format!("{e}: {}", e.details))?;
         if report.manifest.ir_hash != args[2] || report.manifest.base_ir_hash.as_deref() != Some(&base_ir_hash) {
             return Err("patch bundle lineage or IR hash mismatch".into());
@@ -172,5 +172,5 @@ fn run() -> Result<(), String> {
 }
 
 fn main() {
-    if let Err(error) = run() { eprintln!("al-bench-scaling: {error}"); std::process::exit(1); }
+    if let Err(error) = run() { eprintln!("zorn-bench-scaling: {error}"); std::process::exit(1); }
 }

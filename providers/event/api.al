@@ -1,6 +1,0 @@
-struct EventCounter { unused: u8 }
-
-extern "C" fn al_event_open() caps [event] -> Handle<EventCounter>;
-extern "C" fn al_event_add(h: Handle<EventCounter>, value: u64) caps [event] -> i64;
-extern "C" fn al_event_take(h: Handle<EventCounter>) caps [event] -> i64;
-extern "C" fn al_event_close(h: Handle<EventCounter>) caps [event] -> bool;

@@ -1,9 +1,9 @@
 #define _XOPEN_SOURCE 700
 #define _DEFAULT_SOURCE /* flock(2) */
 /* Durable generation store (DESIGN.md §7.8): the per-cell directory, the
- * journal, immutable artifacts, ALSTATE1 checkpoints, recovery with lineage
- * replay, and the agentlang-host extension (--store, --restore,
- * --checkpoint-every). The contract is in agentlang_store.h.
+ * journal, immutable artifacts, ZRSTATE1 checkpoints, recovery with lineage
+ * replay, and the zorn-host extension (--store, --restore,
+ * --checkpoint-every). The contract is in zorn_store.h.
  *
  * The journal holds one JSON object per line with a strictly increasing "seq"
  * and a "type". The seq is the store's own counter over every record: the
@@ -11,17 +11,17 @@
  * share one sequence without host changes.
  *   reserve     {gen}                             a generation number is consumed
  *   commit      {gen, parent, transition, ...}    commit_id is its seq
- *   checkpoint  {commit, gen, tick, bytes, reason} file checkpoints/<seq>.alstate
+ *   checkpoint  {commit, gen, tick, bytes, reason} file checkpoints/<seq>.zornstate
  *   attempt     a rejected or rolled-back patch or rollback (history fields)
  *   exec        a successful exec with its source (history fields)
  *   fault       a fault that parked the cell
  * A commit that binds a result checkpoint carries "checkpoint":{"bytes":N};
- * its file is checkpoints/<commit seq>.alstate. */
-#include "agentlang_store.h"
-#include "agentlang_native.h"
-#include "agentlang_platform.h"
-#include "agentlang_reflect.h"
-#include "agentlang_rt.h"
+ * its file is checkpoints/<commit seq>.zornstate. */
+#include "zorn_store.h"
+#include "zorn_native.h"
+#include "zorn_platform.h"
+#include "zorn_reflect.h"
+#include "zorn_rt.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -36,7 +36,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { HEX = 64, MAX_RECORD = AL_JSON_MAX_INPUT - 1 };
+enum { HEX = 64, MAX_RECORD = ZORN_JSON_MAX_INPUT - 1 };
 
 /* ==== Records =============================================================== */
 
@@ -48,7 +48,7 @@ typedef struct record {
     int64_t time_ms;
     bool has_gen;
     /* commit */
-    al_host_transition_t transition;
+    zorn_host_transition_t transition;
     bool has_parent, has_target, has_base, has_ckpt, migrated;
     uint64_t parent, target, ckpt_bytes, discarded;
     uint32_t probation;
@@ -70,7 +70,7 @@ typedef struct warning {
     char *message;
 } warning_t;
 
-struct al_store {
+struct zorn_store {
     char *dir, *journal_path, *artifacts_dir, *checkpoints_dir;
     int lock_fd, journal_fd;
     uint64_t journal_size; /* bytes of complete records */
@@ -86,9 +86,9 @@ struct al_store {
     size_t mem_limit;
     const char *target;
     char *artifact_so; /* the stored head artifact handed to the host */
-    al_store_fault_fn fault_fn;
+    zorn_store_fault_fn fault_fn;
     void *fault_user;
-    al_host_t *host;
+    zorn_host_t *host;
     /* The newest state anchor of this process; mutated: the live state changed
      * since then without its tick changing (exec, a trap). */
     uint64_t anchor_commit, anchor_tick;
@@ -107,16 +107,16 @@ struct al_store {
 
 /* ==== Small helpers ========================================================= */
 
-static bool failf(al_host_error_t *err, const char *code, const char *fmt, ...)
+static bool failf(zorn_host_error_t *err, const char *code, const char *fmt, ...)
     __attribute__((format(printf, 3, 4)));
-static bool failf(al_host_error_t *err, const char *code, const char *fmt, ...)
+static bool failf(zorn_host_error_t *err, const char *code, const char *fmt, ...)
 {
     char buf[256];
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    if (err) al_host_error_set(err, code, "%s", buf);
+    if (err) zorn_host_error_set(err, code, "%s", buf);
     return false;
 }
 
@@ -176,9 +176,9 @@ static bool grow(void **items, size_t *cap, size_t need, size_t size)
     return true;
 }
 
-static void warn_stderr(const char *what, const al_host_error_t *err)
+static void warn_stderr(const char *what, const zorn_host_error_t *err)
 {
-    fprintf(stderr, "agentlang-host: store: %s: %s: %s\n", what, err->code ? err->code : "E_STORE_WRITE",
+    fprintf(stderr, "zorn-host: store: %s: %s: %s\n", what, err->code ? err->code : "E_STORE_WRITE",
             err->message);
 }
 
@@ -199,31 +199,31 @@ static bool same_set(const char *const *a, uint32_t na, char *const *b, uint32_t
 
 /* ==== Failure injection (tests) ============================================= */
 
-static int fault(al_store_t *s, const char *point)
+static int fault(zorn_store_t *s, const char *point)
 {
-    return s && s->fault_fn ? s->fault_fn(s->fault_user, point) : AL_STORE_PROCEED;
+    return s && s->fault_fn ? s->fault_fn(s->fault_user, point) : ZORN_STORE_PROCEED;
 }
 
-/* inject() before a durable step: AL_STORE_FAIL skips it and fails. after():
- * AL_STORE_FAIL_AFTER lets it run and then fails. */
-static bool inject(al_store_t *s, const char *point, int *mode)
+/* inject() before a durable step: ZORN_STORE_FAIL skips it and fails. after():
+ * ZORN_STORE_FAIL_AFTER lets it run and then fails. */
+static bool inject(zorn_store_t *s, const char *point, int *mode)
 {
     *mode = fault(s, point);
-    if (*mode != AL_STORE_FAIL) return true;
+    if (*mode != ZORN_STORE_FAIL) return true;
     errno = EIO;
     return false;
 }
 
 static bool after(int mode, bool ok)
 {
-    if (ok && mode == AL_STORE_FAIL_AFTER) {
+    if (ok && mode == ZORN_STORE_FAIL_AFTER) {
         errno = EIO;
         return false;
     }
     return ok;
 }
 
-void al_store_set_fault_hook(al_store_t *s, al_store_fault_fn fn, void *user)
+void zorn_store_set_fault_hook(zorn_store_t *s, zorn_store_fault_fn fn, void *user)
 {
     s->fault_fn = fn;
     s->fault_user = user;
@@ -283,7 +283,7 @@ static bool sync_dir(const char *dir)
 
 /* Copies src to a new file dst (0600). With s, durable: under the artifact
  * fault points and synced. */
-static bool copy_file(al_store_t *s, const char *src, const char *dst)
+static bool copy_file(zorn_store_t *s, const char *src, const char *dst)
 {
     int in = open(src, O_RDONLY | O_CLOEXEC);
     if (in < 0) return false;
@@ -294,7 +294,7 @@ static bool copy_file(al_store_t *s, const char *src, const char *dst)
         errno = e;
         return false;
     }
-    int m = AL_STORE_PROCEED;
+    int m = ZORN_STORE_PROCEED;
     bool ok = !s || inject(s, "artifact.write", &m);
     char buf[65536];
     while (ok) {
@@ -315,7 +315,7 @@ static bool copy_file(al_store_t *s, const char *src, const char *dst)
     return ok;
 }
 
-static bool write_file(al_store_t *s, const char *path, const char *data, size_t len)
+static bool write_file(zorn_store_t *s, const char *path, const char *data, size_t len)
 {
     int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) return false;
@@ -376,11 +376,11 @@ static bool sha256_file(const char *path, char hex[HEX + 1])
 {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return false;
-    al_sha256_t h;
-    al_sha256_init(&h);
+    zorn_sha256_t h;
+    zorn_sha256_init(&h);
     char buf[65536];
     ssize_t n;
-    while ((n = read_some(fd, buf, sizeof(buf))) > 0) al_sha256_update(&h, buf, (size_t)n);
+    while ((n = read_some(fd, buf, sizeof(buf))) > 0) zorn_sha256_update(&h, buf, (size_t)n);
     int e = errno;
     close(fd);
     if (n < 0) {
@@ -388,8 +388,8 @@ static bool sha256_file(const char *path, char hex[HEX + 1])
         return false;
     }
     unsigned char d[32];
-    al_sha256_final(&h, d);
-    al_sha256_hex(d, hex);
+    zorn_sha256_final(&h, d);
+    zorn_sha256_hex(d, hex);
     return true;
 }
 
@@ -424,26 +424,26 @@ static void remove_temporaries(const char *dir, bool dirs)
     closedir(d);
 }
 
-static char *ckpt_path(const al_store_t *s, uint64_t seq)
+static char *ckpt_path(const zorn_store_t *s, uint64_t seq)
 {
-    return fmt_alloc("%s/%llu.alstate", s->checkpoints_dir, (unsigned long long)seq);
+    return fmt_alloc("%s/%llu.zornstate", s->checkpoints_dir, (unsigned long long)seq);
 }
 
 /* ==== JSON helpers ========================================================== */
 
-static bool kv_str(al_json_t *j, const char *k, const char *v)
+static bool kv_str(zorn_json_t *j, const char *k, const char *v)
 {
-    return al_json_key(j, k) && (v ? al_json_string(j, v) : al_json_null(j));
+    return zorn_json_key(j, k) && (v ? zorn_json_string(j, v) : zorn_json_null(j));
 }
-static bool kv_u64(al_json_t *j, const char *k, uint64_t v) { return al_json_key(j, k) && al_json_u64(j, v); }
-static bool kv_i64(al_json_t *j, const char *k, int64_t v) { return al_json_key(j, k) && al_json_i64(j, v); }
-static bool kv_bool(al_json_t *j, const char *k, bool v) { return al_json_key(j, k) && al_json_bool(j, v); }
-static bool kv_opt_u64(al_json_t *j, const char *k, bool has, uint64_t v)
+static bool kv_u64(zorn_json_t *j, const char *k, uint64_t v) { return zorn_json_key(j, k) && zorn_json_u64(j, v); }
+static bool kv_i64(zorn_json_t *j, const char *k, int64_t v) { return zorn_json_key(j, k) && zorn_json_i64(j, v); }
+static bool kv_bool(zorn_json_t *j, const char *k, bool v) { return zorn_json_key(j, k) && zorn_json_bool(j, v); }
+static bool kv_opt_u64(zorn_json_t *j, const char *k, bool has, uint64_t v)
 {
-    return al_json_key(j, k) && (has ? al_json_u64(j, v) : al_json_null(j));
+    return zorn_json_key(j, k) && (has ? zorn_json_u64(j, v) : zorn_json_null(j));
 }
 
-static bool copy_json(al_json_t *w, const al_json_doc_t *doc, const al_json_value_t *v)
+static bool copy_json(zorn_json_t *w, const zorn_json_doc_t *doc, const zorn_json_value_t *v)
 {
     size_t len = 0;
     const char *str;
@@ -451,54 +451,54 @@ static bool copy_json(al_json_t *w, const al_json_doc_t *doc, const al_json_valu
     int64_t i = 0;
     uint64_t u = 0;
     double f = 0;
-    switch (al_json_kind(v)) {
-    case AL_JSON_NULL: return al_json_null(w);
-    case AL_JSON_BOOL: return al_json_get_bool(v, &b) && al_json_bool(w, b);
-    case AL_JSON_I64: return al_json_get_i64(v, &i) && al_json_i64(w, i);
-    case AL_JSON_U64: return al_json_get_u64(v, &u) && al_json_u64(w, u);
-    case AL_JSON_F64: return al_json_get_f64(v, &f) && al_json_f64(w, f);
-    case AL_JSON_STRING:
-        str = al_json_get_string(doc, v, &len);
-        return str && al_json_string_n(w, str, len);
-    case AL_JSON_ARRAY:
-        ok = al_json_array_begin(w);
-        for (const al_json_value_t *c = al_json_first(v); ok && c; c = al_json_next(v, c)) ok = copy_json(w, doc, c);
-        return ok && al_json_array_end(w);
-    case AL_JSON_OBJECT:
-        ok = al_json_object_begin(w);
-        for (const al_json_value_t *c = al_json_first(v); ok && c; c = al_json_next(v, c)) {
-            str = al_json_get_key(doc, c, &len);
-            ok = str && al_json_key_n(w, str, len) && copy_json(w, doc, c);
+    switch (zorn_json_kind(v)) {
+    case ZORN_JSON_NULL: return zorn_json_null(w);
+    case ZORN_JSON_BOOL: return zorn_json_get_bool(v, &b) && zorn_json_bool(w, b);
+    case ZORN_JSON_I64: return zorn_json_get_i64(v, &i) && zorn_json_i64(w, i);
+    case ZORN_JSON_U64: return zorn_json_get_u64(v, &u) && zorn_json_u64(w, u);
+    case ZORN_JSON_F64: return zorn_json_get_f64(v, &f) && zorn_json_f64(w, f);
+    case ZORN_JSON_STRING:
+        str = zorn_json_get_string(doc, v, &len);
+        return str && zorn_json_string_n(w, str, len);
+    case ZORN_JSON_ARRAY:
+        ok = zorn_json_array_begin(w);
+        for (const zorn_json_value_t *c = zorn_json_first(v); ok && c; c = zorn_json_next(v, c)) ok = copy_json(w, doc, c);
+        return ok && zorn_json_array_end(w);
+    case ZORN_JSON_OBJECT:
+        ok = zorn_json_object_begin(w);
+        for (const zorn_json_value_t *c = zorn_json_first(v); ok && c; c = zorn_json_next(v, c)) {
+            str = zorn_json_get_key(doc, c, &len);
+            ok = str && zorn_json_key_n(w, str, len) && copy_json(w, doc, c);
         }
-        return ok && al_json_object_end(w);
+        return ok && zorn_json_object_end(w);
     default: return false;
     }
 }
 
-static const char *get_str(const al_json_doc_t *doc, const al_json_value_t *o, const char *key)
+static const char *get_str(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *key)
 {
     size_t len = 0;
-    const char *s = al_json_get_string(doc, al_json_get(doc, o, key), &len);
+    const char *s = zorn_json_get_string(doc, zorn_json_get(doc, o, key), &len);
     return s && strlen(s) == len ? s : NULL;
 }
 
-static bool get_u64(const al_json_doc_t *doc, const al_json_value_t *o, const char *key, uint64_t *out)
+static bool get_u64(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *key, uint64_t *out)
 {
-    return al_json_get_u64(al_json_get(doc, o, key), out);
+    return zorn_json_get_u64(zorn_json_get(doc, o, key), out);
 }
 
 /* null: has = false; an integer: has = true; anything else (or absent) fails. */
-static bool get_opt_u64(const al_json_doc_t *doc, const al_json_value_t *o, const char *key, bool *has,
+static bool get_opt_u64(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *key, bool *has,
                         uint64_t *out)
 {
-    const al_json_value_t *v = al_json_get(doc, o, key);
+    const zorn_json_value_t *v = zorn_json_get(doc, o, key);
     *has = false;
-    if (al_json_kind(v) == AL_JSON_NULL) return true;
+    if (zorn_json_kind(v) == ZORN_JSON_NULL) return true;
     *has = true;
-    return al_json_get_u64(v, out);
+    return zorn_json_get_u64(v, out);
 }
 
-static bool get_hash(const al_json_doc_t *doc, const al_json_value_t *o, const char *key, char out[HEX + 1])
+static bool get_hash(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *key, char out[HEX + 1])
 {
     const char *s = get_str(doc, o, key);
     if (!is_hex64(s)) return false;
@@ -506,9 +506,9 @@ static bool get_hash(const al_json_doc_t *doc, const al_json_value_t *o, const c
     return true;
 }
 
-static bool rec_begin(al_json_t *j, uint64_t seq, const char *type, int64_t time_ms)
+static bool rec_begin(zorn_json_t *j, uint64_t seq, const char *type, int64_t time_ms)
 {
-    return al_json_object_begin(j) && kv_u64(j, "seq", seq) && kv_str(j, "type", type) &&
+    return zorn_json_object_begin(j) && kv_u64(j, "seq", seq) && kv_str(j, "type", type) &&
            kv_i64(j, "time", time_ms);
 }
 
@@ -523,24 +523,24 @@ static void record_free(record_t *r)
     memset(r, 0, sizeof(*r));
 }
 
-static bool parse_transition(const char *s, al_host_transition_t *out)
+static bool parse_transition(const char *s, zorn_host_transition_t *out)
 {
-    static const al_host_transition_t all[] = {AL_HOST_TR_START, AL_HOST_TR_PATCH, AL_HOST_TR_ROLLBACK_CODE,
-                                               AL_HOST_TR_ROLLBACK_SNAPSHOT};
+    static const zorn_host_transition_t all[] = {ZORN_HOST_TR_START, ZORN_HOST_TR_PATCH, ZORN_HOST_TR_ROLLBACK_CODE,
+                                               ZORN_HOST_TR_ROLLBACK_SNAPSHOT};
     for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++)
-        if (strcmp(s, al_host_transition_name(all[i])) == 0) {
+        if (strcmp(s, zorn_host_transition_name(all[i])) == 0) {
             *out = all[i];
             return true;
         }
     return false;
 }
 
-static bool is_rollback(al_host_transition_t t)
+static bool is_rollback(zorn_host_transition_t t)
 {
-    return t == AL_HOST_TR_ROLLBACK_CODE || t == AL_HOST_TR_ROLLBACK_SNAPSHOT;
+    return t == ZORN_HOST_TR_ROLLBACK_CODE || t == ZORN_HOST_TR_ROLLBACK_SNAPSHOT;
 }
 
-static const char *parse_commit(const al_json_doc_t *doc, const al_json_value_t *o, record_t *r)
+static const char *parse_commit(const zorn_json_doc_t *doc, const zorn_json_value_t *o, record_t *r)
 {
     const char *tr = get_str(doc, o, "transition");
     if (!tr || !parse_transition(tr, &r->transition)) return "unknown transition";
@@ -551,25 +551,25 @@ static const char *parse_commit(const al_json_doc_t *doc, const al_json_value_t 
     if (!get_hash(doc, o, "artifact", r->artifact) || !get_hash(doc, o, "ir_hash", r->ir_hash) ||
         !get_hash(doc, o, "state_type_hash", r->state_hash))
         return "invalid artifact, ir_hash or state_type_hash";
-    const al_json_value_t *base = al_json_get(doc, o, "base_ir_hash");
-    if (al_json_kind(base) != AL_JSON_NULL) {
+    const zorn_json_value_t *base = zorn_json_get(doc, o, "base_ir_hash");
+    if (zorn_json_kind(base) != ZORN_JSON_NULL) {
         if (!get_hash(doc, o, "base_ir_hash", r->base_ir_hash)) return "invalid base_ir_hash";
         r->has_base = true;
     }
     uint64_t probation;
     if (!get_u64(doc, o, "tick", &r->tick) || !get_u64(doc, o, "probation_ticks", &probation) ||
         probation > UINT32_MAX || !get_u64(doc, o, "discarded_ticks", &r->discarded) ||
-        !al_json_get_bool(al_json_get(doc, o, "migrated"), &r->migrated))
+        !zorn_json_get_bool(zorn_json_get(doc, o, "migrated"), &r->migrated))
         return "invalid tick, probation_ticks, discarded_ticks or migrated";
     r->probation = (uint32_t)probation;
     const char *note = get_str(doc, o, "note");
     if (!note) return "invalid note";
     if (!(r->note = strdup(note))) return "out of memory";
-    const al_json_value_t *g = al_json_get(doc, o, "grants");
-    if (al_json_kind(g) != AL_JSON_ARRAY) return "invalid grants";
-    for (const al_json_value_t *c = al_json_first(g); c; c = al_json_next(g, c)) {
+    const zorn_json_value_t *g = zorn_json_get(doc, o, "grants");
+    if (zorn_json_kind(g) != ZORN_JSON_ARRAY) return "invalid grants";
+    for (const zorn_json_value_t *c = zorn_json_first(g); c; c = zorn_json_next(g, c)) {
         size_t len = 0;
-        const char *cap = al_json_get_string(doc, c, &len);
+        const char *cap = zorn_json_get_string(doc, c, &len);
         if (!cap || !len || strlen(cap) != len || r->grant_count == 1024) return "invalid grant";
         char **n = realloc(r->grants, (r->grant_count + 1) * sizeof(*n));
         if (!n) return "out of memory";
@@ -577,20 +577,20 @@ static const char *parse_commit(const al_json_doc_t *doc, const al_json_value_t 
         if (!(r->grants[r->grant_count] = strdup(cap))) return "out of memory";
         r->grant_count++;
     }
-    const al_json_value_t *ck = al_json_get(doc, o, "checkpoint");
-    if (al_json_kind(ck) == AL_JSON_OBJECT) {
+    const zorn_json_value_t *ck = zorn_json_get(doc, o, "checkpoint");
+    if (zorn_json_kind(ck) == ZORN_JSON_OBJECT) {
         if (!get_u64(doc, ck, "bytes", &r->ckpt_bytes)) return "invalid checkpoint reference";
         r->has_ckpt = true;
-    } else if (al_json_kind(ck) != AL_JSON_NULL) {
+    } else if (zorn_json_kind(ck) != ZORN_JSON_NULL) {
         return "invalid checkpoint reference";
     }
     return NULL;
 }
 
-/* A recorded fault object (al_host_fault_write): its kind names it. */
-static bool is_fault_object(const al_json_doc_t *doc, const al_json_value_t *f)
+/* A recorded fault object (zorn_host_fault_write): its kind names it. */
+static bool is_fault_object(const zorn_json_doc_t *doc, const zorn_json_value_t *f)
 {
-    return al_json_kind(f) == AL_JSON_OBJECT && get_str(doc, f, "kind") != NULL;
+    return zorn_json_kind(f) == ZORN_JSON_OBJECT && get_str(doc, f, "kind") != NULL;
 }
 
 static bool is_one_of(const char *s, const char *a, const char *b)
@@ -599,12 +599,12 @@ static bool is_one_of(const char *s, const char *a, const char *b)
 }
 
 /* A fault that parked the cell: the generation it ran on, the tick and the fault. */
-static const char *parse_fault(const al_json_doc_t *doc, const al_json_value_t *o, record_t *r)
+static const char *parse_fault(const zorn_json_doc_t *doc, const zorn_json_value_t *o, record_t *r)
 {
     if (!get_u64(doc, o, "gen", &r->gen) || !r->gen) return "invalid generation";
     r->has_gen = true;
     if (!get_u64(doc, o, "tick", &r->tick)) return "invalid tick";
-    if (!is_fault_object(doc, al_json_get(doc, o, "fault"))) return "invalid fault";
+    if (!is_fault_object(doc, zorn_json_get(doc, o, "fault"))) return "invalid fault";
     return NULL;
 }
 
@@ -613,7 +613,7 @@ static const char *parse_fault(const al_json_doc_t *doc, const al_json_value_t *
  * presents must be present and well formed. A rejected attempt never reached a
  * generation (gen null); a rolled-back attempt names its reserved generation;
  * an exec names the generation it ran on and its source. */
-static const char *parse_history_event(const al_json_doc_t *doc, const al_json_value_t *o, record_t *r)
+static const char *parse_history_event(const zorn_json_doc_t *doc, const zorn_json_value_t *o, record_t *r)
 {
     bool exec = r->type == R_EXEC;
     const char *kind = get_str(doc, o, "kind"), *status = get_str(doc, o, "status");
@@ -627,7 +627,7 @@ static const char *parse_history_event(const al_json_doc_t *doc, const al_json_v
     const char *ir = get_str(doc, o, "ir_hash");
     if (!ir || (!rejected && !is_hex64(ir))) return "invalid ir_hash";
     /* ... and a candidate that never loaded has no state type. */
-    bool no_state = rejected && al_json_kind(al_json_get(doc, o, "state_type_hash")) == AL_JSON_NULL;
+    bool no_state = rejected && zorn_json_kind(zorn_json_get(doc, o, "state_type_hash")) == ZORN_JSON_NULL;
     if (!no_state && !is_hex64(get_str(doc, o, "state_type_hash"))) return "invalid state_type_hash";
     bool has_parent;
     uint64_t parent;
@@ -640,40 +640,40 @@ static const char *parse_history_event(const al_json_doc_t *doc, const al_json_v
     bool b;
     if (!exec) {
         if (!get_u64(doc, o, "probation_ticks", &u) || u > UINT32_MAX ||
-            !al_json_get_bool(al_json_get(doc, o, "migrated"), &b))
+            !zorn_json_get_bool(zorn_json_get(doc, o, "migrated"), &b))
             return "invalid probation_ticks or migrated";
         const char *mode = get_str(doc, o, "mode");
         bool rollback = strcmp(kind, "rollback") == 0;
-        if (rollback ? !is_one_of(mode, "code", "snapshot") : al_json_get(doc, o, "mode") != NULL)
+        if (rollback ? !is_one_of(mode, "code", "snapshot") : zorn_json_get(doc, o, "mode") != NULL)
             return "invalid mode";
-        if (rollback ? !get_u64(doc, o, "target_gen", &u) || !u : al_json_get(doc, o, "target_gen") != NULL)
+        if (rollback ? !get_u64(doc, o, "target_gen", &u) || !u : zorn_json_get(doc, o, "target_gen") != NULL)
             return "invalid target_gen";
         if (rollback && strcmp(mode, "snapshot") == 0 ? !get_u64(doc, o, "discarded_ticks", &u)
-                                                      : al_json_get(doc, o, "discarded_ticks") != NULL)
+                                                      : zorn_json_get(doc, o, "discarded_ticks") != NULL)
             return "invalid discarded_ticks";
     }
-    const al_json_value_t *v = al_json_get(doc, o, "source");
+    const zorn_json_value_t *v = zorn_json_get(doc, o, "source");
     if (exec ? !get_str(doc, o, "source") : v != NULL) return "invalid source";
-    v = al_json_get(doc, o, "source_truncated");
-    if (v && (!exec || !al_json_get_bool(v, &b))) return "invalid source_truncated";
-    v = al_json_get(doc, o, "grant");
+    v = zorn_json_get(doc, o, "source_truncated");
+    if (v && (!exec || !zorn_json_get_bool(v, &b))) return "invalid source_truncated";
+    v = zorn_json_get(doc, o, "grant");
     if (v) {
-        if (al_json_kind(v) != AL_JSON_ARRAY) return "invalid grant";
-        for (const al_json_value_t *c = al_json_first(v); c; c = al_json_next(v, c)) {
+        if (zorn_json_kind(v) != ZORN_JSON_ARRAY) return "invalid grant";
+        for (const zorn_json_value_t *c = zorn_json_first(v); c; c = zorn_json_next(v, c)) {
             size_t len = 0;
-            const char *cap = al_json_get_string(doc, c, &len);
+            const char *cap = zorn_json_get_string(doc, c, &len);
             if (!cap || strlen(cap) != len) return "invalid grant";
         }
     }
-    if (al_json_get(doc, o, "error") && !get_str(doc, o, "error")) return "invalid error";
-    v = al_json_get(doc, o, "fault");
+    if (zorn_json_get(doc, o, "error") && !get_str(doc, o, "error")) return "invalid error";
+    v = zorn_json_get(doc, o, "fault");
     if (v && !is_fault_object(doc, v)) return "invalid fault";
     return NULL;
 }
 
 static const char *const reasons[] = {"request", "periodic", "shutdown", "restart", "fault-restore"};
 
-static const char *parse_body(const al_json_doc_t *doc, const al_json_value_t *o, const char *type,
+static const char *parse_body(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *type,
                               const char *line, size_t len, record_t *r)
 {
     if (strcmp(type, "reserve") == 0) {
@@ -708,11 +708,11 @@ static const char *parse_body(const al_json_doc_t *doc, const al_json_value_t *o
     return "unknown record type";
 }
 
-static bool get_time(const al_json_value_t *v, int64_t *out)
+static bool get_time(const zorn_json_value_t *v, int64_t *out)
 {
     uint64_t u;
-    if (al_json_get_i64(v, out)) return true;
-    if (!al_json_get_u64(v, &u) || u > INT64_MAX) return false;
+    if (zorn_json_get_i64(v, out)) return true;
+    if (!zorn_json_get_u64(v, &u) || u > INT64_MAX) return false;
     *out = (int64_t)u;
     return true;
 }
@@ -723,22 +723,22 @@ static const char *parse_record(const char *line, size_t len, record_t *out)
     memset(out, 0, sizeof(*out));
     if (!len) return "empty line";
     if (len > MAX_RECORD) return "record too long";
-    al_json_doc_t doc = {0};
-    al_json_error_t error;
-    if (!al_json_parse(&doc, line, len, &error)) return error.message;
-    const al_json_value_t *o = al_json_root(&doc);
+    zorn_json_doc_t doc = {0};
+    zorn_json_error_t error;
+    if (!zorn_json_parse(&doc, line, len, &error)) return error.message;
+    const zorn_json_value_t *o = zorn_json_root(&doc);
     const char *why = NULL, *type = get_str(&doc, o, "type");
-    if (al_json_kind(o) != AL_JSON_OBJECT) why = "not an object";
+    if (zorn_json_kind(o) != ZORN_JSON_OBJECT) why = "not an object";
     else if (!get_u64(&doc, o, "seq", &out->seq) || !out->seq) why = "invalid seq";
     else if (!type) why = "missing type";
-    else if (!get_time(al_json_get(&doc, o, "time"), &out->time_ms)) why = "invalid time";
+    else if (!get_time(zorn_json_get(&doc, o, "time"), &out->time_ms)) why = "invalid time";
     else why = parse_body(&doc, o, type, line, len, out);
-    al_json_doc_destroy(&doc);
+    zorn_json_doc_destroy(&doc);
     if (why) record_free(out);
     return why;
 }
 
-static size_t find_seq(const al_store_t *s, uint64_t seq)
+static size_t find_seq(const zorn_store_t *s, uint64_t seq)
 {
     size_t lo = 0, hi = s->nrecs;
     while (lo < hi) {
@@ -749,7 +749,7 @@ static size_t find_seq(const al_store_t *s, uint64_t seq)
     return lo < s->nrecs && s->recs[lo].seq == seq ? lo : SIZE_MAX;
 }
 
-static const record_t *commit_at(const al_store_t *s, uint64_t seq)
+static const record_t *commit_at(const zorn_store_t *s, uint64_t seq)
 {
     size_t i = find_seq(s, seq);
     return i != SIZE_MAX && s->recs[i].type == R_COMMIT ? &s->recs[i] : NULL;
@@ -762,12 +762,12 @@ static bool is_history_record(rtype_t type)
 
 static void store_history_summary(void *user, uint64_t *entries, uint64_t *last_seq)
 {
-    const al_store_t *s = user;
+    const zorn_store_t *s = user;
     *entries = s->history_entries;
     *last_seq = s->history_last_seq;
 }
 
-static size_t commit_by_gen(const al_store_t *s, uint64_t gen)
+static size_t commit_by_gen(const zorn_store_t *s, uint64_t gen)
 {
     for (size_t i = s->nrecs; i-- > 0;)
         if (s->recs[i].type == R_COMMIT && s->recs[i].gen == gen) return i;
@@ -775,7 +775,7 @@ static size_t commit_by_gen(const al_store_t *s, uint64_t gen)
 }
 
 /* Checks a parsed record against the journal before it. */
-static const char *validate_record(const al_store_t *s, const record_t *r)
+static const char *validate_record(const zorn_store_t *s, const record_t *r)
 {
     if (s->nrecs && r->seq <= s->recs[s->nrecs - 1].seq) return "sequence number does not increase";
     if (r->type == R_RESERVE)
@@ -784,12 +784,12 @@ static const char *validate_record(const al_store_t *s, const record_t *r)
         (!s->pending_gen || r->gen != s->max_gen)) return "no matching generation reservation";
     const record_t *head = s->head == SIZE_MAX ? NULL : &s->recs[s->head];
     if (r->type == R_COMMIT) {
-        if (!head && (r->has_parent || r->transition != AL_HOST_TR_START))
+        if (!head && (r->has_parent || r->transition != ZORN_HOST_TR_START))
             return "the first commit must be a start without a parent";
-        if (head && r->transition == AL_HOST_TR_START) return "a second start commit";
+        if (head && r->transition == ZORN_HOST_TR_START) return "a second start commit";
         if (head && (!r->has_parent || r->parent != head->seq)) return "broken parentage";
         if (head && r->gen <= head->gen) return "generation does not increase";
-        if ((r->transition == AL_HOST_TR_START || r->transition == AL_HOST_TR_ROLLBACK_SNAPSHOT) && !r->has_ckpt)
+        if ((r->transition == ZORN_HOST_TR_START || r->transition == ZORN_HOST_TR_ROLLBACK_SNAPSHOT) && !r->has_ckpt)
             return "a start or snapshot rollback needs its result checkpoint";
         if (is_rollback(r->transition) != r->has_target) return "rollback target mismatch";
         if (r->has_target && !commit_at(s, r->target)) return "unknown rollback target";
@@ -805,7 +805,7 @@ static const char *validate_record(const al_store_t *s, const record_t *r)
 }
 
 /* Everything that can allocate or reject a record happens before publication. */
-static const char *stage_record(al_store_t *s, const char *line, size_t len, record_t *r)
+static const char *stage_record(zorn_store_t *s, const char *line, size_t len, record_t *r)
 {
     const char *why = parse_record(line, len, r);
     if (why) return why;
@@ -816,7 +816,7 @@ static const char *stage_record(al_store_t *s, const char *line, size_t len, rec
 }
 
 /* Appends a validated record to memory (ownership of its strings passes). */
-static void absorb(al_store_t *s, record_t *r)
+static void absorb(zorn_store_t *s, record_t *r)
 {
     s->recs[s->nrecs] = *r;
     if (r->type == R_COMMIT) s->head = s->nrecs;
@@ -837,26 +837,26 @@ static void absorb(al_store_t *s, record_t *r)
 
 typedef enum { J_OK, J_VETO, J_UNCERTAIN } jresult_t;
 
-static void writer_stopped(al_host_error_t *err)
+static void writer_stopped(zorn_host_error_t *err)
 {
     failf(err, "E_STORE_WRITE",
           "the store writer stopped after an uncertain journal write; restart the host to recover the journal");
-    if (err) al_host_error_bool(err, "writer_stopped", true);
+    if (err) zorn_host_error_bool(err, "writer_stopped", true);
 }
 
 /* The record may survive: stop the writer and, once attached, the service
  * (DESIGN.md §7.8). Before attach the host decides itself (a failed start). */
-static jresult_t uncertain(al_store_t *s)
+static jresult_t uncertain(zorn_store_t *s)
 {
     s->broken = true;
-    if (s->host) al_host_stop_service(s->host);
+    if (s->host) zorn_host_stop_service(s->host);
     return J_UNCERTAIN;
 }
 
 /* Appends one record and syncs (DESIGN.md §7.8 "Publication"). J_VETO: the
  * record is definitely absent. J_UNCERTAIN: it may survive; the writer and the
  * service stop. */
-static jresult_t write_record(al_store_t *s, const char *data, size_t len, al_host_error_t *err)
+static jresult_t write_record(zorn_store_t *s, const char *data, size_t len, zorn_host_error_t *err)
 {
     char *line = malloc(len + 1);
     if (!line) {
@@ -866,45 +866,45 @@ static jresult_t write_record(al_store_t *s, const char *data, size_t len, al_ho
     memcpy(line, data, len);
     line[len] = '\n';
     int mode = fault(s, "journal.append");
-    bool torn = fault(s, "journal.torn") == AL_STORE_FAIL;
+    bool torn = fault(s, "journal.torn") == ZORN_STORE_FAIL;
     size_t done = 0;
-    bool wrote = mode != AL_STORE_FAIL && pwrite_all(s->journal_fd, line, torn ? (len + 1) / 2 : len + 1,
+    bool wrote = mode != ZORN_STORE_FAIL && pwrite_all(s->journal_fd, line, torn ? (len + 1) / 2 : len + 1,
                                                      s->journal_size, &done) && !torn;
-    int e = mode == AL_STORE_FAIL || torn ? EIO : errno;
+    int e = mode == ZORN_STORE_FAIL || torn ? EIO : errno;
     free(line);
     if (!wrote) {
         failf(err, "E_STORE_WRITE", "cannot append to the journal: %s", strerror(e));
         if (done) {
             /* An unterminated line is never a record; repair it before any later append. */
-            bool repaired = fault(s, "journal.repair") == AL_STORE_PROCEED &&
+            bool repaired = fault(s, "journal.repair") == ZORN_STORE_PROCEED &&
                             ftruncate(s->journal_fd, (off_t)s->journal_size) == 0 && fsync(s->journal_fd) == 0;
             if (!repaired) s->broken = true;
         }
         return J_VETO;
     }
-    if (mode == AL_STORE_FAIL_AFTER) {
+    if (mode == ZORN_STORE_FAIL_AFTER) {
         failf(err, "E_STORE_WRITE", "the journal append reported a failure after writing the record");
-        if (err) al_host_error_bool(err, "indeterminate", true);
+        if (err) zorn_host_error_bool(err, "indeterminate", true);
         return uncertain(s);
     }
     int sm = fault(s, "journal.sync");
-    if (sm == AL_STORE_FAIL || fsync(s->journal_fd) != 0 || sm == AL_STORE_FAIL_AFTER) {
+    if (sm == ZORN_STORE_FAIL || fsync(s->journal_fd) != 0 || sm == ZORN_STORE_FAIL_AFTER) {
         failf(err, "E_STORE_WRITE", "the journal sync failed; whether the record is durable is unknown");
-        if (err) al_host_error_bool(err, "indeterminate", true);
+        if (err) zorn_host_error_bool(err, "indeterminate", true);
         return uncertain(s);
     }
     s->journal_size += len + 1;
     return J_OK;
 }
 
-static jresult_t journal_append(al_store_t *s, const al_json_t *rec, al_host_error_t *err)
+static jresult_t journal_append(zorn_store_t *s, const zorn_json_t *rec, zorn_host_error_t *err)
 {
     if (s->broken) {
         writer_stopped(err);
         return J_VETO;
     }
-    const char *data = al_json_data(rec);
-    size_t len = al_json_size(rec);
+    const char *data = zorn_json_data(rec);
+    size_t len = zorn_json_size(rec);
     if (!data || len > MAX_RECORD) {
         failf(err, data ? "E_STORE_WRITE" : "E_OOM", "cannot encode the journal record");
         return J_VETO;
@@ -922,7 +922,7 @@ static jresult_t journal_append(al_store_t *s, const al_json_t *rec, al_host_err
 }
 
 /* The HEAD cache: a synced temporary file renamed into place. It never vetoes. */
-static bool head_write(al_store_t *s, uint64_t commit_id)
+static bool head_write(zorn_store_t *s, uint64_t commit_id)
 {
     char *tmp = fmt_alloc("%s/HEAD.tmp", s->dir), *final = fmt_alloc("%s/HEAD", s->dir);
     char text[32];
@@ -942,9 +942,9 @@ static bool head_write(al_store_t *s, uint64_t commit_id)
     return ok;
 }
 
-static void add_warning(al_store_t *s, const char *kind, const char *code, uint64_t seq, const char *fmt, ...)
+static void add_warning(zorn_store_t *s, const char *kind, const char *code, uint64_t seq, const char *fmt, ...)
     __attribute__((format(printf, 5, 6)));
-static void add_warning(al_store_t *s, const char *kind, const char *code, uint64_t seq, const char *fmt, ...)
+static void add_warning(zorn_store_t *s, const char *kind, const char *code, uint64_t seq, const char *fmt, ...)
 {
     char buf[256];
     va_list ap;
@@ -963,7 +963,7 @@ static void add_warning(al_store_t *s, const char *kind, const char *code, uint6
 
 /* Reads and validates the journal under the lock; repair_journal removes an
  * unterminated tail later. */
-static bool load_journal(al_store_t *s, al_host_error_t *err)
+static bool load_journal(zorn_store_t *s, zorn_host_error_t *err)
 {
     struct stat st;
     if (fstat(s->journal_fd, &st) != 0 || !S_ISREG(st.st_mode))
@@ -991,9 +991,9 @@ static bool load_journal(al_store_t *s, al_host_error_t *err)
             free(buf);
             if (!strcmp(why, "out of memory")) return failf(err, "E_OOM", "cannot hold the journal");
             failf(err, "E_STORE_CORRUPT", "journal record %zu is invalid: %s", line_no, why);
-            al_host_error_u64(err, "line", line_no);
-            al_host_error_u64(err, "offset", start);
-            al_host_error_str(err, "journal", s->journal_path);
+            zorn_host_error_u64(err, "line", line_no);
+            zorn_host_error_u64(err, "offset", start);
+            zorn_host_error_str(err, "journal", s->journal_path);
             return false;
         }
         absorb(s, &r);
@@ -1007,7 +1007,7 @@ static bool load_journal(al_store_t *s, al_host_error_t *err)
 
 /* A complete line can survive an uncertain append without being durable. Sync
  * the validated prefix under the lock before HEAD or the service can expose it. */
-static bool repair_journal(al_store_t *s, al_host_error_t *err)
+static bool repair_journal(zorn_store_t *s, zorn_host_error_t *err)
 {
     if (!s->journal_size && !s->torn_bytes) return true;
     if (s->torn_bytes && ftruncate(s->journal_fd, (off_t)s->journal_size) != 0)
@@ -1022,7 +1022,7 @@ static bool repair_journal(al_store_t *s, al_host_error_t *err)
     return true;
 }
 
-static void head_check(al_store_t *s)
+static void head_check(zorn_store_t *s)
 {
     char *path = fmt_alloc("%s/HEAD", s->dir);
     if (!path) return;
@@ -1050,12 +1050,12 @@ static void head_check(al_store_t *s)
 
 /* ==== Opening ============================================================== */
 
-typedef const al_cell_descriptor_t *(*describe_fn)(void);
+typedef const zorn_cell_descriptor_t *(*describe_fn)(void);
 
 /* Learns the cell name and program of a cell .so before the host exists, from
  * a private copy in the generation directory (DESIGN.md §7.9). */
 static bool probe_cell(const char *so_path, const char *gen_dir, char **name, char ir[HEX + 1],
-                       al_host_error_t *err)
+                       zorn_host_error_t *err)
 {
     char *path = gen_dir ? fmt_alloc("%s/store-probe-%ld.so", gen_dir, (long)getpid()) : NULL;
     if (!path) return failf(err, "E_INIT_FAILED", "no generation directory to inspect the cell");
@@ -1066,26 +1066,26 @@ static bool probe_cell(const char *so_path, const char *gen_dir, char **name, ch
         return false;
     }
     void *dl = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-    const al_cell_descriptor_t *d = NULL;
+    const zorn_cell_descriptor_t *d = NULL;
     if (dl) {
-        void *sym = dlsym(dl, AL_CELL_DESCRIBE_SYMBOL);
+        void *sym = dlsym(dl, ZORN_CELL_DESCRIBE_SYMBOL);
         describe_fn fn;
         memcpy(&fn, &sym, sizeof(fn));
         d = sym ? fn() : NULL;
     }
-    bool ok = d && d->abi_version == AL_RT_ABI_VERSION && d->descriptor_size == sizeof(*d) &&
+    bool ok = d && d->abi_version == ZORN_RT_ABI_VERSION && d->descriptor_size == sizeof(*d) &&
               valid_ident(d->cell_name) && is_hex64(d->ir_hash);
     if (ok && !d->step) {
-        al_host_error_set(err, "E_USAGE", "--store does not apply to a run-once program");
-        al_host_error_str(err, "flag", "--store");
-        al_host_error_bool(err, "run_once", true);
+        zorn_host_error_set(err, "E_USAGE", "--store does not apply to a run-once program");
+        zorn_host_error_str(err, "flag", "--store");
+        zorn_host_error_bool(err, "run_once", true);
         ok = false;
     } else if (ok && (*name = strdup(d->cell_name))) {
         memcpy(ir, d->ir_hash, HEX + 1);
     } else {
         ok = false;
     }
-    if (!ok && !err->code) failf(err, "E_LOAD_FAILED", "%s does not describe an agentlang cell (%s)", so_path,
+    if (!ok && !err->code) failf(err, "E_LOAD_FAILED", "%s does not describe a Zorn cell (%s)", so_path,
                                  dl ? "no valid descriptor" : "dlopen failed");
     if (dl) dlclose(dl);
     unlink(path);
@@ -1093,11 +1093,11 @@ static bool probe_cell(const char *so_path, const char *gen_dir, char **name, ch
     return ok;
 }
 
-static char *default_dir(const char *cell, al_host_error_t *err)
+static char *default_dir(const char *cell, zorn_host_error_t *err)
 {
     const char *xdg = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
-    if (xdg && xdg[0] == '/') return fmt_alloc("%s/agentlang/cells/%s", xdg, cell);
-    if (home && home[0] == '/') return fmt_alloc("%s/.local/state/agentlang/cells/%s", home, cell);
+    if (xdg && xdg[0] == '/') return fmt_alloc("%s/zorn/cells/%s", xdg, cell);
+    if (home && home[0] == '/') return fmt_alloc("%s/.local/state/zorn/cells/%s", home, cell);
     failf(err, "E_USAGE", "cannot locate the default store: set XDG_STATE_HOME or HOME, or give --store DIR");
     return NULL;
 }
@@ -1118,7 +1118,7 @@ static char *absolute(const char *dir)
 /* mkdir -p with 0700 for every directory created, each made durable in its
  * parent. A directory whose parent sync failed is removed again, so that a
  * retry creates and syncs it rather than finding it present. */
-static bool make_dirs(al_store_t *s, const char *dir, al_host_error_t *err)
+static bool make_dirs(zorn_store_t *s, const char *dir, zorn_host_error_t *err)
 {
     char *p = strdup(dir);
     if (!p) return failf(err, "E_OOM", "cannot allocate a path");
@@ -1157,7 +1157,7 @@ static bool make_dirs(al_store_t *s, const char *dir, al_host_error_t *err)
     return ok;
 }
 
-static bool make_subdir(al_store_t *s, const char *path, al_host_error_t *err)
+static bool make_subdir(zorn_store_t *s, const char *path, zorn_host_error_t *err)
 {
     if (mkdir(path, 0700) == 0) {
         int m;
@@ -1179,7 +1179,7 @@ static bool make_subdir(al_store_t *s, const char *path, al_host_error_t *err)
  * (artifacts/, checkpoints/, the journal), then the parent of the store and of
  * each ancestor, nearest first, while the entry is a directory this user owns:
  * one owned by someone else was not created by any earlier open. Fails closed. */
-static bool sync_surviving_entries(al_store_t *s, al_host_error_t *err)
+static bool sync_surviving_entries(zorn_store_t *s, zorn_host_error_t *err)
 {
     char *p = strdup(s->dir);
     if (!p) return failf(err, "E_OOM", "cannot allocate a path");
@@ -1197,21 +1197,21 @@ static bool sync_surviving_entries(al_store_t *s, al_host_error_t *err)
     return ok;
 }
 
-static al_host_store_outcome_t store_commit(void *user, al_host_t *host, const al_host_commit_t *c,
-                                            al_host_error_t *err);
-static bool store_reserve(void *user, al_host_t *host, uint64_t gen, al_host_error_t *err);
-static void store_after_step(void *user, al_host_t *host, al_host_error_t *error);
-static bool store_before_destroy(void *user, al_host_t *host, al_host_error_t *err);
-static bool store_fault_restore(void *user, al_host_t *host);
-static bool store_publish_fault_restore(void *user, al_host_t *host, const void *state, al_host_error_t *err);
-static bool store_load_state(void *user, al_host_t *host, al_host_recovery_t *rec, al_host_error_t *err);
-static uint64_t store_first_gen(void *user, al_host_t *host);
-static void store_on_event(void *user, al_host_t *host, const al_host_event_t *ev);
-static bool store_prepare_exec(void *user, al_host_t *host, const al_host_history_entry_t *e,
-                               al_json_t *record, al_host_error_t *err);
+static zorn_host_store_outcome_t store_commit(void *user, zorn_host_t *host, const zorn_host_commit_t *c,
+                                            zorn_host_error_t *err);
+static bool store_reserve(void *user, zorn_host_t *host, uint64_t gen, zorn_host_error_t *err);
+static void store_after_step(void *user, zorn_host_t *host, zorn_host_error_t *error);
+static bool store_before_destroy(void *user, zorn_host_t *host, zorn_host_error_t *err);
+static bool store_fault_restore(void *user, zorn_host_t *host);
+static bool store_publish_fault_restore(void *user, zorn_host_t *host, const void *state, zorn_host_error_t *err);
+static bool store_load_state(void *user, zorn_host_t *host, zorn_host_recovery_t *rec, zorn_host_error_t *err);
+static uint64_t store_first_gen(void *user, zorn_host_t *host);
+static void store_on_event(void *user, zorn_host_t *host, const zorn_host_event_t *ev);
+static bool store_prepare_exec(void *user, zorn_host_t *host, const zorn_host_history_entry_t *e,
+                               zorn_json_t *record, zorn_host_error_t *err);
 
 /* The stored artifact of commit r, verified against its digest. */
-static char *artifact_check(const al_store_t *s, const record_t *r, al_host_error_t *err)
+static char *artifact_check(const zorn_store_t *s, const record_t *r, zorn_host_error_t *err)
 {
     char *path = fmt_alloc("%s/%s/cell.so", s->artifacts_dir, r->artifact);
     char hex[HEX + 1];
@@ -1221,16 +1221,16 @@ static char *artifact_check(const al_store_t *s, const record_t *r, al_host_erro
     free(path);
     failf(err, "E_CHECKPOINT_LINEAGE_BROKEN", "artifact %s of commit %llu: %s", r->artifact,
           (unsigned long long)r->seq, why);
-    al_host_error_u64(err, "commit_id", r->seq);
-    al_host_error_u64(err, "gen", r->gen);
-    al_host_error_str(err, "artifact_id", r->artifact);
-    al_host_error_str(err, "missing", "artifact");
+    zorn_host_error_u64(err, "commit_id", r->seq);
+    zorn_host_error_u64(err, "gen", r->gen);
+    zorn_host_error_str(err, "artifact_id", r->artifact);
+    zorn_host_error_str(err, "missing", "artifact");
     return NULL;
 }
 
-al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg, al_host_error_t *err)
+zorn_store_t *zorn_store_open(const zorn_store_options_t *opts, zorn_host_config_t *cfg, zorn_host_error_t *err)
 {
-    al_store_t *s = calloc(1, sizeof(*s));
+    zorn_store_t *s = calloc(1, sizeof(*s));
     if (!s) {
         failf(err, "E_OOM", "cannot allocate the store");
         return NULL;
@@ -1240,10 +1240,10 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
     s->next_seq = 1;
     s->restore = opts->restore;
     s->checkpoint_every = opts->checkpoint_every;
-    s->keep = opts->keep ? opts->keep : AL_STORE_DEFAULT_KEEP;
+    s->keep = opts->keep ? opts->keep : ZORN_STORE_DEFAULT_KEEP;
     s->deadline_ms = cfg->step_deadline_ms;
     s->mem_limit = cfg->mem_limit;
-    s->target = al_alstate_host_target() ? al_alstate_host_target() : "unknown";
+    s->target = zorn_zornstate_host_target() ? zorn_zornstate_host_target() : "unknown";
     s->fault_fn = opts->fault_fn;
     s->fault_user = opts->fault_user;
     char *cell = NULL, *stored = NULL, given_ir[HEX + 1] = "";
@@ -1273,8 +1273,8 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
     struct stat st;
     if (!cfg->so_path && stat(s->journal_path, &st) != 0) {
         failf(err, "E_TARGET_NOT_FOUND", "no stored cell in %s: give the cell .so to create it", s->dir);
-        if (opts->cell) al_host_error_str(err, "cell_name", opts->cell);
-        al_host_error_str(err, "store_dir", s->dir);
+        if (opts->cell) zorn_host_error_str(err, "cell_name", opts->cell);
+        zorn_host_error_str(err, "store_dir", s->dir);
         goto fail;
     }
     if (!make_dirs(s, s->dir, err)) goto fail;
@@ -1290,7 +1290,7 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
             failf(err, "E_STORE_LOCKED", "another host holds the store %s", s->dir);
         else
             failf(err, "E_STORE_WRITE", "cannot lock the store %s: %s", s->dir, strerror(errno));
-        al_host_error_str(err, "store_dir", s->dir);
+        zorn_host_error_str(err, "store_dir", s->dir);
         goto fail;
     }
     if (!make_subdir(s, s->artifacts_dir, err) || !make_subdir(s, s->checkpoints_dir, err)) goto fail;
@@ -1308,8 +1308,8 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
         if (opts->cell) {
             failf(err, "E_TARGET_NOT_FOUND", "no stored cell %s: the store %s has no committed generation", opts->cell,
                   s->dir);
-            al_host_error_str(err, "cell_name", opts->cell);
-            al_host_error_str(err, "store_dir", s->dir);
+            zorn_host_error_str(err, "cell_name", opts->cell);
+            zorn_host_error_str(err, "store_dir", s->dir);
             goto fail;
         }
         if (!cfg->so_path) {
@@ -1319,7 +1319,7 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
         if (s->restore) {
             failf(err, "E_CHECKPOINT_LINEAGE_BROKEN",
                   "--restore needs a committed generation, and the store %s has none", s->dir);
-            al_host_error_str(err, "missing", "root");
+            zorn_host_error_str(err, "missing", "root");
             goto fail;
         }
         s->is_new = true;
@@ -1330,15 +1330,15 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
             if (strcmp(given_ir, h->ir_hash) != 0) {
                 failf(err, "E_STORE_MISMATCH", "the given cell is not the program of the store's active commit %llu",
                       (unsigned long long)h->seq);
-                al_host_error_str(err, "ir_hash", given_ir);
-                al_host_error_str(err, "store_ir_hash", h->ir_hash);
-                al_host_error_u64(err, "commit_id", h->seq);
+                zorn_host_error_str(err, "ir_hash", given_ir);
+                zorn_host_error_str(err, "store_ir_hash", h->ir_hash);
+                zorn_host_error_u64(err, "commit_id", h->seq);
                 goto fail;
             }
         }
         if (cfg->grants_set && !same_set(cfg->grants, cfg->grant_count, h->grants, h->grant_count)) {
             failf(err, "E_STORE_MISMATCH", "the launch grants differ from the grants of the store's active commit");
-            al_host_error_u64(err, "commit_id", h->seq);
+            zorn_host_error_u64(err, "commit_id", h->seq);
             goto fail;
         }
         if (!(s->artifact_so = artifact_check(s, h, err))) goto fail;
@@ -1348,10 +1348,10 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
             if (!probe_cell(s->artifact_so, cfg->gen_dir, &stored, stored_ir, err)) goto fail;
             if (strcmp(stored, opts->cell) != 0) {
                 failf(err, "E_STORE_MISMATCH", "the store %s holds cell %s, not %s", s->dir, stored, opts->cell);
-                al_host_error_str(err, "cell_name", opts->cell);
-                al_host_error_str(err, "store_cell_name", stored);
-                al_host_error_u64(err, "commit_id", h->seq);
-                al_host_error_str(err, "store_dir", s->dir);
+                zorn_host_error_str(err, "cell_name", opts->cell);
+                zorn_host_error_str(err, "store_cell_name", stored);
+                zorn_host_error_u64(err, "commit_id", h->seq);
+                zorn_host_error_str(err, "store_dir", s->dir);
                 goto fail;
             }
         }
@@ -1365,8 +1365,8 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
     if (s->is_new && !sync_surviving_entries(s, err)) goto fail;
     if (!repair_journal(s, err)) goto fail;
     head_check(s);
-    al_host_observer_t obs = {.on_event = store_on_event, .user = s};
-    if (!al_host_config_add_observer(cfg, &obs)) {
+    zorn_host_observer_t obs = {.on_event = store_on_event, .user = s};
+    if (!zorn_host_config_add_observer(cfg, &obs)) {
         failf(err, "E_INIT_FAILED", "too many host observers");
         goto fail;
     }
@@ -1386,25 +1386,25 @@ al_store_t *al_store_open(const al_store_options_t *opts, al_host_config_t *cfg,
 fail:
     free(cell);
     free(stored);
-    al_store_close(s);
+    zorn_store_close(s);
     return NULL;
 }
 
-const char *al_store_dir(const al_store_t *s) { return s->dir; }
+const char *zorn_store_dir(const zorn_store_t *s) { return s->dir; }
 
-bool al_store_head_commit(const al_store_t *s, uint64_t *commit_id)
+bool zorn_store_head_commit(const zorn_store_t *s, uint64_t *commit_id)
 {
     if (!s || s->head == SIZE_MAX) return false;
     *commit_id = s->recs[s->head].seq;
     return true;
 }
 
-bool al_store_probe(const char *so_path, const char *gen_dir, char **name, char ir[65], al_host_error_t *err)
+bool zorn_store_probe(const char *so_path, const char *gen_dir, char **name, char ir[65], zorn_host_error_t *err)
 {
     return probe_cell(so_path, gen_dir, name, ir, err);
 }
 
-void al_store_close(al_store_t *s)
+void zorn_store_close(zorn_store_t *s)
 {
     if (!s) return;
     for (size_t i = 0; i < s->nrecs; i++) record_free(&s->recs[i]);
@@ -1425,22 +1425,22 @@ void al_store_close(al_store_t *s)
 
 /* ==== Publication: artifacts and checkpoints ================================ */
 
-static bool artifact_referenced(const al_store_t *s, const char *id)
+static bool artifact_referenced(const zorn_store_t *s, const char *id)
 {
     for (size_t i = 0; i < s->nrecs; i++)
         if (s->recs[i].type == R_COMMIT && strcmp(s->recs[i].artifact, id) == 0) return true;
     return false;
 }
 
-static const char *const embedded_names[] = {"manifest.json", "ir.json", "source.al"};
+static const char *const embedded_names[] = {"manifest.json", "ir.json", "source.zorn"};
 
-static const char *embedded(const al_cell_descriptor_t *d, size_t i)
+static const char *embedded(const zorn_cell_descriptor_t *d, size_t i)
 {
-    return i == 0 ? d->manifest_json : i == 1 ? d->ir_json : d->source_al;
+    return i == 0 ? d->manifest_json : i == 1 ? d->ir_json : d->source_zorn;
 }
 
 /* 1: the stored artifact is exactly this binary and its embedded files. */
-static int artifact_same(const char *dir, const char *so_path, const al_cell_descriptor_t *d)
+static int artifact_same(const char *dir, const char *so_path, const zorn_cell_descriptor_t *d)
 {
     char *p = fmt_alloc("%s/cell.so", dir);
     int same = p ? same_content(p, so_path, NULL, 0) : -1;
@@ -1458,8 +1458,8 @@ static int artifact_same(const char *dir, const char *so_path, const al_cell_des
 
 /* Stores the exact private binary and its embedded manifest, IR and source
  * under artifacts/<sha256>/, durable before the journal names it. */
-static bool artifact_publish(al_store_t *s, const char *so_path, const al_cell_descriptor_t *d,
-                             char id[HEX + 1], al_host_error_t *err)
+static bool artifact_publish(zorn_store_t *s, const char *so_path, const zorn_cell_descriptor_t *d,
+                             char id[HEX + 1], zorn_host_error_t *err)
 {
     if (!sha256_file(so_path, id))
         return failf(err, "E_STORE_WRITE", "cannot read the loaded artifact: %s", strerror(errno));
@@ -1519,12 +1519,12 @@ static bool fd_sink(void *user, const void *bytes, size_t len)
     return write_all(*(int *)user, bytes, len);
 }
 
-/* Writes checkpoints/<seq>.alstate durably (temporary file, sync, rename,
+/* Writes checkpoints/<seq>.zornstate durably (temporary file, sync, rename,
  * directory sync). Nothing references it until a journal record does. */
-static bool checkpoint_file(al_store_t *s, uint64_t seq, const al_cell_descriptor_t *d, const void *state,
-                            const al_alstate_anchor_t *anchor, uint64_t *bytes, al_host_error_t *err)
+static bool checkpoint_file(zorn_store_t *s, uint64_t seq, const zorn_cell_descriptor_t *d, const void *state,
+                            const zorn_zornstate_anchor_t *anchor, uint64_t *bytes, zorn_host_error_t *err)
 {
-    char *tmp = fmt_alloc("%s/.tmp-%llu.alstate", s->checkpoints_dir, (unsigned long long)seq);
+    char *tmp = fmt_alloc("%s/.tmp-%llu.zornstate", s->checkpoints_dir, (unsigned long long)seq);
     char *final = ckpt_path(s, seq);
     if (!tmp || !final) {
         free(tmp);
@@ -1533,11 +1533,11 @@ static bool checkpoint_file(al_store_t *s, uint64_t seq, const al_cell_descripto
     }
     unlink(tmp);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
-    al_alstate_error_t ae = {0};
+    zorn_zornstate_error_t ae = {0};
     int m;
     bool encoded = false, ok = fd >= 0 && inject(s, "checkpoint.write", &m);
     if (ok) {
-        encoded = al_alstate_encode(d->types, d->state_type, state, anchor, fd_sink, &fd, bytes, &ae);
+        encoded = zorn_zornstate_encode(d->types, d->state_type, state, anchor, fd_sink, &fd, bytes, &ae);
         ok = after(m, encoded);
     }
     ok = ok && inject(s, "checkpoint.sync", &m) && after(m, fsync(fd) == 0);
@@ -1562,7 +1562,7 @@ static bool checkpoint_file(al_store_t *s, uint64_t seq, const al_cell_descripto
  * checkpoint after it that marks a state replacement (restart, fault-restore),
  * and the newest K optional ones after it. Nothing older than the newest bound
  * anchor is on a recovery path: falling back past it is never allowed. */
-static void retention(al_store_t *s)
+static void retention(zorn_store_t *s)
 {
     size_t bound = SIZE_MAX;
     for (size_t i = s->nrecs; i-- > 0 && bound == SIZE_MAX;)
@@ -1585,25 +1585,25 @@ static void retention(al_store_t *s)
 }
 
 /* A standalone checkpoint bound to the active commit and live tick. */
-static bool checkpoint_now(al_store_t *s, al_host_t *host, const void *state, const char *reason,
-                           uint64_t *seq_out, uint64_t *bytes_out, al_host_error_t *err)
+static bool checkpoint_now(zorn_store_t *s, zorn_host_t *host, const void *state, const char *reason,
+                           uint64_t *seq_out, uint64_t *bytes_out, zorn_host_error_t *err)
 {
     if (s->broken) {
         writer_stopped(err);
         return false;
     }
     const record_t *h = s->head == SIZE_MAX ? NULL : &s->recs[s->head];
-    const al_cell_descriptor_t *d = al_host_active_descriptor(host);
-    if (!h || al_host_generation(host) != h->gen || strcmp(d->ir_hash, h->ir_hash) != 0)
+    const zorn_cell_descriptor_t *d = zorn_host_active_descriptor(host);
+    if (!h || zorn_host_generation(host) != h->gen || strcmp(d->ir_hash, h->ir_hash) != 0)
         return failf(err, "E_STORE_CORRUPT", "the active generation is not the journal's active commit");
-    uint64_t tick = al_host_tick_count(host), seq = s->next_seq, bytes = 0, commit = h->seq, gen = h->gen;
-    al_alstate_anchor_t a = {.target = s->target, .commit_id = commit, .gen = gen, .tick = tick,
+    uint64_t tick = zorn_host_tick_count(host), seq = s->next_seq, bytes = 0, commit = h->seq, gen = h->gen;
+    zorn_zornstate_anchor_t a = {.target = s->target, .commit_id = commit, .gen = gen, .tick = tick,
                              .ir_hash = h->ir_hash, .state_type_hash = h->state_hash};
     if (!checkpoint_file(s, seq, d, state, &a, &bytes, err)) return false;
-    al_json_t j = {0};
+    zorn_json_t j = {0};
     bool ok = rec_begin(&j, seq, "checkpoint", wall_ms()) && kv_u64(&j, "commit", commit) && kv_u64(&j, "gen", gen) &&
               kv_u64(&j, "tick", tick) && kv_u64(&j, "bytes", bytes) && kv_str(&j, "reason", reason) &&
-              al_json_object_end(&j);
+              zorn_json_object_end(&j);
     jresult_t r = ok ? journal_append(s, &j, err) : J_VETO;
     if (!ok) failf(err, "E_OOM", "cannot encode the checkpoint record");
     if (r == J_OK) {
@@ -1618,57 +1618,57 @@ static bool checkpoint_now(al_store_t *s, al_host_t *host, const void *state, co
         if (path) unlink(path);
         free(path);
     }
-    al_json_destroy(&j);
+    zorn_json_destroy(&j);
     return r == J_OK;
 }
 
 /* ==== The terminal store participant ====================================== */
 
-static bool store_reserve(void *user, al_host_t *host, uint64_t gen, al_host_error_t *err)
+static bool store_reserve(void *user, zorn_host_t *host, uint64_t gen, zorn_host_error_t *err)
 {
     (void)host;
-    al_store_t *s = user;
-    al_json_t j = {0};
-    if (!rec_begin(&j, s->next_seq, "reserve", wall_ms()) || !kv_u64(&j, "gen", gen) || !al_json_object_end(&j)) {
-        al_json_destroy(&j);
+    zorn_store_t *s = user;
+    zorn_json_t j = {0};
+    if (!rec_begin(&j, s->next_seq, "reserve", wall_ms()) || !kv_u64(&j, "gen", gen) || !zorn_json_object_end(&j)) {
+        zorn_json_destroy(&j);
         return failf(err, "E_OOM", "cannot encode the reservation");
     }
     jresult_t r = journal_append(s, &j, err);
-    al_json_destroy(&j);
+    zorn_json_destroy(&j);
     return r == J_OK;
 }
 
 /* A store without a commit may still hold reservations of failed root commits
  * (DESIGN.md §7.8): a fresh start never reuses their generations. */
-static uint64_t store_first_gen(void *user, al_host_t *host)
+static uint64_t store_first_gen(void *user, zorn_host_t *host)
 {
     (void)host;
-    const al_store_t *s = user;
+    const zorn_store_t *s = user;
     return s->max_gen + 1;
 }
 
-static bool write_grants(al_json_t *j, const char *const *g, uint32_t n)
+static bool write_grants(zorn_json_t *j, const char *const *g, uint32_t n)
 {
-    bool ok = al_json_key(j, "grants") && al_json_array_begin(j);
-    for (uint32_t i = 0; ok && i < n; i++) ok = al_json_string(j, g[i]);
-    return ok && al_json_array_end(j);
+    bool ok = zorn_json_key(j, "grants") && zorn_json_array_begin(j);
+    for (uint32_t i = 0; ok && i < n; i++) ok = zorn_json_string(j, g[i]);
+    return ok && zorn_json_array_end(j);
 }
 
 /* The journal-first commit decision (DESIGN.md §7.8): objects, then the
  * synced record (the commit point), then the HEAD cache. */
-static al_host_store_outcome_t store_commit(void *user, al_host_t *host, const al_host_commit_t *c,
-                                            al_host_error_t *err)
+static zorn_host_store_outcome_t store_commit(void *user, zorn_host_t *host, const zorn_host_commit_t *c,
+                                            zorn_host_error_t *err)
 {
-    al_store_t *s = user;
+    zorn_store_t *s = user;
     if (s->broken) {
         writer_stopped(err);
-        return AL_HOST_STORE_VETO;
+        return ZORN_HOST_STORE_VETO;
     }
     const record_t *parent = s->head == SIZE_MAX ? NULL : &s->recs[s->head];
-    if (c->transition == AL_HOST_TR_START ? parent != NULL : (!parent || parent->gen != c->parent_gen)) {
+    if (c->transition == ZORN_HOST_TR_START ? parent != NULL : (!parent || parent->gen != c->parent_gen)) {
         failf(err, "E_STORE_CORRUPT", "the host's active generation %llu is not the journal's active commit",
               (unsigned long long)c->parent_gen);
-        return AL_HOST_STORE_VETO;
+        return ZORN_HOST_STORE_VETO;
     }
     uint64_t parent_seq = parent ? parent->seq : 0, target = 0;
     if (is_rollback(c->transition)) {
@@ -1676,37 +1676,37 @@ static al_host_store_outcome_t store_commit(void *user, al_host_t *host, const a
         if (ti == SIZE_MAX) {
             failf(err, "E_STORE_CORRUPT", "rollback target generation %llu has no commit in the journal",
                   (unsigned long long)c->target_gen);
-            return AL_HOST_STORE_VETO;
+            return ZORN_HOST_STORE_VETO;
         }
         target = s->recs[ti].seq;
     }
-    const al_cell_descriptor_t *d = c->desc;
+    const zorn_cell_descriptor_t *d = c->desc;
     char id[HEX + 1];
-    if (!artifact_publish(s, c->artifact_path, d, id, err)) return AL_HOST_STORE_VETO;
-    bool need = c->transition == AL_HOST_TR_START || c->transition == AL_HOST_TR_ROLLBACK_SNAPSHOT ||
+    if (!artifact_publish(s, c->artifact_path, d, id, err)) return ZORN_HOST_STORE_VETO;
+    bool need = c->transition == ZORN_HOST_TR_START || c->transition == ZORN_HOST_TR_ROLLBACK_SNAPSHOT ||
                 c->dirty_since_parent || c->probation_ticks > 0;
     uint64_t seq = s->next_seq, bytes = 0;
     if (need) {
-        al_alstate_anchor_t a = {.target = s->target, .commit_id = seq, .gen = c->gen, .tick = c->tick,
+        zorn_zornstate_anchor_t a = {.target = s->target, .commit_id = seq, .gen = c->gen, .tick = c->tick,
                                  .ir_hash = d->ir_hash, .state_type_hash = d->state_type_hash};
-        if (!checkpoint_file(s, seq, d, c->state, &a, &bytes, err)) return AL_HOST_STORE_VETO;
+        if (!checkpoint_file(s, seq, d, c->state, &a, &bytes, err)) return ZORN_HOST_STORE_VETO;
     }
-    uint64_t live = al_host_tick_count(host), resumed = c->tick - (c->tick >= c->probation_ticks ? c->probation_ticks : 0);
-    uint64_t discarded = c->transition == AL_HOST_TR_ROLLBACK_SNAPSHOT && live > resumed ? live - resumed : 0;
-    al_json_t j = {0};
+    uint64_t live = zorn_host_tick_count(host), resumed = c->tick - (c->tick >= c->probation_ticks ? c->probation_ticks : 0);
+    uint64_t discarded = c->transition == ZORN_HOST_TR_ROLLBACK_SNAPSHOT && live > resumed ? live - resumed : 0;
+    zorn_json_t j = {0};
     bool ok = rec_begin(&j, seq, "commit", wall_ms()) && kv_u64(&j, "gen", c->gen) &&
               kv_opt_u64(&j, "parent", parent != NULL, parent_seq) &&
-              kv_str(&j, "transition", al_host_transition_name(c->transition)) &&
+              kv_str(&j, "transition", zorn_host_transition_name(c->transition)) &&
               kv_opt_u64(&j, "target", is_rollback(c->transition), target) && kv_str(&j, "artifact", id) &&
               kv_str(&j, "ir_hash", d->ir_hash) && kv_str(&j, "base_ir_hash", d->base_ir_hash) &&
               kv_str(&j, "state_type_hash", d->state_type_hash) && kv_u64(&j, "tick", c->tick) &&
-              write_grants(&j, c->grants, c->grant_count) && al_json_key(&j, "checkpoint");
-    if (ok && need) ok = al_json_object_begin(&j) && kv_u64(&j, "bytes", bytes) && al_json_object_end(&j);
-    else if (ok) ok = al_json_null(&j);
+              write_grants(&j, c->grants, c->grant_count) && zorn_json_key(&j, "checkpoint");
+    if (ok && need) ok = zorn_json_object_begin(&j) && kv_u64(&j, "bytes", bytes) && zorn_json_object_end(&j);
+    else if (ok) ok = zorn_json_null(&j);
     ok = ok && kv_u64(&j, "probation_ticks", c->probation_ticks) &&
-         kv_bool(&j, "migrated", c->transition == AL_HOST_TR_PATCH && d->migrate) &&
+         kv_bool(&j, "migrated", c->transition == ZORN_HOST_TR_PATCH && d->migrate) &&
          kv_u64(&j, "discarded_ticks", discarded) && kv_str(&j, "note", c->note ? c->note : "") &&
-         al_json_object_end(&j);
+         zorn_json_object_end(&j);
     jresult_t r = ok ? journal_append(s, &j, err) : J_VETO;
     if (!ok) failf(err, "E_OOM", "cannot encode the commit record");
     if (r == J_VETO && need) {
@@ -1723,37 +1723,37 @@ static al_host_store_outcome_t store_commit(void *user, al_host_t *host, const a
             retention(s);
         }
     }
-    al_json_destroy(&j);
-    return r == J_OK ? AL_HOST_STORE_COMMITTED : r == J_VETO ? AL_HOST_STORE_VETO : AL_HOST_STORE_INDETERMINATE;
+    zorn_json_destroy(&j);
+    return r == J_OK ? ZORN_HOST_STORE_COMMITTED : r == J_VETO ? ZORN_HOST_STORE_VETO : ZORN_HOST_STORE_INDETERMINATE;
 }
 
-static bool store_before_destroy(void *user, al_host_t *host, al_host_error_t *err)
+static bool store_before_destroy(void *user, zorn_host_t *host, zorn_host_error_t *err)
 {
-    al_store_t *s = user;
+    zorn_store_t *s = user;
     /* An anchor of exactly this state exists already. */
     if (!s->broken && s->head != SIZE_MAX && s->anchor_commit == s->recs[s->head].seq &&
-        s->anchor_tick == al_host_tick_count(host) && !s->mutated) return true;
-    return checkpoint_now(s, host, al_host_live_state(host), "shutdown", NULL, NULL, err);
+        s->anchor_tick == zorn_host_tick_count(host) && !s->mutated) return true;
+    return checkpoint_now(s, host, zorn_host_live_state(host), "shutdown", NULL, NULL, err);
 }
 
 /* ==== Recovery ============================================================== */
 
 typedef struct loaded {
-    al_host_image_t *img;
-    const al_cell_descriptor_t *d;
-    al_fnptr_t *slots;
+    zorn_host_image_t *img;
+    const zorn_cell_descriptor_t *d;
+    zorn_fnptr_t *slots;
 } loaded_t;
 
-static void loaded_free(al_host_t *host, loaded_t *l)
+static void loaded_free(zorn_host_t *host, loaded_t *l)
 {
     free(l->slots);
-    if (l->img) al_host_image_unload(host, l->img);
+    if (l->img) zorn_host_image_unload(host, l->img);
     *l = (loaded_t){0};
 }
 
-static bool lineage_broken(al_host_error_t *err, const record_t *r, const char *missing, const char *fmt, ...)
+static bool lineage_broken(zorn_host_error_t *err, const record_t *r, const char *missing, const char *fmt, ...)
     __attribute__((format(printf, 4, 5)));
-static bool lineage_broken(al_host_error_t *err, const record_t *r, const char *missing, const char *fmt, ...)
+static bool lineage_broken(zorn_host_error_t *err, const record_t *r, const char *missing, const char *fmt, ...)
 {
     char buf[200];
     va_list ap;
@@ -1762,72 +1762,72 @@ static bool lineage_broken(al_host_error_t *err, const record_t *r, const char *
     va_end(ap);
     failf(err, "E_CHECKPOINT_LINEAGE_BROKEN", "commit %llu (generation %llu): %s", (unsigned long long)r->seq,
           (unsigned long long)r->gen, buf);
-    al_host_error_u64(err, "commit_id", r->seq);
-    al_host_error_u64(err, "gen", r->gen);
-    al_host_error_str(err, "missing", missing);
+    zorn_host_error_u64(err, "commit_id", r->seq);
+    zorn_host_error_u64(err, "gen", r->gen);
+    zorn_host_error_str(err, "missing", missing);
     return false;
 }
 
 /* Loads the exact private artifact of commit r and passes its recorded gates:
  * digest, descriptor, program, lineage against the parent for a patch, and
  * imports under the recorded grants. */
-static bool load_commit(al_store_t *s, al_host_t *host, const record_t *r, const record_t *parent, loaded_t *out,
-                        al_host_error_t *err)
+static bool load_commit(zorn_store_t *s, zorn_host_t *host, const record_t *r, const record_t *parent, loaded_t *out,
+                        zorn_host_error_t *err)
 {
     *out = (loaded_t){0};
     char *path = artifact_check(s, r, err);
     if (!path) return false;
-    al_host_error_t lerr;
-    al_host_error_init(&lerr);
-    out->img = al_host_image_load(host, path, AL_CELL_DESCRIBE_SYMBOL, &lerr);
+    zorn_host_error_t lerr;
+    zorn_host_error_init(&lerr);
+    out->img = zorn_host_image_load(host, path, ZORN_CELL_DESCRIBE_SYMBOL, &lerr);
     free(path);
     if (!out->img) return lineage_broken(err, r, "artifact", "cannot load its artifact: %s", lerr.message);
-    out->d = al_host_image_descriptor(out->img);
+    out->d = zorn_host_image_descriptor(out->img);
     out->slots = calloc(out->d->import_count ? out->d->import_count : 1, sizeof(*out->slots));
-    al_host_lineage_t lin = {
+    zorn_host_lineage_t lin = {
         .ir_hash = r->ir_hash,
-        .base_ir_hash = r->transition == AL_HOST_TR_PATCH && parent ? parent->ir_hash : NULL,
+        .base_ir_hash = r->transition == ZORN_HOST_TR_PATCH && parent ? parent->ir_hash : NULL,
         .state_type_hash = parent ? parent->state_hash : r->state_hash,
         .grants = (const char *const *)r->grants,
         .grant_count = r->grant_count,
     };
-    bool ok = out->slots && al_host_cell_gates(host, out->img, &lin, out->slots, &lerr) &&
+    bool ok = out->slots && zorn_host_cell_gates(host, out->img, &lin, out->slots, &lerr) &&
               out->d->state_type_hash && strcmp(out->d->state_type_hash, r->state_hash) == 0;
     if (!ok) {
         loaded_free(host, out);
         lineage_broken(err, r, "artifact", "its artifact fails the recorded gates: %s",
                        lerr.code ? lerr.message : "state type or memory");
-        if (lerr.code) al_host_error_str(err, "gate", lerr.code);
+        if (lerr.code) zorn_host_error_str(err, "gate", lerr.code);
     }
     return ok;
 }
 
-static bool decode_file(al_store_t *s, uint64_t file_seq, const record_t *c, uint64_t tick,
-                        const al_cell_descriptor_t *d, size_t mem_limit, void **state, al_domain_t **domain,
-                        al_alstate_error_t *ae)
+static bool decode_file(zorn_store_t *s, uint64_t file_seq, const record_t *c, uint64_t tick,
+                        const zorn_cell_descriptor_t *d, size_t mem_limit, void **state, zorn_domain_t **domain,
+                        zorn_zornstate_error_t *ae)
 {
     char *path = ckpt_path(s, file_seq);
     int fd = path ? open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW) : -1;
     bool missing = fd < 0 && errno == ENOENT;
     free(path);
-    al_alstate_reader_t rd;
-    if (fd < 0 || !al_alstate_fd_reader(fd, &rd)) {
-        *ae = (al_alstate_error_t){"E_CHECKPOINT_INVALID",
+    zorn_zornstate_reader_t rd;
+    if (fd < 0 || !zorn_zornstate_fd_reader(fd, &rd)) {
+        *ae = (zorn_zornstate_error_t){"E_CHECKPOINT_INVALID",
                                    missing ? "the checkpoint file is missing" : "the checkpoint file cannot be read", 0};
         if (fd >= 0) close(fd);
         return false;
     }
-    al_alstate_anchor_t a = {.target = s->target, .commit_id = c->seq, .gen = c->gen, .tick = tick,
+    zorn_zornstate_anchor_t a = {.target = s->target, .commit_id = c->seq, .gen = c->gen, .tick = tick,
                              .ir_hash = c->ir_hash, .state_type_hash = c->state_hash};
-    al_alstate_decode_opts_t o = {.mem_limit = mem_limit};
-    bool ok = al_alstate_decode(&rd, &a, d->types, d->state_type, &o, state, domain, ae);
+    zorn_zornstate_decode_opts_t o = {.mem_limit = mem_limit};
+    bool ok = zorn_zornstate_decode(&rd, &a, d->types, d->state_type, &o, state, domain, ae);
     close(fd);
     const char *why;
-    if (ok && !al_reflect_validate(d->types, d->state_type, *state, &why)) {
-        al_domain_destroy(*domain);
+    if (ok && !zorn_reflect_validate(d->types, d->state_type, *state, &why)) {
+        zorn_domain_destroy(*domain);
         *state = NULL;
         *domain = NULL;
-        *ae = (al_alstate_error_t){"E_CHECKPOINT_INVALID", "the restored state is not structurally valid", 0};
+        *ae = (zorn_zornstate_error_t){"E_CHECKPOINT_INVALID", "the restored state is not structurally valid", 0};
         ok = false;
     }
     return ok;
@@ -1843,8 +1843,8 @@ static void push_u64(uint64_t **arr, size_t *n, uint64_t v)
  * (DESIGN.md §7.8 "Restart"): patches pass their recorded gates and run their
  * migration once, or carry the state; code rollbacks carry it. Never reserves,
  * submits requests, runs probation or appends records. */
-static bool replay(al_store_t *s, al_host_t *host, size_t ci, loaded_t *cur, void **state, al_domain_t **domain,
-                   uint64_t *tick, bool report, al_host_error_t *err)
+static bool replay(zorn_store_t *s, zorn_host_t *host, size_t ci, loaded_t *cur, void **state, zorn_domain_t **domain,
+                   uint64_t *tick, bool report, zorn_host_error_t *err)
 {
     const record_t *prev = &s->recs[ci];
     for (size_t k = ci + 1; k < s->nrecs; k++) {
@@ -1853,31 +1853,31 @@ static bool replay(al_store_t *s, al_host_t *host, size_t ci, loaded_t *cur, voi
         loaded_t next;
         if (!load_commit(s, host, n, prev, &next, err)) return false;
         bool ok = true;
-        if (n->has_ckpt || n->transition == AL_HOST_TR_START || n->transition == AL_HOST_TR_ROLLBACK_SNAPSHOT) {
+        if (n->has_ckpt || n->transition == ZORN_HOST_TR_START || n->transition == ZORN_HOST_TR_ROLLBACK_SNAPSHOT) {
             ok = lineage_broken(err, n, "checkpoint", "its required result checkpoint is unusable");
-        } else if (n->transition == AL_HOST_TR_PATCH && next.d->migrate) {
+        } else if (n->transition == ZORN_HOST_TR_PATCH && next.d->migrate) {
             void *ns = NULL;
-            al_domain_t *nd = NULL;
-            al_host_error_t merr;
-            al_host_error_init(&merr);
+            zorn_domain_t *nd = NULL;
+            zorn_host_error_t merr;
+            zorn_host_error_init(&merr);
             const char *why;
-            if (!al_host_migrate(host, next.d, next.slots, *state, s->deadline_ms, &ns, &nd, &merr)) {
+            if (!zorn_host_migrate(host, next.d, next.slots, *state, s->deadline_ms, &ns, &nd, &merr)) {
                 if (merr.code && strcmp(merr.code, "E_OOM") == 0) {
                     ok = failf(err, merr.code, "%s", merr.message);
-                    al_host_error_u64(err, "commit_id", n->seq);
+                    zorn_host_error_u64(err, "commit_id", n->seq);
                 } else {
                     ok = lineage_broken(err, n, "migration", "replaying its migration failed: %s", merr.message);
-                    if (merr.code) al_host_error_str(err, "migration_error", merr.code);
+                    if (merr.code) zorn_host_error_str(err, "migration_error", merr.code);
                 }
-            } else if (!al_reflect_validate(next.d->types, next.d->state_type, ns, &why)) {
-                al_domain_destroy(nd);
+            } else if (!zorn_reflect_validate(next.d->types, next.d->state_type, ns, &why)) {
+                zorn_domain_destroy(nd);
                 ok = lineage_broken(err, n, "migration", "its replayed migration built an invalid state: %s", why);
             } else {
-                al_domain_destroy(*domain);
+                zorn_domain_destroy(*domain);
                 *state = ns;
                 *domain = nd;
             }
-        } else if (n->transition == AL_HOST_TR_ROLLBACK_CODE && strcmp(n->state_hash, prev->state_hash) != 0) {
+        } else if (n->transition == ZORN_HOST_TR_ROLLBACK_CODE && strcmp(n->state_hash, prev->state_hash) != 0) {
             ok = lineage_broken(err, n, "checkpoint", "a code rollback across state types");
         }
         if (ok && n->tick != *tick)
@@ -1898,8 +1898,8 @@ static bool replay(al_store_t *s, al_host_t *host, size_t ci, loaded_t *cur, voi
 /* Selects the newest usable anchor on the (linear) parent chain and replays
  * up to the active commit. A bad optional checkpoint falls back to an older
  * one; a bad required anchor or a missing artifact is fatal. */
-static bool recover(al_store_t *s, al_host_t *host, size_t mem_limit, bool report, void **state_out,
-                    al_domain_t **domain_out, uint64_t *tick_out, size_t *anchor_out, al_host_error_t *err)
+static bool recover(zorn_store_t *s, zorn_host_t *host, size_t mem_limit, bool report, void **state_out,
+                    zorn_domain_t **domain_out, uint64_t *tick_out, size_t *anchor_out, zorn_host_error_t *err)
 {
     *state_out = NULL;
     *domain_out = NULL;
@@ -1914,19 +1914,19 @@ static bool recover(al_store_t *s, al_host_t *host, size_t mem_limit, bool repor
         loaded_t cur;
         if (!load_commit(s, host, c, cp, &cur, err)) return false;
         uint64_t tick = bound ? c->tick : r->tick;
-        al_alstate_error_t ae = {0};
+        zorn_zornstate_error_t ae = {0};
         void *st = NULL;
-        al_domain_t *dom = NULL;
+        zorn_domain_t *dom = NULL;
         if (!decode_file(s, r->seq, c, tick, cur.d, mem_limit, &st, &dom, &ae)) {
             loaded_free(host, &cur);
             if (!strcmp(ae.code, "E_OOM") || !strcmp(ae.code, "E_CHECKPOINT_TARGET")) {
                 failf(err, ae.code, "checkpoint %llu: %s", (unsigned long long)r->seq, ae.reason);
-                al_host_error_u64(err, "checkpoint", r->seq);
+                zorn_host_error_u64(err, "checkpoint", r->seq);
                 return false;
             }
             if (bound) {
                 lineage_broken(err, c, "checkpoint", "its required result checkpoint is unusable: %s", ae.reason);
-                al_host_error_u64(err, "checkpoint", r->seq);
+                zorn_host_error_u64(err, "checkpoint", r->seq);
                 return false;
             }
             if (report)
@@ -1937,7 +1937,7 @@ static bool recover(al_store_t *s, al_host_t *host, size_t mem_limit, bool repor
         bool ok = replay(s, host, ci, &cur, &st, &dom, &tick, report, err);
         loaded_free(host, &cur);
         if (!ok) {
-            if (dom) al_domain_destroy(dom);
+            if (dom) zorn_domain_destroy(dom);
             return false;
         }
         *state_out = st;
@@ -1951,49 +1951,49 @@ static bool recover(al_store_t *s, al_host_t *host, size_t mem_limit, bool repor
 }
 
 typedef struct init_call {
-    const al_cell_descriptor_t *d;
+    const zorn_cell_descriptor_t *d;
     void *state;
 } init_call_t;
 
 /* Guard entry for init on a restart without --restore; qualified with the
  * host's own entries (runtime/qualification/check.py DISPATCH). */
-AL_SERVICE static void store_call_init(al_ctx_t *ctx, void *arg)
+ZORN_SERVICE static void store_call_init(zorn_ctx_t *ctx, void *arg)
 {
     init_call_t *c = arg;
     c->d->init(ctx, c->state);
 }
 
-static bool reinitialize(al_store_t *s, al_host_t *host, const record_t *h, al_host_recovery_t *rec,
-                         al_host_error_t *err)
+static bool reinitialize(zorn_store_t *s, zorn_host_t *host, const record_t *h, zorn_host_recovery_t *rec,
+                         zorn_host_error_t *err)
 {
-    const al_cell_descriptor_t *d = rec->desc;
-    al_fnptr_t *slots = calloc(d->import_count ? d->import_count : 1, sizeof(*slots));
-    al_platform_error_t pe = {0};
+    const zorn_cell_descriptor_t *d = rec->desc;
+    zorn_fnptr_t *slots = calloc(d->import_count ? d->import_count : 1, sizeof(*slots));
+    zorn_platform_error_t pe = {0};
     if (!slots) return failf(err, "E_OOM", "cannot allocate the import table");
-    if (!al_platform_resolve(d->imports, d->import_count, (const char *const *)h->grants, h->grant_count, false,
+    if (!zorn_platform_resolve(d->imports, d->import_count, (const char *const *)h->grants, h->grant_count, false,
                              slots, &pe)) {
         free(slots);
         failf(err, pe.code ? pe.code : "E_IMPORT_UNAVAILABLE", "import %s cannot be resolved under the stored grants",
               pe.name ? pe.name : "?");
         return false;
     }
-    const al_type_desc_t *t = &d->types[d->state_type];
-    al_domain_t *dom = al_domain_create(rec->mem_limit);
-    void *st = dom ? al_domain_alloc(dom, t->size, t->align) : NULL;
+    const zorn_type_desc_t *t = &d->types[d->state_type];
+    zorn_domain_t *dom = zorn_domain_create(rec->mem_limit);
+    void *st = dom ? zorn_domain_alloc(dom, t->size, t->align) : NULL;
     if (!st) {
-        if (dom) al_domain_destroy(dom);
+        if (dom) zorn_domain_destroy(dom);
         free(slots);
         return failf(err, "E_OOM", "cannot allocate the initial state");
     }
     init_call_t call = {.d = d, .state = st};
-    al_guard_result_t r;
-    al_host_run_guarded(host, dom, slots, store_call_init, &call, s->deadline_ms, &r);
+    zorn_guard_result_t r;
+    zorn_host_run_guarded(host, dom, slots, store_call_init, &call, s->deadline_ms, &r);
     free(slots);
-    if (r.kind != AL_GUARD_OK) {
-        al_host_fault_describe(host, d->trap_sites, d->trap_site_count, &r, "init", &err->fault);
+    if (r.kind != ZORN_GUARD_OK) {
+        zorn_host_fault_describe(host, d->trap_sites, d->trap_site_count, &r, "init", &err->fault);
         failf(err, "E_INIT_FAILED", "init %s",
-              al_host_fault_is_timeout(&err->fault) ? "exceeded its deadline" : "trapped");
-        al_domain_destroy(dom);
+              zorn_host_fault_is_timeout(&err->fault) ? "exceeded its deadline" : "trapped");
+        zorn_domain_destroy(dom);
         return false;
     }
     rec->state = st;
@@ -2001,11 +2001,11 @@ static bool reinitialize(al_store_t *s, al_host_t *host, const record_t *h, al_h
     return true;
 }
 
-static bool store_load_state(void *user, al_host_t *host, al_host_recovery_t *rec, al_host_error_t *err)
+static bool store_load_state(void *user, zorn_host_t *host, zorn_host_recovery_t *rec, zorn_host_error_t *err)
 {
-    al_store_t *s = user;
+    zorn_store_t *s = user;
     const record_t *h = &s->recs[s->head];
-    const al_cell_descriptor_t *d = rec->desc;
+    const zorn_cell_descriptor_t *d = rec->desc;
     if (strcmp(d->ir_hash, h->ir_hash) != 0 || !d->state_type_hash || strcmp(d->state_type_hash, h->state_hash) != 0)
         return failf(err, "E_STORE_CORRUPT", "the stored artifact does not run the program of commit %llu",
                      (unsigned long long)h->seq);
@@ -2056,34 +2056,34 @@ static bool store_load_state(void *user, al_host_t *host, al_host_recovery_t *re
 
 /* On-fault restore without a retained snapshot: the newest usable checkpoint,
  * replayed to the active commit, becomes the live state and a new anchor. */
-static bool store_fault_restore(void *user, al_host_t *host)
+static bool store_fault_restore(void *user, zorn_host_t *host)
 {
-    al_store_t *s = user;
-    if (s->broken || s->head == SIZE_MAX || al_host_generation(host) != s->recs[s->head].gen) return false;
-    al_host_error_t err;
-    al_host_error_init(&err);
+    zorn_store_t *s = user;
+    if (s->broken || s->head == SIZE_MAX || zorn_host_generation(host) != s->recs[s->head].gen) return false;
+    zorn_host_error_t err;
+    zorn_host_error_init(&err);
     void *st;
-    al_domain_t *dom;
+    zorn_domain_t *dom;
     uint64_t tick;
     size_t ai;
     if (!recover(s, host, s->mem_limit, false, &st, &dom, &tick, &ai, &err)) {
         warn_stderr("on-fault restore", &err);
         return false;
     }
-    al_host_fault_t f;
-    if (!al_host_check_invariants(host, NULL, NULL, st, dom, s->deadline_ms, &f)) {
-        al_domain_destroy(dom);
+    zorn_host_fault_t f;
+    if (!zorn_host_check_invariants(host, NULL, NULL, st, dom, s->deadline_ms, &f)) {
+        zorn_domain_destroy(dom);
         return false;
     }
-    if (!al_host_replace_state(host, st, dom, &err)) {
-        al_domain_destroy(dom);
+    if (!zorn_host_replace_state(host, st, dom, &err)) {
+        zorn_domain_destroy(dom);
         warn_stderr("on-fault restore", &err);
         return false;
     }
     return true;
 }
 
-static bool store_publish_fault_restore(void *user, al_host_t *host, const void *state, al_host_error_t *err)
+static bool store_publish_fault_restore(void *user, zorn_host_t *host, const void *state, zorn_host_error_t *err)
 {
     return checkpoint_now(user, host, state, "fault-restore", NULL, NULL, err);
 }
@@ -2092,16 +2092,16 @@ static bool store_publish_fault_restore(void *user, al_host_t *host, const void 
 
 /* publish: the event's success reply waits for this record; report a failure
  * there instead of only warning. */
-static void append_event(al_store_t *s, const al_json_t *j, al_host_error_t *publish)
+static void append_event(zorn_store_t *s, const zorn_json_t *j, zorn_host_error_t *publish)
 {
-    al_host_error_t err;
-    al_host_error_init(&err);
-    al_host_error_t *e = publish ? publish : &err;
+    zorn_host_error_t err;
+    zorn_host_error_init(&err);
+    zorn_host_error_t *e = publish ? publish : &err;
     if (journal_append(s, j, e) != J_OK && !publish) warn_stderr("history record", &err);
 }
 
-static bool encode_entry(al_json_t *j, al_store_t *s, al_host_t *host, const char *type,
-                         const al_host_history_entry_t *e)
+static bool encode_entry(zorn_json_t *j, zorn_store_t *s, zorn_host_t *host, const char *type,
+                         const zorn_host_history_entry_t *e)
 {
     bool ok = rec_begin(j, s->next_seq, type, e->timestamp_ms ? e->timestamp_ms : wall_ms()) &&
               kv_opt_u64(j, "gen", e->has_gen, e->gen) && kv_str(j, "ir_hash", e->ir_hash) &&
@@ -2113,165 +2113,165 @@ static bool encode_entry(al_json_t *j, al_store_t *s, al_host_t *host, const cha
     if (ok && (strcmp(e->kind, "patch") == 0 || strcmp(e->kind, "rollback") == 0))
         ok = kv_u64(j, "probation_ticks", e->probation_ticks) && kv_bool(j, "migrated", e->migrated);
     if (ok && e->grant) {
-        ok = al_json_key(j, "grant") && al_json_array_begin(j);
+        ok = zorn_json_key(j, "grant") && zorn_json_array_begin(j);
         for (const char *g = e->grant; ok && *g;) {
             size_t n = strcspn(g, ",");
-            ok = al_json_string_n(j, g, n);
+            ok = zorn_json_string_n(j, g, n);
             g += n + (g[n] == ',');
         }
-        ok = ok && al_json_array_end(j);
+        ok = ok && zorn_json_array_end(j);
     }
     if (ok && e->source) ok = kv_str(j, "source", e->source);
     if (ok && e->error) ok = kv_str(j, "error", e->error);
-    if (ok && e->fault.present) ok = al_json_key(j, "fault") && al_host_fault_write(j, &e->fault);
-    return ok && kv_u64(j, "tick", al_host_tick_count(host)) && al_json_object_end(j);
+    if (ok && e->fault.present) ok = zorn_json_key(j, "fault") && zorn_host_fault_write(j, &e->fault);
+    return ok && kv_u64(j, "tick", zorn_host_tick_count(host)) && zorn_json_object_end(j);
 }
 
-static bool store_prepare_exec(void *user, al_host_t *host, const al_host_history_entry_t *e,
-                               al_json_t *record, al_host_error_t *err)
+static bool store_prepare_exec(void *user, zorn_host_t *host, const zorn_host_history_entry_t *e,
+                               zorn_json_t *record, zorn_host_error_t *err)
 {
     if (strnlen(e->source, MAX_RECORD + 1) <= MAX_RECORD) {
         if (!encode_entry(record, user, host, "exec", e))
             return failf(err, "E_OOM", "cannot encode the exec record");
-        if (al_json_size(record) <= MAX_RECORD) return true;
+        if (zorn_json_size(record) <= MAX_RECORD) return true;
     }
     failf(err, "E_STORE_WRITE", "the encoded exec record exceeds the %u-byte journal limit", (unsigned)MAX_RECORD);
-    al_host_error_u64(err, "max_record_bytes", MAX_RECORD);
+    zorn_host_error_u64(err, "max_record_bytes", MAX_RECORD);
     return false;
 }
 
-static void journal_entry(al_store_t *s, al_host_t *host, const char *type, const al_host_history_entry_t *e,
-                          al_host_error_t *publish)
+static void journal_entry(zorn_store_t *s, zorn_host_t *host, const char *type, const zorn_host_history_entry_t *e,
+                          zorn_host_error_t *publish)
 {
-    al_json_t j = {0};
+    zorn_json_t j = {0};
     bool ok = encode_entry(&j, s, host, type, e);
     if (ok) append_event(s, &j, publish);
     else if (publish) failf(publish, "E_OOM", "cannot encode the %s record", type);
-    al_json_destroy(&j);
+    zorn_json_destroy(&j);
 }
 
-static void store_on_event(void *user, al_host_t *host, const al_host_event_t *ev)
+static void store_on_event(void *user, zorn_host_t *host, const zorn_host_event_t *ev)
 {
-    al_store_t *s = user;
+    zorn_store_t *s = user;
     if (s->head == SIZE_MAX) return; /* nothing is journaled before the root commit */
-    if (ev->kind == AL_HOST_EV_HISTORY && ev->entry) {
-        const al_host_history_entry_t *e = ev->entry;
+    if (ev->kind == ZORN_HOST_EV_HISTORY && ev->entry) {
+        const zorn_host_history_entry_t *e = ev->entry;
         bool exec = strcmp(e->kind, "exec") == 0 && strcmp(e->status, "applied") == 0;
         bool attempt = strcmp(e->status, "rejected") == 0 || strcmp(e->status, "rolled_back") == 0;
         if (exec) {
             /* exec mutates the live state: a later patch needs a result anchor. */
-            al_host_mark_dirty(host);
+            zorn_host_mark_dirty(host);
             s->mutated = true;
         }
         /* Commits are written once, by the terminal participant; supersession is derived. */
         if (ev->journal_record) append_event(s, ev->journal_record, ev->publish);
         else if (exec || attempt) journal_entry(s, host, exec ? "exec" : "attempt", e, ev->publish);
-    } else if (ev->kind == AL_HOST_EV_STATUS && ev->status == AL_HOST_PARKED && ev->fault) {
+    } else if (ev->kind == ZORN_HOST_EV_STATUS && ev->status == ZORN_HOST_PARKED && ev->fault) {
         s->mutated = true;
-        al_json_t j = {0};
-        if (rec_begin(&j, s->next_seq, "fault", wall_ms()) && kv_u64(&j, "gen", al_host_generation(host)) &&
-            kv_u64(&j, "tick", al_host_tick_count(host)) && al_json_key(&j, "fault") &&
-            al_host_fault_write(&j, ev->fault) && al_json_object_end(&j))
+        zorn_json_t j = {0};
+        if (rec_begin(&j, s->next_seq, "fault", wall_ms()) && kv_u64(&j, "gen", zorn_host_generation(host)) &&
+            kv_u64(&j, "tick", zorn_host_tick_count(host)) && zorn_json_key(&j, "fault") &&
+            zorn_host_fault_write(&j, ev->fault) && zorn_json_object_end(&j))
             append_event(s, &j, NULL);
-        al_json_destroy(&j);
+        zorn_json_destroy(&j);
     }
 }
 
 /* ==== Methods =============================================================== */
 
-static void m_checkpoint(al_host_t *host, const al_host_req_t *req, al_host_reply_t *reply, void *user)
+static void m_checkpoint(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
 {
-    al_store_t *s = user;
+    zorn_store_t *s = user;
     if (!s) {
-        al_host_reply_error(reply, "E_NO_STORE", "the host was started without --store");
+        zorn_host_reply_error(reply, "E_NO_STORE", "the host was started without --store");
         return;
     }
-    al_host_error_t err;
-    al_host_error_init(&err);
+    zorn_host_error_t err;
+    zorn_host_error_init(&err);
     uint64_t seq = 0, bytes = 0;
-    if (!checkpoint_now(s, host, al_host_live_state(host), "request", &seq, &bytes, &err)) {
-        al_host_reply_host_error(reply, &err);
+    if (!checkpoint_now(s, host, zorn_host_live_state(host), "request", &seq, &bytes, &err)) {
+        zorn_host_reply_host_error(reply, &err);
         return;
     }
     /* Managed wire 3 never discloses the private file path (DESIGN.md §8.5.1). */
     char *path = req->wire == 3 ? NULL : ckpt_path(s, seq);
-    al_json_t *j = al_host_reply_result(reply);
+    zorn_json_t *j = zorn_host_reply_result(reply);
     (void)((req->wire == 3 || kv_str(j, "path", path)) && kv_u64(j, "bytes", bytes) &&
-           kv_u64(j, "tick", al_host_tick_count(host)));
+           kv_u64(j, "tick", zorn_host_tick_count(host)));
     free(path);
 }
 
-static bool write_commit_entry(al_json_t *j, const al_store_t *s, size_t i)
+static bool write_commit_entry(zorn_json_t *j, const zorn_store_t *s, size_t i)
 {
     const record_t *r = &s->recs[i];
     const record_t *p = r->has_parent ? commit_at(s, r->parent) : NULL;
     const record_t *t = r->has_target ? commit_at(s, r->target) : NULL;
-    bool rollback = is_rollback(r->transition), snapshot = r->transition == AL_HOST_TR_ROLLBACK_SNAPSHOT;
-    const char *kind = r->transition == AL_HOST_TR_START ? "start" : rollback ? "rollback" : "patch";
-    bool ok = al_json_object_begin(j) && kv_u64(j, "seq", r->seq) && kv_u64(j, "gen", r->gen) &&
+    bool rollback = is_rollback(r->transition), snapshot = r->transition == ZORN_HOST_TR_ROLLBACK_SNAPSHOT;
+    const char *kind = r->transition == ZORN_HOST_TR_START ? "start" : rollback ? "rollback" : "patch";
+    bool ok = zorn_json_object_begin(j) && kv_u64(j, "seq", r->seq) && kv_u64(j, "gen", r->gen) &&
               kv_str(j, "ir_hash", r->ir_hash) && kv_str(j, "state_type_hash", r->state_hash) &&
               kv_str(j, "kind", kind) && kv_opt_u64(j, "parent_gen", p != NULL, p ? p->gen : 0) &&
               kv_str(j, "status", i == s->head ? "active" : "superseded") && kv_i64(j, "timestamp", r->time_ms) &&
               kv_str(j, "note", r->note ? r->note : "");
     if (ok && rollback) ok = kv_str(j, "mode", snapshot ? "snapshot" : "code") && kv_u64(j, "target_gen", t ? t->gen : 0);
     if (ok && snapshot) ok = kv_u64(j, "discarded_ticks", r->discarded);
-    if (ok && r->transition != AL_HOST_TR_START)
+    if (ok && r->transition != ZORN_HOST_TR_START)
         ok = kv_u64(j, "probation_ticks", r->probation) && kv_bool(j, "migrated", r->migrated);
     bool added = false;
     for (uint32_t g = 0; ok && p && g < r->grant_count; g++) {
         bool had = false;
         for (uint32_t k = 0; k < p->grant_count && !had; k++) had = strcmp(r->grants[g], p->grants[k]) == 0;
         if (had) continue;
-        if (!added) ok = al_json_key(j, "grant") && al_json_array_begin(j);
+        if (!added) ok = zorn_json_key(j, "grant") && zorn_json_array_begin(j);
         added = true;
-        ok = ok && al_json_string(j, r->grants[g]);
+        ok = ok && zorn_json_string(j, r->grants[g]);
     }
-    if (ok && added) ok = al_json_array_end(j);
+    if (ok && added) ok = zorn_json_array_end(j);
     return ok && kv_u64(j, "commit_id", r->seq) && kv_opt_u64(j, "parent_commit", r->has_parent, r->parent) &&
-           kv_str(j, "artifact_id", r->artifact) && al_json_object_end(j);
+           kv_str(j, "artifact_id", r->artifact) && zorn_json_object_end(j);
 }
 
 /* An attempt or exec record, as the host writes history entries. */
-static bool write_event_entry(al_json_t *j, const record_t *r)
+static bool write_event_entry(zorn_json_t *j, const record_t *r)
 {
-    al_json_doc_t doc = {0};
-    if (!al_json_parse(&doc, r->line, strlen(r->line), NULL)) return false;
-    const al_json_value_t *o = al_json_root(&doc);
-    bool ok = al_json_object_begin(j);
-    for (const al_json_value_t *c = al_json_first(o); ok && c; c = al_json_next(o, c)) {
+    zorn_json_doc_t doc = {0};
+    if (!zorn_json_parse(&doc, r->line, strlen(r->line), NULL)) return false;
+    const zorn_json_value_t *o = zorn_json_root(&doc);
+    bool ok = zorn_json_object_begin(j);
+    for (const zorn_json_value_t *c = zorn_json_first(o); ok && c; c = zorn_json_next(o, c)) {
         size_t len = 0;
-        const char *key = al_json_get_key(&doc, c, &len);
+        const char *key = zorn_json_get_key(&doc, c, &len);
         if (!key || !strcmp(key, "type") || !strcmp(key, "tick")) continue;
-        ok = (strcmp(key, "time") == 0 ? al_json_key(j, "timestamp") : al_json_key_n(j, key, len)) &&
+        ok = (strcmp(key, "time") == 0 ? zorn_json_key(j, "timestamp") : zorn_json_key_n(j, key, len)) &&
              copy_json(j, &doc, c);
     }
-    al_json_doc_destroy(&doc);
-    return ok && al_json_object_end(j);
+    zorn_json_doc_destroy(&doc);
+    return ok && zorn_json_object_end(j);
 }
 
 /* Journal-backed history across restarts (DESIGN.md §8.2). */
-static void m_history(al_host_t *host, const al_host_req_t *req, al_host_reply_t *reply, void *user)
+static void m_history(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
 {
     (void)host;
     (void)req;
-    const al_store_t *s = user;
-    al_json_t *j = al_host_reply_result(reply);
-    bool ok = al_json_key(j, "entries") && al_json_array_begin(j);
+    const zorn_store_t *s = user;
+    zorn_json_t *j = zorn_host_reply_result(reply);
+    bool ok = zorn_json_key(j, "entries") && zorn_json_array_begin(j);
     for (size_t i = 0; ok && i < s->nrecs; i++) {
         const record_t *r = &s->recs[i];
         if (!is_history_record(r->type)) continue;
         ok = r->type == R_COMMIT ? write_commit_entry(j, s, i) : write_event_entry(j, r);
     }
-    (void)(ok && al_json_array_end(j));
+    (void)(ok && zorn_json_array_end(j));
 }
 
 /* ==== Attach, report, tick ================================================== */
 
-bool al_store_attach(al_store_t *s, al_host_t *host, al_host_error_t *err)
+bool zorn_store_attach(zorn_store_t *s, zorn_host_t *host, zorn_host_error_t *err)
 {
     s->host = host;
-    if (!al_host_register_method(host, "checkpoint", m_checkpoint, s) ||
-        !al_host_register_method(host, "history", m_history, s)) {
+    if (!zorn_host_register_method(host, "checkpoint", m_checkpoint, s) ||
+        !zorn_host_register_method(host, "history", m_history, s)) {
         failf(err, "E_OOM", "cannot register the store methods");
         goto failed;
     }
@@ -2279,7 +2279,7 @@ bool al_store_attach(al_store_t *s, al_host_t *host, al_host_error_t *err)
         /* Without --restore: a fresh anchor on the same commit before accepting work. */
         s->restart_anchor = false;
         uint64_t seq = 0;
-        if (!checkpoint_now(s, host, al_host_live_state(host), "restart", &seq, NULL, err)) goto failed;
+        if (!checkpoint_now(s, host, zorn_host_live_state(host), "restart", &seq, NULL, err)) goto failed;
         s->rep.has_anchor = true;
         s->rep.anchor_seq = seq;
         s->rep.anchor_commit = s->anchor_commit;
@@ -2289,83 +2289,83 @@ bool al_store_attach(al_store_t *s, al_host_t *host, al_host_error_t *err)
         s->rep.anchor_seq = s->rep.anchor_commit = s->recs[s->head].seq;
         s->rep.anchor_tick = s->recs[s->head].tick;
     }
-    s->rep.tick = al_host_tick_count(host);
-    s->rep.gen = al_host_generation(host);
+    s->rep.tick = zorn_host_tick_count(host);
+    s->rep.gen = zorn_host_generation(host);
     return true;
 
 failed:
     /* Failed startup is not an orderly shutdown of the reinitialized state. */
-    al_host_stop_service(host);
+    zorn_host_stop_service(host);
     return false;
 }
 
-bool al_store_report(const al_store_t *s, al_json_t *j)
+bool zorn_store_report(const zorn_store_t *s, zorn_json_t *j)
 {
     const record_t *h = s->head == SIZE_MAX ? NULL : &s->recs[s->head];
-    bool ok = al_json_key(j, "store") && al_json_object_begin(j) && kv_str(j, "dir", s->dir) &&
+    bool ok = zorn_json_key(j, "store") && zorn_json_object_begin(j) && kv_str(j, "dir", s->dir) &&
               kv_bool(j, "new", s->is_new) && kv_bool(j, "restored", s->rep.restored) &&
               kv_bool(j, "reinitialized", s->rep.reinitialized) && kv_opt_u64(j, "commit_id", h != NULL, h ? h->seq : 0) &&
-              kv_u64(j, "gen", s->rep.gen) && kv_u64(j, "tick", s->rep.tick) && al_json_key(j, "checkpoint");
+              kv_u64(j, "gen", s->rep.gen) && kv_u64(j, "tick", s->rep.tick) && zorn_json_key(j, "checkpoint");
     if (ok && s->rep.has_anchor) {
         char *path = ckpt_path(s, s->rep.anchor_seq);
-        ok = al_json_object_begin(j) && kv_u64(j, "seq", s->rep.anchor_seq) && kv_str(j, "path", path) &&
+        ok = zorn_json_object_begin(j) && kv_u64(j, "seq", s->rep.anchor_seq) && kv_str(j, "path", path) &&
              kv_u64(j, "commit_id", s->rep.anchor_commit) && kv_u64(j, "tick", s->rep.anchor_tick) &&
-             al_json_object_end(j);
+             zorn_json_object_end(j);
         free(path);
     } else if (ok) {
-        ok = al_json_null(j);
+        ok = zorn_json_null(j);
     }
-    ok = ok && al_json_key(j, "replayed") && al_json_array_begin(j);
-    for (size_t i = 0; ok && i < s->rep.nreplayed; i++) ok = al_json_u64(j, s->rep.replayed[i]);
-    ok = ok && al_json_array_end(j) && al_json_key(j, "skipped_exec") && al_json_array_begin(j);
+    ok = ok && zorn_json_key(j, "replayed") && zorn_json_array_begin(j);
+    for (size_t i = 0; ok && i < s->rep.nreplayed; i++) ok = zorn_json_u64(j, s->rep.replayed[i]);
+    ok = ok && zorn_json_array_end(j) && zorn_json_key(j, "skipped_exec") && zorn_json_array_begin(j);
     for (size_t i = 0; ok && i < s->rep.nskipped; i++) {
         const record_t *r = &s->recs[s->rep.skipped_exec[i]];
-        ok = al_json_object_begin(j) && kv_u64(j, "seq", r->seq) && kv_opt_u64(j, "gen", r->has_gen, r->gen) &&
+        ok = zorn_json_object_begin(j) && kv_u64(j, "seq", r->seq) && kv_opt_u64(j, "gen", r->has_gen, r->gen) &&
              kv_u64(j, "tick", r->tick);
-        al_json_doc_t doc = {0};
-        if (ok && al_json_parse(&doc, r->line, strlen(r->line), NULL)) {
-            const al_json_value_t *src = al_json_get(&doc, al_json_root(&doc), "source");
-            if (src) ok = al_json_key(j, "source") && copy_json(j, &doc, src);
-            const al_json_value_t *truncated = al_json_get(&doc, al_json_root(&doc), "source_truncated");
-            if (ok && truncated) ok = al_json_key(j, "source_truncated") && copy_json(j, &doc, truncated);
-            al_json_doc_destroy(&doc);
+        zorn_json_doc_t doc = {0};
+        if (ok && zorn_json_parse(&doc, r->line, strlen(r->line), NULL)) {
+            const zorn_json_value_t *src = zorn_json_get(&doc, zorn_json_root(&doc), "source");
+            if (src) ok = zorn_json_key(j, "source") && copy_json(j, &doc, src);
+            const zorn_json_value_t *truncated = zorn_json_get(&doc, zorn_json_root(&doc), "source_truncated");
+            if (ok && truncated) ok = zorn_json_key(j, "source_truncated") && copy_json(j, &doc, truncated);
+            zorn_json_doc_destroy(&doc);
         }
-        ok = ok && al_json_object_end(j);
+        ok = ok && zorn_json_object_end(j);
     }
-    ok = ok && al_json_array_end(j) && kv_u64(j, "skipped_ticks", s->rep.skipped_ticks) &&
-         al_json_key(j, "warnings") && al_json_array_begin(j);
+    ok = ok && zorn_json_array_end(j) && kv_u64(j, "skipped_ticks", s->rep.skipped_ticks) &&
+         zorn_json_key(j, "warnings") && zorn_json_array_begin(j);
     for (size_t i = 0; ok && i < s->rep.nwarnings; i++) {
         const warning_t *w = &s->rep.warnings[i];
-        ok = al_json_object_begin(j) && kv_str(j, "kind", w->kind) && (!w->code || kv_str(j, "code", w->code)) &&
-             (!w->seq || kv_u64(j, "seq", w->seq)) && kv_str(j, "message", w->message) && al_json_object_end(j);
+        ok = zorn_json_object_begin(j) && kv_str(j, "kind", w->kind) && (!w->code || kv_str(j, "code", w->code)) &&
+             (!w->seq || kv_u64(j, "seq", w->seq)) && kv_str(j, "message", w->message) && zorn_json_object_end(j);
     }
-    return ok && al_json_array_end(j) && al_json_object_end(j);
+    return ok && zorn_json_array_end(j) && zorn_json_object_end(j);
 }
 
-static void store_after_step(void *user, al_host_t *host, al_host_error_t *error)
+static void store_after_step(void *user, zorn_host_t *host, zorn_host_error_t *error)
 {
-    al_store_t *s = user;
-    uint64_t tick = al_host_tick_count(host);
+    zorn_store_t *s = user;
+    uint64_t tick = zorn_host_tick_count(host);
     if (tick == s->anchor_tick || (tick > s->anchor_tick && tick - s->anchor_tick < s->checkpoint_every)) return;
-    al_host_error_t warning;
-    al_host_error_t *err = error ? error : &warning;
-    al_host_error_init(err);
-    if (!checkpoint_now(s, host, al_host_live_state(host), "periodic", NULL, NULL, err) && !error)
+    zorn_host_error_t warning;
+    zorn_host_error_t *err = error ? error : &warning;
+    zorn_host_error_init(err);
+    if (!checkpoint_now(s, host, zorn_host_live_state(host), "periodic", NULL, NULL, err) && !error)
         warn_stderr("periodic checkpoint", err);
 }
 
-/* ==== The agentlang-host extension ========================================== */
+/* ==== The zorn-host extension ========================================== */
 
 static struct {
     bool on, restore, every_set;
     const char *dir, *cell;
     uint64_t every;
 } ext_opts;
-static al_store_t *ext_store;
+static zorn_store_t *ext_store;
 
 static void ext_close(void)
 {
-    al_store_close(ext_store);
+    zorn_store_close(ext_store);
     ext_store = NULL;
 }
 
@@ -2415,7 +2415,7 @@ static int ext_parse_flag(const char *flag, const char *value)
     return 0;
 }
 
-static bool ext_pre_create(al_host_config_t *cfg, al_host_error_t *err)
+static bool ext_pre_create(zorn_host_config_t *cfg, zorn_host_error_t *err)
 {
     if (!ext_opts.on) {
         if (ext_opts.restore || ext_opts.every_set || ext_opts.cell)
@@ -2423,33 +2423,33 @@ static bool ext_pre_create(al_host_config_t *cfg, al_host_error_t *err)
                          ext_opts.restore ? "--restore" : ext_opts.every_set ? "--checkpoint-every" : "--expect-cell");
         return true;
     }
-    al_store_options_t o = {.dir = ext_opts.dir, .cell = ext_opts.cell, .restore = ext_opts.restore,
+    zorn_store_options_t o = {.dir = ext_opts.dir, .cell = ext_opts.cell, .restore = ext_opts.restore,
                             .checkpoint_every = ext_opts.every};
-    if (!o.dir && !o.cell && !cfg->so_path) return true; /* agentlang-host reports the missing cell */
-    if (!(ext_store = al_store_open(&o, cfg, err))) return false;
+    if (!o.dir && !o.cell && !cfg->so_path) return true; /* zorn-host reports the missing cell */
+    if (!(ext_store = zorn_store_open(&o, cfg, err))) return false;
     atexit(ext_close);
     return true;
 }
 
-static bool ext_post_create(al_host_t *host, al_host_error_t *err)
+static bool ext_post_create(zorn_host_t *host, zorn_host_error_t *err)
 {
-    if (ext_store) return al_store_attach(ext_store, host, err);
+    if (ext_store) return zorn_store_attach(ext_store, host, err);
     /* Without a store the method exists and refuses (DESIGN.md §8.2). */
-    if (!al_host_register_method(host, "checkpoint", m_checkpoint, NULL))
+    if (!zorn_host_register_method(host, "checkpoint", m_checkpoint, NULL))
         return failf(err, "E_OOM", "cannot register the checkpoint method");
     return true;
 }
 
-al_store_t *al_store_ext_instance(void) { return ext_store; }
+zorn_store_t *zorn_store_ext_instance(void) { return ext_store; }
 
-const char *al_store_ext_dir(void) { return ext_opts.on ? ext_opts.dir : NULL; }
+const char *zorn_store_ext_dir(void) { return ext_opts.on ? ext_opts.dir : NULL; }
 
-static bool ext_ready(al_json_t *ready)
+static bool ext_ready(zorn_json_t *ready)
 {
-    return !ext_store || al_store_report(ext_store, ready);
+    return !ext_store || zorn_store_report(ext_store, ready);
 }
 
-const al_host_ext_t al_ext_store = {
+const zorn_host_ext_t zorn_ext_store = {
     .name = "store",
     .usage = "--store[=DIR] or --store DIR (the cell's store directory), --restore, --checkpoint-every N "
              "(a non-negative integer) and --expect-cell NAME (the stored cell's name, instead of a cell .so); "

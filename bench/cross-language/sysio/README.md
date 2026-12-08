@@ -1,6 +1,6 @@
 # Process, pipe, poll fan-in and Unix RPC benchmark
 
-`../sysio_bench.py` measures four Linux systems primitives in agentlang, C,
+`../sysio_bench.py` measures four Linux systems primitives in Zorn, C,
 Rust, Go, Java, and Python:
 
 | Workload | What is timed | Tiers |
@@ -39,7 +39,7 @@ median, minimum and maximum of the timed rounds, and the throughput at the media
   driver compares every echoed byte with what it sent and the server's echoed
   byte counter with the exact expected total.
 - **Descriptors and processes.** The harness records the open descriptors of
-  every implementation process (and of the agentlang host and its process broker)
+  every implementation process (and of the Zorn host and its process broker)
   when it reports ready. After the work it requires the same descriptors again,
   allowing only an epoll or eventfd instance that a language runtime opens once
   (Go's netpoller starts on the first pipe); those are listed under `runtime_fds`.
@@ -49,16 +49,16 @@ median, minimum and maximum of the timed rounds, and the throughput at the media
 - **RPC replies.** The driver checks that each reply is a single JSON object with the
   request's `id`, `"ok":true` and a `pid` (ping) or `value` (state) member. Before
   the load, the harness compares each server's `ping` result fields and its whole
-  `state` result with the agentlang host.
+  `state` result with the Zorn host.
 
 ## Implementations
 
-agentlang runs `sysio.al` as a cell in the production `agentlang-host` with
+Zorn runs `sysio.zorn` as a cell in the production `zorn-host` with
 `--grant args,clock,poll,process,tcp`. The process modes use
-`runtime/tools/agentlang_process`, the broker of DESIGN.md §10.6.22. The broker
+`runtime/tools/zorn_process`, the broker of DESIGN.md §10.6.22. The broker
 gives each child an empty environment and three pipes. The cell has no readiness
 notification for a child, so while one is in flight every step requests the next
-step at once with `al_poll_wait(0)`. That busy loop shares the pinned CPU with the
+step at once with `zorn_poll_wait(0)`. That busy loop shares the pinned CPU with the
 children and the broker. The broker serves at most 16 children. A start can fail
 before it reaches the broker, or the broker can refuse it with `-EBUSY`, which can
 also arrive as `-ECONNRESET` or as a closed connection (`-EPIPE`). The cell starts
@@ -66,11 +66,11 @@ such a child again and counts it in `broker_retries.busy_retries` or
 `broker_retries.start_retries`. A pipe round whose broker connection closes without
 the exit status, even after a complete and verified stream, is started again with a
 fresh clock and counted in `broker_retries.pipe_restarts`. The fan-in cell waits in
-`al_poll_wait` on one-shot TCP watches. It handles at most 255 connections: a cell
+`zorn_poll_wait` on one-shot TCP watches. It handles at most 255 connections: a cell
 has 256 resource slots and the listener holds one (DESIGN.md §10.6.10). The
 256-connection tier is therefore reported as `unsupported`. For RPC, the host's own
 Unix control socket (DESIGN.md §8.2) answers. Its RPC thread answers `ping`; the cell
-thread answers `state` while the cell waits in `al_poll_wait`.
+thread answers `state` while the cell waits in `zorn_poll_wait`.
 
 The comparison programs are `sysio.c` (C, GCC `-O2`), `sysio.rs` (Rust,
 `rustc -C opt-level=3`, standard library only), `sysio.go` (Go), `SysIo.java`
@@ -135,7 +135,7 @@ connection's order:
 
 ```text
 {"v":1,"id":ID,"ok":true,"result":{"pid":PID,"cell_name":"sysio","status":"running","step_running_ms":0,"queued":0}}
-{"v":1,"id":ID,"ok":true,"result":{"type":"u8","type_hash":"72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe","value":4,"truncated":false}}
+{"v":1,"id":ID,"ok":true,"result":{"type":"u8","type_hash":"edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2","value":4,"truncated":false}}
 ```
 
 The first answers `"method":"ping"`. The second answers `"method":"state"` with
@@ -151,12 +151,12 @@ connection, and Java a thread per connection.
 ## Limits of the comparison
 
 The pinned CPU is shared by the load driver, the server, children and the
-agentlang broker, so the figures include that competition and are not multi-core
+Zorn broker, so the figures include that competition and are not multi-core
 scaling numbers. The CPU is pinned, not isolated. Background load on the host
 moves these short system-call-bound timings; the report records the load average
-at the start and end. agentlang's process modes go through the broker, so the
+at the start and end. Zorn's process modes go through the broker, so the
 broker's extra process per child, its Unix socket and descriptor passing are part
-of the measured cost; the comparison programs fork and exec directly. agentlang's
+of the measured cost; the comparison programs fork and exec directly. Zorn's
 RPC server is the host control plane; the comparison servers implement the same
 two replies.
 
@@ -170,7 +170,7 @@ once, in the order shown in the JSON, so the table is one sample per tier: media
 rounds after one warmup round for spawn and pipes, and 100,000 fan-in messages or
 20,000 requests after warmup for fan-in and RPC.
 
-| Tier | agentlang | C | Rust | Go | Java | Python |
+| Tier | Zorn | C | Rust | Go | Java | Python |
 |---|---:|---:|---:|---:|---:|---:|
 | spawn, 1 in flight (children/s) | 279 | 1,023 | 967 | 730 | 255 | 623 |
 | spawn, 8 in flight | 364 | 1,104 | 923 | 838 | 297 | 687 |
@@ -192,18 +192,18 @@ rounds after one warmup round for spawn and pipes, and 100,000 fan-in messages o
 Every round passed the exit-status, byte-count and checksum oracles, and every
 tier passed the descriptor, child-process and session checks. Only Go's netpoller
 appears under `runtime_fds` (one epoll and one eventfd, in the process modes). In
-the agentlang spawn tiers the broker refused 85, 9 and 2 of the 6,000 starts at
+the Zorn spawn tiers the broker refused 85, 9 and 2 of the 6,000 starts at
 1, 8 and 16 in flight. One 8 MiB `pipe-read` round was started again after the
 broker closed its connection without an exit status. Those refusals and the lost
 status are tracked in `tk-98f75a`.
 
 Reading the results:
 
-- agentlang's spawn rate is its broker path plus a cell that steps continuously
+- Zorn's spawn rate is its broker path plus a cell that steps continuously
   while children are pending, on the same CPU as the children.
 - Pipe throughput includes checksumming every received byte in the receiving
   language. CPython's per-byte checksum dominates its `pipe-read`.
 - At 256 connections the poll-based servers (C, Rust, Python) rescan every
   descriptor on each wakeup, and every server shares the CPU with the epoll driver.
-- The agentlang `state` row crosses from the host's RPC thread to the cell thread
+- The Zorn `state` row crosses from the host's RPC thread to the cell thread
   and back for every request; `ping` stays on the RPC thread.

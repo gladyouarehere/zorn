@@ -1,0 +1,9 @@
+u8	edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2	{"kind":"primitive","name":"u8","zorn":"type/v1"}
+u32	314fd345e20390417be8e9cbca0f33466c67500cdca99de5926a6aef799a54ae	{"kind":"primitive","name":"u32","zorn":"type/v1"}
+Flag	7046cfa208f2e1c5fb5ba6a6b66c3fab0d95fb82c68fb031159ff4aece81c35d	{"kind":"enum","name":"Flag","variants":["On","Off"],"zorn":"type/v1"}
+Handle<Node>	07b0e3f3b3e1f6d9f7b0138d0018d228d892fa086bdccd857f0c414e7540f994	{"elem":"Node","kind":"handle","zorn":"type/v1"}
+Option<Handle<Node>>	60e8a331e44667e399f52af182e5ed43e6d882112de940353d56d443546a3ff0	{"elem":"07b0e3f3b3e1f6d9f7b0138d0018d228d892fa086bdccd857f0c414e7540f994","kind":"option","zorn":"type/v1"}
+Node	0ec835ba8e811baf8d67aceb9a73bd7b3db7aeca618d9ee83314607a6ef902cd	{"align":4,"copy":true,"fields":[{"name":"tag","offset":0,"type_hash":"edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"},{"name":"next","offset":4,"type_hash":"60e8a331e44667e399f52af182e5ed43e6d882112de940353d56d443546a3ff0"}],"kind":"struct","name":"Node","size":16,"zorn":"type/v1"}
+[Node; 2]	2e6b8f5d46b5df87cfc3e9501e21bb3909eb999a95b514fdaacc8e63d5557088	{"count":2,"elem":"0ec835ba8e811baf8d67aceb9a73bd7b3db7aeca618d9ee83314607a6ef902cd","kind":"array","zorn":"type/v1"}
+Arena<Node>	7fa4f6063b0201ecfb60e459e22f5a6313d5a2c66b74ef37033a29f9e4b18069	{"elem":"0ec835ba8e811baf8d67aceb9a73bd7b3db7aeca618d9ee83314607a6ef902cd","kind":"arena","zorn":"type/v1"}
+Reply	f5793e43eabdca49a4dfd04033149cdd5d4ea565379a27f31411969bd6adb09c	{"align":4,"copy":true,"kind":"payload_enum","name":"Reply","payload_offset":4,"size":8,"variants":[{"name":"Ok","payload":"314fd345e20390417be8e9cbca0f33466c67500cdca99de5926a6aef799a54ae"},{"name":"Empty","payload":null}],"zorn":"type/v1"}

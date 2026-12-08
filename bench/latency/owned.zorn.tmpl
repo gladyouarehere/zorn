@@ -1,0 +1,78 @@
+// A mixed, pointer-free live state. The size parameters count logical payload bytes,
+// not spare capacity in the backing allocations.
+import textmap;
+
+struct P { a: u64, b: u64, c: u64, d: u64 }
+
+struct Chunk {
+    raw: Bytes,
+    label: String,
+    lines: Seq<String>,
+    values: Seq<u64>,
+}
+
+enum Message { Text(String), Empty }
+
+struct S {
+    tick: u64,
+    last_ns: u64,
+    max_gap_ns: u64,
+    chunk: Chunk,
+    message: Message,
+    counts: textmap::Map,
+    ps: Arena<P>,
+}
+
+cell bstate {
+    state: S;
+    caps: [clock];
+    invariant: bytes_len(in state.chunk.raw) == {{RAW}};
+    invariant: bytes_get(in state.chunk.raw, 0) == 0u8;
+    invariant: bytes_get(in state.chunk.raw, {{RAW_LAST}}) == {{LAST_BYTE}}u8;
+    invariant: seq_len(in state.chunk.values) == {{VALUES}};
+    invariant: state.chunk.values[0] == 0;
+    invariant: state.chunk.values[{{VALUES_LAST}}] == {{VALUES_LAST}};
+    invariant: seq_len(in state.chunk.lines) == 3;
+    invariant: textmap::len(in state.counts) == 3;
+    invariant: arena_len(in state.ps) == {{N}};
+}
+
+extern "C" fn zorn_clock_now_ns() caps [clock] -> u64;
+
+fn make_ps() -> Arena<P> {
+    let mut ps: Arena<P> = arena_new();
+    for i in 0u64..{{N}}u64 {
+        arena_alloc(inout ps, P { a: i, b: i, c: i, d: i });
+    }
+    return move ps;
+}
+
+fn bstate.init() -> S {
+    let mut raw = bytes_new();
+    for i in 0u64..{{RAW}}u64 { bytes_push(inout raw, truncate<u8>(i)); }
+    let mut values: Seq<u64> = seq_new();
+    for i in 0u64..{{VALUES}}u64 { seq_push(inout values, i); }
+    let mut lines: Seq<String> = seq_new();
+    seq_push(inout lines, string_from("alpha"));
+    seq_push(inout lines, string_from("Grüße"));
+    seq_push(inout lines, string_from("🌍"));
+    let mut counts = textmap::new();
+    assert textmap::insert(inout counts, textmap::Entry { key: string_from("alpha"), value: 11 });
+    assert textmap::insert(inout counts, textmap::Entry { key: string_from("Grüße"), value: 22 });
+    assert textmap::insert(inout counts, textmap::Entry { key: string_from("🌍"), value: 33 });
+    return S {
+        tick: 0, last_ns: 0, max_gap_ns: 0,
+        chunk: Chunk { raw: move raw, label: string_from("owned state ✓"), lines: move lines, values: move values },
+        message: Message::Text(string_from("live payload")), counts: move counts, ps: make_ps(),
+    };
+}
+
+fn bstate.step(inout s: S, dt: f64) caps [clock] -> void {
+    let now = zorn_clock_now_ns();
+    if s.last_ns != 0 && now > s.last_ns {
+        let gap = now - s.last_ns;
+        if gap > s.max_gap_ns { s.max_gap_ns = gap; }
+    }
+    s.last_ns = now;
+    s.tick = s.tick + 1;
+}

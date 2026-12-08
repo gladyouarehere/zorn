@@ -1,0 +1,45 @@
+struct SoundStream { unused: u8 }
+
+extern "C" fn zorn_sound_open() caps [sound] -> Handle<SoundStream>;
+extern "C" fn zorn_sound_write(h: Handle<SoundStream>, in pcm: Bytes, start: usize, count: usize) caps [sound] -> i64;
+extern "C" fn zorn_sound_close(h: Handle<SoundStream>) caps [sound] -> bool;
+
+struct ToneState {
+    stream: Handle<SoundStream>,
+    pcm: Bytes,
+    chunks: u32,
+    closed: bool,
+    error: i64,
+}
+
+cell tone {
+    state: ToneState;
+    caps: [sound];
+}
+
+fn tone.init() caps [sound] -> ToneState {
+    let mut pcm = bytes_new();
+    for i in 0usize..1024usize {
+        let mut high: u8 = 8;
+        if i % 109usize >= 54usize { high = 248; }
+        bytes_push(inout pcm, 0);
+        bytes_push(inout pcm, high);
+        bytes_push(inout pcm, 0);
+        bytes_push(inout pcm, high);
+    }
+    return ToneState { stream: zorn_sound_open(), pcm: move pcm, chunks: 0, closed: false, error: 0 };
+}
+
+fn tone.step(inout s: ToneState, dt: f64) caps [sound] -> void {
+    if s.chunks < 10 {
+        let result = zorn_sound_write(s.stream, in s.pcm, 0usize, 4096usize);
+        if result == 4096 { s.chunks += 1; }
+        else if result != -11 { s.error = result; }
+    } else if !s.closed {
+        s.closed = zorn_sound_close(s.stream);
+    }
+}
+
+fn tone.destroy(inout s: ToneState) caps [sound] -> void {
+    if !s.closed { zorn_sound_close(s.stream); }
+}

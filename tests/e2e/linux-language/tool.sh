@@ -5,11 +5,11 @@
 [ "$(uname -s)" = Linux ] || e2e_skip 'word-count requires Linux'
 e2e_init
 root=$(cd "$E2E_LIB/../../.." && pwd)
-case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
-rt=${AGENTLANG_HOST:-$root/runtime/build/agentlang-host}
+case $ZORN in /*) ;; *) ZORN=$root/$ZORN ;; esac
+rt=${ZORN_HOST:-$root/runtime/build/zorn-host}
 case $rt in /*) ;; *) rt=$root/$rt ;; esac
 prefix=$E2E_TMP/install
-(cd "$root" && AL_CLI="$AGENTLANG" AL_RUNTIME="$(dirname "$rt")" sh packaging/linux/install.sh install "$prefix") || e2e_fail 'install toolchain'
+(cd "$root" && ZORN_CLI="$ZORN" ZORN_RUNTIME="$(dirname "$rt")" sh packaging/linux/install.sh install "$prefix") || e2e_fail 'install toolchain'
 ln -s "$E2E_TMP/unrelated" "$prefix/bin/word-count" || e2e_fail 'create existing link'
 if sh "$root/examples/word-count/install.sh" "$prefix" >"$E2E_TMP/refused.out" 2>&1; then
     e2e_fail 'installer accepted existing link'
@@ -29,7 +29,7 @@ import sys
 program, tmp = sys.argv[1:]
 root = Path(tmp)
 env = dict(os.environ)
-env.pop('AGENTLANG_FILES_ROOT', None)
+env.pop('ZORN_FILES_ROOT', None)
 
 def expected(text):
     counts = Counter(text.split())
@@ -38,7 +38,7 @@ def expected(text):
 def run(cwd, args=(), data=None, files_root=None):
     settings = dict(env)
     if files_root is not None:
-        settings['AGENTLANG_FILES_ROOT'] = str(files_root)
+        settings['ZORN_FILES_ROOT'] = str(files_root)
     return subprocess.run([program, *args], cwd=cwd, env=settings, input=data,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
 
@@ -117,7 +117,7 @@ for stream, args, status, message in (
         assert os.write(write_fd, padding) == len(padding)
         streams = dict(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         streams[stream] = writer
-        settings = dict(env, AGENTLANG_FILES_ROOT=str(work))
+        settings = dict(env, ZORN_FILES_ROOT=str(work))
         with subprocess.Popen([program, *args], cwd=work, env=settings,
                               stdin=subprocess.DEVNULL, **streams) as process:
             writer.close()

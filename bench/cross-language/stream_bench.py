@@ -42,28 +42,28 @@ def capture(args, *, env=None):
 
 
 def build(path):
-    cli = os.environ.get('AGENTLANG')
+    cli = os.environ.get('ZORN')
     if not cli:
-        raise RuntimeError('use bench/docker/run.sh to build agentlang and the language adapters')
+        raise RuntimeError('use bench/docker/run.sh to build zorn and the language adapters')
     builds = []
 
     def recorded(args):
-        return [str(arg).replace(cli, '$AGENTLANG').replace(str(path), '$BUILD').replace(str(ROOT), '$REPO')
+        return [str(arg).replace(cli, '$ZORN').replace(str(path), '$BUILD').replace(str(ROOT), '$REPO')
                 for arg in args]
 
     def compile(*args, env=None):
         builds.append(recorded(args))
         capture(args, env=env)
 
-    bundle = path / 'stream.albundle'
+    bundle = path / 'stream.zornbundle'
     host = path / 'stream-host'
     runtime = ROOT / 'runtime'
-    compile(cli, '--json', 'build', SRC / 'stream.alproj', '-o', bundle)
+    compile(cli, '--json', 'build', SRC / 'stream.zornproj', '-o', bundle)
     manifest = json.loads((bundle / 'manifest.json').read_text())
     compile('gcc', '-std=c17', *WARNINGS, '-I', runtime / 'include', '-I', ROOT / 'bench/ref',
             SRC / 'agent_host.c', *(runtime / 'src' / (name + '.c') for name in RUNTIME),
             ROOT / 'providers/event/event.c', '-pthread', '-ldl', '-lm', '-o', host)
-    commands = {'agentlang': [host, bundle / manifest['binary']]}
+    commands = {'zorn': [host, bundle / manifest['binary']]}
     for compiler in ('gcc', 'clang'):
         target = path / f'c-{compiler}'
         compile(compiler, '-std=c17', *WARNINGS, *(SRC / name for name in ('main.c', 'words.c', 'http.c')),
@@ -92,7 +92,7 @@ def build(path):
     return commands, {
         'build_commands': builds, 'go_build_environment': go_options,
         'run_commands': {label: recorded(cmd) for label, cmd in commands.items()},
-        'agentlang_bundle': {key: manifest[key] for key in ('ir_hash', 'bundle_hash', 'compiler_version', 'build')},
+        'zorn_bundle': {key: manifest[key] for key in ('ir_hash', 'bundle_hash', 'compiler_version', 'build')},
     }
 
 
@@ -254,7 +254,7 @@ def main():
               HERE / 'word_count/utf8.h']
     for library in ('http', 'textmap'):
         paths.extend(sorted(p for p in (ROOT / 'stdlib' / library).iterdir()
-                            if p.suffix in ('.alproj', '.al')))
+                            if p.suffix in ('.zornproj', '.zorn')))
     report = {
         'revision': capture(['git', 'rev-parse', 'HEAD']),
         'worktree_dirty': bool(capture(['git', '--no-optional-locks', 'status', '--porcelain'])),

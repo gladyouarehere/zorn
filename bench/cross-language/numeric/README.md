@@ -1,6 +1,6 @@
 # Dense numeric and software graphics benchmarks
 
-This suite compares agentlang built with GCC and Clang, C, C++, Rust, Go, Zig,
+This suite compares Zorn built with GCC and Clang, C, C++, Rust, Go, Zig,
 Java, Node.js and Python. It measures four scalar, single-threaded workloads:
 
 * f64 GEMM at 64, 128, 256 and 512 square, with row-major matrices and the
@@ -33,7 +33,7 @@ measurements, not established Java or V8 steady-state comparisons.
 ## Validation and timing
 
 Inputs and memory are prepared before the clock. Only the complete kernel is
-timed; agentlang also includes guarded cell dispatch. Results are written and
+timed; Zorn also includes guarded cell dispatch. Results are written and
 checked afterward for every run. GEMM compares **every element** with an exact
 integer dot-product oracle and reports Frobenius and error norms. The FFT
 checks Parseval energy and seven independently computed direct DFT bins with
@@ -44,7 +44,7 @@ and prove that changed bytes are rejected. The small test sizes (16/64 GEMM,
 64 FFT and 32×32 frames) also exercise every port in the container suite.
 
 The C and C++ baselines compile the same scalar source at `-O2` with
-`-ffp-contract=off`. Agentlang's generated C uses that flag as recorded in
+`-ffp-contract=off`. Zorn's generated C uses that flag as recorded in
 its manifests. Rust disables FMA and passes LLVM's `--fp-contract=off`;
 Zig uses strict float mode and a baseline CPU; Go explicitly rounds products
 and uses `GOAMD64=v1`. Java, Node.js and Python use their normal IEEE-754
@@ -61,7 +61,7 @@ part `((17*i) % 251 - 125) / 128` and imaginary part
 triangle vertices, color rules, and complete digest values are in the
 independent `oracle.py` and `bench.py`.
 
-Agentlang uses checked `Seq` indexing and safepoints while native baselines use
+Zorn uses checked `Seq` indexing and safepoints while native baselines use
 contiguous arrays. The measurements expose their combined effects; they do not
 by themselves attribute a slowdown to a particular check or prove that a
 compiler did or did not vectorize. No disk I/O or result hashing is timed.

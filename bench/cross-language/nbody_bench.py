@@ -29,7 +29,7 @@ ENERGIES = {
 TOLERANCE = 1e-12
 COMPILERS = ("gcc", "clang")
 TOOLS = (*COMPILERS, "rustc", "zig", "go", "java", "javac", "node")
-PORT_FILES = ("nbody.al", "nbody_ref.c", "nbody.rs", "nbody.zig", "NBodyJava.java", "nbody.js", "nbody_bench.py",
+PORT_FILES = ("nbody.zorn", "nbody_ref.c", "nbody.rs", "nbody.zig", "NBodyJava.java", "nbody.js", "nbody_bench.py",
               "go_bench.py", "storage_rss.c", *go_bench.SOURCES)
 
 
@@ -82,12 +82,12 @@ def build(out, upstream, cli):
     native, managed, bundles = {}, {}, {}
     adapter = HERE / "nbody_ref.c"
     for cc in COMPILERS:
-        bundle = out / f"nbody-{cc}.albundle"
-        common.output(cli, "--json", "build", HERE / "nbody.al", "-o", bundle,
+        bundle = out / f"nbody-{cc}.zornbundle"
+        common.output(cli, "--json", "build", HERE / "nbody.zorn", "-o", bundle,
                       env={**os.environ, "CC": cc})
         manifest = json.loads((bundle / "manifest.json").read_text())
         bundles[cc] = {key: manifest[key] for key in ("ir_hash", "bundle_hash", "compiler_version", "build")}
-        native[f"agentlang ({cc})"] = [host, "step", bundle / manifest["binary"]]
+        native[f"zorn ({cc})"] = [host, "step", bundle / manifest["binary"]]
 
         so = out / f"nbody-{cc}.so"
         common.output(cc, *common.C_FLAGS[2], "-I", include, adapter, "-o", so, "-lm")
@@ -151,8 +151,8 @@ def measure(command, native, steps, expected, warmup, samples, go_launcher=None)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path, help="pinned Are We Fast Yet? checkout")
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get(
-        "AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get(
+        "ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--rounds", type=int, default=2, help="fresh processes per implementation and size")
     parser.add_argument("--warmup", type=int, default=3, help="untimed integrations after validation")
@@ -185,10 +185,10 @@ def main():
         "tolerance": TOLERANCE,
         "cases": {},
     }
-    with tempfile.TemporaryDirectory(prefix="al-nbody-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zorn-nbody-") as temporary:
         os.sched_setaffinity(0, {args.cpu})
         out = Path(temporary)
-        native, managed, report["bundles"], report["go"] = build(out, upstream, args.agentlang.resolve())
+        native, managed, report["bundles"], report["go"] = build(out, upstream, args.zorn.resolve())
         versions["go"] = report["go"]["version"]
         report["conditions_before"] = common.conditions(args.cpu)
         commands = {**native, **managed}

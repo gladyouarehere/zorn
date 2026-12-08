@@ -1,11 +1,11 @@
-# `al-bench-latency`: patch latency, pause, eval and checkpoint
+# `zorn-bench-latency`: patch latency, pause, eval and checkpoint
 
 For mixed owned states and comparisons with process restart, JVM HotSwap and BEAM code loading,
 see [OWNED.md](OWNED.md).
 
 Ticket tk-fe5ae0, items 4, 5 and the `eval`/checkpoint half of item 6. A standalone Cargo package
 (its own `[workspace]`, not a member of `compiler/`) that links the compiler crates in process and
-drives real `agentlang-host` processes over their socket.
+drives real `zorn-host` processes over their socket.
 
 ## Build and run
 
@@ -13,30 +13,30 @@ drives real `agentlang-host` processes over their socket.
 # Always build into the ignored compiler target directory (never bench/latency/target/).
 CARGO_TARGET_DIR="$REPO/compiler/target" cargo build --offline --release \
     --manifest-path "$REPO/bench/latency/Cargo.toml"
-make -C "$REPO/runtime" all                      # agentlang-host
-"$REPO/compiler/target/release/al-bench-latency" [--quick] [--runs N] \
-    [--agentlang PATH] [--host PATH] [--store-dir DIR]
+make -C "$REPO/runtime" all                      # zorn-host
+"$REPO/compiler/target/release/zorn-bench-latency" [--quick] [--runs N] \
+    [--zorn PATH] [--host PATH] [--store-dir DIR]
 ```
 
 - `--runs N` (default 30): samples per patch-latency row, `eval` and checkpoint row (100 MiB
   checkpoint rows are capped at 10 runs: each writes, syncs and restores about 118 MB).
 - `--quick`: 5 runs, 1 KiB and 1 MiB only, 1 CLI patch per row, 2 pause repeats (about 9 s).
-- `--agentlang`: the CLI (default `$AGENTLANG`, else `compiler/target/release/agentlang`, else
-  `debug/`). The CLI is used for `run --detach`, `stop`, the reference `agentlang patch` and the CLI
+- `--zorn`: the CLI (default `$ZORN`, else `compiler/target/release/zorn`, else
+  `debug/`). The CLI is used for `run --detach`, `stop`, the reference `zorn patch` and the CLI
   `eval`. Its build profile matters for those numbers (a debug CLI adds about 15 ms to `eval`).
-- `--host`: `agentlang-host` (default `$AGENTLANG_HOST`, else `runtime/build/agentlang-host`).
+- `--host`: `zorn-host` (default `$ZORN_HOST`, else `runtime/build/zorn-host`).
 - `--store-dir`: where the checkpoint benchmark creates its stores (default `/var/tmp`, usually
   disk-backed; `/tmp` is often tmpfs, where `fsync` costs nothing).
 
 Stdout gets exactly one JSON object and stderr gets progress. Exit code 0 means success, 1 any
 error (including a wrong result), 2 a usage error. Timings never fail the run. Every host runs in a private
-`AGENTLANG_RUNTIME_DIR` (`/tmp/albl…`, mode 0700). Every host is stopped by `shutdown` and killed
+`ZORN_RUNTIME_DIR` (`/tmp/albl…`, mode 0700). Every host is stopped by `shutdown` and killed
 if it does not exit, also on errors, panics and SIGINT/SIGTERM. All scratch, runtime and store
 directories are removed at the end.
 
 ## Workload
 
-`bench/programs/state.al.tmpl` with `N` = 32 / 32768 / 3276800 elements of 32 bytes: nominal
+`bench/programs/state.zorn.tmpl` with `N` = 32 / 32768 / 3276800 elements of 32 bytes: nominal
 state sizes of 1 KiB / 1 MiB / 100 MiB. Actual checkpoint sizes are 1382 B, 1.18 MB and 118 MB, and the
 100 MiB host uses about 151 MB live. The host is started from a bundle built in process once per
 size (`build_bundle`), so host starts never include the C compiler. The client checks that the
@@ -62,7 +62,7 @@ a 100 MiB migration). Phases, in milliseconds:
 
 | Phase | Includes |
 |---|---|
-| `verify` | parse the patch text + `al_check::verify_patch` against the live IR (merge and full verification, including the migration plan). Fetching the live IR over the socket is **not** included. |
+| `verify` | parse the patch text + `zorn_check::verify_patch` against the live IR (merge and full verification, including the migration plan). Fetching the live IR over the socket is **not** included. |
 | `generate` | `PatchBuild::new` (decode the merged IR, finalize the base) + `generate_patch` (C17 text + manifest). The target triple is detected once beforehand. |
 | `compile` | `build_patch_bundle` wall time minus `generate`: compiler profile detection (`cc` version and target queries), `cc -O2` of the translation unit, stack qualification (`-fstack-usage`), the `nm` symbol check, and writing the bundle files by temp file + `rename`. |
 | `submit_to_commit` | client-side round trip of the `patch` RPC with the prebuilt `.so`: queueing to the next update point, copying into the private generation directory, `dlopen`, gates, candidate state (clone for code-only `snapshot: full`, `migrate` for migrating), invariant gate, one probation step + invariants, commit. No store is configured, so there is no journal `fsync`. |
@@ -74,7 +74,7 @@ arena still has `N` elements with their original values (`a..d` equal to the slo
 when present; sampled at both ends). After each row, `inspect` must report the expected
 `ir_hash` and generation.
 
-`cli_patch_ms_median` is the wall time of `agentlang --json patch <socket> <file>` (process start,
+`cli_patch_ms_median` is the wall time of `zorn --json patch <socket> <file>` (process start,
 `inspect` + `source` fetch, verify, build, submit). It uses min(runs, 5) runs (1 in `--quick`) and
 the same checks, and is for reference only.
 
@@ -106,7 +106,7 @@ The host ticks freely with `--tick-ms 16`. One sample:
 4. Wait until at least 5 more ticks have run, then read `max_gap_ns` through the `state` RPC.
 
 The state's `step` records the largest gap between two consecutive steps through
-`al_clock_now_ns`. Probation steps count as steps, because they are what the application sees.
+`zorn_clock_now_ns`. Probation steps count as steps, because they are what the application sees.
 Checks: the patch result as above, the tick count continues across the patch, `max_gap_ns > 0`,
 and the element values are preserved.
 
@@ -135,7 +135,7 @@ Caveats:
 - **`eval`** (1 KiB host, paused): `host_roundtrip_ms` is the `eval` RPC round trip with a prebuilt
   unit for `state.tick` (`check_eval` + `build_unit`): load, gates, guarded run, JSON
   serialization, unload. `cli_roundtrip_ms` is the wall time of
-  `agentlang --json eval <socket> 'state.tick'`, which includes CLI start-up, fetching the live IR,
+  `zorn --json eval <socket> 'state.tick'`, which includes CLI start-up, fetching the live IR,
   checking, **compiling the unit with `cc`**, and the RPC. Both check the value against the
   current tick. The cost of `eval` does not depend on the state size (it reads one field).
 - **checkpoint**: a host is started `--paused --store=<dir>` on a fresh store under
@@ -143,7 +143,7 @@ Caveats:
   7 ticks, then `write_ms` is the round trip of the `checkpoint` RPC: encoding with the reflective
   walker, writing, `fsync`, rename, directory sync and the journal record. The reply's `tick` must
   be 7 and its `bytes` constant. `restore_ms` is the wall time of
-  `agentlang run <bundle> --detach --paused --store=<dir> --restore` until the host is ready: CLI
+  `zorn run <bundle> --detach --paused --store=<dir> --restore` until the host is ready: CLI
   start, host start, store open and lineage checks, loading the stored artifact, decoding and
   validating the checkpoint, and the invariant check. The restored tick must equal 7 and the
   element values must be intact. Each restored host is stopped again, and the clean shutdown

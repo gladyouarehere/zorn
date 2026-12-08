@@ -1,0 +1,5 @@
+let counter = zorn_event_open();
+assert zorn_event_add(counter, 7) == 0;
+assert zorn_event_take(counter) == 7;
+assert zorn_event_close(counter);
+println("event count: 7");

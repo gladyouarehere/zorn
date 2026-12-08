@@ -1,6 +1,6 @@
 # Binary trees, FASTA, and reverse complement
 
-This suite compares agentlang, C, C++, Rust, Zig, Go, Node.js (V8), Python,
+This suite compares Zorn, C, C++, Rust, Zig, Go, Node.js (V8), Python,
 and Java with G1GC, ZGC, and SerialGC. It builds every implementation in the
 same [benchmark container](../../docker/README.md); a missing toolchain or
 failed check is an error. For example, choose an available CPU from
@@ -30,7 +30,7 @@ across depths. This controlled sweep runs each depth separately; the full
 [Benchmarks Game binary-trees driver](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/binarytrees.html)
 also runs smaller depths within each invocation.
 
-Agentlang uses `Arena<Node>` and `Handle<Node>`; the retained tree has its own
+Zorn uses `Arena<Node>` and `Handle<Node>`; the retained tree has its own
 domain and each stretch or short-lived tree uses a fresh arena and domain,
 released before the next tree. The host checks that domain allocation bytes
 return to their starting value after each temporary tree step. C, C++, Rust,
@@ -44,12 +44,12 @@ ALU repeats, IUB ambiguity codes, Homo sapiens frequencies, seed 42, the
 specified LCG, a cumulative-probability linear search for each random base,
 three headers, and lines of 60 bases. The three record sizes are `2*n`, `3*n`,
 and `total-5*n` for `n = floor(total/10)`. The last record takes the small
-remainder so total bases are exactly 1 or 25 MiB. Agentlang creates its output
+remainder so total bases are exactly 1 or 25 MiB. Zorn creates its output
 in `Bytes`; the comparison implementations use their ordinary byte buffers.
 
 Reverse complement reads a FASTA fixture in growing 64 KiB chunks, preserves
 headers, reverses each record independently, applies the full IUB complement
-(including lowercase input and U), and wraps output at 60 columns. Agentlang
+(including lowercase input and U), and wraps output at 60 columns. Zorn
 uses `Bytes` for both input and output. A file argument represents redirected
 input for the common adapters; it lives on the container's `/tmp` tmpfs.
 
@@ -69,7 +69,7 @@ Each JSON result reports wall-clock time, process peak RSS in KiB, and, for
 trees, logical allocated nodes per second (the nodes in the stretch, retained,
 and short-lived trees divided by wall time). This is **node allocation
 throughput**, not a count of calls to the OS
-allocator or a byte-allocation rate: an agentlang arena obtains backing storage
+allocator or a byte-allocation rate: a Zorn arena obtains backing storage
 in larger blocks, whereas the native heap ports allocate individual nodes.
 Wall time covers process startup, input reading, initialization, allocation,
 tree traversal or DNA generation, output to tmpfs, and process teardown. It
@@ -80,7 +80,7 @@ is shared by the C, C++, Rust, and Zig kernels; it does not implement their
 measured kernels.
 
 The report records compiler/runtime versions, source hashes, build flags, the
-agentlang bundle identity, machine conditions and per-process results. A single
+Zorn bundle identity, machine conditions and per-process results. A single
 round is a correctness and measurement smoke run, not a steady-state or
 statistical comparison: Java and the other managed runtimes start cold, there is
 no warmup, and CPU scheduling and concurrent load affect wall time. Use several

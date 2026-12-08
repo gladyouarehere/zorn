@@ -1,7 +1,7 @@
-"""Bound the native-service stack of a linked agentlang-host from machine code.
+"""Bound the native-service stack of a linked zorn-host from machine code.
 
 Usage:
-  check.py --host BUILD/agentlang-host --record BUILD/agentlang-host.profile
+  check.py --host BUILD/zorn-host --record BUILD/zorn-host.profile
       Qualify one linked production host. Print the evidence as JSON. Write
       the admission record only if every service is bounded within its limit;
       otherwise remove any stale record and exit 1.
@@ -28,25 +28,25 @@ LIMIT = 256 * 1024        # H: every native service (DESIGN §6)
 FRAME_LIMIT = 256 * 1024  # F: the guard's dispatch counts as a checked call
 RED_ZONE = 128            # SysV AMD64: charged below the deepest %rsp of every function
 STATES_PER_ADDRESS = 8
-FORMAT = 'agentlang-host-profile 1'
+FORMAT = 'zorn-host-profile 1'
 # The generated object may call these directly, not just through ctx->api.
 NATIVE = ('memcpy', 'memmove', 'memset', 'memcmp', '__stack_chk_fail')
-# Each function the host passes to al_host_run_guarded.
+# Each function the host passes to zorn_host_run_guarded.
 DISPATCH = ('call_init', 'call_step', 'call_inv', 'call_migrate', 'call_destroy', 'call_eval', 'call_exec',
             'store_call_init')
 # Entry points through which a frame registers a cancellation cleanup handler.
 CLEANUP = {'__pthread_register_cancel', '__pthread_register_cancel_defer', '_pthread_cleanup_push',
            '_pthread_cleanup_push_defer', '__pthread_cleanup_push', '__libc_cleanup_push_defer'}
-# The guard's functions that take the landing armed by al_guard_run with
-# __builtin_longjmp (include/agentlang_native.h): a load of %rsp from memory,
+# The guard's functions that take the landing armed by zorn_guard_run with
+# __builtin_longjmp (include/zorn_native.h): a load of %rsp from memory,
 # which ends the path like glibc's __longjmp without entering libc.
-LANDING_JUMPS = ('al_guard_trap', 'al_guard_stack_smash')
+LANDING_JUMPS = ('zorn_guard_trap', 'zorn_guard_stack_smash')
 # Entry points of sanitizer runtimes. The dispatcher's frame must not call
 # them: such a call (for example __asan_handle_no_return before its trap) runs
 # on the cell stack outside every bound.
 SANITIZER = ('__asan_', '__ubsan_', '__sanitizer_', '__lsan_', '__msan_', '__tsan_', '__hwasan_')
 # Used only where callees are not followed, to stop after a call.
-NORETURN = {'al_guard_trap', 'siglongjmp', 'longjmp', '_longjmp', 'abort', '_exit', '_Exit', 'exit',
+NORETURN = {'zorn_guard_trap', 'siglongjmp', 'longjmp', '_longjmp', 'abort', '_exit', '_Exit', 'exit',
             '__stack_chk_fail', '__assert_fail', 'pthread_exit'}
 SAN = '-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1'
 
@@ -59,17 +59,17 @@ REVIEWED = {
         'dead-call',
         'glibc __pthread_cleanup_upto (tail call of _longjmp_unwind in siglongjmp) calls the '
         'cleanup handlers of the frames that the jump discards. The only jumps in the closure '
-        'are al_guard_trap and al_guard_stack_smash to the landing of al_guard_run. The frames '
+        'are zorn_guard_trap and zorn_guard_stack_smash to the landing of zorn_guard_run. The frames '
         'they discard are cell code (no libc access, DESIGN §6) and services of this closure, '
         'which the checker verifies reach no cleanup registration entry point (CLEANUP).'),
     (LIBC_2_44_ARCH, 0x3e30d): (
         'not-taken',
         'glibc siglongjmp: the branch to sigprocmask is taken only if the jmp_buf saved the '
-        'signal mask. al_guard_run arms its landing with sigsetjmp(landing, 0), the only '
+        'signal mask. zorn_guard_run arms its landing with sigsetjmp(landing, 0), the only '
         'buffer that the closure jumps to, so __mask_was_saved is 0.'),
     (LIBC_2_44_ARCH, 0x3e44c): (
         'nonlocal-exit',
-        'glibc __longjmp: loads the %rsp saved by sigsetjmp in al_guard_run and jumps to the '
+        'glibc __longjmp: loads the %rsp saved by sigsetjmp in zorn_guard_run and jumps to the '
         'landing. The landing frame is shallower than every frame of a running service, so '
         'nothing below the current %rsp is used after this instruction.'),
 }
@@ -78,7 +78,7 @@ PREFIXES = {'lock', 'rep', 'repz', 'repnz', 'repe', 'repne', 'notrack', 'bnd', '
             'ds', 'ss', 'es', 'fs', 'gs', 'addr32', 'xacquire', 'xrelease'}
 # Register aliases share provenance. Only a full-width value has an exact depth.
 REG_FAMILIES = (
-    ('rax', 'eax', 'ax', 'al', 'ah'), ('rbx', 'ebx', 'bx', 'bl', 'bh'),
+    ('rax', 'eax', 'ax', 'zorn', 'ah'), ('rbx', 'ebx', 'bx', 'bl', 'bh'),
     ('rcx', 'ecx', 'cx', 'cl', 'ch'), ('rdx', 'edx', 'dx', 'dl', 'dh'),
     ('rsi', 'esi', 'si', 'sil'), ('rdi', 'edi', 'di', 'dil'),
     ('rsp', 'esp', 'sp', 'spl'), ('rbp', 'ebp', 'bp', 'bpl'),
@@ -411,7 +411,7 @@ class Checker:
                 continue
             if (dest == '%rsp' and op in ('mov', 'movq') and '(' in args[0] and image is self.images[0]
                     and image.starts.get(image.function(addr)) in LANDING_JUMPS):
-                # __builtin_longjmp to the landing of al_guard_run, whose frame
+                # __builtin_longjmp to the landing of zorn_guard_run, whose frame
                 # is shallower than every running service: nothing below the
                 # current %rsp is used after this load.
                 self.landings.add(here)
@@ -511,7 +511,7 @@ def register_result(op, args, d, regs):
 
 
 def api_table():
-    table = (RUNTIME / 'src/host.c').read_text().split('h->api = (al_host_api_t){', 1)[1].split('};', 1)[0]
+    table = (RUNTIME / 'src/host.c').read_text().split('h->api = (zorn_host_api_t){', 1)[1].split('};', 1)[0]
     api = {}
     for item in table.strip().rstrip(',').split(','):
         field, target = item.strip().split('=')
@@ -527,31 +527,31 @@ def dispatch_sites():
     found = set()
     for path in sorted((RUNTIME / 'src').glob('*.c')):
         text = path.read_text()
-        for m in re.finditer(r'\bal_host_run_guarded\(([^;{]*?)\);', text):
+        for m in re.finditer(r'\bzorn_host_run_guarded\(([^;{]*?)\);', text):
             found.add(operands(m[1])[3])
         for m in re.finditer(r'\binvoke\(([^;{]*?)\);', text):
             found.add(operands(m[1])[3])
-        for m in re.finditer(r'\bal_guard_run\(([^;{]*?)\);', text):
+        for m in re.finditer(r'\bzorn_guard_run\(([^;{]*?)\);', text):
             found.add(operands(m[1])[1])
-    found.discard('fn')     # al_host_run_guarded forwards its own argument
+    found.discard('fn')     # zorn_host_run_guarded forwards its own argument
     found.discard('entry')  # invoke forwards its own argument
     return found
 
 
 def dispatch(checker, exe):
-    """From al_guard_run's sampled frame (%rbp, its __builtin_frame_address)
+    """From zorn_guard_run's sampled frame (%rbp, its __builtin_frame_address)
     to the entry of the cell's wrapper, and to the end of the trap that its own
     stack check may take."""
     unknown = dispatch_sites() - set(DISPATCH)
     if unknown:
         raise Unbounded(f'unqualified guard entries: {sorted(unknown)}')
-    guard = checker.interpret(exe, exe.addr('al_guard_run'), follow_calls=False, cell_edges=True)
+    guard = checker.interpret(exe, exe.addr('zorn_guard_run'), follow_calls=False, cell_edges=True)
     instrumented = sorted({c['name'] for c in guard['calls'] if c['name'].startswith(SANITIZER)})
     if instrumented:
-        raise Unbounded(f'al_guard_run calls the sanitizer runtime: {instrumented}')
+        raise Unbounded(f'zorn_guard_run calls the sanitizer runtime: {instrumented}')
     calls = [c for c in guard['cell'] if c['kind'] == 'call']
     if not calls or any(not isinstance(c['rbp'], int) for c in calls) or len(calls) != len(guard['cell']):
-        raise Unbounded('al_guard_run must call its entry indirectly below an established frame pointer')
+        raise Unbounded('zorn_guard_run must call its entry indirectly below an established frame pointer')
     to_entry = max(c['depth'] - c['rbp'] for c in calls) + 8
     reach = 0
     for symbol in DISPATCH:
@@ -560,7 +560,7 @@ def dispatch(checker, exe):
             raise Unbounded(f'{symbol} does not call into the cell')
         reach = max(reach, entry['bound'],
                     *(c['depth'] + (8 if c['kind'] == 'call' else 0) for c in entry['cell']))
-    trap = exe.addr('al_guard_trap')
+    trap = exe.addr('zorn_guard_trap')
     traps = [c for c in guard['calls'] if c['image'] is exe and c['addr'] == trap]
     if not traps or any(not isinstance(c['rbp'], int) for c in traps):
         raise Unbounded('no direct trap edge of the dispatcher stack check')
@@ -630,7 +630,7 @@ def record(evidence):
 
 
 def build(directory, cc, sanitize):
-    host = directory / 'agentlang-host'
+    host = directory / 'zorn-host'
     commands = run('make', '--no-print-directory', '-j4', 'CC=' + cc, 'CFLAGS=-O2',
                    'SANITIZE=' + sanitize, f'BUILD={directory}', str(host))
     return host, [s.replace(str(directory), '$BUILD') for s in commands.splitlines() if s.startswith(cc + ' ')]
@@ -645,7 +645,7 @@ def evidence_all():
                 try:
                     host, commands = build(Path(tmp) / key, cc, flags)
                     result[key] = qualify(host)
-                    result[key]['host'] = '$BUILD/agentlang-host'
+                    result[key]['host'] = '$BUILD/zorn-host'
                     result[key]['compiler'] = run(cc, '--version').splitlines()[0]
                     result[key]['compile_and_link'] = commands
                 except (OSError, ValueError, IndexError, KeyError, subprocess.CalledProcessError) as err:

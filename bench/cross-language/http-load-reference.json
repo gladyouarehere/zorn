@@ -1,5 +1,5 @@
 {
-  "agentlang_ir_hashes": {
+  "zorn_ir_hashes": {
     "3": "9d98d39a452d062be4ada1f3600f79ac358a145949343b219ebc5d260be44d82",
     "65536": "307a8b0db628bee640f70ff94c1e53fd082c267619fc1229848b4af577f8a6bd"
   },
@@ -4896,7 +4896,7 @@
         }
       }
     },
-    "agentlang": {
+    "zorn": {
       "single": {
         "3": {
           "rejections": {
@@ -5087,7 +5087,7 @@
       }
     }
   },
-  "schema": "agentlang.http-load/v1",
+  "schema": "zorn.http-load/v1",
   "sizes": [
     3,
     65536
@@ -5103,8 +5103,8 @@
     "bench/cross-language/http_load/server.rs": "b9f3312f1a703632ae07ca6e4f2496bc70ca23373063b6035d5a5434f1b5c89b",
     "bench/cross-language/http_load_bench.py": "3d0cf04849c58ebc061341ff3ba07ffe51263bf693134298c7cbc80da4efa1be",
     "bench/docker/Dockerfile": "252caf5bc8a1d1fc8a4d433f6a69ab91d358def0a9d17f23f53161bb1636eabb",
-    "examples/http-server.al": "82cdc71dbb03a20193a137217b18456a656f575a2d94f9b6394408626879e158",
-    "examples/http-server.alproj": "0da9b35d1987e77abaa8599c54670bb645f724475b71fc14488450891da362f2"
+    "examples/http-server.zorn": "82cdc71dbb03a20193a137217b18456a656f575a2d94f9b6394408626879e158",
+    "examples/http-server.zornproj": "0da9b35d1987e77abaa8599c54670bb645f724475b71fc14488450891da362f2"
   },
   "started_utc": "2026-12-07T02:34:54.172132+00:00",
   "timed_requests_per_tier": 10000,

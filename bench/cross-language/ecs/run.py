@@ -23,7 +23,7 @@ LANES = WIDTH * BUCKETS
 MASK32 = (1 << 32) - 1
 MASK64 = (1 << 64) - 1
 IMPLEMENTATIONS = (
-    "agentlang (GCC)", "agentlang (Clang)", "C (GCC)", "C (Clang)",
+    "zorn (GCC)", "zorn (Clang)", "C (GCC)", "C (Clang)",
     "C++", "Rust", "Java (HotSpot)", "Go", "Zig", "C# (.NET)",
 )
 
@@ -96,13 +96,13 @@ def build(out, cli):
     sources = [ROOT / "runtime/src" / f"{name}.c" for name in steady.HOST_SOURCES]
     providers = [ROOT / "providers" / name for name in getattr(steady, "PROVIDER_SOURCES", ())]
     for cc, label in (("gcc", "GCC"), ("clang", "Clang")):
-        bundle = out / f"ecs-{cc}.albundle"
-        compile(cli, "--json", "build", HERE / "world.al", "-o", bundle, env={**os.environ, "CC": cc})
+        bundle = out / f"ecs-{cc}.zornbundle"
+        compile(cli, "--json", "build", HERE / "world.zorn", "-o", bundle, env={**os.environ, "CC": cc})
         manifest = json.loads((bundle / "manifest.json").read_text())
         host = out / f"ecs-host-{cc}"
         compile(cc, *steady.HOST_FLAGS, "-I", ROOT / "runtime/include", "-I", ROOT / "bench/ref",
                 HERE / "agent_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
-        commands[f"agentlang ({label})"] = [host, bundle / manifest["binary"]]
+        commands[f"zorn ({label})"] = [host, bundle / manifest["binary"]]
         bundles[label] = {key: manifest[key] for key in ("compiler_version", "ir_hash", "build")}
 
         executable = out / f"ecs-c-{cc}"
@@ -167,9 +167,9 @@ def compare(out, cli, cpu, sizes, warmup, ticks, rounds):
                   if line.startswith("model name")), None)
     report = {
         "schema_version": 1, "cpu": cpu, "cpu_model": model, "kernel": os.uname().release,
-        "affinity": sorted(os.sched_getaffinity(0)), "toolchains": versions, "agentlang_bundles": bundles,
+        "affinity": sorted(os.sched_getaffinity(0)), "toolchains": versions, "zorn_bundles": bundles,
         "source_sha256": {p.name: sha256(p.read_bytes()).hexdigest() for p in sorted(HERE.iterdir())
-                          if p.is_file() and p.suffix in {".al", ".c", ".cpp", ".cs", ".csproj",
+                          if p.is_file() and p.suffix in {".zorn", ".c", ".cpp", ".cs", ".csproj",
                                                          ".go", ".java", ".py", ".rs", ".zig"}},
         "warmup_ticks": warmup, "timed_ticks": ticks, "rounds": rounds,
         "implementations": list(IMPLEMENTATIONS), "workloads": [],
@@ -202,7 +202,7 @@ def compare(out, cli, cpu, sizes, warmup, ticks, rounds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", help="path to the in-container compiler")
+    parser.add_argument("--zorn", help="path to the in-container compiler")
     parser.add_argument("--cpu", type=int, default=os.environ.get("BENCH_CPU"))
     parser.add_argument("--sizes", type=int, nargs="+", default=[100_000, 1_000_000])
     parser.add_argument("--warmup", type=int, default=256)
@@ -214,9 +214,9 @@ def main():
     if args.rounds < 1 or args.warmup < 0 or args.ticks < 1 or args.warmup + args.ticks > 1_000_000:
         parser.error("require positive rounds and ticks, nonnegative warmup, and at most 1,000,000 total ticks")
     try:
-        cli = steady.find_agentlang(args.agentlang)
+        cli = steady.find_zorn(args.zorn)
         cpu = args.cpu if args.cpu is not None else steady.pick_cpu()
-        with tempfile.TemporaryDirectory(prefix="al-ecs-") as temp:
+        with tempfile.TemporaryDirectory(prefix="zorn-ecs-") as temp:
             report = compare(Path(temp), cli, cpu, args.sizes, args.warmup, args.ticks, args.rounds)
         print(json.dumps(report, indent=2))
     except (OSError, ValueError, RuntimeError, steady.BenchError) as error:

@@ -61,9 +61,9 @@ class CorpusTests(unittest.TestCase):
                         for library in data.get("libraries", []):
                             collect(path.parent / library)
 
-                    collect(directory / "game.alproj")
-                    self.assertEqual(members, set(directory.rglob("*.al")))
-                    self.assertEqual(manifests, set(directory.rglob("*.alproj")))
+                    collect(directory / "game.zornproj")
+                    self.assertEqual(members, set(directory.rglob("*.zorn")))
+                    self.assertEqual(manifests, set(directory.rglob("*.zornproj")))
                     self.assertGreater(len(manifests), 4)
                     line_count = byte_count = 0
                     for member in members:

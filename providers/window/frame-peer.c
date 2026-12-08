@@ -14,7 +14,7 @@
  * bytes 0..3 and N-4..N-1 both hold STAMP, a 32-bit little-endian number the
  * sender chooses (a cell's own frame counter, which a rollback can rewind
  * although the frame stays queued); every other byte i is i % 251. Stopping the
- * process (SIGSTOP) pauses the consumer. AGENTLANG_WINDOW_PROVIDER_BUDGET
+ * process (SIGSTOP) pauses the consumer. ZORN_WINDOW_PROVIDER_BUDGET
  * bounds the accepted arena as in the display process. */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -30,7 +30,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#define AL_WINDOW_RECEIVER
+#define ZORN_WINDOW_RECEIVER
 #include "frame.h"
 
 static uint64_t check_pattern(const unsigned char *p, uint64_t n, uint32_t *stamp, uint64_t *bad)
@@ -53,10 +53,10 @@ static void serve(int fd, uint64_t limit)
 {
     struct pollfd ready = {fd, POLLIN, 0};
     if (poll(&ready, 1, -1) <= 0) return;
-    al_window_rx_t rx = {0};
-    int refused = al_window_rx_open(fd, limit, &rx);
+    zorn_window_rx_t rx = {0};
+    int refused = zorn_window_rx_open(fd, limit, &rx);
     if (refused) {
-        const uint32_t event[3] = {AL_WINDOW_ERROR, (uint32_t)refused, 0};
+        const uint32_t event[3] = {ZORN_WINDOW_ERROR, (uint32_t)refused, 0};
         (void)send(fd, event, sizeof event, MSG_NOSIGNAL | MSG_DONTWAIT);
         printf("refused %d\n", refused);
         return;
@@ -67,13 +67,13 @@ static void serve(int fd, uint64_t limit)
             if (errno == EINTR) continue;
             break;
         }
-        al_window_frame_msg_t frame;
+        zorn_window_frame_msg_t frame;
         const unsigned char *pixels;
-        int got = al_window_rx_frame(fd, &rx, &frame, &pixels);
+        int got = zorn_window_rx_frame(fd, &rx, &frame, &pixels);
         if (got == 0) continue;
         if (got < 0) {
             if (got == -EPROTO) {
-                const uint32_t event[3] = {AL_WINDOW_ERROR, EPROTO, 0};
+                const uint32_t event[3] = {ZORN_WINDOW_ERROR, EPROTO, 0};
                 (void)send(fd, event, sizeof event, MSG_NOSIGNAL | MSG_DONTWAIT);
                 printf("refused %d\n", EPROTO);
             } else {
@@ -84,13 +84,13 @@ static void serve(int fd, uint64_t limit)
         uint64_t bad;
         uint32_t stamp;
         uint64_t hash = check_pattern(pixels, frame.length, &stamp, &bad);
-        al_window_rx_release(&rx, frame.seq);
+        zorn_window_rx_release(&rx, frame.seq);
         printf("frame %" PRIu64 " %" PRIu32 " %" PRIu32 " %" PRIu32 " %016" PRIx64, frame.seq, frame.width,
                frame.height, stamp, hash);
         if (bad == UINT64_MAX) printf(" ok\n");
         else printf(" bad@%" PRIu64 "\n", bad);
     }
-    al_window_rx_close(&rx);
+    zorn_window_rx_close(&rx);
 }
 
 int main(int argc, char **argv)
@@ -100,8 +100,8 @@ int main(int argc, char **argv)
         return 2;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
-    const uint64_t limit = al_window_parse_budget(getenv("AGENTLANG_WINDOW_PROVIDER_BUDGET"),
-                                                  AL_WINDOW_PROVIDER_BUDGET_DEFAULT);
+    const uint64_t limit = zorn_window_parse_budget(getenv("ZORN_WINDOW_PROVIDER_BUDGET"),
+                                                  ZORN_WINDOW_PROVIDER_BUDGET_DEFAULT);
     struct sockaddr_un address = {.sun_family = AF_UNIX};
     memcpy(address.sun_path, argv[1], strlen(argv[1]) + 1);
     int server = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);

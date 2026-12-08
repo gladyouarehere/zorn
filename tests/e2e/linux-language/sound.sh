@@ -16,61 +16,61 @@ trap sound_cleanup EXIT
 root=$(cd "$E2E_LIB/../../.." && pwd)
 e2e_build_provider sound
 sound_provider=$E2E_PROVIDER
-AGENTLANG_SOUND_SOCKET=$E2E_TMP/sound.sock
-export AGENTLANG_SOUND_SOCKET
+ZORN_SOUND_SOCKET=$E2E_TMP/sound.sock
+export ZORN_SOUND_SOCKET
 start_sound() {
     "$sound_provider" --capture "$1" >>"$E2E_TMP/sound.log" 2>&1 &
     sound_pid=$!
     for n in 1 2 3 4 5 6 7 8 9 10; do
-        [ -S "$AGENTLANG_SOUND_SOCKET" ] && break
+        [ -S "$ZORN_SOUND_SOCKET" ] && break
         sleep .1
     done
-    [ -S "$AGENTLANG_SOUND_SOCKET" ] || e2e_fail "provider did not start: $(cat "$E2E_TMP/sound.log")"
+    [ -S "$ZORN_SOUND_SOCKET" ] || e2e_fail "provider did not start: $(cat "$E2E_TMP/sound.log")"
 }
 start_sound "$E2E_TMP/capture.pcm"
 
-cat >"$E2E_TMP/sound.al" <<'AL'
+cat >"$E2E_TMP/sound.zorn" <<'ZORN'
 struct SoundStream { unused: u8 }
-extern "C" fn al_sound_open() caps [sound] -> Handle<SoundStream>;
-extern "C" fn al_sound_write(h: Handle<SoundStream>, in pcm: Bytes, start: usize, count: usize) caps [sound] -> i64;
-extern "C" fn al_sound_close(h: Handle<SoundStream>) caps [sound] -> bool;
+extern "C" fn zorn_sound_open() caps [sound] -> Handle<SoundStream>;
+extern "C" fn zorn_sound_write(h: Handle<SoundStream>, in pcm: Bytes, start: usize, count: usize) caps [sound] -> i64;
+extern "C" fn zorn_sound_close(h: Handle<SoundStream>) caps [sound] -> bool;
 struct SoundState { stream: Handle<SoundStream>, alias: Handle<SoundStream>, pcm: Bytes }
 cell sound { state: SoundState; caps: [sound]; }
 fn sound.init() caps [sound] -> SoundState {
     let mut pcm = bytes_new();
     for i in 0usize..8192usize { bytes_push(inout pcm, truncate<u8>(i)); }
-    let h = al_sound_open();
+    let h = zorn_sound_open();
     return SoundState { stream: h, alias: h, pcm: move pcm };
 }
 fn sound.step(inout s: SoundState, dt: f64) -> void {}
 fn sound.send(in s: SoundState, start: usize, count: usize) caps [sound] -> i64 {
-    return al_sound_write(s.stream, in s.pcm, start, count);
+    return zorn_sound_write(s.stream, in s.pcm, start, count);
 }
-fn sound.close(in s: SoundState) caps [sound] -> bool { return al_sound_close(s.stream); }
-fn sound.alias_closed(in s: SoundState) caps [sound] -> bool { return !al_sound_close(s.alias); }
+fn sound.close(in s: SoundState) caps [sound] -> bool { return zorn_sound_close(s.stream); }
+fn sound.alias_closed(in s: SoundState) caps [sound] -> bool { return !zorn_sound_close(s.alias); }
 fn sound.reopen(inout s: SoundState) caps [sound] -> i64 {
-    al_sound_close(s.stream);
-    s.stream = al_sound_open();
-    return al_sound_write(s.stream, in s.pcm, 0usize, 0usize);
+    zorn_sound_close(s.stream);
+    s.stream = zorn_sound_open();
+    return zorn_sound_write(s.stream, in s.pcm, 0usize, 0usize);
 }
 fn sound.fill(in s: SoundState) caps [sound] -> i64 {
     let mut result: i64 = 0;
     for i in 0usize..1000usize {
-        result = al_sound_write(s.stream, in s.pcm, 0usize, 4096usize);
+        result = zorn_sound_write(s.stream, in s.pcm, 0usize, 4096usize);
         if result < 0 { return result; }
     }
     return result;
 }
-AL
+ZORN
 
 call_expect() {
     expected=$1; shift
-    al call "$E2E_ID" "$@"
+    zr call "$E2E_ID" "$@"
     assert_exit 0
-    assert_field "$AL_OUT" result.value "$expected"
+    assert_field "$ZORN_OUT" result.value "$expected"
 }
 
-e2e_start "$E2E_TMP/sound.al" --paused --grant sound
+e2e_start "$E2E_TMP/sound.zorn" --paused --grant sound
 call_expect 16 send 0 16
 call_expect 0 send 8192 0
 call_expect -22 send 8193 0
@@ -78,19 +78,19 @@ call_expect -22 send 0 3
 call_expect -22 send 0 4097
 
 # A failed probation closes the candidate's alias but must restore the live descriptor.
-cat >"$E2E_TMP/template.al" <<'AL'
+cat >"$E2E_TMP/template.zorn" <<'ZORN'
 patch sound base #{{ir_hash}} {
     fn sound.step(inout s: SoundState, dt: f64) caps [sound] -> void {
-        al_sound_close(s.stream);
+        zorn_sound_close(s.stream);
         assert false;
     }
 }
-AL
-e2e_template "$E2E_TMP/template.al" "$E2E_TMP/patch.al" "$E2E_ID"
-al patch "$E2E_ID" "$E2E_TMP/patch.al" --snapshot full --probation-ticks 1
+ZORN
+e2e_template "$E2E_TMP/template.zorn" "$E2E_TMP/patch.zorn" "$E2E_ID"
+zr patch "$E2E_ID" "$E2E_TMP/patch.zorn" --snapshot full --probation-ticks 1
 assert_exit 4
-assert_field "$AL_OUT" error.code E_PROBATION_TRAP
-assert_field "$AL_OUT" error.details.rolled_back true
+assert_field "$ZORN_OUT" error.code E_PROBATION_TRAP
+assert_field "$ZORN_OUT" error.details.rolled_back true
 call_expect 8 send 4 8
 call_expect true close
 call_expect -9 send 0 4
@@ -117,7 +117,7 @@ call_expect -32 send 0 4
 call_expect -9 reopen
 
 # A sink that never reads forces bounded, nonblocking backpressure.
-python3 - "$AGENTLANG_SOUND_SOCKET" <<'PY' &
+python3 - "$ZORN_SOUND_SOCKET" <<'PY' &
 import socket, sys, time
 s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
 s.bind(sys.argv[1])
@@ -127,10 +127,10 @@ time.sleep(30)
 PY
 sound_pid=$!
 for n in 1 2 3 4 5 6 7 8 9 10; do
-    [ -S "$AGENTLANG_SOUND_SOCKET" ] && break
+    [ -S "$ZORN_SOUND_SOCKET" ] && break
     sleep .1
 done
-[ -S "$AGENTLANG_SOUND_SOCKET" ] || e2e_fail 'stall sink did not start'
+[ -S "$ZORN_SOUND_SOCKET" ] || e2e_fail 'stall sink did not start'
 call_expect 0 reopen
 call_expect -11 fill
 call_expect true close
@@ -142,9 +142,9 @@ sound_pid=
 
 # Keep all 16 worker slots occupied while the next connection is rejected.
 # Use a fresh socket path because the stalled sink does not unlink its socket.
-AGENTLANG_SOUND_SOCKET=$E2E_TMP/capacity.sock
+ZORN_SOUND_SOCKET=$E2E_TMP/capacity.sock
 start_sound "$E2E_TMP/capacity.pcm"
-python3 - "$AGENTLANG_SOUND_SOCKET" "$E2E_TMP/capacity.pcm" <<'PY' || e2e_fail 'sound provider client limit'
+python3 - "$ZORN_SOUND_SOCKET" "$E2E_TMP/capacity.pcm" <<'PY' || e2e_fail 'sound provider client limit'
 from contextlib import ExitStack
 import pathlib, socket, sys, time
 

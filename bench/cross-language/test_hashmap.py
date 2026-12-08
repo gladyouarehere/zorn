@@ -33,13 +33,13 @@ class HashMapOracleTests(unittest.TestCase):
     def test_incorrect_result_fingerprint_time_and_rss_are_rejected(self):
         for result, fingerprint, ns, rss in ((0, 7, 1, 1), (3, 0, 1, 1), (3, 7, 0, 1), (3, 7, 1, 0)):
             process = subprocess.CompletedProcess([], 0, json.dumps({"result": result, "fingerprint": fingerprint, "ns": ns}),
-                                                  f"__AL_PEAK_RSS_KIB__={rss}\n")
+                                                  f"__ZORN_PEAK_RSS_KIB__={rss}\n")
             with self.subTest(result=result, fingerprint=fingerprint, ns=ns, rss=rss), \
                  mock.patch.object(bench.subprocess, "run", return_value=process), self.assertRaises(ValueError):
                 bench.sample(["driver"], "launcher", "Python", 3, "insert_fresh", (3, 7))
 
 
-@unittest.skipUnless(os.environ.get("AGENTLANG"), "requires the shared benchmark image")
+@unittest.skipUnless(os.environ.get("ZORN"), "requires the shared benchmark image")
 class HashMapIntegrationTests(unittest.TestCase):
     def test_all_languages_and_operations_agree_at_two_sizes(self):
         command = [sys.executable, "-IB", str(HERE / "hashmap_bench.py"), "--sizes", "17,1000", "--rounds", "1"]

@@ -32,7 +32,7 @@ def load_oracle():
 
 oracle = load_oracle()
 
-IMPLEMENTATIONS = ("agentlang (gcc)", "agentlang (clang)", "C++", "Rust", "Go", "Zig", "Java", "Node.js", "Python")
+IMPLEMENTATIONS = ("zorn (gcc)", "zorn (clang)", "C++", "Rust", "Go", "Zig", "Java", "Node.js", "Python")
 
 
 def build(out, cli):
@@ -47,10 +47,10 @@ def build(out, cli):
     commands = {}
     bundles = {}
     for cc in ("gcc", "clang"):
-        bundle = out / (cc + ".albundle")
-        common.output(cli, "--json", "build", HERE / "graph.al", "-o", bundle, env={**os.environ, "CC": cc})
+        bundle = out / (cc + ".zornbundle")
+        common.output(cli, "--json", "build", HERE / "graph.zorn", "-o", bundle, env={**os.environ, "CC": cc})
         manifest = json.loads((bundle / "manifest.json").read_text())
-        commands[f"agentlang ({cc})"] = [str(host), str(bundle / manifest["binary"])]
+        commands[f"zorn ({cc})"] = [str(host), str(bundle / manifest["binary"])]
         bundles[cc] = {key: manifest[key] for key in ("ir_hash", "bundle_hash", "compiler_version", "build")}
     cpp, rust, go, zigobj, zig, classes = (out / name for name in ("cpp", "rust", "go", "zig.o", "zig", "classes"))
     common.output("g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
@@ -90,7 +90,7 @@ def sample(command, launcher, counters, expected):
         result[name + "_sha256"] = hashlib.sha256(b"".join(v.to_bytes(4, "little") for v in values)).hexdigest()
         result[name + "_length"] = len(values)
     lines = process.stderr.splitlines()
-    rss = [line for line in lines if line.startswith("__AL_PEAK_RSS_KIB__=")]
+    rss = [line for line in lines if line.startswith("__ZORN_PEAK_RSS_KIB__=")]
     perf = [line for line in lines if line.startswith("__GRAPH_PERF__=")]
     if len(rss) != 1 or (len(perf) != 1 if counters else len(perf) != 0):
         raise ValueError(f"{command[0]} missing measurement markers: {process.stderr}")
@@ -110,7 +110,7 @@ def sample(command, launcher, counters, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--sizes", nargs="+", type=int, choices=oracle.SIZES, default=[10000, 50000, 200000])
     parser.add_argument("--modes", nargs="+", choices=oracle.MODES, default=list(oracle.MODES))
@@ -130,13 +130,13 @@ def main():
     report = {"schema_version": 1, "revision": common.output("git", "-C", ROOT, "rev-parse", "HEAD"),
               "started_utc": datetime.now(timezone.utc).isoformat(), "cpu": args.cpu, "rounds": args.rounds,
               "counters_requested": args.counters, "tools": tools, "kernel": platform.release(),
-              "flags": {"agentlang_cc": ["gcc", "clang"], "host": common.steady.HOST_FLAGS,
+              "flags": {"zorn_cc": ["gcc", "clang"], "host": common.steady.HOST_FLAGS,
                         "cpp": ["-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror"], "rust": ["--edition=2024", "-C", "opt-level=2"],
                         "zig": ["-O", "ReleaseFast"]},
               "source_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
               "results": {}}
-    with tempfile.TemporaryDirectory(prefix="al-graph-") as temp:
-        commands, launcher, report["bundles"] = build(Path(temp), args.agentlang.resolve())
+    with tempfile.TemporaryDirectory(prefix="zorn-graph-") as temp:
+        commands, launcher, report["bundles"] = build(Path(temp), args.zorn.resolve())
         if tuple(commands) != IMPLEMENTATIONS:
             raise AssertionError("unexpected implementations")
         report["conditions_before"] = common.conditions(args.cpu)

@@ -1,11 +1,11 @@
 # Word count
 
-A run-once agentlang program counts case-sensitive UTF-8 words from standard input or one file.
+A run-once Zorn program counts case-sensitive UTF-8 words from standard input or one file.
 Each output line is `word<TAB>count`, sorted by the UTF-8 bytes of the word. Unicode White_Space
 characters separate words; punctuation and all other characters remain part of the word. Text is
 not normalized or case-folded. Invalid UTF-8 is reported as an error without partial counts.
 
-Install agentlang into an absolute prefix, then package and install the tool beside it:
+Install Zorn into an absolute prefix, then package and install the tool beside it:
 
 ```sh
 make install PREFIX="$HOME/.local"
@@ -16,7 +16,7 @@ printf 'café apple café\n' | "$HOME/.local/bin/word-count"
 For a file, explicitly grant a directory and pass a relative path inside it:
 
 ```sh
-AGENTLANG_FILES_ROOT="$PWD" "$HOME/.local/bin/word-count" notes/input.txt
+ZORN_FILES_ROOT="$PWD" "$HOME/.local/bin/word-count" notes/input.txt
 ```
 
 File components must be regular names under that root; absolute paths, `.` and `..`, symlinks,

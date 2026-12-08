@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 import havlak_bench as bench
 import run as common
 
-IMPLEMENTATIONS = {"agentlang", "C++ (upstream)", "Rust", "Go", "Java (upstream)", "Node.js (upstream)",
+IMPLEMENTATIONS = {"zorn", "C++ (upstream)", "Rust", "Go", "Java (upstream)", "Node.js (upstream)",
                    "Python (upstream)"}
 
 
@@ -64,7 +64,7 @@ class ResultContractTests(unittest.TestCase):
         self.assertEqual(bench.driver_counts(["1500", "0", "2"]), (1500, 0, 2))
 
 
-@unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG"),
+@unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("ZORN"),
                      "requires the shared benchmark image and pinned checkout")
 class HavlakTests(unittest.TestCase):
     @classmethod
@@ -73,7 +73,7 @@ class HavlakTests(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.out = Path(cls.tmp.name)
         cls.upstream = Path(os.environ["AWFY_CHECKOUT"])
-        cls.cli = Path(os.environ["AGENTLANG"])
+        cls.cli = Path(os.environ["ZORN"])
         cls.commands, cls.profiles, cls.launcher, _ = bench.build(cls.out, cls.upstream, cls.cli, common)
 
     def test_launcher_reports_rss_and_cpu_and_fails_bad_processes(self):
@@ -89,7 +89,7 @@ class HavlakTests(unittest.TestCase):
             bench.run_timed([sys.executable, "-c", f"print({good!r}); print({good!r})"], self.launcher,
                             1, 0, 1, ("gc_collections",), "two lines")
 
-    def test_agentlang_host_and_launcher_build_warning_free_with_clang(self):
+    def test_zorn_host_and_launcher_build_warning_free_with_clang(self):
         steady = common.steady
         sources = [bench.ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
         providers = [bench.ROOT / "providers" / src for src in steady.PROVIDER_SOURCES]
@@ -120,7 +120,7 @@ class HavlakTests(unittest.TestCase):
 
     def test_all_seven_implementations_report_latency_allocations_and_rss(self):
         command = [sys.executable, "-IB", str(HERE / "havlak_bench.py"), str(self.upstream),
-                   "--agentlang", str(self.cli), "--inner", "1", "--rounds", "1", "--samples", "1",
+                   "--zorn", str(self.cli), "--inner", "1", "--rounds", "1", "--samples", "1",
                    "--warmup", "1", "--profile-samples", "1"]
         report = json.loads(subprocess.check_output(command, text=True))
         self.assertEqual(report["expected"], {"loops": 1605, "nodes": 5213, "result": bench.packed(1)})
@@ -141,12 +141,12 @@ class HavlakTests(unittest.TestCase):
                 fields = bench.ALLOCATIONS[name][0]
                 self.assertEqual(set(entry["allocations"]), set(fields))
                 self.assertGreater(entry["allocations"][fields[0]]["median"], 0)
-        agent = report["implementations"]["agentlang"]["runs"][0]["allocations"][0]
+        agent = report["implementations"]["zorn"]["runs"][0]["allocations"][0]
         # The step destroys its app, so every block it maps is unmapped again before it returns.
         self.assertEqual(agent["mmap_calls"], agent["munmap_calls"])
         self.assertGreaterEqual(agent["peak_mapped_bytes"], agent["peak_live_bytes"])
         self.assertGreater(agent["alloc_calls"] + agent["realloc_calls"], 100000)
-        # Rust and upstream C++ destroy the app inside the timed region, as agentlang does.
+        # Rust and upstream C++ destroy the app inside the timed region, as zorn does.
         rust = report["implementations"]["Rust"]["runs"][0]["allocations"][0]
         self.assertEqual(rust["alloc_calls"], rust["dealloc_calls"])
         cpp = report["implementations"]["C++ (upstream)"]["runs"][0]["allocations"][0]

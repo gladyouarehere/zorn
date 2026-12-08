@@ -60,10 +60,10 @@ x86-64 Linux with KVM, QEMU and `qemu-img`, e2fsprogs (`mkfs.ext4`, `dumpe2fs`),
 client, `readelf`, Python 3.9+, and the *pinned host glibc* above (`pacman -Q glibc`).
 The outer host is only the controller; it never needs root, loop devices, libvirt or a
 shared writable directory. `make build-compiler` must have produced
-`compiler/target/debug/{agentlang,agentlangd,agentlang-build-job,agentlang-build-worker}`
-and `runtime/build/agentlang-host` with its `.profile`.
+`compiler/target/debug/{zorn,zornd,zorn-build-job,zorn-build-worker}`
+and `runtime/build/zorn-host` with its `.profile`.
 
-Download and prepare once into `$XDG_CACHE_HOME/agentlang-reboot` (or `--cache DIR`):
+Download and prepare once into `$XDG_CACHE_HOME/zorn-reboot` (or `--cache DIR`):
 
 ```sh
 make build-compiler
@@ -79,7 +79,7 @@ fixture output is never written into the repository.
 ## What `--smoke` does
 
 1. Creates a caller-owned private temp directory, a qcow2 overlay of the prepared image and
-   a new 1 GiB raw ext4 file (`-U` a fresh UUID, label `al-store`). It refuses to overwrite
+   a new 1 GiB raw ext4 file (`-U` a fresh UUID, label `zorn-store`). It refuses to overwrite
    either path and never touches a block device.
 2. Boots the guest with the store disk and a read-only 9p share of this checkout. Waits as
    the operator until the store is mounted as **ext4** with the expected UUID, the source
@@ -91,7 +91,7 @@ fixture output is never written into the repository.
    operator `checkpoint`, records the journals read-only by the operator, appends a marker
    to the ext4 store and stops the daemon. The controller then powers the guest off
    orderly.
-4. Boots the same disk. Starts `agentlangd` **without `--initial`** with a fresh socketpair,
+4. Boots the same disk. Starts `zornd` **without `--initial`** with a fresh socketpair,
    checks the same commit/IR/state/source, holds the live daemon and kills QEMU with
    `SIGKILL` from outside.
 5. Boots once more, reopens again without `--initial`, checks the marker, journals and

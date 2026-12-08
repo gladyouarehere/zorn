@@ -14,7 +14,7 @@ import time
 
 def write_project_manifest(path, sources, libraries=(), *, name=None):
     """Write an ordered v2 project descriptor for a generated source graph."""
-    manifest = {"format": "agentlang.project/v2", "sources": list(sources)}
+    manifest = {"format": "zorn.project/v2", "sources": list(sources)}
     if libraries:
         manifest["libraries"] = list(libraries)
     if name is not None:
@@ -44,7 +44,7 @@ def historical(argv):
               "binary_sha256": {k: hashlib.sha256(path.read_bytes()).hexdigest() for k, path in tools.items()}}
     with tempfile.TemporaryDirectory() as tmp:
         for name, source in cases.items():
-            file = Path(tmp, name + ".al")
+            file = Path(tmp, name + ".zorn")
             file.write_text(source)
             samples = {key: [] for key in tools}
             hashes = set()

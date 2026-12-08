@@ -15,9 +15,9 @@ import startup_size_compile_bench as bench
 
 
 class StartupSizeCompileGeneratorTests(unittest.TestCase):
-    def test_exact_agentlang_loc_and_non_empty_code_for_all_languages(self):
+    def test_exact_zorn_loc_and_non_empty_code_for_all_languages(self):
         generators = {
-            "agentlang": programs.al_sources,
+            "zorn": programs.zorn_sources,
             "c": programs.c_sources,
             "cpp": programs.cpp_sources,
             "rust": programs.rust_sources,
@@ -30,14 +30,14 @@ class StartupSizeCompileGeneratorTests(unittest.TestCase):
         for name, expected_loc in (("small", 50), ("medium", 2000)):
             spec = programs.SPECS[name]
             self.assertEqual(spec.target_loc, expected_loc)
-            al_files = programs.al_sources(spec, edited=False)
-            al_loc = sum(len(lines) for lines in al_files.values())
-            self.assertEqual(al_loc, expected_loc)
+            zorn_files = programs.zorn_sources(spec, edited=False)
+            zorn_loc = sum(len(lines) for lines in zorn_files.values())
+            self.assertEqual(zorn_loc, expected_loc)
             for family, gen in generators.items():
                 files = gen(spec, edited=False)
                 self.assertTrue(files)
                 for rel, lines in files.items():
-                    if rel.endswith((".alproj", "go.mod")):
+                    if rel.endswith((".zornproj", "go.mod")):
                         continue
                     for line in lines:
                         stripped = line.strip()
@@ -51,7 +51,7 @@ class StartupSizeCompileGeneratorTests(unittest.TestCase):
 
     def test_single_function_edit_changes_one_file_and_oracle(self):
         generators = {
-            "agentlang": programs.al_sources,
+            "zorn": programs.zorn_sources,
             "c": programs.c_sources,
             "cpp": programs.cpp_sources,
             "rust": programs.rust_sources,
@@ -88,20 +88,20 @@ class StartupSizeCompileGeneratorTests(unittest.TestCase):
                 bench.parse_args(bad_args)
 
 
-@unittest.skipUnless(os.environ.get("AGENTLANG"), "requires the shared benchmark container")
+@unittest.skipUnless(os.environ.get("ZORN"), "requires the shared benchmark container")
 class StartupSizeCompileContainerTests(unittest.TestCase):
     def _assert_report(self, report, expected_sizes, expected_impls):
-        self.assertEqual(report["schema"], "agentlang.startup-size-compile/v1")
+        self.assertEqual(report["schema"], "zorn.startup-size-compile/v1")
         self.assertEqual(set(report["sizes"]), set(expected_sizes))
-        self.assertGreater(report["runtime_sizes"]["agentlang_cli_bytes"], 0)
-        self.assertGreater(report["runtime_sizes"]["agentlang_host_unstripped_bytes"], 0)
-        self.assertGreater(report["runtime_sizes"]["agentlang_host_stripped_bytes"], 0)
+        self.assertGreater(report["runtime_sizes"]["zorn_cli_bytes"], 0)
+        self.assertGreater(report["runtime_sizes"]["zorn_host_unstripped_bytes"], 0)
+        self.assertGreater(report["runtime_sizes"]["zorn_host_stripped_bytes"], 0)
         self.assertLessEqual(
-            report["runtime_sizes"]["agentlang_host_stripped_bytes"],
-            report["runtime_sizes"]["agentlang_host_unstripped_bytes"],
+            report["runtime_sizes"]["zorn_host_stripped_bytes"],
+            report["runtime_sizes"]["zorn_host_unstripped_bytes"],
         )
 
-        no_compile = {"Node.js", "Python", "agentlang-host (gcc)"}
+        no_compile = {"Node.js", "Python", "zorn-host (gcc)"}
         for size_name in expected_sizes:
             expected_loc = programs.SPECS[size_name].target_loc
             sdata = report["sizes"][size_name]
@@ -110,10 +110,10 @@ class StartupSizeCompileContainerTests(unittest.TestCase):
             self.assertEqual(len(sdata["startup_order"]), 2)
             impls = sdata["implementations"]
             self.assertEqual(set(impls), set(expected_impls))
-            if "agentlang (gcc)" in impls:
-                self.assertEqual(impls["agentlang (gcc)"]["source_loc"], expected_loc)
-            if "agentlang (clang)" in impls:
-                self.assertEqual(impls["agentlang (clang)"]["source_loc"], expected_loc)
+            if "zorn (gcc)" in impls:
+                self.assertEqual(impls["zorn (gcc)"]["source_loc"], expected_loc)
+            if "zorn (clang)" in impls:
+                self.assertEqual(impls["zorn (clang)"]["source_loc"], expected_loc)
 
             for impl, info in impls.items():
                 with self.subTest(size=size_name, impl=impl):
@@ -145,7 +145,7 @@ class StartupSizeCompileContainerTests(unittest.TestCase):
                     self.assertGreaterEqual(cs["peak_rss_kib"]["p95"], cs["peak_rss_kib"]["median"])
 
     def test_small_all_thirteen_implementations_end_to_end(self):
-        cli = Path(os.environ["AGENTLANG"]).resolve()
+        cli = Path(os.environ["ZORN"]).resolve()
         cpu = min(os.sched_getaffinity(0))
         report = bench.run_benchmark(
             cli=cli,
@@ -161,7 +161,7 @@ class StartupSizeCompileContainerTests(unittest.TestCase):
         self._assert_report(report, ["small"], bench.ALL_IMPLEMENTATIONS)
 
     def test_medium_multi_module_all_fast_implementations_end_to_end(self):
-        cli = Path(os.environ["AGENTLANG"]).resolve()
+        cli = Path(os.environ["ZORN"]).resolve()
         cpu = min(os.sched_getaffinity(0))
         fast_impls = [name for name in bench.ALL_IMPLEMENTATIONS if name != "Java (GraalVM native-image)"]
         report = bench.run_benchmark(

@@ -5,7 +5,7 @@ and host, and a working native toolchain.
 
 ```sh
 make all
-python3 -B tests/projects/large-input-contract/checkout.py compiler/target/debug/agentlang
+python3 -B tests/projects/large-input-contract/checkout.py compiler/target/debug/zorn
 ```
 
 The scenario also runs as part of the `project_cli` Cargo test. Use
@@ -17,7 +17,7 @@ includes byte counts for source, manifests, and an unlisted asset, along with
 the checked declaration count and peak child RSS in KiB across the scenario.
 The host runs paused, so the test can check state before and after the edit.
 
-Set `AGENTLANG_PROJECT_INPUT_BYTES` to a nonnegative decimal byte count to
+Set `ZORN_PROJECT_INPUT_BYTES` to a nonnegative decimal byte count to
 bound checkout manifests and source members read by one CLI invocation.
 Unset it for unrestricted checkout reads. The cap includes JSON whitespace
 and transitive library inputs, including listed libraries that the source
@@ -56,7 +56,7 @@ to the checkout.
 
 ```json
 {
-  "path": "libs/lib01.al",
+  "path": "libs/lib01.zorn",
   "reason": "quota",
   "kind": "input_bytes",
   "limit": 6291456,
@@ -73,13 +73,13 @@ To check a CLI implementing A94, supply its binary with a working native build
 toolchain available.
 
 ```sh
-python3 tests/projects/large-input-contract/check.py --candidate /path/to/agentlang
+python3 tests/projects/large-input-contract/check.py --candidate /path/to/zorn
 ```
 
 Candidate mode runs `check`, `pack`, `package` and an offline `build` for every
 passing vector. It compares packed source and IR hash to a one-member baseline.
 It verifies recorded inputs, hash equality on rebuild, and byte equality of
-`source.al`, `ir.json` and `generated.c`. The constrained check uses the reference
+`source.zorn`, `ir.json` and `generated.c`. The constrained check uses the reference
 reader in both modes because A94 leaves the operator quota interface to the
 implementation. The vectors exercise the local disk interface covered by
 [DESIGN.md](../../../DESIGN.md#101-v03-reproducible-multi-file-programs).

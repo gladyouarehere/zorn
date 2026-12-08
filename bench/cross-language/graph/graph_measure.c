@@ -104,7 +104,7 @@ int main(int argc, char **argv) {
         }
         fprintf(stderr, "}\n");
     }
-    fprintf(stderr, "\n__AL_PEAK_RSS_KIB__=%ld\n", usage.ru_maxrss);
+    fprintf(stderr, "\n__ZORN_PEAK_RSS_KIB__=%ld\n", usage.ru_maxrss);
     if (WIFEXITED(status))
         return WEXITSTATUS(status);
     return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 2;

@@ -29,8 +29,8 @@ public final class SysIo {
     private static final int CHUNK = 65536;
     private static final int PERIOD = 251;
     private static final int LINE_LIMIT = 1 << 20;
-    /* type_hash of u8, identical in every agentlang program (DESIGN.md §8.7). */
-    private static final String U8_TYPE_HASH = "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe";
+    /* type_hash of u8, identical in every Zorn program (DESIGN.md §8.7). */
+    private static final String U8_TYPE_HASH = "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2";
 
     private static final BufferedReader STDIN =
         new BufferedReader(new InputStreamReader(System.in, StandardCharsets.ISO_8859_1));

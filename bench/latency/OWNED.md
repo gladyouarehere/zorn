@@ -37,10 +37,10 @@ is read after five ticks on either side of the patch; arrival phase and scheduli
 result. The tick-gap sample includes the ordinary tick period, not just extra pause time.
 
 All time statistics are milliseconds, with nearest-rank p50, p95 and maximum. At least several
-samples are necessary for meaningful percentiles. The `agentlang.owned_state` rows contain:
+samples are necessary for meaningful percentiles. The `zorn.owned_state` rows contain:
 
-- `isolated_host.clone_ms`: `al_host_snapshot_take`, including domain allocation and reflective
-  cloning. `migrate_ms`: `al_host_migrate`, including candidate allocation and the guarded,
+- `isolated_host.clone_ms`: `zorn_host_snapshot_take`, including domain allocation and reflective
+  cloning. `migrate_ms`: `zorn_host_migrate`, including candidate allocation and the guarded,
   generated migration. Image loading, gates, validation and destruction are outside these times.
 - `isolated_host.commit_ms`: in an actual migrating patch, from the host's final `on_commit`
   observer to publication of its active history entry. This covers the no-store commit decision,

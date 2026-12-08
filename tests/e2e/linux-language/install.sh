@@ -8,13 +8,13 @@
 #
 #   install             `make install PREFIX=...` into a fresh prefix outside the checkout installs
 #                       exactly the CLI, the production host with its qualification record, the
-#                       evidence, the platform data and the agent skill (skill/agentlang/SKILL.md);
+#                       evidence, the platform data and the agent skill (skill/zorn/SKILL.md);
 #                       the host implements the installed platform
 #   hello               the one-line program runs from a fresh directory outside the checkout with
-#                       only PREFIX/bin and the system directories on PATH and no agentlang
+#                       only PREFIX/bin and the system directories on PATH and no zorn
 #                       variables; with bubblewrap the checkout is hidden while it runs
 #   json_envelope       the same run with --json: exactly one envelope on stdout
-#   installed_host      a detached cell started by the installed CLI runs PREFIX/bin/agentlang-host
+#   installed_host      a detached cell started by the installed CLI runs PREFIX/bin/zorn-host
 #   skill_operator      in a fresh HOME with a non-default runtime directory (and with bubblewrap
 #                       the checkout hidden), an operator finds the skill next to the installed CLI
 #                       and follows its live-edit block on one of two identically named counters:
@@ -91,40 +91,40 @@ mk() {
 }
 
 layout='./bin
-./bin/agentlang
-./bin/agentlang-host
-./bin/agentlang-host.profile
+./bin/zorn
+./bin/zorn-host
+./bin/zorn-host.profile
 ./share
-./share/agentlang
-./share/agentlang/agentlang-host.evidence.json
-./share/agentlang/install-manifest
-./share/agentlang/platform
-./share/agentlang/platform/base.alplatform.json
-./share/agentlang/skill
-./share/agentlang/skill/agentlang
-./share/agentlang/skill/agentlang/SKILL.md'
+./share/zorn
+./share/zorn/install-manifest
+./share/zorn/platform
+./share/zorn/platform/base.zornplatform.json
+./share/zorn/skill
+./share/zorn/skill/zorn
+./share/zorn/skill/zorn/SKILL.md
+./share/zorn/zorn-host.evidence.json'
 
 # check_layout DIR: DIR holds exactly the installed layout, with the expected modes and contents.
 check_layout() {
     found=$(cd "$1" && find . -mindepth 1 | LC_ALL=C sort)
     [ "$found" = "$layout" ] || e2e_fail "installed layout in $1 is: $found"
-    for f in bin/agentlang bin/agentlang-host; do
+    for f in bin/zorn bin/zorn-host; do
         [ "$(stat -c %a "$1/$f")" = 755 ] || e2e_fail "$f has mode $(stat -c %a "$1/$f")"
     done
-    for f in bin/agentlang-host.profile share/agentlang/agentlang-host.evidence.json \
-        share/agentlang/platform/base.alplatform.json share/agentlang/skill/agentlang/SKILL.md \
-        share/agentlang/install-manifest; do
+    for f in bin/zorn-host.profile share/zorn/zorn-host.evidence.json \
+        share/zorn/platform/base.zornplatform.json share/zorn/skill/zorn/SKILL.md \
+        share/zorn/install-manifest; do
         [ "$(stat -c %a "$1/$f")" = 644 ] || e2e_fail "$f has mode $(stat -c %a "$1/$f")"
     done
-    cmp -s "$1/bin/agentlang" "$root/compiler/target/release/agentlang" || e2e_fail "bin/agentlang differs from the release build"
-    cmp -s "$1/bin/agentlang-host" "$root/runtime/build/agentlang-host" || e2e_fail "bin/agentlang-host differs from the build"
-    cmp -s "$1/bin/agentlang-host.profile" "$root/runtime/build/agentlang-host.profile" || e2e_fail "the profile differs"
-    cmp -s "$1/share/agentlang/platform/base.alplatform.json" "$root/runtime/platform/base.alplatform.json" \
+    cmp -s "$1/bin/zorn" "$root/compiler/target/release/zorn" || e2e_fail "bin/zorn differs from the release build"
+    cmp -s "$1/bin/zorn-host" "$root/runtime/build/zorn-host" || e2e_fail "bin/zorn-host differs from the build"
+    cmp -s "$1/bin/zorn-host.profile" "$root/runtime/build/zorn-host.profile" || e2e_fail "the profile differs"
+    cmp -s "$1/share/zorn/platform/base.zornplatform.json" "$root/runtime/platform/base.zornplatform.json" \
         || e2e_fail "the platform data differs"
-    cmp -s "$1/share/agentlang/skill/agentlang/SKILL.md" "$root/skill/agentlang/SKILL.md" || e2e_fail "the skill differs"
+    cmp -s "$1/share/zorn/skill/zorn/SKILL.md" "$root/skill/zorn/SKILL.md" || e2e_fail "the skill differs"
 }
 
-# A prefix and a working directory outside the checkout, and an environment without any agentlang
+# A prefix and a working directory outside the checkout, and an environment without any zorn
 # variable or build-tree path.
 case $E2E_TMP/ in "$root"/*) e2e_skip "the temporary directory is inside the checkout" ;; esac
 prefix=$E2E_TMP/prefix
@@ -132,12 +132,12 @@ work=$E2E_TMP/work
 home=$E2E_TMP/home
 unset SKILLS_DIR
 mkdir "$work" "$home" "$E2E_TMP/tmp"
-printf 'println("Hello, world!");\n' >"$work/hello.al"
-cp "$root/examples/counter/counter.al" "$work/counter.al"
+printf 'println("Hello, world!");\n' >"$work/hello.zorn"
+cp "$root/examples/counter/counter.zorn" "$work/counter.zorn"
 
 # in_prefix COMMAND...: runs COMMAND in $work with only the installed toolchain reachable.
 in_prefix() {
-    (cd "$work" && env -i HOME="$home" TMPDIR="$E2E_TMP/tmp" LC_ALL=C AGENTLANG_RUNTIME_DIR="$AGENTLANG_RUNTIME_DIR" \
+    (cd "$work" && env -i HOME="$home" TMPDIR="$E2E_TMP/tmp" LC_ALL=C ZORN_RUNTIME_DIR="$ZORN_RUNTIME_DIR" \
         PATH="$prefix/bin:/usr/bin:/bin" "$@")
 }
 
@@ -145,30 +145,30 @@ in_prefix() {
 mk install PREFIX="$prefix"
 [ "$MK_RC" -eq 0 ] || e2e_fail "make install exited $MK_RC: $(cat "$E2E_TMP/make.out")"
 check_layout "$prefix"
-"$prefix/bin/agentlang-host" --print-platform >"$E2E_TMP/platform.json" || e2e_fail "installed host --print-platform failed"
-cmp -s "$E2E_TMP/platform.json" "$prefix/share/agentlang/platform/base.alplatform.json" \
+"$prefix/bin/zorn-host" --print-platform >"$E2E_TMP/platform.json" || e2e_fail "installed host --print-platform failed"
+cmp -s "$E2E_TMP/platform.json" "$prefix/share/zorn/platform/base.zornplatform.json" \
     || e2e_fail "the installed host does not implement the installed platform data"
-grep -q '^dir \.$' "$prefix/share/agentlang/install-manifest" || e2e_fail "the manifest does not record the new prefix"
+grep -q '^dir \.$' "$prefix/share/zorn/install-manifest" || e2e_fail "the manifest does not record the new prefix"
 result install files=6 prefix_outside_checkout=true
 
 # ---- hello -------------------------------------------------------------------------------------
-in_prefix agentlang run hello.al >"$E2E_TMP/hello.out" 2>"$E2E_TMP/hello.err"
+in_prefix zorn run hello.zorn >"$E2E_TMP/hello.out" 2>"$E2E_TMP/hello.err"
 rc=$?
-[ "$rc" -eq 0 ] || e2e_fail "installed agentlang run hello.al exited $rc: $(cat "$E2E_TMP/hello.err")"
+[ "$rc" -eq 0 ] || e2e_fail "installed zorn run hello.zorn exited $rc: $(cat "$E2E_TMP/hello.err")"
 exact "$E2E_TMP/hello.out" 'Hello, world!\n'
 [ ! -s "$E2E_TMP/hello.err" ] || e2e_fail "unexpected stderr: $(cat "$E2E_TMP/hello.err")"
 left=$(ls -A "$work")
-[ "$left" = "$(printf 'counter.al\nhello.al')" ] || e2e_fail "the run left files in the program directory: $left"
+[ "$left" = "$(printf 'counter.zorn\nhello.zorn')" ] || e2e_fail "the run left files in the program directory: $left"
 # The same run with the whole checkout hidden behind an empty tmpfs.
 hidden=false
 if command -v bwrap >/dev/null && bwrap --ro-bind / / --dev /dev true 2>/dev/null; then
     (cd "$work" && bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs "$root" --bind "$E2E_TMP" "$E2E_TMP" --chdir "$work" \
-        env -i HOME="$home" TMPDIR="$E2E_TMP/tmp" LC_ALL=C AGENTLANG_RUNTIME_DIR="$AGENTLANG_RUNTIME_DIR" \
-        PATH="$prefix/bin:/usr/bin:/bin" sh -c '[ -z "$(ls -A "$1")" ] || exit 99; agentlang run hello.al' sh "$root" \
+        env -i HOME="$home" TMPDIR="$E2E_TMP/tmp" LC_ALL=C ZORN_RUNTIME_DIR="$ZORN_RUNTIME_DIR" \
+        PATH="$prefix/bin:/usr/bin:/bin" sh -c '[ -z "$(ls -A "$1")" ] || exit 99; zorn run hello.zorn' sh "$root" \
         >"$E2E_TMP/hello.out" 2>"$E2E_TMP/hello.err")
     rc=$?
     [ "$rc" -ne 99 ] || e2e_fail "the checkout is still visible inside the sandbox"
-    [ "$rc" -eq 0 ] || e2e_fail "with the checkout hidden, agentlang run hello.al exited $rc: $(cat "$E2E_TMP/hello.err")"
+    [ "$rc" -eq 0 ] || e2e_fail "with the checkout hidden, zorn run hello.zorn exited $rc: $(cat "$E2E_TMP/hello.err")"
     exact "$E2E_TMP/hello.out" 'Hello, world!\n'
     hidden=true
 fi
@@ -176,7 +176,7 @@ e2e_assert_clean
 result hello stdout='"Hello, world!\n"' exit=0 env='"PREFIX/bin only"' checkout_hidden="$hidden"
 
 # ---- json_envelope -----------------------------------------------------------------------------
-in_prefix agentlang --json run hello.al >"$E2E_TMP/json.out" 2>"$E2E_TMP/json.err"
+in_prefix zorn --json run hello.zorn >"$E2E_TMP/json.out" 2>"$E2E_TMP/json.err"
 rc=$?
 [ "$rc" -eq 0 ] || e2e_fail "--json run exited $rc: $(cat "$E2E_TMP/json.out" "$E2E_TMP/json.err")"
 [ "$(wc -l <"$E2E_TMP/json.out")" -eq 1 ] || e2e_fail "stdout is not one envelope: $(cat "$E2E_TMP/json.out")"
@@ -186,33 +186,33 @@ result json_envelope envelopes=1 ok=true
 
 # ---- installed_host ----------------------------------------------------------------------------
 # The exit trap's cleanup uses this CLI while a host from the prefix may be running.
-saved_agentlang=$AGENTLANG
-AGENTLANG=$prefix/bin/agentlang
-out=$(in_prefix agentlang --json run counter.al --paused --detach) || e2e_fail "detached run failed: $out"
+saved_zorn=$ZORN
+ZORN=$prefix/bin/zorn
+out=$(in_prefix zorn --json run counter.zorn --paused --detach) || e2e_fail "detached run failed: $out"
 pid=$(json_field "$out" result.pid)
 id=$(json_field "$out" result.id)
 exe=$(readlink "/proc/$pid/exe") || e2e_fail "host $pid is not running"
-[ "$exe" = "$prefix/bin/agentlang-host" ] || e2e_fail "the installed CLI started $exe"
-out=$(in_prefix agentlang --json stop "$id") || e2e_fail "stop failed: $out"
+[ "$exe" = "$prefix/bin/zorn-host" ] || e2e_fail "the installed CLI started $exe"
+out=$(in_prefix zorn --json stop "$id") || e2e_fail "stop failed: $out"
 assert_field "$out" result.stopped true
-AGENTLANG=$saved_agentlang
+ZORN=$saved_zorn
 e2e_assert_clean
-result installed_host host='"PREFIX/bin/agentlang-host"' stopped=true
+result installed_host host='"PREFIX/bin/zorn-host"' stopped=true
 
 # ---- skill_operator ----------------------------------------------------------------------------
 # The operator script uses only what the installed skill and CLI provide. It runs in a fresh HOME
 # with a runtime directory of its own, and with the checkout hidden when bubblewrap works.
 opdir=$E2E_TMP/operator
 mkdir "$opdir" "$opdir/home" "$opdir/xdg"
-cp "$root/examples/counter/counter.al" "$opdir/counter.al"
+cp "$root/examples/counter/counter.zorn" "$opdir/counter.zorn"
 cat >"$opdir/operator.sh" <<'OPERATOR'
 set -eu
 fail() { echo "operator: $*" >&2; exit 1; }
 if [ "$HIDDEN" = true ] && [ -n "$(ls -A "$CHECKOUT")" ]; then exit 99; fi
 cd "$OPDIR"
-al=$(command -v agentlang)
-skill=$(dirname "$al")/../share/agentlang/skill/agentlang/SKILL.md
-[ -f "$skill" ] || fail "no skill next to $al"
+zorn=$(command -v zorn)
+skill=$(dirname "$zorn")/../share/zorn/skill/zorn/SKILL.md
+[ -f "$skill" ] || fail "no skill next to $zorn"
 block() {
     awk -v marker="<!-- guide: $1 -->" '
         $0 == marker { found = 1; next }
@@ -230,17 +230,17 @@ check() { # check JSON PYTHON-EXPRESSION-ON-v
     printf '%s' "$1" | python3 -c 'import json, sys; v = json.load(sys.stdin); sys.exit(0 if eval(sys.argv[1]) else 1)' "$2" ||
         fail "not ($2): $1"
 }
-"$al" --json help >help.json
+"$zorn" --json help >help.json
 check "$(cat help.json)" '{"run", "list", "source", "apply", "verify", "patch", "exec", "state"} <= {c["name"] for c in v["result"]["commands"]}'
-mkdir -m 700 "$AGENTLANG_RUNTIME_DIR"
+mkdir -m 700 "$ZORN_RUNTIME_DIR"
 work=$OPDIR/work
 mkdir "$work"
 sockets=
-trap 'for s in $sockets; do "$al" stop "$s" --json >/dev/null 2>&1 || :; done' EXIT
-sibling=$("$al" run counter.al --paused --detach --json)
+trap 'for s in $sockets; do "$zorn" stop "$s" --json >/dev/null 2>&1 || :; done' EXIT
+sibling=$("$zorn" run counter.zorn --paused --detach --json)
 sib=$(printf '%s\n' "$sibling" | field socket)
 sockets="$sib"
-started=$("$al" run counter.al --paused --detach --json)
+started=$("$zorn" run counter.zorn --paused --detach --json)
 mine=$(printf '%s\n' "$started" | field socket)
 sockets="$sockets $mine"
 id=$(printf '%s\n' "$started" | field id)
@@ -250,39 +250,39 @@ launch_hash=$(printf '%s\n' "$started" | field ir_hash)
 
 # A bare name selects neither process and changes nothing.
 rc=0
-"$al" exec counter 'state.count = 0;' --json >ambiguous.json || rc=$?
+"$zorn" exec counter 'state.count = 0;' --json >ambiguous.json || rc=$?
 [ "$rc" -eq 3 ] || fail "the ambiguous exec exited $rc"
 check "$(cat ambiguous.json)" 'v["error"]["code"] == "E_TARGET_AMBIGUOUS" and len(v["error"]["details"]["candidates"]) == 2'
 
 block live-edit >live-edit.out 2>&1 || fail "live-edit block: $(cat live-edit.out)"
 [ "$cell" = "$mine" ] || fail "the skill selected $cell, not the launched socket $mine"
 # The source change shows in the next step: 41 + 2.
-"$al" tick "$cell" 1 --json >/dev/null
-check "$("$al" state "$cell" --path count --json)" 'v["result"]["value"] == 43'
-edited=$("$al" inspect "$cell" --brief --json)
+"$zorn" tick "$cell" 1 --json >/dev/null
+check "$("$zorn" state "$cell" --path count --json)" 'v["result"]["value"] == 43'
+edited=$("$zorn" inspect "$cell" --brief --json)
 check "$edited" 'v["result"]["generation"] == 2'
 [ "$(printf '%s\n' "$edited" | field ir_hash)" != "$launch_hash" ] || fail "the source change kept the program hash"
 # A state edit changes a value, not the program.
-"$al" exec "$cell" 'state.step_size = 5;' --json >/dev/null
-after=$("$al" inspect "$cell" --brief --json)
+"$zorn" exec "$cell" 'state.step_size = 5;' --json >/dev/null
+after=$("$zorn" inspect "$cell" --brief --json)
 [ "$(printf '%s\n' "$after" | field ir_hash)" = "$(printf '%s\n' "$edited" | field ir_hash)" ] || fail "a state edit changed the program hash"
-check "$("$al" state "$cell" --path step_size --json)" 'v["result"]["value"] == 5'
+check "$("$zorn" state "$cell" --path step_size --json)" 'v["result"]["value"] == 5'
 
 # The launch reply's socket works from a shell without the runtime-directory variable; the id
 # needs that directory.
-check "$(env -u AGENTLANG_RUNTIME_DIR XDG_RUNTIME_DIR="$OPDIR/xdg" "$al" state "$mine" --path count --json)" 'v["result"]["value"] == 43'
+check "$(env -u ZORN_RUNTIME_DIR XDG_RUNTIME_DIR="$OPDIR/xdg" "$zorn" state "$mine" --path count --json)" 'v["result"]["value"] == 43'
 rc=0
-env -u AGENTLANG_RUNTIME_DIR XDG_RUNTIME_DIR="$OPDIR/xdg" "$al" state "$id" --path count --json >lost.json || rc=$?
+env -u ZORN_RUNTIME_DIR XDG_RUNTIME_DIR="$OPDIR/xdg" "$zorn" state "$id" --path count --json >lost.json || rc=$?
 [ "$rc" -eq 3 ] || fail "the id resolved without its runtime directory (exit $rc)"
 check "$(cat lost.json)" 'v["error"]["code"] == "E_TARGET_NOT_FOUND"'
 
 # The sibling kept its code, tick and state.
-sib_now=$("$al" inspect "$sib" --brief --json)
+sib_now=$("$zorn" inspect "$sib" --brief --json)
 check "$sib_now" 'v["result"]["generation"] == 1 and v["result"]["tick"] == 0 and v["result"]["status"] == "paused"'
 [ "$(printf '%s\n' "$sib_now" | field ir_hash)" = "$(printf '%s\n' "$sibling" | field ir_hash)" ] || fail "the sibling's program changed"
-check "$("$al" state "$sib" --json)" 'v["result"]["value"] == {"count": 41, "step_size": 1}'
+check "$("$zorn" state "$sib" --json)" 'v["result"]["value"] == {"count": 41, "step_size": 1}'
 for s in $sockets; do
-    check "$("$al" stop "$s" --json)" 'v["result"]["stopped"] is True'
+    check "$("$zorn" stop "$s" --json)" 'v["result"]["stopped"] is True'
 done
 sockets=
 echo operator-done
@@ -291,7 +291,7 @@ OPERATOR
 # run_operator: runs operator.sh with only PREFIX/bin and the system directories on PATH.
 run_operator() {
     set -- env -i HOME="$opdir/home" TMPDIR="$E2E_TMP/tmp" LC_ALL=C PATH="$prefix/bin:/usr/bin:/bin" \
-        AGENTLANG_RUNTIME_DIR="$opdir/rt" OPDIR="$opdir" CHECKOUT="$root" HIDDEN="$hidden" sh "$opdir/operator.sh"
+        ZORN_RUNTIME_DIR="$opdir/rt" OPDIR="$opdir" CHECKOUT="$root" HIDDEN="$hidden" sh "$opdir/operator.sh"
     if [ "$hidden" = true ]; then
         (cd "$opdir" && bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs "$root" --bind "$E2E_TMP" "$E2E_TMP" \
             --chdir "$opdir" "$@")
@@ -301,23 +301,23 @@ run_operator() {
 }
 run_operator >"$opdir/out" 2>"$opdir/err"
 rc=$?
-[ ! -d "$opdir/rt" ] || python3 -IB "$E2E_LIB/runtime_cleanup.py" "$prefix/bin/agentlang" "$opdir/rt" >/dev/null 2>&1 || :
+[ ! -d "$opdir/rt" ] || python3 -IB "$E2E_LIB/runtime_cleanup.py" "$prefix/bin/zorn" "$opdir/rt" >/dev/null 2>&1 || :
 [ "$rc" -ne 99 ] || e2e_fail "the checkout is still visible inside the sandbox"
 [ "$rc" -eq 0 ] || e2e_fail "the operator exited $rc: $(cat "$opdir/out" "$opdir/err")"
 [ "$(tail -n 1 "$opdir/out")" = operator-done ] || e2e_fail "the operator did not finish: $(cat "$opdir/out")"
 result skill_operator ambiguous_refused=true target='"launch socket"' source_change_visible=true sibling_unchanged=true checkout_hidden="$hidden"
 
 # ---- skill_managed -----------------------------------------------------------------------------
-python3 - "$prefix/share/agentlang/skill/agentlang/SKILL.md" <<'CHECK' || e2e_fail "the skill's managed section"
+python3 - "$prefix/share/zorn/skill/zorn/SKILL.md" <<'CHECK' || e2e_fail "the skill's managed section"
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
 managed = text.split("## Managed mode", 1)[1].split("\n## ", 1)[0]
 code = "\n".join(re.findall(r"```sh\n(.*?)```", managed, re.S))
-calls = [line for line in code.splitlines() if "agentlang" in line]
+calls = [line for line in code.splitlines() if "zorn" in line]
 assert calls, "no managed commands"
 for line in calls:
-    assert re.search(r"agentlang --json managed --fd \S+ (inspect|source|state|verify|submit|proposal)\b", line), line
-for word in ("--socket", "AGENTLANG_RUNTIME_DIR", "--probation-ticks"):
+    assert re.search(r"zorn --json managed --fd \S+ (inspect|source|state|verify|submit|proposal)\b", line), line
+for word in ("--socket", "ZORN_RUNTIME_DIR", "--probation-ticks"):
     assert word not in code, word
 for needle in ("E_PATCH_STALE_BASE", "**fresh** nonce", "Probation is fixed", "credentials", "added_caps"):
     assert needle in managed, needle
@@ -339,8 +339,8 @@ printf 'notes\n' >"$shared/share/doc/other/README"
 snapshot "$shared" >"$E2E_TMP/before"
 (cd "$root" && sh "$script" install "$shared") >"$E2E_TMP/make.out" 2>&1 || e2e_fail "install: $(cat "$E2E_TMP/make.out")"
 (cd "$root" && sh "$script" install "$shared") >"$E2E_TMP/make.out" 2>&1 || e2e_fail "reinstall: $(cat "$E2E_TMP/make.out")"
-manifest_dirs=$(sed -n 's/^dir //p' "$shared/share/agentlang/install-manifest" | tr '\n' ' ')
-[ "$manifest_dirs" = "share/agentlang share/agentlang/platform share/agentlang/skill share/agentlang/skill/agentlang " ] || e2e_fail "the reinstall records created directories: $manifest_dirs"
+manifest_dirs=$(sed -n 's/^dir //p' "$shared/share/zorn/install-manifest" | tr '\n' ' ')
+[ "$manifest_dirs" = "share/zorn share/zorn/platform share/zorn/skill share/zorn/skill/zorn " ] || e2e_fail "the reinstall records created directories: $manifest_dirs"
 [ "$(cat "$shared/bin/other-tool")" = "$(printf '#!/bin/sh\necho other')" ] || e2e_fail "install changed bin/other-tool"
 mk uninstall PREFIX="$shared"
 [ "$MK_RC" -eq 0 ] || e2e_fail "make uninstall exited $MK_RC: $(cat "$E2E_TMP/make.out")"
@@ -350,30 +350,30 @@ result shared_prefix unchanged=true reinstall=true
 
 # ---- changed_file_kept -------------------------------------------------------------------------
 (cd "$root" && sh "$script" install "$shared") >"$E2E_TMP/make.out" 2>&1 || e2e_fail "install: $(cat "$E2E_TMP/make.out")"
-printf 'local note\n' >>"$shared/share/agentlang/agentlang-host.evidence.json"
+printf 'local note\n' >>"$shared/share/zorn/zorn-host.evidence.json"
 (cd "$root" && sh "$script" uninstall "$shared") >"$E2E_TMP/un.out" 2>"$E2E_TMP/un.err" \
     || e2e_fail "uninstall exited $?: $(cat "$E2E_TMP/un.err")"
-grep -q "kept $shared/share/agentlang/agentlang-host.evidence.json" "$E2E_TMP/un.err" \
+grep -q "kept $shared/share/zorn/zorn-host.evidence.json" "$E2E_TMP/un.err" \
     || e2e_fail "no notice for the kept file: $(cat "$E2E_TMP/un.err")"
-left=$(cd "$shared" && find share/agentlang bin -name '*agentlang*' | LC_ALL=C sort | tr '\n' ' ')
-[ "$left" = "share/agentlang share/agentlang/agentlang-host.evidence.json " ] || e2e_fail "uninstall left: $left"
-rm -r "$shared/share/agentlang"
+left=$(cd "$shared" && find share/zorn bin -name '*zorn*' | LC_ALL=C sort | tr '\n' ' ')
+[ "$left" = "share/zorn share/zorn/zorn-host.evidence.json " ] || e2e_fail "uninstall left: $left"
+rm -r "$shared/share/zorn"
 snapshot "$shared" >"$E2E_TMP/after"
 cmp -s "$E2E_TMP/before" "$E2E_TMP/after" || e2e_fail "the prefix changed: $(diff "$E2E_TMP/before" "$E2E_TMP/after")"
-result changed_file_kept kept='"share/agentlang/agentlang-host.evidence.json"' notice=true
+result changed_file_kept kept='"share/zorn/zorn-host.evidence.json"' notice=true
 
 # ---- destdir -----------------------------------------------------------------------------------
 stage=$E2E_TMP/stage
-mk install PREFIX=/opt/agentlang DESTDIR="$stage"
+mk install PREFIX=/opt/zorn DESTDIR="$stage"
 [ "$MK_RC" -eq 0 ] || e2e_fail "make install DESTDIR exited $MK_RC: $(cat "$E2E_TMP/make.out")"
-[ "$(cd "$stage" && find . -maxdepth 2 | LC_ALL=C sort | tr '\n' ' ')" = ". ./opt ./opt/agentlang " ] \
+[ "$(cd "$stage" && find . -maxdepth 2 | LC_ALL=C sort | tr '\n' ' ')" = ". ./opt ./opt/zorn " ] \
     || e2e_fail "DESTDIR holds: $(cd "$stage" && find . | LC_ALL=C sort)"
-check_layout "$stage/opt/agentlang"
-mk uninstall PREFIX=/opt/agentlang DESTDIR="$stage"
+check_layout "$stage/opt/zorn"
+mk uninstall PREFIX=/opt/zorn DESTDIR="$stage"
 [ "$MK_RC" -eq 0 ] || e2e_fail "make uninstall DESTDIR exited $MK_RC: $(cat "$E2E_TMP/make.out")"
 [ "$(cd "$stage" && find . | LC_ALL=C sort | tr '\n' ' ')" = ". ./opt " ] \
     || e2e_fail "uninstall left: $(cd "$stage" && find . | LC_ALL=C sort)"
-result destdir staged='"DESTDIR/opt/agentlang"' removed=true
+result destdir staged='"DESTDIR/opt/zorn"' removed=true
 
 # ---- uninstall_empty ---------------------------------------------------------------------------
 mk uninstall PREFIX="$shared"
@@ -386,8 +386,8 @@ result uninstall_empty exit=0 unchanged=true
 # ---- unqualified -------------------------------------------------------------------------------
 fake=$E2E_TMP/fake-runtime
 mkdir "$fake"
-cp "$root/runtime/build/agentlang-host" "$root/runtime/build/agentlang-host.evidence.json" "$fake/"
-(cd "$root" && AL_RUNTIME="$fake" sh "$script" install "$E2E_TMP/refused") >"$E2E_TMP/un.out" 2>"$E2E_TMP/un.err"
+cp "$root/runtime/build/zorn-host" "$root/runtime/build/zorn-host.evidence.json" "$fake/"
+(cd "$root" && ZORN_RUNTIME="$fake" sh "$script" install "$E2E_TMP/refused") >"$E2E_TMP/un.out" 2>"$E2E_TMP/un.err"
 rc=$?
 [ "$rc" -eq 1 ] || e2e_fail "installing an unqualified host exited $rc"
 grep -q 'is not qualified' "$E2E_TMP/un.err" || e2e_fail "no reason given: $(cat "$E2E_TMP/un.err")"
@@ -400,20 +400,20 @@ skills=$E2E_TMP/reg-home/.claude/skills
 mkdir "$E2E_TMP/reg-home"
 mk install PREFIX="$reg" SKILLS_DIR="$skills"
 [ "$MK_RC" -eq 0 ] || e2e_fail "make install SKILLS_DIR exited $MK_RC: $(cat "$E2E_TMP/make.out")"
-[ -L "$skills/agentlang" ] && [ "$(readlink "$skills/agentlang")" = "$reg/share/agentlang/skill/agentlang" ] \
+[ -L "$skills/zorn" ] && [ "$(readlink "$skills/zorn")" = "$reg/share/zorn/skill/zorn" ] \
     || e2e_fail "no skill link: $(ls -la "$skills" 2>&1)"
-cmp -s "$skills/agentlang/SKILL.md" "$root/skill/agentlang/SKILL.md" || e2e_fail "the registered skill differs"
+cmp -s "$skills/zorn/SKILL.md" "$root/skill/zorn/SKILL.md" || e2e_fail "the registered skill differs"
 # A reinstall without SKILLS_DIR keeps the registration on record.
 (cd "$root" && sh "$script" install "$reg") >"$E2E_TMP/make.out" 2>&1 || e2e_fail "reinstall: $(cat "$E2E_TMP/make.out")"
-grep -qx "link skill $skills/agentlang" "$reg/share/agentlang/install-manifest" || e2e_fail "the reinstall dropped the link"
+grep -qx "link skill $skills/zorn" "$reg/share/zorn/install-manifest" || e2e_fail "the reinstall dropped the link"
 mk uninstall PREFIX="$reg"
 [ "$MK_RC" -eq 0 ] || e2e_fail "make uninstall exited $MK_RC: $(cat "$E2E_TMP/make.out")"
 [ ! -e "$reg" ] && [ -z "$(ls -A "$E2E_TMP/reg-home")" ] \
     || e2e_fail "uninstall left: $(find "$reg" "$E2E_TMP/reg-home" 2>&1)"
 
-# A user's own skill named agentlang, next to another user skill, is never overwritten.
-mkdir -p "$skills/agentlang" "$skills/mine"
-printf 'my agentlang notes\n' >"$skills/agentlang/SKILL.md"
+# A user's own skill named zorn, next to another user skill, is never overwritten.
+mkdir -p "$skills/zorn" "$skills/mine"
+printf 'my zorn notes\n' >"$skills/zorn/SKILL.md"
 printf 'mine\n' >"$skills/mine/SKILL.md"
 snapshot "$E2E_TMP/reg-home" >"$E2E_TMP/before-reg"
 (cd "$root" && SKILLS_DIR="$skills" sh "$script" install "$reg") >"$E2E_TMP/un.out" 2>"$E2E_TMP/un.err"
@@ -426,20 +426,20 @@ cmp -s "$E2E_TMP/before-reg" "$E2E_TMP/after-reg" || e2e_fail "the user skills c
 
 # A link the user replaced after the install is kept by uninstall, with a notice; the existing
 # skills directory and the user's other skill stay.
-rm -r "$skills/agentlang"
+rm -r "$skills/zorn"
 (cd "$root" && SKILLS_DIR="$skills" sh "$script" install "$reg") >"$E2E_TMP/make.out" 2>&1 || e2e_fail "install: $(cat "$E2E_TMP/make.out")"
-! grep -q '^linkdir' "$reg/share/agentlang/install-manifest" || e2e_fail "recorded an existing directory as created"
-rm "$skills/agentlang"
-ln -s "$skills/mine" "$skills/agentlang"
+! grep -q '^linkdir' "$reg/share/zorn/install-manifest" || e2e_fail "recorded an existing directory as created"
+rm "$skills/zorn"
+ln -s "$skills/mine" "$skills/zorn"
 (cd "$root" && sh "$script" uninstall "$reg") >"$E2E_TMP/un.out" 2>"$E2E_TMP/un.err" || e2e_fail "uninstall exited $?: $(cat "$E2E_TMP/un.err")"
-grep -q "kept $skills/agentlang" "$E2E_TMP/un.err" || e2e_fail "no notice for the replaced link: $(cat "$E2E_TMP/un.err")"
-[ "$(readlink "$skills/agentlang")" = "$skills/mine" ] && [ "$(cat "$skills/mine/SKILL.md")" = mine ] && [ ! -e "$reg" ] \
+grep -q "kept $skills/zorn" "$E2E_TMP/un.err" || e2e_fail "no notice for the replaced link: $(cat "$E2E_TMP/un.err")"
+[ "$(readlink "$skills/zorn")" = "$skills/mine" ] && [ "$(cat "$skills/mine/SKILL.md")" = mine ] && [ ! -e "$reg" ] \
     || e2e_fail "uninstall touched the user's skills: $(ls -la "$skills")"
 
 # SKILLS_DIR registers on this machine, so a staged DESTDIR install refuses it before writing.
-(cd "$root" && DESTDIR="$E2E_TMP/reg-stage" SKILLS_DIR="$skills" sh "$script" install /opt/agentlang) >"$E2E_TMP/un.out" 2>"$E2E_TMP/un.err"
+(cd "$root" && DESTDIR="$E2E_TMP/reg-stage" SKILLS_DIR="$skills" sh "$script" install /opt/zorn) >"$E2E_TMP/un.out" 2>"$E2E_TMP/un.err"
 rc=$?
 [ "$rc" -eq 1 ] && [ ! -e "$E2E_TMP/reg-stage" ] || e2e_fail "DESTDIR with SKILLS_DIR exited $rc: $(cat "$E2E_TMP/un.err")"
-result skill_register link='"SKILLS_DIR/agentlang"' user_skill_kept=true replaced_link_kept=true destdir_refused=true
+result skill_register link='"SKILLS_DIR/zorn"' user_skill_kept=true replaced_link_kept=true destdir_refused=true
 
 echo "PASS install: 13 cases"

@@ -8,11 +8,11 @@ and release qualification do not use this image.
 
 ## Fairness rules
 
-1. **Same container for every language (including `agentlang`).** Never compare
-   a host-built `agentlang` binary against a containerized reference language.
-   `bench/docker/run.sh` builds `agentlang` inside the container (cached in a
+1. **Same container for every language (including `zorn`).** Never compare
+   a host-built `zorn` binary against a containerized reference language.
+   `bench/docker/run.sh` builds `zorn` inside the container (cached in a
    container-only Cargo target volume so host `compiler/target/` is untouched)
-   and runs `agentlang` alongside every comparison language inside that same
+   and runs `zorn` alongside every comparison language inside that same
    container.
 2. **Never benchmark disk I/O on container OverlayFS.** Temporary build and
    execution artifacts use a RAM `--tmpfs /tmp` mount. For persistent disk,
@@ -46,7 +46,7 @@ for container tests and timed runs.
 # Build (or rebuild after editing Dockerfile) the shared image
 ./bench/docker/run.sh build
 
-# Build agentlang inside the container and run ALL cross-language tests (0 skips)
+# Build zorn inside the container and run ALL cross-language tests (0 skips)
 ./bench/docker/run.sh test
 
 # Select an allowed CPU for the examples below (5 is only an example)
@@ -56,11 +56,11 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5
 
-# Run AWFY Permute at 6, 7 and 8 elements, with agentlang built by GCC and Clang, on pinned CPU 5
+# Run AWFY Permute at 6, 7 and 8 elements, with zorn built by GCC and Clang, on pinned CPU 5
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --workload permute --sweep
 
-# Compare HotSpot, GraalVM CE JIT, Serial/G1 Native Image and native agentlang
+# Compare HotSpot, GraalVM CE JIT, Serial/G1 Native Image and native zorn
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/graal_bench.py /opt/awfy --cpu 5 > graal-run.json
 

@@ -214,9 +214,9 @@ class InterpretationTest(unittest.TestCase):
         with self.assertRaises(Unbounded):
             bound({'entry': jump})
         # Only in the executable itself, not in a shared object it loads.
-        exe, lib = image({'entry': ['ret']}), image({'al_guard_trap': jump})
+        exe, lib = image({'entry': ['ret']}), image({'zorn_guard_trap': jump})
         with self.assertRaises(Unbounded):
-            Checker([exe, lib]).bound(lib, lib.addr('al_guard_trap'))
+            Checker([exe, lib]).bound(lib, lib.addr('zorn_guard_trap'))
 
     def test_unversioned_definition_interposes(self):
         # A sanitizer runtime defines mmap without a version; ld.so binds the
@@ -239,9 +239,9 @@ class InterpretationTest(unittest.TestCase):
         self.assertEqual(Checker([exe, other, libc]).bound(exe, exe.addr('entry'))[0], 8 + RED_ZONE)
 
     def test_dispatcher_may_not_enter_a_sanitizer_runtime(self):
-        fns = {'al_guard_run': ['push   %rbp', 'mov    %rsp,%rbp', 'call   *%rax',
-                                'call   <__asan_handle_no_return>', 'call   <al_guard_trap>'],
-               '__asan_handle_no_return': ['ret'], 'al_guard_trap': ['ud2']}
+        fns = {'zorn_guard_run': ['push   %rbp', 'mov    %rsp,%rbp', 'call   *%rax',
+                                'call   <__asan_handle_no_return>', 'call   <zorn_guard_trap>'],
+               '__asan_handle_no_return': ['ret'], 'zorn_guard_trap': ['ud2']}
         for entry in check.DISPATCH:
             fns[entry] = ['jmp    *0x8(%rsi)']
         img = image(fns)
@@ -250,7 +250,7 @@ class InterpretationTest(unittest.TestCase):
         try:
             with self.assertRaisesRegex(Unbounded, 'sanitizer runtime'):
                 check.dispatch(Checker([img]), img)
-            fns['al_guard_run'].remove('call   <__asan_handle_no_return>')
+            fns['zorn_guard_run'].remove('call   <__asan_handle_no_return>')
             img = image(fns)
             self.assertEqual(check.dispatch(Checker([img]), img), (8 + RED_ZONE, 8 + RED_ZONE))
             # An entry the sources pass that DISPATCH does not know is an unknown edge.
@@ -263,7 +263,7 @@ class InterpretationTest(unittest.TestCase):
     def test_record_lists_identity_and_every_service(self):
         text = record({'host_build_id': 'aa', 'loaded_build_ids': {'libc.so.6': 'bb'},
                        'limit_bytes': LIMIT, 'services_bytes': {'trap': 240, 'dispatch': 560}})
-        self.assertEqual(text, 'agentlang-host-profile 1\nhost aa\nobject libc.so.6 bb\nlimit 262144\n'
+        self.assertEqual(text, 'zorn-host-profile 1\nhost aa\nobject libc.so.6 bb\nlimit 262144\n'
                                'service dispatch 560\nservice trap 240\n')
 
 
@@ -271,11 +271,11 @@ class FakeHost:
     """A linked host and its libc as qualify() sees them through check.run:
     disassembly, dynamic symbols, build IDs, ldd and --print-platform."""
 
-    HOST, LIBC = '/fake/agentlang-host', '/fake/libc.so.6'
+    HOST, LIBC = '/fake/zorn-host', '/fake/libc.so.6'
 
     def __init__(self, providers, libc, libc_exports=None, bind_now=True, ldd_extra=''):
-        exe = {'al_guard_run': ['push   %rbp', 'mov    %rsp,%rbp', 'call   *%rax', 'call   <al_guard_trap>'],
-               'al_guard_trap': ['ud2'], 'al_guard_safepoint': ['ret'],
+        exe = {'zorn_guard_run': ['push   %rbp', 'mov    %rsp,%rbp', 'call   *%rax', 'call   <zorn_guard_trap>'],
+               'zorn_guard_trap': ['ud2'], 'zorn_guard_safepoint': ['ret'],
                'api_arena_alloc': ['call   2000 <mmap@plt>', 'ret']}
         for entry in check.DISPATCH:
             exe[entry] = ['jmp    *0x8(%rsi)']
@@ -283,7 +283,7 @@ class FakeHost:
             exe[name] = ['ret']
         exe.update(providers)
         # Platform imports: the provider functions no other function calls.
-        reserved = {'al_guard_trap', 'al_guard_stack_smash', *check.NATIVE}
+        reserved = {'zorn_guard_trap', 'zorn_guard_stack_smash', *check.NATIVE}
         self.imports = sorted(name for name in providers
                               if name not in reserved
                               and not any(f'<{name}>' in line for body in providers.values() for line in body))
@@ -318,7 +318,7 @@ class FakeHost:
     def qualify(self):
         saved = check.run, check.api_table, check.dispatch_sites
         check.run = self.run
-        check.api_table = lambda: {'trap': 'al_guard_trap', 'safepoint': 'al_guard_safepoint',
+        check.api_table = lambda: {'trap': 'zorn_guard_trap', 'safepoint': 'zorn_guard_safepoint',
                                    'arena_alloc': 'api_arena_alloc'}
         check.dispatch_sites = lambda: set(check.DISPATCH)
         try:
@@ -342,7 +342,7 @@ class HostProfileTest(unittest.TestCase):
 
     def test_failed_checker_launch_retires_previous_profile(self):
         with tempfile.TemporaryDirectory() as directory:
-            host = Path(directory, 'agentlang-host')
+            host = Path(directory, 'zorn-host')
             profile = host.with_suffix('.profile')
             profile.write_text('previous qualification\n')
             subprocess.run([shutil.which('make'), '-o', str(host), '-W', 'qualification/check.py',
@@ -441,21 +441,21 @@ class HostProfileTest(unittest.TestCase):
         self.assertEqual(evidence['code'], 'E_TARGET_UNSUPPORTED')
 
     def test_builtin_landing_qualifies_without_reviewed_libc_edges(self):
-        # A host using __builtin_longjmp in al_guard_trap and al_guard_stack_smash
+        # A host using __builtin_longjmp in zorn_guard_trap and zorn_guard_stack_smash
         # qualifies with zero reviewed_edges regardless of libc's build ID.
         jump = ['push   %rbp', 'mov    %rsp,%rbp', 'mov    0xa8(%rax),%rcx',
                 'mov    0xb0(%rax),%rsp', 'mov    %rdx,%rbp', 'jmp    *%rcx']
         host = FakeHost({
-            'al_guard_trap': jump,
-            'al_guard_stack_smash': jump,
-            '__stack_chk_fail': ['call   <al_guard_stack_smash>', 'ud2'],
+            'zorn_guard_trap': jump,
+            'zorn_guard_stack_smash': jump,
+            '__stack_chk_fail': ['call   <zorn_guard_stack_smash>', 'ud2'],
         }, {'mmap': frame(0x10)})
         evidence = host.qualify()
         self.assertIsNone(evidence['code'], evidence)
         self.assertEqual(evidence['reviewed_edges'], [])
         self.assertEqual(len(evidence['landing_jumps']), 2)
-        self.assertTrue(any('<al_guard_trap+' in j for j in evidence['landing_jumps']))
-        self.assertTrue(any('<al_guard_stack_smash+' in j for j in evidence['landing_jumps']))
+        self.assertTrue(any('<zorn_guard_trap+' in j for j in evidence['landing_jumps']))
+        self.assertTrue(any('<zorn_guard_stack_smash+' in j for j in evidence['landing_jumps']))
 
 
 if __name__ == '__main__':

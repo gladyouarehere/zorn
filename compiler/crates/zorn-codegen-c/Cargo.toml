@@ -1,0 +1,11 @@
+[package]
+name = "zorn-codegen-c"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+zorn-syntax.workspace = true
+zorn-ir.workspace = true
+zorn-check.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

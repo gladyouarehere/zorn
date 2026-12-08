@@ -2,7 +2,7 @@
 
 `bytes_bench.py` measures pure implementations of SHA-256, IEEE CRC32,
 32-bit FNV-1a and an LZ4 raw-block compression/decompression roundtrip.
-The implementations are agentlang, C, C++, Rust, Java, Go, Zig, Node.js,
+The implementations are Zorn, C, C++, Rust, Java, Go, Zig, Node.js,
 LuaJIT and Python. No measured hash, checksum or compression operation calls
 an external crypto or compression library. Python's `hashlib` and `zlib` are
 used only by the independent verification harness, outside the measurements.
@@ -31,7 +31,7 @@ padding boundaries; long runs; repeated non-run patterns; and malformed LZ4
 blocks. A mismatch, invalid sample, missing tool, or failed process fails the
 run.
 
-The agentlang host installs `Bytes` before timing and uses the runtime guard.
+The Zorn host installs `Bytes` before timing and uses the runtime guard.
 Some native ports reserve output buffers before timing or retain capacity across
 samples; Python allocates new bytearrays on each compression invocation. The
 results include these language-specific allocation choices. Python and Node.js

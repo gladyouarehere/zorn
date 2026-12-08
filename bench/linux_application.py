@@ -20,8 +20,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TMP = Path(os.environ["E2E_TMP"])
-CLI = Path(os.environ["AGENTLANG"])
-HOST = Path(os.environ["AGENTLANG_HOST"])
+CLI = Path(os.environ["ZORN"])
+HOST = Path(os.environ["ZORN_HOST"])
 HELPER = TMP / "game-x11"
 WINDOW_TRACE = TMP / "window-trace.jsonl"
 SOUND_TRACE = TMP / "sound-trace.jsonl"
@@ -59,10 +59,10 @@ BUDGETS = {
 def command(*args):
     p = subprocess.run([str(CLI), "--json", *map(str, args)], capture_output=True, timeout=120)
     if p.returncode:
-        raise RuntimeError(f"agentlang {args}: {p.returncode}: {p.stdout!r} {p.stderr!r}")
+        raise RuntimeError(f"zorn {args}: {p.returncode}: {p.stdout!r} {p.stderr!r}")
     reply = json.loads(p.stdout)
     if not reply["ok"]:
-        raise RuntimeError(f"agentlang {args}: {reply}")
+        raise RuntimeError(f"zorn {args}: {reply}")
     return reply["result"]
 
 
@@ -197,7 +197,7 @@ def step_timing(path):
 
 def measure_game(display, server_pid):
     begin = time.monotonic_ns()
-    with cell(ROOT / "examples/grid-runner/game.al", "--paused", "--grant", "window,sound") as game:
+    with cell(ROOT / "examples/grid-runner/game.zorn", "--paused", "--grant", "window,sound") as game:
         path = game["socket"]
         rpc(path, "tick", {"count": 1})
         try:
@@ -248,7 +248,7 @@ def measure_sound():
     offset = capture.stat().st_size if capture.exists() else 0
     begin = time.monotonic_ns()
     for _ in range(TONE_STREAMS):
-        result = command("run", ROOT / "providers/sound/tone.al", "--tick-ms", 16, "--max-ticks", 30,
+        result = command("run", ROOT / "providers/sound/tone.zorn", "--tick-ms", 16, "--max-ticks", 30,
                          "--grant", "sound")
         if result["detached"] or result["exit_status"] != 0:
             raise RuntimeError(f"tone stream did not complete: {result}")
@@ -355,7 +355,7 @@ def traffic(address, expected):
 
 
 def measure_server():
-    with cell(ROOT / "examples/http-server.alproj", "--grant", "poll,tcp") as server:
+    with cell(ROOT / "examples/http-server.zornproj", "--grant", "poll,tcp") as server:
         path = server["socket"]
         initial = rpc(path, "state")["value"]
         if initial["requests"] != 0 or not 0 < initial["port"] <= 65535:
@@ -372,11 +372,11 @@ def measure_server():
         if (after["requests"], after["accepted"], after["completed"], after["active"]) != (count, count, count, 0):
             raise RuntimeError(f"server did not account for all requests: {after}")
 
-        template = (ROOT / "examples/http-server/handler.al").read_text()
+        template = (ROOT / "examples/http-server/handler.zorn").read_text()
         if template.count("Content-Length: 5") != 1 or template.count(r"live\n") != 1:
             raise RuntimeError("the recorded handler patch changed")
         old = template.replace("Content-Length: 5", "Content-Length: 3").replace(r"live\n", r"ok\n")
-        patch = TMP / "handler.al"
+        patch = TMP / "handler.zorn"
         edits = []
         for i in range(EDITS + 1):
             live = i % 2 == 0
@@ -455,8 +455,8 @@ def word_count_fixture():
 
 
 def measure_cli():
-    bundle = TMP / "word-count.albundle"
-    command("build", ROOT / "examples/word-count/word-count.alproj", "-o", bundle)
+    bundle = TMP / "word-count.zornbundle"
+    command("build", ROOT / "examples/word-count/word-count.zornproj", "-o", bundle)
     data, expected, unique_words, tokens = word_count_fixture()
     startup, elapsed, rss = [], [], []
     explain = None
@@ -566,15 +566,15 @@ def main():
                "benchmark_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                "cli_sha256": hashlib.sha256(CLI.read_bytes()).hexdigest(),
                "host_sha256": hashlib.sha256(HOST.read_bytes()).hexdigest(),
-               "build": os.environ.get("AGENTLANG_PERF_BUILD", "unspecified toolchain and provider builds")}
+               "build": os.environ.get("ZORN_PERF_BUILD", "unspecified toolchain and provider builds")}
     processes = []
     try:
         xvfb, display = start_private_xvfb(processes)
         os.environ.update({"DISPLAY": display, "SDL_VIDEODRIVER": "x11", "XAUTHORITY": str(TMP / "Xauthority"),
-                           "AGENTLANG_WINDOW_SOCKET": str(TMP / "window.sock"),
-                           "AGENTLANG_SOUND_SOCKET": str(TMP / "sound.sock")})
-        window = start_process([str(TMP / "agentlang-window"), "--trace", str(WINDOW_TRACE)], "window", processes)
-        sound = start_process([str(TMP / "agentlang-sound"), "--capture", str(TMP / "sound.pcm"),
+                           "ZORN_WINDOW_SOCKET": str(TMP / "window.sock"),
+                           "ZORN_SOUND_SOCKET": str(TMP / "sound.sock")})
+        window = start_process([str(TMP / "zorn-window"), "--trace", str(WINDOW_TRACE)], "window", processes)
+        sound = start_process([str(TMP / "zorn-sound"), "--capture", str(TMP / "sound.pcm"),
                                "--trace", str(SOUND_TRACE)], "sound", processes)
         wait_socket(TMP / "window.sock", window)
         wait_socket(TMP / "sound.sock", sound)

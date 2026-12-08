@@ -57,11 +57,11 @@ def build(out, upstream, cli, warmup, samples):
     launcher = out / "storage_rss"
     common.output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", launcher)
 
-    bundle = out / "towers.albundle"
-    common.output(cli, "--json", "build", HERE / "towers.al", "-o", bundle, env={**os.environ, "CC": "gcc"})
+    bundle = out / "towers.zornbundle"
+    common.output(cli, "--json", "build", HERE / "towers.zorn", "-o", bundle, env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     native_args = ["--steps", "1", "--samples", str(samples), "--warmup", str(warmup), "--validate", "1"]
-    commands = {"agentlang (arena)": [host, "step", bundle / manifest["binary"], *native_args]}
+    commands = {"zorn (arena)": [host, "step", bundle / manifest["binary"], *native_args]}
 
     for mode in ("heap", "arena"):
         cpp = out / f"cpp-{mode}.so"
@@ -98,7 +98,7 @@ def build(out, upstream, cli, warmup, samples):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path, help="pinned Are We Fast Yet? checkout")
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--rounds", type=int, default=18)
     parser.add_argument("--samples", type=int, default=100)
@@ -122,7 +122,7 @@ def main():
     tools.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                   for name in ("java", "javac")})
     tools["python"] = platform.python_implementation() + " " + platform.python_version()
-    files = [HERE / name for name in ("towers.al", "towers.rs", "towers_arena.hpp", "towers.js",
+    files = [HERE / name for name in ("towers.zorn", "towers.rs", "towers_arena.hpp", "towers.js",
                                       "towers_bench.py", "reference.cpp", "CrossLanguageJava.java", "storage_bench.py",
                                       "storage_rss.c", "run.py", "go_bench.py", *go_bench.SOURCES)]
     files.append(ROOT / "bench/harness/bench_host.c")
@@ -131,9 +131,9 @@ def main():
               "disks_moved": DISKS, "expected": EXPECTED, "tools": tools,
               "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
     os.sched_setaffinity(0, {args.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-towers-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zorn-towers-") as temporary:
         commands, launcher, report["bundle"], report["go"] = build(
-            Path(temporary), upstream, args.agentlang.resolve(), args.warmup, args.samples)
+            Path(temporary), upstream, args.zorn.resolve(), args.warmup, args.samples)
         tools["go"] = report["go"]["version"]
         report["conditions_before"] = common.conditions(args.cpu)
         languages = list(commands)

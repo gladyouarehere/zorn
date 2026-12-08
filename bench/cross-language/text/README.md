@@ -1,13 +1,13 @@
 # Cross-language text workloads
 
-`text_bench.py` runs the same byte inputs through agentlang, C++, Rust, Go, Zig,
+`text_bench.py` runs the same byte inputs through Zorn, C++, Rust, Go, Zig,
 Python, Node.js, Java `String` (UTF-16), and Java UTF-8 byte views. Each timed
 operation validates the entire input strictly as UTF-8 first. Malformed input
 returns `(false, 0)` before searching, slicing, iteration, or parsing. The
 valid-input path includes construction of the implementation's owned text or
-byte value; input file I/O and compilation are outside the timer. Agentlang is
+byte value; input file I/O and compilation are outside the timer. Zorn is
 a compiled cell called under the runtime guard, and its byte input is installed
-in a domain before timing. Search in agentlang calls `string_find`, which uses
+in a domain before timing. Search in Zorn calls `string_find`, which uses
 the runtime's Crochemore–Perrin implementation.
 
 Run all corpus sizes and workloads on one available CPU in the shared image:
@@ -90,7 +90,7 @@ runtime counters are equivalent:
 
 | Implementation | Counted during each workload invocation |
 |---|---|
-| agentlang | Bytes/String domain growth calls through the host API; input installation is excluded |
+| Zorn | Bytes/String domain growth calls through the host API; input installation is excluded |
 | C++ | Calls to `operator new`/`new[]`, including calls by the standard library, not direct `malloc` |
 | Rust | Calls to the global allocator's alloc, alloc-zeroed and realloc methods |
 | Go | Change in `runtime.MemStats.Mallocs`, including other runtime allocations during the call |

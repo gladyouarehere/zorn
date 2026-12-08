@@ -1,9 +1,9 @@
 #define _XOPEN_SOURCE 700
 
 #ifdef __linux__
-#include "agentlang_host_base.h"
-#include "agentlang_platform.h"
-#include "agentlang_resource.h"
+#include "zorn_host_base.h"
+#include "zorn_platform.h"
+#include "zorn_resource.h"
 
 #include <assert.h>
 #include <errno.h>
@@ -14,15 +14,15 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-typedef al_handle_t (*listen_fn)(al_ctx_t *, uint16_t);
-typedef al_handle_t (*accept_fn)(al_ctx_t *, al_handle_t);
-typedef int64_t (*query_fn)(al_ctx_t *, al_handle_t);
-typedef int64_t (*read_fn)(al_ctx_t *, al_handle_t, al_bytes_t *, size_t, size_t);
-typedef int64_t (*write_fn)(al_ctx_t *, al_handle_t, const al_bytes_t *, size_t, size_t);
-typedef bool (*close_fn)(al_ctx_t *, al_handle_t);
-typedef int64_t (*watch_fn)(al_ctx_t *, al_handle_t, uint64_t);
-typedef int64_t (*next_fn)(al_ctx_t *);
-typedef void (*wait_fn)(al_ctx_t *, uint32_t);
+typedef zorn_handle_t (*listen_fn)(zorn_ctx_t *, uint16_t);
+typedef zorn_handle_t (*accept_fn)(zorn_ctx_t *, zorn_handle_t);
+typedef int64_t (*query_fn)(zorn_ctx_t *, zorn_handle_t);
+typedef int64_t (*read_fn)(zorn_ctx_t *, zorn_handle_t, zorn_bytes_t *, size_t, size_t);
+typedef int64_t (*write_fn)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *, size_t, size_t);
+typedef bool (*close_fn)(zorn_ctx_t *, zorn_handle_t);
+typedef int64_t (*watch_fn)(zorn_ctx_t *, zorn_handle_t, uint64_t);
+typedef int64_t (*next_fn)(zorn_ctx_t *);
+typedef void (*wait_fn)(zorn_ctx_t *, uint32_t);
 
 typedef struct {
     listen_fn listen;
@@ -36,19 +36,19 @@ typedef struct {
     wait_fn wait;
 } tcp_t;
 
-static al_fnptr_t resolve(const char *name, const char *sig, const char *cap)
+static zorn_fnptr_t resolve(const char *name, const char *sig, const char *cap)
 {
     size_t count, i = 0;
-    const al_platform_import_t *registry = al_platform_imports(&count);
+    const zorn_platform_import_t *registry = zorn_platform_imports(&count);
     while (i < count && strcmp(registry[i].name, name) != 0) ++i;
     assert(i < count);
-    const al_import_t wanted = {registry[i].name, sig, cap};
+    const zorn_import_t wanted = {registry[i].name, sig, cap};
     const char *other = strcmp(cap, "tcp") == 0 ? "poll" : "tcp";
-    al_fnptr_t slot = NULL;
-    al_platform_error_t err = {0};
-    assert(!al_platform_resolve(&wanted, 1, &other, 1, false, &slot, &err));
+    zorn_fnptr_t slot = NULL;
+    zorn_platform_error_t err = {0};
+    assert(!zorn_platform_resolve(&wanted, 1, &other, 1, false, &slot, &err));
     assert(err.code && strcmp(err.code, "E_CAP_NOT_GRANTED") == 0);
-    assert(al_platform_resolve(&wanted, 1, &cap, 1, false, &slot, &err));
+    assert(zorn_platform_resolve(&wanted, 1, &cap, 1, false, &slot, &err));
     return slot;
 }
 
@@ -59,26 +59,26 @@ static al_fnptr_t resolve(const char *name, const char *sig, const char *cap)
 static tcp_t resolve_tcp(void)
 {
     return (tcp_t){
-        .listen = (listen_fn)IMPORT(al_tcp_listen, "u16", "tcp", LISTENER),
-        .port = (query_fn)IMPORT(al_tcp_port, LISTENER, "tcp", "i64"),
-        .accept = (accept_fn)IMPORT(al_tcp_accept, LISTENER, "tcp", STREAM),
-        .accept_error = (query_fn)IMPORT(al_tcp_accept_error, LISTENER, "tcp", "i64"),
-        .read = (read_fn)IMPORT(al_tcp_read, STREAM ", inout Bytes, usize, usize", "tcp", "i64"),
-        .write = (write_fn)IMPORT(al_tcp_write, STREAM ", in Bytes, usize, usize", "tcp", "i64"),
-        .close_listener = (close_fn)IMPORT(al_tcp_close_listener, LISTENER, "tcp", "bool"),
-        .close = (close_fn)IMPORT(al_tcp_close, STREAM, "tcp", "bool"),
-        .watch_listener = (watch_fn)IMPORT(al_poll_watch_tcp_listener, LISTENER ", u64", "tcp", "i64"),
-        .watch_read = (watch_fn)IMPORT(al_poll_watch_tcp_read, STREAM ", u64", "tcp", "i64"),
-        .watch_write = (watch_fn)IMPORT(al_poll_watch_tcp_write, STREAM ", u64", "tcp", "i64"),
-        .next = (next_fn)IMPORT(al_poll_next, "", "poll", "i64"),
-        .wait = (wait_fn)IMPORT(al_poll_wait, "u32", "poll", "void"),
+        .listen = (listen_fn)IMPORT(zorn_tcp_listen, "u16", "tcp", LISTENER),
+        .port = (query_fn)IMPORT(zorn_tcp_port, LISTENER, "tcp", "i64"),
+        .accept = (accept_fn)IMPORT(zorn_tcp_accept, LISTENER, "tcp", STREAM),
+        .accept_error = (query_fn)IMPORT(zorn_tcp_accept_error, LISTENER, "tcp", "i64"),
+        .read = (read_fn)IMPORT(zorn_tcp_read, STREAM ", inout Bytes, usize, usize", "tcp", "i64"),
+        .write = (write_fn)IMPORT(zorn_tcp_write, STREAM ", in Bytes, usize, usize", "tcp", "i64"),
+        .close_listener = (close_fn)IMPORT(zorn_tcp_close_listener, LISTENER, "tcp", "bool"),
+        .close = (close_fn)IMPORT(zorn_tcp_close, STREAM, "tcp", "bool"),
+        .watch_listener = (watch_fn)IMPORT(zorn_poll_watch_tcp_listener, LISTENER ", u64", "tcp", "i64"),
+        .watch_read = (watch_fn)IMPORT(zorn_poll_watch_tcp_read, STREAM ", u64", "tcp", "i64"),
+        .watch_write = (watch_fn)IMPORT(zorn_poll_watch_tcp_write, STREAM ", u64", "tcp", "i64"),
+        .next = (next_fn)IMPORT(zorn_poll_next, "", "poll", "i64"),
+        .wait = (wait_fn)IMPORT(zorn_poll_wait, "u32", "poll", "void"),
     };
 }
 
-static int checked_fd(al_ctx_t *ctx, unsigned kind, al_handle_t handle)
+static int checked_fd(zorn_ctx_t *ctx, unsigned kind, zorn_handle_t handle)
 {
-    assert(al_resource_token(handle));
-    int fd = al_resource_fd(ctx, kind, handle);
+    assert(zorn_resource_token(handle));
+    int fd = zorn_resource_fd(ctx, kind, handle);
     int flags = fcntl(fd, F_GETFL);
     assert(flags >= 0 && (flags & O_NONBLOCK) && fcntl(fd, F_GETFD) == FD_CLOEXEC);
     return fd;
@@ -96,15 +96,15 @@ static void ready(int fd, short events)
 }
 
 typedef struct {
-    al_handle_t handle;
+    zorn_handle_t handle;
     int fd;
     uint16_t port;
 } listener_t;
 
-static listener_t open_listener(const tcp_t *tcp, al_ctx_t *ctx)
+static listener_t open_listener(const tcp_t *tcp, zorn_ctx_t *ctx)
 {
-    al_handle_t handle = tcp->listen(ctx, 0);
-    int fd = checked_fd(ctx, AL_RESOURCE_TCP_LISTENER, handle);
+    zorn_handle_t handle = tcp->listen(ctx, 0);
+    int fd = checked_fd(ctx, ZORN_RESOURCE_TCP_LISTENER, handle);
     int64_t port = tcp->port(ctx, handle);
     assert(port > 0 && port <= UINT16_MAX);
     struct sockaddr_in bound = {0};
@@ -133,26 +133,26 @@ static int connect_peer(uint16_t port, int receive_buffer)
     return peer;
 }
 
-static al_handle_t accept_stream(const tcp_t *tcp, al_ctx_t *ctx, listener_t listener)
+static zorn_handle_t accept_stream(const tcp_t *tcp, zorn_ctx_t *ctx, listener_t listener)
 {
     ready(listener.fd, POLLIN);
-    al_handle_t stream = tcp->accept(ctx, listener.handle);
+    zorn_handle_t stream = tcp->accept(ctx, listener.handle);
     int64_t error = tcp->accept_error(ctx, listener.handle);
-    assert(al_resource_token(stream) && error == 0);
+    assert(zorn_resource_token(stream) && error == 0);
     return stream;
 }
 
-static void expect_accept_error(const tcp_t *tcp, al_ctx_t *ctx, al_handle_t listener, int expected)
+static void expect_accept_error(const tcp_t *tcp, zorn_ctx_t *ctx, zorn_handle_t listener, int expected)
 {
-    al_handle_t stream = tcp->accept(ctx, listener);
+    zorn_handle_t stream = tcp->accept(ctx, listener);
     int64_t error = tcp->accept_error(ctx, listener);
     assert(!stream.index && !stream.gen && error == -expected);
 }
 
-static void expect_bad_stream(const tcp_t *tcp, al_ctx_t *ctx, al_handle_t handle)
+static void expect_bad_stream(const tcp_t *tcp, zorn_ctx_t *ctx, zorn_handle_t handle)
 {
     uint8_t byte = 0;
-    al_bytes_t buf = {&byte, 1, 1};
+    zorn_bytes_t buf = {&byte, 1, 1};
     assert(tcp->read(ctx, handle, &buf, 0, 1) == -EBADF);
     assert(tcp->write(ctx, handle, &buf, 0, 1) == -EBADF);
     assert(tcp->watch_read(ctx, handle, 7) == -EBADF);
@@ -160,9 +160,9 @@ static void expect_bad_stream(const tcp_t *tcp, al_ctx_t *ctx, al_handle_t handl
     assert(!tcp->close(ctx, handle));
 }
 
-static void check_windows(const tcp_t *tcp, al_ctx_t *ctx, al_handle_t stream, al_bytes_t *buf)
+static void check_windows(const tcp_t *tcp, zorn_ctx_t *ctx, zorn_handle_t stream, zorn_bytes_t *buf)
 {
-    al_bytes_t empty = {0};
+    zorn_bytes_t empty = {0};
     assert(tcp->read(ctx, stream, &empty, 0, 0) == 0);
     assert(tcp->write(ctx, stream, &empty, 0, 0) == 0);
     assert(tcp->read(ctx, stream, buf, buf->len, 0) == 0);
@@ -174,7 +174,7 @@ static void check_windows(const tcp_t *tcp, al_ctx_t *ctx, al_handle_t stream, a
     }
 }
 
-static void transfer_and_watch(const tcp_t *tcp, al_ctx_t *ctx)
+static void transfer_and_watch(const tcp_t *tcp, zorn_ctx_t *ctx)
 {
     listener_t listener = open_listener(tcp, ctx);
     expect_accept_error(tcp, ctx, listener.handle, EAGAIN);
@@ -183,8 +183,8 @@ static void transfer_and_watch(const tcp_t *tcp, al_ctx_t *ctx)
     int peer = connect_peer(listener.port, 0);
     ready(listener.fd, POLLIN);
     assert(tcp->next(ctx) == 1 && tcp->next(ctx) == 0);
-    al_handle_t stream = accept_stream(tcp, ctx, listener);
-    int fd = checked_fd(ctx, AL_RESOURCE_TCP_STREAM, stream);
+    zorn_handle_t stream = accept_stream(tcp, ctx, listener);
+    int fd = checked_fd(ctx, ZORN_RESOURCE_TCP_STREAM, stream);
 
     expect_bad_stream(tcp, ctx, listener.handle);
     expect_accept_error(tcp, ctx, stream, EBADF);
@@ -193,7 +193,7 @@ static void transfer_and_watch(const tcp_t *tcp, al_ctx_t *ctx)
 
     const uint8_t msg[] = {0, 0x80, 0xff, '\n', 0x1f};
     uint8_t storage[sizeof msg + 3] = {[0] = 0x5a, [sizeof msg + 1] = 0xa5, [sizeof msg + 2] = 0x55};
-    al_bytes_t buf = {storage, sizeof storage - 1, sizeof storage};
+    zorn_bytes_t buf = {storage, sizeof storage - 1, sizeof storage};
     assert(tcp->read(ctx, stream, &buf, 0, 1) == -EAGAIN);
     check_windows(tcp, ctx, stream, &buf);
     assert(tcp->watch_read(ctx, stream, 2) == 0);
@@ -266,16 +266,16 @@ static void on_sigpipe(int signum)
     saw_sigpipe = 1;
 }
 
-static void backpressure_and_sigpipe(const tcp_t *tcp, al_ctx_t *ctx)
+static void backpressure_and_sigpipe(const tcp_t *tcp, zorn_ctx_t *ctx)
 {
     listener_t listener = open_listener(tcp, ctx);
     int small = 4096;
     int peer = connect_peer(listener.port, small);
-    al_handle_t stream = accept_stream(tcp, ctx, listener);
-    int fd = checked_fd(ctx, AL_RESOURCE_TCP_STREAM, stream);
+    zorn_handle_t stream = accept_stream(tcp, ctx, listener);
+    int fd = checked_fd(ctx, ZORN_RESOURCE_TCP_STREAM, stream);
     assert(setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &small, sizeof small) == 0);
     static uint8_t payload[256 * 1024];
-    const al_bytes_t buf = {payload, sizeof payload, sizeof payload};
+    const zorn_bytes_t buf = {payload, sizeof payload, sizeof payload};
     bool short_write = false;
     int64_t n = 0;
     for (unsigned i = 0; i < 64; ++i) {
@@ -307,31 +307,31 @@ static void backpressure_and_sigpipe(const tcp_t *tcp, al_ctx_t *ctx)
     assert(tcp->close(ctx, stream) && tcp->close_listener(ctx, listener.handle));
 }
 
-static void rollback(const tcp_t *tcp, al_ctx_t *ctx, al_resources_t *table)
+static void rollback(const tcp_t *tcp, zorn_ctx_t *ctx, zorn_resources_t *table)
 {
     listener_t listener = open_listener(tcp, ctx);
     int peer = connect_peer(listener.port, 0);
-    al_handle_t stream = accept_stream(tcp, ctx, listener);
-    int fd = checked_fd(ctx, AL_RESOURCE_TCP_STREAM, stream);
+    zorn_handle_t stream = accept_stream(tcp, ctx, listener);
+    int fd = checked_fd(ctx, ZORN_RESOURCE_TCP_STREAM, stream);
     assert(tcp->watch_write(ctx, stream, 10) == 0);
-    uint64_t now = al_platform_clock_refresh();
+    uint64_t now = zorn_platform_clock_refresh();
     tcp->wait(ctx, 1000);
     const uint64_t deadline = table->poll.wait_deadline_ns;
     assert(table->poll.waiting && deadline == now + UINT64_C(1000000000));
     expect_accept_error(tcp, ctx, listener.handle, EAGAIN);
 
     int rejected_peer = connect_peer(listener.port, 0);
-    al_resources_begin(table);
+    zorn_resources_begin(table);
     assert(tcp->close(ctx, stream) && fcntl(fd, F_GETFD) == FD_CLOEXEC);
     expect_bad_stream(tcp, ctx, stream);
     assert(tcp->next(ctx) == 0);
-    al_handle_t rejected = accept_stream(tcp, ctx, listener);
-    int rejected_fd = checked_fd(ctx, AL_RESOURCE_TCP_STREAM, rejected);
+    zorn_handle_t rejected = accept_stream(tcp, ctx, listener);
+    int rejected_fd = checked_fd(ctx, ZORN_RESOURCE_TCP_STREAM, rejected);
     assert(tcp->watch_write(ctx, rejected, 11) == 0);
     assert(tcp->close_listener(ctx, listener.handle) && fcntl(listener.fd, F_GETFD) == FD_CLOEXEC);
     assert(tcp->port(ctx, listener.handle) == -EBADF);
     tcp->wait(ctx, 0);
-    al_resources_finish(table, false);
+    zorn_resources_finish(table, false);
 
     expect_closed(rejected_fd);
     assert(tcp->port(ctx, listener.handle) == listener.port);
@@ -342,20 +342,20 @@ static void rollback(const tcp_t *tcp, al_ctx_t *ctx, al_resources_t *table)
     ready(fd, POLLOUT);
     assert(tcp->next(ctx) == 10 && tcp->next(ctx) == 11 && tcp->next(ctx) == 0);
     int replacement_peer = connect_peer(listener.port, 0);
-    al_handle_t replacement = accept_stream(tcp, ctx, listener);
+    zorn_handle_t replacement = accept_stream(tcp, ctx, listener);
     expect_bad_stream(tcp, ctx, rejected);
     assert(tcp->close(ctx, replacement));
     assert(tcp->close(ctx, stream) && tcp->close_listener(ctx, listener.handle));
     assert(close(replacement_peer) == 0 && close(rejected_peer) == 0 && close(peer) == 0);
 }
 
-static void exhausted_table(const tcp_t *tcp, al_ctx_t *ctx, al_resources_t *table)
+static void exhausted_table(const tcp_t *tcp, zorn_ctx_t *ctx, zorn_resources_t *table)
 {
     listener_t listener = open_listener(tcp, ctx);
     /* Retire the unused slots to exhaust the host table without changing the OS fd limit. */
-    for (unsigned i = 0; i < AL_RESOURCE_LIMIT; ++i)
+    for (unsigned i = 0; i < ZORN_RESOURCE_LIMIT; ++i)
         if (!table->slots[i].kind) table->slots[i].gen = UINT32_MAX - 1;
-    al_handle_t overflow = tcp->listen(ctx, 0);
+    zorn_handle_t overflow = tcp->listen(ctx, 0);
     assert(!overflow.index && !overflow.gen);
     int peer = connect_peer(listener.port, 0);
     ready(listener.fd, POLLIN);
@@ -369,14 +369,14 @@ int main(void)
 #ifdef __linux__
     alarm(10);
     const tcp_t tcp = resolve_tcp();
-    al_resources_t table = {0};
-    al_ctx_host_t host = {.resources = &table};
-    al_ctx_t ctx = {.host = &host};
+    zorn_resources_t table = {0};
+    zorn_ctx_host_t host = {.resources = &table};
+    zorn_ctx_t ctx = {.host = &host};
     transfer_and_watch(&tcp, &ctx);
     backpressure_and_sigpipe(&tcp, &ctx);
     rollback(&tcp, &ctx, &table);
     exhausted_table(&tcp, &ctx, &table);
-    al_resources_destroy(&table);
+    zorn_resources_destroy(&table);
     alarm(0);
 #endif
     return 0;

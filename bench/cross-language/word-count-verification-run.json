@@ -1,6 +1,6 @@
 {
-  "agentlang_binary_sha256": "c65243bc5b71c107b8f3ac5e641ceec96e198738de5ac7c7d8d63f739e4f0359",
-  "agentlang_bundle": {
+  "zorn_binary_sha256": "c65243bc5b71c107b8f3ac5e641ceec96e198738de5ac7c7d8d63f739e4f0359",
+  "zorn_bundle": {
     "abi_version": 1,
     "base_ir_hash": null,
     "binary": "cell-9f184bd47e1d8435.so",
@@ -167,78 +167,78 @@
     "imports": [
       {
         "cap": "args",
-        "name": "al_arg_byte",
-        "sig": "fn al_arg_byte(usize, usize) caps [args] -> u8"
+        "name": "zorn_arg_byte",
+        "sig": "fn zorn_arg_byte(usize, usize) caps [args] -> u8"
       },
       {
         "cap": "args",
-        "name": "al_arg_count",
-        "sig": "fn al_arg_count() caps [args] -> usize"
+        "name": "zorn_arg_count",
+        "sig": "fn zorn_arg_count() caps [args] -> usize"
       },
       {
         "cap": "args",
-        "name": "al_arg_len",
-        "sig": "fn al_arg_len(usize) caps [args] -> usize"
+        "name": "zorn_arg_len",
+        "sig": "fn zorn_arg_len(usize) caps [args] -> usize"
       },
       {
         "cap": "files",
-        "name": "al_files_close",
-        "sig": "fn al_files_close(Handle<File>) caps [files] -> bool"
+        "name": "zorn_files_close",
+        "sig": "fn zorn_files_close(Handle<File>) caps [files] -> bool"
       },
       {
         "cap": "files",
-        "name": "al_files_dir_close",
-        "sig": "fn al_files_dir_close(Handle<FileDir>) caps [files] -> bool"
+        "name": "zorn_files_dir_close",
+        "sig": "fn zorn_files_dir_close(Handle<FileDir>) caps [files] -> bool"
       },
       {
         "cap": "files",
-        "name": "al_files_dir_open",
-        "sig": "fn al_files_dir_open(Handle<FileDir>, in Bytes) caps [files] -> Handle<FileDir>"
+        "name": "zorn_files_dir_open",
+        "sig": "fn zorn_files_dir_open(Handle<FileDir>, in Bytes) caps [files] -> Handle<FileDir>"
       },
       {
         "cap": "files",
-        "name": "al_files_open",
-        "sig": "fn al_files_open(Handle<FileDir>, in Bytes, u32) caps [files] -> Handle<File>"
+        "name": "zorn_files_open",
+        "sig": "fn zorn_files_open(Handle<FileDir>, in Bytes, u32) caps [files] -> Handle<File>"
       },
       {
         "cap": "files",
-        "name": "al_files_open_error",
-        "sig": "fn al_files_open_error(Handle<FileDir>) caps [files] -> i64"
+        "name": "zorn_files_open_error",
+        "sig": "fn zorn_files_open_error(Handle<FileDir>) caps [files] -> i64"
       },
       {
         "cap": "files",
-        "name": "al_files_read",
-        "sig": "fn al_files_read(Handle<File>, inout Bytes, usize, usize) caps [files] -> i64"
+        "name": "zorn_files_read",
+        "sig": "fn zorn_files_read(Handle<File>, inout Bytes, usize, usize) caps [files] -> i64"
       },
       {
         "cap": "files",
-        "name": "al_files_root",
-        "sig": "fn al_files_root() caps [files] -> Handle<FileDir>"
+        "name": "zorn_files_root",
+        "sig": "fn zorn_files_root() caps [files] -> Handle<FileDir>"
       },
       {
         "cap": "stderr",
-        "name": "al_stderr_wait_writable",
-        "sig": "fn al_stderr_wait_writable(u32) caps [stderr] -> i64"
+        "name": "zorn_stderr_wait_writable",
+        "sig": "fn zorn_stderr_wait_writable(u32) caps [stderr] -> i64"
       },
       {
         "cap": "stderr",
-        "name": "al_stderr_write",
-        "sig": "fn al_stderr_write(in Bytes, usize, usize) caps [stderr] -> i64"
+        "name": "zorn_stderr_write",
+        "sig": "fn zorn_stderr_write(in Bytes, usize, usize) caps [stderr] -> i64"
       },
       {
         "cap": "stdin",
-        "name": "al_stdin_read",
-        "sig": "fn al_stdin_read(inout Bytes, usize, usize) caps [stdin] -> i64"
+        "name": "zorn_stdin_read",
+        "sig": "fn zorn_stdin_read(inout Bytes, usize, usize) caps [stdin] -> i64"
       },
       {
         "cap": "stdout",
-        "name": "al_stdout_wait_writable",
-        "sig": "fn al_stdout_wait_writable(u32) caps [stdout] -> i64"
+        "name": "zorn_stdout_wait_writable",
+        "sig": "fn zorn_stdout_wait_writable(u32) caps [stdout] -> i64"
       },
       {
         "cap": "stdout",
-        "name": "al_stdout_write",
-        "sig": "fn al_stdout_write(in Bytes, usize, usize) caps [stdout] -> i64"
+        "name": "zorn_stdout_write",
+        "sig": "fn zorn_stdout_write(in Bytes, usize, usize) caps [stdout] -> i64"
       }
     ],
     "invariants": [],
@@ -1262,7 +1262,7 @@
             "wall_ns": 11120182
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "mib_per_second": 6.817353308333053,
             "output_sha256": "53a80e8e30f09b7f54b7e0a071ece3f8d1367d00400ec4b9a238ce329412c269",
@@ -1356,11 +1356,11 @@
         "Node.js": 163720430,
         "Python": 79416571,
         "Rust": 11916074,
-        "agentlang": 162215822
+        "zorn": 162215822
       },
       "order": [
         [
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -1379,7 +1379,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "C",
@@ -1389,7 +1389,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort"
         ],
         [
@@ -1399,7 +1399,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C"
         ],
@@ -1409,7 +1409,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++"
@@ -1419,7 +1419,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -1429,7 +1429,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -1439,7 +1439,7 @@
         [
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -1449,7 +1449,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -2130,7 +2130,7 @@
             "wall_ns": 136050094
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "mib_per_second": 4.086064071267796,
             "output_sha256": "6a42c8740942ee816328aa7e592cc002724123dd3de9a0d1684e420114848226",
@@ -2224,11 +2224,11 @@
         "Node.js": 1270793675,
         "Python": 580411030,
         "Rust": 137584236,
-        "agentlang": 2340082778
+        "zorn": 2340082778
       },
       "order": [
         [
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -2247,7 +2247,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "C",
@@ -2257,7 +2257,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort"
         ],
         [
@@ -2267,7 +2267,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C"
         ],
@@ -2277,7 +2277,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++"
@@ -2287,7 +2287,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -2297,7 +2297,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -2307,7 +2307,7 @@
         [
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -2317,7 +2317,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -2998,7 +2998,7 @@
             "wall_ns": 1373411615
           }
         ],
-        "agentlang": [
+        "zorn": [
           {
             "mib_per_second": 6.41679167606212,
             "output_sha256": "c1b0871aafb303aa377dd504d02b58685633d8201ee2da1f737ea4acddd09f15",
@@ -3092,11 +3092,11 @@
         "Node.js": 11353329399,
         "Python": 7468487458,
         "Rust": 1839456055,
-        "agentlang": 12728173625
+        "zorn": 12728173625
       },
       "order": [
         [
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -3115,7 +3115,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "C",
@@ -3125,7 +3125,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort"
         ],
         [
@@ -3135,7 +3135,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C"
         ],
@@ -3145,7 +3145,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++"
@@ -3155,7 +3155,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -3165,7 +3165,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -3175,7 +3175,7 @@
         [
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -3185,7 +3185,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "GNU wc/sort",
           "C",
           "C++",
@@ -3228,10 +3228,10 @@
     "bench/cross-language/word_count_bench.py": "5902435c48196121494d7a48af4dfedb6ec714f8d39f6d022ba5ac3d5ab94f34",
     "bench/docker/Dockerfile": "252caf5bc8a1d1fc8a4d433f6a69ab91d358def0a9d17f23f53161bb1636eabb",
     "bench/docker/run.sh": "c8a491b92572f553d5a606111b69d3767233c1ddd9681e4ffaad8eae7be8f6c8",
-    "examples/word-count/word-count.al": "2563848c40e6281d582bf60fa83467ae1bd848b5178fff8d61c8afcfa008c002",
-    "examples/word-count/word-count.alproj": "a8f434b1014a4a82ea23578eb2b0910dea99284d32ef2bad08a7d0913af29f25",
-    "stdlib/textmap/counts.alproj": "e9c71bc278e77412cdb2265bc77ff33b83594e43631dda175450b8963fc7a8e5",
-    "stdlib/textmap/map.al": "78dda72c1491fdc6a899849511f5b38d857b117426f5b47af81c3b06433a899b"
+    "examples/word-count/word-count.zorn": "2563848c40e6281d582bf60fa83467ae1bd848b5178fff8d61c8afcfa008c002",
+    "examples/word-count/word-count.zornproj": "a8f434b1014a4a82ea23578eb2b0910dea99284d32ef2bad08a7d0913af29f25",
+    "stdlib/textmap/counts.zornproj": "e9c71bc278e77412cdb2265bc77ff33b83594e43631dda175450b8963fc7a8e5",
+    "stdlib/textmap/map.zorn": "78dda72c1491fdc6a899849511f5b38d857b117426f5b47af81c3b06433a899b"
   },
   "started_utc": "2026-12-07T03:29:43.226254+00:00",
   "versions": {

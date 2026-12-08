@@ -1,11 +1,11 @@
 [workspace]
 members = [
-    "crates/al-syntax",
-    "crates/al-ir",
-    "crates/al-check",
-    "crates/al-codegen-c",
-    "crates/al-cli",
-    "crates/al-fuzz",
+    "crates/zorn-syntax",
+    "crates/zorn-ir",
+    "crates/zorn-check",
+    "crates/zorn-codegen-c",
+    "crates/zorn-cli",
+    "crates/zorn-fuzz",
 ]
 resolver = "3"
 
@@ -14,10 +14,10 @@ version = "1.0.0"
 edition = "2024"
 
 [workspace.dependencies]
-al-syntax = { path = "crates/al-syntax" }
-al-ir = { path = "crates/al-ir" }
-al-check = { path = "crates/al-check" }
-al-codegen-c = { path = "crates/al-codegen-c" }
+zorn-syntax = { path = "crates/zorn-syntax" }
+zorn-ir = { path = "crates/zorn-ir" }
+zorn-check = { path = "crates/zorn-check" }
+zorn-codegen-c = { path = "crates/zorn-codegen-c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

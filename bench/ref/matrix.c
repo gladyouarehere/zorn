@@ -1,4 +1,4 @@
-/* C reference of bench/programs/matrix.al: the same 64x64 f64 matrix product
+/* C reference of bench/programs/matrix.zorn: the same 64x64 f64 matrix product
  * in the same summation order, without bounds checks or safepoints. */
 #include "bench_ref.h"
 

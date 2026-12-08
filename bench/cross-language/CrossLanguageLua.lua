@@ -68,10 +68,10 @@ local timed_call
 if jit ~= nil then
     local ffi = require("ffi")
     ffi.cdef[[
-        struct al_timespec { long tv_sec; long tv_nsec; };
-        int clock_gettime(int clk_id, struct al_timespec *tp);
+        struct zorn_timespec { long tv_sec; long tv_nsec; };
+        int clock_gettime(int clk_id, struct zorn_timespec *tp);
     ]]
-    local ts = ffi.new("struct al_timespec[2]")
+    local ts = ffi.new("struct zorn_timespec[2]")
     local CLOCK_MONOTONIC = 1
     timed_call = function(fn, n)
         assert(ffi.C.clock_gettime(CLOCK_MONOTONIC, ts) == 0, "clock_gettime failed")
@@ -82,8 +82,8 @@ if jit ~= nil then
         return value, checksum, elapsed
     end
 else
-    assert(clock_so and clock_so ~= "none", "PUC-Rio Lua requires al_lua_clock shared library")
-    local loader, err = package.loadlib(clock_so, "luaopen_al_lua_clock")
+    assert(clock_so and clock_so ~= "none", "PUC-Rio Lua requires zorn_lua_clock shared library")
+    local loader, err = package.loadlib(clock_so, "luaopen_zorn_lua_clock")
     assert(loader, "failed to load Lua clock extension: " .. tostring(err))
     local monotonic_ns = loader()
     timed_call = function(fn, n)

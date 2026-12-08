@@ -1,0 +1,8 @@
+[package]
+name = "zorn-syntax"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true

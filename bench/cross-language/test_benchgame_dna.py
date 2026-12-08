@@ -14,7 +14,7 @@ class BenchGameDNATests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix='dna-tests-')
         cls.addClassCleanup(temp.cleanup)
         cls.out = Path(temp.name)
-        cls.launcher, cls.commands, _ = runner.build(cls.out, Path(os.environ['AGENTLANG']))
+        cls.launcher, cls.commands, _ = runner.build(cls.out, Path(os.environ['ZORN']))
         cls.tables = cls.out / 'tables'
         cls.tables.write_bytes(runner.oracle.config())
         cls.fixture = cls.out / 'fixture'
@@ -34,7 +34,7 @@ class BenchGameDNATests(unittest.TestCase):
                          '549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855')
 
     def test_every_port_produces_each_tree_and_exact_dna(self):
-        self.assertEqual(set(self.commands), {'agentlang', 'C', 'C++', 'Rust', 'Zig', 'Go',
+        self.assertEqual(set(self.commands), {'zorn', 'C', 'C++', 'Rust', 'Zig', 'Go',
                                              'Java G1GC', 'Java ZGC', 'Java SerialGC', 'Node.js (V8)', 'Python'})
         for label, command in self.commands.items():
             with self.subTest(port=label, workload='trees'):

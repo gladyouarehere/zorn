@@ -1,0 +1,11 @@
+patch work_queue base #8ec52e8f245c6176b9a9e84460301a86028fcf9c5d995d3242cfb0db8bed9987 {
+    /// Wrong on purpose: copies every old slot to the same index and keeps `head`, as if the
+    /// ring had never wrapped around. It type-checks and keeps both invariants.
+    migrate QueueState#8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9 -> QueueState (old) {
+        let mut next: QueueState = QueueState { items: [0; _], ..old };
+        for i in 0usize..old.items.len {
+            next.items[i] = old.items[i];
+        }
+        return next;
+    }
+}

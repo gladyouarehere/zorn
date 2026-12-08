@@ -68,7 +68,7 @@ def command(*args):
     return p.stdout.strip()
 
 
-def build(out, agentlang):
+def build(out, zorn):
     """Build all nine measured implementations in the same container."""
     host = out / "sort_host"
     sources = [ROOT / "runtime/src" / f"{name}.c" for name in
@@ -76,8 +76,8 @@ def build(out, agentlang):
     command("gcc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
             "-I", ROOT / "runtime/include", "-I", ROOT / "bench/ref", HERE / "sort_host.c",
             *sources, ROOT / "providers/event/event.c", "-o", host, "-pthread", "-ldl", "-lm")
-    bundle = out / "sort.albundle"
-    command(agentlang, "--json", "build", HERE / "sort.al", "-o", bundle)
+    bundle = out / "sort.zornbundle"
+    command(zorn, "--json", "build", HERE / "sort.zorn", "-o", bundle)
     manifest = json.loads((bundle / "manifest.json").read_text())
     cell = bundle / manifest["binary"]
     c, cpp, rust, go, zigobj, zig = (out / n for n in ("sort_c", "sort_cpp", "sort_rust", "sort_go", "sort_zig.o", "sort_zig"))
@@ -92,7 +92,7 @@ def build(out, agentlang):
     classes.mkdir()
     command("javac", "-d", classes, HERE / "SortJava.java")
     implementations = {
-        "agentlang": [str(host), str(cell)],
+        "zorn": [str(host), str(cell)],
         "C": [str(c)],
         "C++": [str(cpp)],
         "Rust": [str(rust)],
@@ -141,7 +141,7 @@ def main():
     import statistics
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=int(os.environ.get("BENCH_CPU", min(os.sched_getaffinity(0)))))
     parser.add_argument("--sizes", nargs="+", type=int, default=SIZES, metavar="N")
     parser.add_argument("--types", nargs="+", choices=TYPES, default=TYPES)
@@ -158,16 +158,16 @@ def main():
     if args.cpu not in os.sched_getaffinity(0):
         parser.error("CPU is outside the available affinity mask")
     os.sched_setaffinity(0, {args.cpu})
-    files = [HERE / name for name in ("sort.al", "sort_host.c", "sort.c", "sort_c.inc", "sort.cpp", "sort.rs",
+    files = [HERE / name for name in ("sort.zorn", "sort_host.c", "sort.c", "sort_c.inc", "sort.cpp", "sort.rs",
                                       "SortJava.java", "sort.go", "sort.zig", "sort.js", "sort_python.py", "sort_bench.py")]
     files.append(ROOT / "bench/harness/bench_host.c")
     report = {"project_revision": command("git", "-C", ROOT, "rev-parse", "HEAD"), "cpu": args.cpu,
               "warmup": args.warmup, "samples_per_round": args.samples, "rounds": args.rounds,
               "tools": tool_versions(), "source_sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files},
               "cases": []}
-    with tempfile.TemporaryDirectory(prefix="al-sort-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zorn-sort-") as temporary:
         out = Path(temporary)
-        implementations, report["bundle"] = build(out, args.agentlang.resolve())
+        implementations, report["bundle"] = build(out, args.zorn.resolve())
         for size in args.sizes:
             for distribution in args.distributions:
                 original = list(values(size, distribution))
@@ -192,7 +192,7 @@ def main():
                             current = rotation(implementations, round_number)
                             order.append(current)
                             for language in current:
-                                if language == "agentlang":
+                                if language == "zorn":
                                     cmd = implementations[language] + [str(config(size, kind, distribution, algorithm)),
                                                                       str(args.warmup), str(args.samples), str(expected)]
                                 else:

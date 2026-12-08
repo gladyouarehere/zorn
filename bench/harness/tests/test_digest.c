@@ -9,18 +9,18 @@ enum { U64, BYTES, STRING, STRINGS, PAYLOAD };
 
 typedef struct {
     uint32_t tag;
-    union { al_bytes_t text; uint64_t number; } value;
+    union { zorn_bytes_t text; uint64_t number; } value;
 } payload_t;
 
-static const al_field_desc_t variants[] = {
+static const zorn_field_desc_t variants[] = {
     {"empty", UINT32_MAX, 0}, {"text", STRING, 0}, {"number", U64, 0},
 };
-static const al_type_desc_t types[] = {
-    [U64] = {.kind = AL_K_U64, .size = sizeof(uint64_t)},
-    [BYTES] = {.kind = AL_K_BYTES, .size = sizeof(al_bytes_t)},
-    [STRING] = {.kind = AL_K_STRING, .size = sizeof(al_bytes_t)},
-    [STRINGS] = {.kind = AL_K_SEQ, .size = sizeof(al_seq_t), .elem = STRING},
-    [PAYLOAD] = {.kind = AL_K_PAYLOAD_ENUM, .size = sizeof(payload_t),
+static const zorn_type_desc_t types[] = {
+    [U64] = {.kind = ZORN_K_U64, .size = sizeof(uint64_t)},
+    [BYTES] = {.kind = ZORN_K_BYTES, .size = sizeof(zorn_bytes_t)},
+    [STRING] = {.kind = ZORN_K_STRING, .size = sizeof(zorn_bytes_t)},
+    [STRINGS] = {.kind = ZORN_K_SEQ, .size = sizeof(zorn_seq_t), .elem = STRING},
+    [PAYLOAD] = {.kind = ZORN_K_PAYLOAD_ENUM, .size = sizeof(payload_t),
                  .count = 3, .payload_offset = offsetof(payload_t, value), .fields = variants},
 };
 
@@ -32,7 +32,7 @@ static uint64_t value_digest(uint32_t type, const void *value)
 static void check_digest(void)
 {
     uint8_t bytes_a[16] = {0, 127, 255}, bytes_b[32] = {0, 127, 255};
-    al_bytes_t a = {bytes_a, 3, sizeof bytes_a}, b = {bytes_b, 3, sizeof bytes_b};
+    zorn_bytes_t a = {bytes_a, 3, sizeof bytes_a}, b = {bytes_b, 3, sizeof bytes_b};
     uint64_t golden = value_digest(BYTES, &a);
     assert(golden == value_digest(BYTES, &b)); /* addresses and capacity are not values */
     bytes_b[1]++;
@@ -44,9 +44,9 @@ static void check_digest(void)
 
     uint8_t alpha_a[8] = {0xce, 0xb1, 0}, alpha_b[16] = {0xce, 0xb1, 0};
     uint8_t beta_a[8] = {'b', 'e', 't', 'a'}, beta_b[16] = {'b', 'e', 't', 'a'};
-    al_bytes_t rows_a[2] = {{alpha_a, 3, sizeof alpha_a}, {beta_a, 4, sizeof beta_a}};
-    al_bytes_t rows_b[2] = {{alpha_b, 3, sizeof alpha_b}, {beta_b, 4, sizeof beta_b}};
-    al_seq_t seq_a = {(uint8_t *)rows_a, 2, 2}, seq_b = {(uint8_t *)rows_b, 2, 2};
+    zorn_bytes_t rows_a[2] = {{alpha_a, 3, sizeof alpha_a}, {beta_a, 4, sizeof beta_a}};
+    zorn_bytes_t rows_b[2] = {{alpha_b, 3, sizeof alpha_b}, {beta_b, 4, sizeof beta_b}};
+    zorn_seq_t seq_a = {(uint8_t *)rows_a, 2, 2}, seq_b = {(uint8_t *)rows_b, 2, 2};
     assert(value_digest(STRING, &rows_a[0]) == value_digest(STRING, &rows_b[0]));
     golden = value_digest(STRINGS, &seq_a);
     assert(golden == value_digest(STRINGS, &seq_b));
@@ -77,11 +77,11 @@ static void check_digest(void)
 
 static void check_bytes_clone_service(void)
 {
-    al_domain_t *domain = al_domain_create(0);
+    zorn_domain_t *domain = zorn_domain_create(0);
     assert(domain);
-    al_ctx_host_t host = {.domain = domain};
-    al_ctx_t ctx = {.host = &host};
-    al_bytes_t source = {0}, clone = {0};
+    zorn_ctx_host_t host = {.domain = domain};
+    zorn_ctx_t ctx = {.host = &host};
+    zorn_bytes_t source = {0}, clone = {0};
     api_bytes_grow(&ctx, &source, 0);
     source.data[0] = 0;
     source.data[1] = 42;
@@ -93,8 +93,8 @@ static void check_bytes_clone_service(void)
     assert(source.data[1] == 42);
     api_bytes_destroy(&ctx, &clone);
     api_bytes_destroy(&ctx, &source);
-    assert(al_domain_bytes(domain) == 0);
-    al_domain_destroy(domain);
+    assert(zorn_domain_bytes(domain) == 0);
+    zorn_domain_destroy(domain);
 }
 
 int main(void)

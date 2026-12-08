@@ -24,7 +24,7 @@ trap 'rm -f "$result"' EXIT HUP INT TERM
 # E2E run supplies a debug or sanitized toolchain. perf.sh itself honors overrides;
 # its separate E2E invocation exercises that supplied toolchain.
 (
-    unset AGENTLANG AGENTLANG_HOST AGENTLANG_E2E_SANITIZE AGENTLANG_PROCESS_BROKER
+    unset ZORN ZORN_HOST ZORN_E2E_SANITIZE ZORN_PROCESS_BROKER
     sh "$root/tests/e2e/linux-language/perf.sh"
 ) > "$result"
 python3 -IB - "$root/bench/linux-application-reference.json" "$result" "$strict" <<'PY'

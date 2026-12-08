@@ -10,12 +10,12 @@ struct graph_run {
     uint64_t elapsed;
 };
 
-static const al_field_desc_t *field(const bench_t *b, const char *name, uint32_t kind) {
-    const al_type_desc_t *state = &b->d->types[b->d->state_type];
-    if (state->kind != AL_K_STRUCT)
+static const zorn_field_desc_t *field(const bench_t *b, const char *name, uint32_t kind) {
+    const zorn_type_desc_t *state = &b->d->types[b->d->state_type];
+    if (state->kind != ZORN_K_STRUCT)
         return NULL;
     for (uint32_t i = 0; i < state->count; i++) {
-        const al_field_desc_t *f = &state->fields[i];
+        const zorn_field_desc_t *f = &state->fields[i];
         if (!strcmp(f->name, name) && b->d->types[f->type].kind == kind)
             return f;
     }
@@ -25,19 +25,19 @@ static const al_field_desc_t *field(const bench_t *b, const char *name, uint32_t
 static void *graph_thread(void *arg) {
     struct graph_run *run = arg;
     bench_t *b = &run->bench;
-    al_guard_t *guard = al_guard_create(&b->ctx, 0);
+    zorn_guard_t *guard = zorn_guard_create(&b->ctx, 0);
     if (!guard) {
         b->error = "cannot arm guard";
         return NULL;
     }
     if (!cell_start(b, guard)) {
-        al_guard_destroy(guard);
+        zorn_guard_destroy(guard);
         return NULL;
     }
-    const al_field_desc_t *mode = field(b, "mode", AL_K_U32);
+    const zorn_field_desc_t *mode = field(b, "mode", ZORN_K_U32);
     if (!mode) {
         b->error = "missing mode";
-        al_guard_destroy(guard);
+        zorn_guard_destroy(guard);
         return NULL;
     }
     memcpy((unsigned char *)b->state + mode->offset, &run->mode, sizeof run->mode);
@@ -46,7 +46,7 @@ static void *graph_thread(void *arg) {
     run->elapsed = now_ns() - start;
     if (ok && !cell_result(b, b->result, sizeof b->result))
         b->error = "missing checksum";
-    al_guard_destroy(guard);
+    zorn_guard_destroy(guard);
     return NULL;
 }
 
@@ -69,22 +69,22 @@ int main(int argc, char **argv) {
     const char *why = NULL;
     if (!load_cell(b, dl, &why))
         return fail("load", why);
-    int rc = al_host_run_cell_thread(0, graph_thread, &run, NULL);
+    int rc = zorn_host_run_cell_thread(0, graph_thread, &run, NULL);
     if (rc)
         return fail("thread", strerror(rc));
     if (b->error)
         return fail(b->error, b->detail);
     const char *names[] = {"order", "path"};
-    const al_seq_t *sequences[2];
+    const zorn_seq_t *sequences[2];
     for (size_t j = 0; j < 2; j++) {
-        const al_field_desc_t *f = field(b, names[j], AL_K_SEQ);
-        if (!f || b->d->types[b->d->types[f->type].elem].kind != AL_K_U32)
+        const zorn_field_desc_t *f = field(b, names[j], ZORN_K_SEQ);
+        if (!f || b->d->types[b->d->types[f->type].elem].kind != ZORN_K_U32)
             return fail("load", "missing u32 result sequence");
-        sequences[j] = (const al_seq_t *)(const void *)((const unsigned char *)b->state + f->offset);
+        sequences[j] = (const zorn_seq_t *)(const void *)((const unsigned char *)b->state + f->offset);
     }
     printf("{\"checksum\":%s,\"elapsed_ns\":%" PRIu64, b->result, run.elapsed);
     for (size_t j = 0; j < 2; j++) {
-        const al_seq_t *seq = sequences[j];
+        const zorn_seq_t *seq = sequences[j];
         printf(",\"%s\":[", names[j]);
         for (uint32_t i = 0; i < seq->len; i++) {
             uint32_t id;
@@ -94,8 +94,8 @@ int main(int argc, char **argv) {
         putchar(']');
     }
     puts("}");
-    al_resources_destroy(&b->resources);
-    al_domain_destroy(b->domain);
+    zorn_resources_destroy(&b->resources);
+    zorn_domain_destroy(b->domain);
     free(b->imports);
     dlclose(dl);
     return 0;

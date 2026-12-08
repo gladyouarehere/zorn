@@ -4,25 +4,25 @@
 . "$E2E_LIB/common.sh"
 e2e_init
 root=$(cd "$E2E_LIB/../../.." && pwd)
-program=$root/tests/conformance/maps/counter.alproj
+program=$root/tests/conformance/maps/counter.zornproj
 store=$E2E_TMP/store
 
-al check "$program"
+zr check "$program"
 assert_exit 0
 e2e_start "$program" --paused --store "$store"
-al tick census 1
+zr tick census 1
 assert_exit 0
-al call census equal
+zr call census equal
 assert_exit 0
-assert_field "$AL_OUT" result.value true
-al call census valid
+assert_field "$ZORN_OUT" result.value true
+zr call census valid
 assert_exit 0
-assert_field "$AL_OUT" result.value true
+assert_field "$ZORN_OUT" result.value true
 
 save_counts() {
-    al state census --path counts --limit 128
+    zr state census --path counts --limit 128
     assert_exit 0
-    printf '%s' "$AL_OUT" | python3 -c '
+    printf '%s' "$ZORN_OUT" | python3 -c '
 import json, sys
 value = json.load(sys.stdin)["result"]["value"]
 words = "a q a café q café b c d e f g h i j k l m n o p r s t u".split() + ["", "\0"]
@@ -44,9 +44,9 @@ with open(sys.argv[1], "w", encoding="utf-8") as out:
 }
 
 save_names() {
-    al state census --path names --limit 128
+    zr state census --path names --limit 128
     assert_exit 0
-    printf '%s' "$AL_OUT" | python3 -c '
+    printf '%s' "$ZORN_OUT" | python3 -c '
 import json, sys
 value = json.load(sys.stdin)["result"]["value"]
 words = "a q a café q café b c d e f g h i j k l m n o p r s t u".split() + ["", "\0"]
@@ -63,9 +63,9 @@ with open(sys.argv[1], "w", encoding="utf-8") as out:
 }
 
 save_text_values() {
-    al state census --path texts --limit 128
+    zr state census --path texts --limit 128
     assert_exit 0
-    printf '%s' "$AL_OUT" | python3 -c '
+    printf '%s' "$ZORN_OUT" | python3 -c '
 import json, sys
 value = json.load(sys.stdin)["result"]["value"]
 entries = {e["key"]["text"]: e["value"]["text"] for e in value["entries"]}
@@ -79,7 +79,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as out:
 save_counts "$E2E_TMP/before.json" initial
 save_names "$E2E_TMP/names-before.json" initial
 save_text_values "$E2E_TMP/texts-before.json"
-al checkpoint census
+zr checkpoint census
 assert_exit 0
 e2e_stop census
 e2e_start census --store "$store" --restore --paused
@@ -89,54 +89,54 @@ save_names "$E2E_TMP/names-restored.json" initial
 cmp "$E2E_TMP/names-before.json" "$E2E_TMP/names-restored.json" || e2e_fail 'checkpoint changed the set'
 save_text_values "$E2E_TMP/texts-restored.json"
 cmp "$E2E_TMP/texts-before.json" "$E2E_TMP/texts-restored.json" || e2e_fail 'checkpoint changed owned values'
-al call census equal
+zr call census equal
 assert_exit 0
-assert_field "$AL_OUT" result.value true
-al call census membership
+assert_field "$ZORN_OUT" result.value true
+zr call census membership
 assert_exit 0
-assert_field "$AL_OUT" result.value true
+assert_field "$ZORN_OUT" result.value true
 
-al call census set_a 99
+zr call census set_a 99
 assert_exit 0
-al call census equal_keys
+zr call census equal_keys
 assert_exit 0
-assert_field "$AL_OUT" result.value true
-al call census equal
+assert_field "$ZORN_OUT" result.value true
+zr call census equal
 assert_exit 0
-assert_field "$AL_OUT" result.value false
-al call census set_a 2
+assert_field "$ZORN_OUT" result.value false
+zr call census set_a 2
 assert_exit 0
 
-al call census remove_q
+zr call census remove_q
 assert_exit 0
-assert_field "$AL_OUT" result.value true
-al call census equal
+assert_field "$ZORN_OUT" result.value true
+zr call census equal
 assert_exit 0
-assert_field "$AL_OUT" result.value false
-al call census valid
+assert_field "$ZORN_OUT" result.value false
+zr call census valid
 assert_exit 0
-assert_field "$AL_OUT" result.value true
-al call census add_other
+assert_field "$ZORN_OUT" result.value true
+zr call census add_other
 assert_exit 0
-assert_field "$AL_OUT" result.value true
-al call census equal_keys
+assert_field "$ZORN_OUT" result.value true
+zr call census equal_keys
 assert_exit 0
-assert_field "$AL_OUT" result.value false
-al call census equal_names
+assert_field "$ZORN_OUT" result.value false
+zr call census equal_names
 assert_exit 0
-assert_field "$AL_OUT" result.value false
-al call census remove_other
+assert_field "$ZORN_OUT" result.value false
+zr call census remove_other
 assert_exit 0
-assert_field "$AL_OUT" result.value true
-al call census reinsert_q
+assert_field "$ZORN_OUT" result.value true
+zr call census reinsert_q
 assert_exit 0
-assert_field "$AL_OUT" result.value true
-al call census equal
+assert_field "$ZORN_OUT" result.value true
+zr call census equal
 assert_exit 0
-assert_field "$AL_OUT" result.value true
+assert_field "$ZORN_OUT" result.value true
 save_counts "$E2E_TMP/reinserted.json" reinserted
 save_names "$E2E_TMP/names-reinserted.json" reinserted
-al checkpoint census
+zr checkpoint census
 assert_exit 0
 e2e_stop census
 e2e_start census --store "$store" --restore --paused
@@ -144,30 +144,30 @@ save_counts "$E2E_TMP/reinserted-restored.json" reinserted
 cmp "$E2E_TMP/reinserted.json" "$E2E_TMP/reinserted-restored.json" || e2e_fail 'checkpoint changed the reinserted map'
 save_names "$E2E_TMP/names-reinserted-restored.json" reinserted
 cmp "$E2E_TMP/names-reinserted.json" "$E2E_TMP/names-reinserted-restored.json" || e2e_fail 'checkpoint changed the reinserted set'
-al call census equal
+zr call census equal
 assert_exit 0
-assert_field "$AL_OUT" result.value true
-al call census membership
+assert_field "$ZORN_OUT" result.value true
+zr call census membership
 assert_exit 0
-assert_field "$AL_OUT" result.value true
+assert_field "$ZORN_OUT" result.value true
 e2e_stop census
 
 # A failed growth in a live step must not leave the index detached from its entries.
 e2e_start "$program" --paused --mem-limit 50000
-al tick census 1
+zr tick census 1
 assert_exit 0
-al tick census 1
+zr tick census 1
 assert_exit 4
-assert_field "$AL_OUT" error.details.fault.trap TRAP_OOM
-al call census valid
+assert_field "$ZORN_OUT" error.details.fault.trap TRAP_OOM
+zr call census valid
 assert_exit 0
-assert_field "$AL_OUT" result.value true
+assert_field "$ZORN_OUT" result.value true
 e2e_stop census
 
 # Measure the live host's CPU time so CLI startup and scheduler delays do
 # not dominate the scaling check. Alternate sizes and take the median.
 e2e_start "$program" --paused
-python3 - "$AGENTLANG" "$E2E_PID" <<'PY' || e2e_fail 'map churn or scaling check failed'
+python3 - "$ZORN" "$E2E_PID" <<'PY' || e2e_fail 'map churn or scaling check failed'
 import ctypes
 import json
 import os

@@ -1,10 +1,10 @@
 #define _XOPEN_SOURCE 700
 /* Private managed wire 3: negotiation and framing, byte transfers, the wire 3
- * source_open and patch methods, the seed bootstrap and the agentlang-host
- * extension (DESIGN.md §8.5.1 A87). The contract is in agentlang_transfer.h. */
-#include "agentlang_transfer.h"
-#include "agentlang_rpc.h"
-#include "agentlang_store.h"
+ * source_open and patch methods, the seed bootstrap and the zorn-host
+ * extension (DESIGN.md §8.5.1 A87). The contract is in zorn_transfer.h. */
+#include "zorn_transfer.h"
+#include "zorn_rpc.h"
+#include "zorn_store.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -22,7 +22,7 @@
 #define NS_PER_MS UINT64_C(1000000)
 #define ID_MAX 128
 #define MAX_OFFER 64
-#define B64_MAX ((AL_TRANSFER_CHUNK_MAX + 2) / 3 * 4)
+#define B64_MAX ((ZORN_TRANSFER_CHUNK_MAX + 2) / 3 * 4)
 
 static uint64_t now_ns(void)
 {
@@ -53,84 +53,84 @@ static bool wire3_id(const char *s, size_t len)
     return true;
 }
 
-static const char *str_of(const al_json_doc_t *doc, const al_json_value_t *v, size_t *len)
+static const char *str_of(const zorn_json_doc_t *doc, const zorn_json_value_t *v, size_t *len)
 {
     size_t n = 0;
-    const char *s = v ? al_json_get_string(doc, v, &n) : NULL;
+    const char *s = v ? zorn_json_get_string(doc, v, &n) : NULL;
     if (s && memchr(s, '\0', n)) return NULL; /* an embedded NUL never names anything */
     if (len) *len = n;
     return s;
 }
 
-static size_t members(const al_json_value_t *o)
+static size_t members(const zorn_json_value_t *o)
 {
     size_t n = 0;
-    for (const al_json_value_t *c = al_json_first(o); c; c = al_json_next(o, c)) n++;
+    for (const zorn_json_value_t *c = zorn_json_first(o); c; c = zorn_json_next(o, c)) n++;
     return n;
 }
 
 /* ==== Replies ================================================================ */
 
-static bool write_id(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id)
+static bool write_id(zorn_json_t *j, const zorn_json_doc_t *doc, const zorn_json_value_t *id)
 {
     int64_t i;
     uint64_t u;
     size_t len;
     const char *str;
-    if (id && (str = al_json_get_string(doc, id, &len))) return al_json_string_n(j, str, len);
-    if (id && al_json_get_i64(id, &i)) return al_json_i64(j, i);
-    if (id && al_json_get_u64(id, &u)) return al_json_u64(j, u);
-    return al_json_null(j);
+    if (id && (str = zorn_json_get_string(doc, id, &len))) return zorn_json_string_n(j, str, len);
+    if (id && zorn_json_get_i64(id, &i)) return zorn_json_i64(j, i);
+    if (id && zorn_json_get_u64(id, &u)) return zorn_json_u64(j, u);
+    return zorn_json_null(j);
 }
 
-static bool kv_str(al_json_t *j, const char *k, const char *v) { return al_json_key(j, k) && al_json_string(j, v); }
-static bool kv_u64(al_json_t *j, const char *k, uint64_t v) { return al_json_key(j, k) && al_json_u64(j, v); }
+static bool kv_str(zorn_json_t *j, const char *k, const char *v) { return zorn_json_key(j, k) && zorn_json_string(j, v); }
+static bool kv_u64(zorn_json_t *j, const char *k, uint64_t v) { return zorn_json_key(j, k) && zorn_json_u64(j, v); }
 
-static bool begin(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id, bool ok)
+static bool begin(zorn_json_t *j, uint32_t v, const zorn_json_doc_t *doc, const zorn_json_value_t *id, bool ok)
 {
-    al_json_destroy(j);
-    return al_json_object_begin(j) && kv_u64(j, "v", v) && al_json_key(j, "id") && write_id(j, doc, id) &&
-           al_json_key(j, "ok") && al_json_bool(j, ok);
+    zorn_json_destroy(j);
+    return zorn_json_object_begin(j) && kv_u64(j, "v", v) && zorn_json_key(j, "id") && write_id(j, doc, id) &&
+           zorn_json_key(j, "ok") && zorn_json_bool(j, ok);
 }
 
 /* {"v","id","ok":true,"result":{ */
-static bool ok_open(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id)
+static bool ok_open(zorn_json_t *j, uint32_t v, const zorn_json_doc_t *doc, const zorn_json_value_t *id)
 {
-    return begin(j, v, doc, id, true) && al_json_key(j, "result") && al_json_object_begin(j);
+    return begin(j, v, doc, id, true) && zorn_json_key(j, "result") && zorn_json_object_begin(j);
 }
 
-static bool ok_close(al_json_t *j)
+static bool ok_close(zorn_json_t *j)
 {
-    return al_json_object_end(j) && al_json_object_end(j);
+    return zorn_json_object_end(j) && zorn_json_object_end(j);
 }
 
 /* {"v","id","ok":false,"error":{"code","message","details":{ */
-static bool err_open(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id,
+static bool err_open(zorn_json_t *j, uint32_t v, const zorn_json_doc_t *doc, const zorn_json_value_t *id,
                      const char *code, const char *message)
 {
-    return begin(j, v, doc, id, false) && al_json_key(j, "error") && al_json_object_begin(j) &&
-           kv_str(j, "code", code) && kv_str(j, "message", message) && al_json_key(j, "details") &&
-           al_json_object_begin(j);
+    return begin(j, v, doc, id, false) && zorn_json_key(j, "error") && zorn_json_object_begin(j) &&
+           kv_str(j, "code", code) && kv_str(j, "message", message) && zorn_json_key(j, "details") &&
+           zorn_json_object_begin(j);
 }
 
-static bool err_close(al_json_t *j)
+static bool err_close(zorn_json_t *j)
 {
-    return al_json_object_end(j) && al_json_object_end(j) && al_json_object_end(j);
+    return zorn_json_object_end(j) && zorn_json_object_end(j) && zorn_json_object_end(j);
 }
 
-void al_wire_error(al_json_t *reply, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id,
+void zorn_wire_error(zorn_json_t *reply, uint32_t v, const zorn_json_doc_t *doc, const zorn_json_value_t *id,
                    const char *code, const char *message)
 {
     (void)(err_open(reply, v, doc, id, code, message) && err_close(reply));
 }
 
-static void protocol_error(al_json_t *j, uint32_t v, const al_json_doc_t *doc, const al_json_value_t *id,
+static void protocol_error(zorn_json_t *j, uint32_t v, const zorn_json_doc_t *doc, const zorn_json_value_t *id,
                            const uint32_t *supported, size_t n, const char *message)
 {
-    bool ok = err_open(j, v, doc, id, "E_PROTOCOL_VERSION", message) && al_json_key(j, "supported") &&
-              al_json_array_begin(j);
-    for (size_t i = 0; ok && i < n; i++) ok = al_json_u64(j, supported[i]);
-    (void)(ok && al_json_array_end(j) && err_close(j));
+    bool ok = err_open(j, v, doc, id, "E_PROTOCOL_VERSION", message) && zorn_json_key(j, "supported") &&
+              zorn_json_array_begin(j);
+    for (size_t i = 0; ok && i < n; i++) ok = zorn_json_u64(j, supported[i]);
+    (void)(ok && zorn_json_array_end(j) && err_close(j));
 }
 
 /* A described refusal, written either as a direct reply or into a host reply. */
@@ -203,39 +203,39 @@ static bool fail_io(werr_t *e, const char *what, int errnum)
     return false;
 }
 
-static bool write_details(al_json_t *j, const werr_t *e)
+static bool write_details(zorn_json_t *j, const werr_t *e)
 {
     return (!e->reason || kv_str(j, "reason", e->reason)) && (!e->field || kv_str(j, "field", e->field)) &&
            (!e->resource || kv_str(j, "resource", e->resource)) && (!e->has_limit || kv_u64(j, "limit", e->limit)) &&
            (!e->has_next || kv_u64(j, "next_offset", e->next));
 }
 
-static void reply_werr(al_json_t *j, const al_json_doc_t *doc, const al_json_value_t *id, const werr_t *e)
+static void reply_werr(zorn_json_t *j, const zorn_json_doc_t *doc, const zorn_json_value_t *id, const werr_t *e)
 {
     (void)(err_open(j, 3, doc, id, e->code, e->message) && write_details(j, e) && err_close(j));
 }
 
-static void host_werr(al_host_reply_t *reply, const werr_t *e)
+static void host_werr(zorn_host_reply_t *reply, const werr_t *e)
 {
-    write_details(al_host_reply_error(reply, e->code, e->message), e);
+    write_details(zorn_host_reply_error(reply, e->code, e->message), e);
 }
 
 /* ==== Parameters ============================================================== */
 
 /* Exactly the listed members, each once (all required). */
-static bool strict(const al_json_doc_t *doc, const al_json_value_t *o, const char *const *keys, size_t n,
+static bool strict(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *const *keys, size_t n,
                    const char *what, werr_t *e)
 {
     char message[160];
-    if (o && al_json_kind(o) != AL_JSON_OBJECT) {
+    if (o && zorn_json_kind(o) != ZORN_JSON_OBJECT) {
         snprintf(message, sizeof(message), "%s must be an object", what);
         return fail_field(e, "invalid_field", what, message);
     }
     bool seen[8] = {false};
     size_t count = 0;
-    for (const al_json_value_t *c = o ? al_json_first(o) : NULL; c; c = al_json_next(o, c)) {
+    for (const zorn_json_value_t *c = o ? zorn_json_first(o) : NULL; c; c = zorn_json_next(o, c)) {
         size_t len = 0;
-        const char *key = al_json_get_key(doc, c, &len);
+        const char *key = zorn_json_get_key(doc, c, &len);
         size_t k = 0;
         while (k < n && !(strlen(keys[k]) == len && memcmp(keys[k], key, len) == 0)) k++;
         if (k == n) {
@@ -265,51 +265,51 @@ static bool invalid(werr_t *e, const char *field, const char *expected)
     return fail_field(e, "invalid_field", field, message);
 }
 
-static bool get_u64(const al_json_doc_t *doc, const al_json_value_t *o, const char *key, uint64_t *out, werr_t *e)
+static bool get_u64(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *key, uint64_t *out, werr_t *e)
 {
-    return al_json_get_u64(al_json_get(doc, o, key), out) || invalid(e, key, "an unsigned integer");
+    return zorn_json_get_u64(zorn_json_get(doc, o, key), out) || invalid(e, key, "an unsigned integer");
 }
 
-static bool get_hex(const al_json_doc_t *doc, const al_json_value_t *o, const char *key, size_t want,
+static bool get_hex(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *key, size_t want,
                     char *out, werr_t *e)
 {
     size_t len = 0;
-    const char *s = str_of(doc, al_json_get(doc, o, key), &len);
+    const char *s = str_of(doc, zorn_json_get(doc, o, key), &len);
     if (!hex_lower(s, len, want))
         return invalid(e, key, want == 32 ? "32 lowercase hex digits" : "64 lowercase hex digits");
     memcpy(out, s, want + 1);
     return true;
 }
 
-static bool get_xid(const al_json_doc_t *doc, const al_json_value_t *o, char out[33], werr_t *e)
+static bool get_xid(const zorn_json_doc_t *doc, const zorn_json_value_t *o, char out[33], werr_t *e)
 {
     return get_hex(doc, o, "transfer_id", 32, out, e);
 }
 
 /* {length, sha256} */
-static bool get_descriptor(const al_json_doc_t *doc, const al_json_value_t *o, const char *key, uint64_t *len,
+static bool get_descriptor(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *key, uint64_t *len,
                            char sha[65], werr_t *e)
 {
     static const char *const keys[] = {"length", "sha256"};
-    const al_json_value_t *d = al_json_get(doc, o, key);
-    if (al_json_kind(d) != AL_JSON_OBJECT) return invalid(e, key, "an artifact descriptor {length,sha256}");
+    const zorn_json_value_t *d = zorn_json_get(doc, o, key);
+    if (zorn_json_kind(d) != ZORN_JSON_OBJECT) return invalid(e, key, "an artifact descriptor {length,sha256}");
     return strict(doc, d, keys, 2, key, e) && get_u64(doc, d, "length", len, e) &&
            get_hex(doc, d, "sha256", 64, sha, e);
 }
 
 /* A sorted array of distinct nonempty strings; *out (malloc'ed, pointing into doc) */
-static bool get_sorted_strings(const al_json_doc_t *doc, const al_json_value_t *o, const char *key,
+static bool get_sorted_strings(const zorn_json_doc_t *doc, const zorn_json_value_t *o, const char *key,
                                const char ***out, uint32_t *n, werr_t *e)
 {
-    const al_json_value_t *a = al_json_get(doc, o, key);
+    const zorn_json_value_t *a = zorn_json_get(doc, o, key);
     *out = NULL;
     *n = 0;
-    if (al_json_kind(a) != AL_JSON_ARRAY) return invalid(e, key, "a sorted array of distinct names");
+    if (zorn_json_kind(a) != ZORN_JSON_ARRAY) return invalid(e, key, "a sorted array of distinct names");
     size_t count = members(a);
     if (count > 1024) return invalid(e, key, "a sorted array of at most 1024 distinct names");
     const char **v = calloc(count ? count : 1, sizeof(*v));
     if (!v) return fail(e, "E_OOM", "cannot read the name list");
-    for (const al_json_value_t *c = al_json_first(a); c; c = al_json_next(a, c)) {
+    for (const zorn_json_value_t *c = zorn_json_first(a); c; c = zorn_json_next(a, c)) {
         size_t len = 0;
         const char *s = str_of(doc, c, &len);
         if (!s || !len || (*n && strcmp(v[*n - 1], s) >= 0)) {
@@ -379,12 +379,12 @@ static size_t b64_encode(const unsigned char *p, size_t n, char *out)
 
 static void sha_hex(const void *p, size_t n, char hex[65])
 {
-    al_sha256_t s;
+    zorn_sha256_t s;
     unsigned char d[32];
-    al_sha256_init(&s);
-    al_sha256_update(&s, p, n);
-    al_sha256_final(&s, d);
-    al_sha256_hex(d, hex);
+    zorn_sha256_init(&s);
+    zorn_sha256_update(&s, p, n);
+    zorn_sha256_final(&s, d);
+    zorn_sha256_hex(d, hex);
 }
 
 /* ==== Handle table ============================================================= */
@@ -402,7 +402,7 @@ typedef struct handle {
     char *path;
     uint64_t length, prefix, charged, last_ns;
     char sha256[65];
-    al_sha256_t hash; /* uploads: the accepted prefix */
+    zorn_sha256_t hash; /* uploads: the accepted prefix */
     /* source pins */
     uint64_t commit_id;
     char ir_hash[65];
@@ -410,25 +410,25 @@ typedef struct handle {
     uint32_t ngranted;
 } handle_t;
 
-struct al_transfer {
+struct zorn_transfer {
     pthread_mutex_t mu;
     char *gen_dir;
-    al_transfer_limits_t lim;
+    zorn_transfer_limits_t lim;
     handle_t *list;
     uint32_t live;
     uint64_t used;
 };
 
-struct al_transfer_pin {
-    al_transfer_t *t;
+struct zorn_transfer_pin {
+    zorn_transfer_t *t;
     handle_t *h;
     char *text;
     size_t len;
 };
 
-al_transfer_t *al_transfer_create(const char *gen_dir, const al_transfer_limits_t *limits)
+zorn_transfer_t *zorn_transfer_create(const char *gen_dir, const zorn_transfer_limits_t *limits)
 {
-    al_transfer_t *t = calloc(1, sizeof(*t));
+    zorn_transfer_t *t = calloc(1, sizeof(*t));
     if (!t) return NULL;
     t->lim = *limits;
     if (!(t->gen_dir = strdup(gen_dir)) || pthread_mutex_init(&t->mu, NULL) != 0) {
@@ -452,7 +452,7 @@ static void handle_free(handle_t *h)
 }
 
 /* mu held: invalidates h; its file goes with its last reference. */
-static void handle_drop(al_transfer_t *t, handle_t *h)
+static void handle_drop(zorn_transfer_t *t, handle_t *h)
 {
     h->closed = true;
     if (h->refs) return;
@@ -467,7 +467,7 @@ static void handle_drop(al_transfer_t *t, handle_t *h)
     handle_free(h);
 }
 
-static void handle_unref(al_transfer_t *t, handle_t *h, bool consume)
+static void handle_unref(zorn_transfer_t *t, handle_t *h, bool consume)
 {
     pthread_mutex_lock(&t->mu);
     h->refs--;
@@ -475,7 +475,7 @@ static void handle_unref(al_transfer_t *t, handle_t *h, bool consume)
     pthread_mutex_unlock(&t->mu);
 }
 
-void al_transfer_destroy(al_transfer_t *t)
+void zorn_transfer_destroy(zorn_transfer_t *t)
 {
     if (!t) return;
     while (t->list) {
@@ -488,9 +488,9 @@ void al_transfer_destroy(al_transfer_t *t)
     free(t);
 }
 
-static uint64_t idle_ns(const al_transfer_t *t) { return (uint64_t)t->lim.idle_ms * NS_PER_MS; }
+static uint64_t idle_ns(const zorn_transfer_t *t) { return (uint64_t)t->lim.idle_ms * NS_PER_MS; }
 
-static void sweep_locked(al_transfer_t *t)
+static void sweep_locked(zorn_transfer_t *t)
 {
     uint64_t now = now_ns();
     for (handle_t *h = t->list, *next; h; h = next) {
@@ -499,7 +499,7 @@ static void sweep_locked(al_transfer_t *t)
     }
 }
 
-void al_transfer_sweep(al_transfer_t *t)
+void zorn_transfer_sweep(zorn_transfer_t *t)
 {
     if (!t) return;
     pthread_mutex_lock(&t->mu);
@@ -507,7 +507,7 @@ void al_transfer_sweep(al_transfer_t *t)
     pthread_mutex_unlock(&t->mu);
 }
 
-uint64_t al_transfer_next_expiry(al_transfer_t *t)
+uint64_t zorn_transfer_next_expiry(zorn_transfer_t *t)
 {
     if (!t) return 0;
     uint64_t next = 0;
@@ -522,7 +522,7 @@ uint64_t al_transfer_next_expiry(al_transfer_t *t)
 }
 
 /* mu held: a live handle of this stream. */
-static handle_t *lookup(al_transfer_t *t, uint64_t scope, const char *id)
+static handle_t *lookup(zorn_transfer_t *t, uint64_t scope, const char *id)
 {
     sweep_locked(t);
     for (handle_t *h = t->list; h; h = h->next)
@@ -552,7 +552,7 @@ static bool random_id(char out[33])
 }
 
 /* mu held: admits a new handle against both budgets (pending until ready). */
-static handle_t *admit(al_transfer_t *t, uint64_t scope, int dir, uint64_t charge, werr_t *e)
+static handle_t *admit(zorn_transfer_t *t, uint64_t scope, int dir, uint64_t charge, werr_t *e)
 {
     sweep_locked(t);
     if (t->live >= t->lim.handles) {
@@ -591,7 +591,7 @@ static handle_t *admit(al_transfer_t *t, uint64_t scope, int dir, uint64_t charg
     return h;
 }
 
-static char *staging_path(const al_transfer_t *t, const char *id, const char *suffix)
+static char *staging_path(const zorn_transfer_t *t, const char *id, const char *suffix)
 {
     size_t n = strlen(t->gen_dir) + strlen(id) + strlen(suffix) + 8;
     char *p = malloc(n);
@@ -634,11 +634,11 @@ static bool pread_all(int fd, unsigned char *p, size_t n, uint64_t off)
 /* ==== Shared verbs ================================================================ */
 
 typedef struct vcall {
-    al_transfer_t *t;
+    zorn_transfer_t *t;
     uint64_t scope;
-    const al_json_doc_t *doc;
-    const al_json_value_t *params, *id;
-    al_json_t *reply;
+    const zorn_json_doc_t *doc;
+    const zorn_json_value_t *params, *id;
+    zorn_json_t *reply;
 } vcall_t;
 
 static handle_t *verb_handle(vcall_t *c, const char *id, int dir, werr_t *e)
@@ -656,10 +656,10 @@ static handle_t *verb_handle(vcall_t *c, const char *id, int dir, werr_t *e)
     return h;
 }
 
-static bool write_artifact(al_json_t *j, uint64_t length, const char *sha)
+static bool write_artifact(zorn_json_t *j, uint64_t length, const char *sha)
 {
-    return al_json_key(j, "artifact") && al_json_object_begin(j) && kv_u64(j, "length", length) &&
-           kv_str(j, "sha256", sha) && al_json_object_end(j);
+    return zorn_json_key(j, "artifact") && zorn_json_object_begin(j) && kv_u64(j, "length", length) &&
+           kv_str(j, "sha256", sha) && zorn_json_object_end(j);
 }
 
 static bool v_code_open(vcall_t *c, werr_t *e)
@@ -685,7 +685,7 @@ static bool v_code_open(vcall_t *c, werr_t *e)
         } else {
             h->length = length;
             memcpy(h->sha256, sha, sizeof(sha));
-            al_sha256_init(&h->hash);
+            zorn_sha256_init(&h->hash);
             h->ready = true;
         }
     }
@@ -705,7 +705,7 @@ static bool v_get_chunk(vcall_t *c, werr_t *e)
     if (!strict(c->doc, c->params, keys, 3, "params", e) || !get_xid(c->doc, c->params, id, e) ||
         !get_u64(c->doc, c->params, "offset", &offset, e) || !get_u64(c->doc, c->params, "length", &length, e))
         return false;
-    unsigned char *buf = malloc(AL_TRANSFER_CHUNK_MAX);
+    unsigned char *buf = malloc(ZORN_TRANSFER_CHUNK_MAX);
     char *b64 = malloc(B64_MAX + 1);
     if (!buf || !b64) {
         free(buf);
@@ -715,7 +715,7 @@ static bool v_get_chunk(vcall_t *c, werr_t *e)
     pthread_mutex_lock(&c->t->mu);
     handle_t *h = verb_handle(c, id, DIR_DOWN, e);
     bool ok = h != NULL;
-    if (ok && (length < 1 || length > AL_TRANSFER_CHUNK_MAX)) {
+    if (ok && (length < 1 || length > ZORN_TRANSFER_CHUNK_MAX)) {
         fail(e, "E_BAD_REQUEST", "length must be between 1 and 65536");
         e->reason = "chunk_length";
         e->field = "length";
@@ -730,7 +730,7 @@ static bool v_get_chunk(vcall_t *c, werr_t *e)
         size_t n = b64_encode(buf, (size_t)length, b64);
         (void)(ok_open(c->reply, 3, c->doc, c->id) && kv_u64(c->reply, "offset", offset) &&
                kv_u64(c->reply, "length", length) && kv_str(c->reply, "sha256", sha) &&
-               al_json_key(c->reply, "data") && al_json_string_n(c->reply, b64, n) && ok_close(c->reply));
+               zorn_json_key(c->reply, "data") && zorn_json_string_n(c->reply, b64, n) && ok_close(c->reply));
     }
     free(buf);
     free(b64);
@@ -745,15 +745,15 @@ static bool v_put_chunk(vcall_t *c, werr_t *e)
     uint64_t offset, length;
     size_t dlen = 0;
     if (!strict(c->doc, c->params, keys, 2, "params", e) || !get_xid(c->doc, c->params, id, e)) return false;
-    const al_json_value_t *chunk = al_json_get(c->doc, c->params, "chunk");
-    if (al_json_kind(chunk) != AL_JSON_OBJECT) return invalid(e, "chunk", "a chunk object");
+    const zorn_json_value_t *chunk = zorn_json_get(c->doc, c->params, "chunk");
+    if (zorn_json_kind(chunk) != ZORN_JSON_OBJECT) return invalid(e, "chunk", "a chunk object");
     const char *data = NULL;
     if (!strict(c->doc, chunk, chunk_keys, 4, "chunk", e) || !get_u64(c->doc, chunk, "offset", &offset, e) ||
         !get_u64(c->doc, chunk, "length", &length, e) || !get_hex(c->doc, chunk, "sha256", 64, sha, e))
         return false;
-    if (!(data = al_json_get_string(c->doc, al_json_get(c->doc, chunk, "data"), &dlen)))
+    if (!(data = zorn_json_get_string(c->doc, zorn_json_get(c->doc, chunk, "data"), &dlen)))
         return invalid(e, "data", "a base64 string");
-    unsigned char *buf = malloc(AL_TRANSFER_CHUNK_MAX), *old = malloc(AL_TRANSFER_CHUNK_MAX);
+    unsigned char *buf = malloc(ZORN_TRANSFER_CHUNK_MAX), *old = malloc(ZORN_TRANSFER_CHUNK_MAX);
     if (!buf || !old) {
         free(buf);
         free(old);
@@ -764,9 +764,9 @@ static bool v_put_chunk(vcall_t *c, werr_t *e)
     bool ok = h != NULL;
     if (ok && h->sealed) ok = fail_state(e, "sealed", false, 0);
     long n = 0;
-    if (ok && (length < 1 || length > AL_TRANSFER_CHUNK_MAX))
+    if (ok && (length < 1 || length > ZORN_TRANSFER_CHUNK_MAX))
         ok = fail_invalid(e, "length", "a chunk carries between 1 and 65536 bytes");
-    if (ok && (n = b64_decode(data, dlen, buf, AL_TRANSFER_CHUNK_MAX)) == -1)
+    if (ok && (n = b64_decode(data, dlen, buf, ZORN_TRANSFER_CHUNK_MAX)) == -1)
         ok = fail_invalid(e, "encoding", "data is not canonical padded base64");
     if (ok && (n < 0 || (uint64_t)n != length))
         ok = fail_invalid(e, "length", "the decoded data does not have the declared length");
@@ -780,7 +780,7 @@ static bool v_put_chunk(vcall_t *c, werr_t *e)
         if (!pwrite_all(h->fd, buf, (size_t)length, offset)) {
             ok = fail_io(e, "cannot write the upload staging file", errno); /* the prefix is unchanged */
         } else {
-            al_sha256_update(&h->hash, buf, (size_t)length);
+            zorn_sha256_update(&h->hash, buf, (size_t)length);
             h->prefix += length;
         }
     } else if (ok && offset < h->prefix && length <= h->prefix - offset) {
@@ -809,7 +809,7 @@ static bool v_put_status(vcall_t *c, werr_t *e)
     pthread_mutex_unlock(&c->t->mu);
     if (!h) return false;
     (void)(ok_open(c->reply, 3, c->doc, c->id) && kv_u64(c->reply, "next_offset", next) &&
-           al_json_key(c->reply, "sealed") && al_json_bool(c->reply, sealed) && ok_close(c->reply));
+           zorn_json_key(c->reply, "sealed") && zorn_json_bool(c->reply, sealed) && ok_close(c->reply));
     return true;
 }
 
@@ -826,11 +826,11 @@ static bool v_put_seal(vcall_t *c, werr_t *e)
             ok = fail_state(e, "incomplete", true, h->prefix);
         } else {
             /* The prefix equals the declared length (writes never pass it): check the digest. */
-            al_sha256_t s = h->hash;
+            zorn_sha256_t s = h->hash;
             unsigned char d[32];
             char got[65];
-            al_sha256_final(&s, d);
-            al_sha256_hex(d, got);
+            zorn_sha256_final(&s, d);
+            zorn_sha256_hex(d, got);
             if (strcmp(got, h->sha256) != 0) {
                 handle_drop(c->t, h);
                 ok = fail_invalid(e, "digest", "the object digest does not match the declared sha256; the upload "
@@ -861,8 +861,8 @@ static bool v_close(vcall_t *c, werr_t *e)
     return true;
 }
 
-bool al_transfer_verb(al_transfer_t *t, uint64_t scope, const al_json_doc_t *doc, const al_json_value_t *root,
-                      const char *method, al_json_t *reply)
+bool zorn_transfer_verb(zorn_transfer_t *t, uint64_t scope, const zorn_json_doc_t *doc, const zorn_json_value_t *root,
+                      const char *method, zorn_json_t *reply)
 {
     static const struct {
         const char *name;
@@ -874,8 +874,8 @@ bool al_transfer_verb(al_transfer_t *t, uint64_t scope, const al_json_doc_t *doc
     size_t i = 0;
     while (i < sizeof(verbs) / sizeof(verbs[0]) && strcmp(verbs[i].name, method) != 0) i++;
     if (i == sizeof(verbs) / sizeof(verbs[0])) return false;
-    vcall_t c = {.t = t, .scope = scope, .doc = doc, .params = al_json_get(doc, root, "params"),
-                 .id = al_json_get(doc, root, "id"), .reply = reply};
+    vcall_t c = {.t = t, .scope = scope, .doc = doc, .params = zorn_json_get(doc, root, "params"),
+                 .id = zorn_json_get(doc, root, "id"), .reply = reply};
     werr_t e;
     if (!verbs[i].fn(&c, &e)) reply_werr(reply, doc, c.id, &e);
     return true;
@@ -909,36 +909,36 @@ static bool integer_tokens(const char *p, size_t n)
 
 static const uint32_t SUPPORTED_3[] = {3};
 
-static al_frame_t negotiate(int *phase, const al_json_doc_t *doc, const al_json_value_t *root, al_json_t *reply,
+static zorn_frame_t negotiate(int *phase, const zorn_json_doc_t *doc, const zorn_json_value_t *root, zorn_json_t *reply,
                             bool integers)
 {
     static const char *const keys[] = {"v", "id", "method", "params"};
     static const char *const pkeys[] = {"versions"};
     werr_t e;
     size_t len = 0;
-    const al_json_value_t *idv = al_json_get(doc, root, "id");
+    const zorn_json_value_t *idv = zorn_json_get(doc, root, "id");
     const char *id = str_of(doc, idv, &len);
     if (!strict(doc, root, keys, 4, "the request", &e)) {
         (void)(err_open(reply, 2, doc, wire3_id(id, len) ? idv : NULL, e.code, e.message) && write_details(reply, &e) &&
                err_close(reply));
-        return AL_FRAME_REPLY;
+        return ZORN_FRAME_REPLY;
     }
     if (!wire3_id(id, len)) {
-        al_wire_error(reply, 2, doc, NULL, "E_BAD_REQUEST", "id must be 1-128 characters of [A-Za-z0-9._-]");
-        return AL_FRAME_REPLY;
+        zorn_wire_error(reply, 2, doc, NULL, "E_BAD_REQUEST", "id must be 1-128 characters of [A-Za-z0-9._-]");
+        return ZORN_FRAME_REPLY;
     }
-    const al_json_value_t *params = al_json_get(doc, root, "params");
+    const zorn_json_value_t *params = zorn_json_get(doc, root, "params");
     bool ok = strict(doc, params, pkeys, 1, "params", &e);
     if (ok && !integers) ok = invalid(&e, "versions", "an array of exact integer tokens");
-    const al_json_value_t *versions = ok ? al_json_get(doc, params, "versions") : NULL;
-    if (ok && (al_json_kind(versions) != AL_JSON_ARRAY || members(versions) < 1 || members(versions) > MAX_OFFER))
+    const zorn_json_value_t *versions = ok ? zorn_json_get(doc, params, "versions") : NULL;
+    if (ok && (zorn_json_kind(versions) != ZORN_JSON_ARRAY || members(versions) < 1 || members(versions) > MAX_OFFER))
         ok = invalid(&e, "versions", "a nonempty array of at most 64 distinct versions");
     uint32_t seen[MAX_OFFER];
     size_t n = 0;
     bool three = false;
-    for (const al_json_value_t *c = ok ? al_json_first(versions) : NULL; ok && c; c = al_json_next(versions, c)) {
+    for (const zorn_json_value_t *c = ok ? zorn_json_first(versions) : NULL; ok && c; c = zorn_json_next(versions, c)) {
         uint64_t v;
-        if (!al_json_get_u64(c, &v) || v < 1 || v > UINT32_MAX) {
+        if (!zorn_json_get_u64(c, &v) || v < 1 || v > UINT32_MAX) {
             ok = invalid(&e, "versions", "an array of distinct versions between 1 and 4294967295");
             break;
         }
@@ -949,54 +949,54 @@ static al_frame_t negotiate(int *phase, const al_json_doc_t *doc, const al_json_
     }
     if (!ok) {
         (void)(err_open(reply, 2, doc, idv, e.code, e.message) && write_details(reply, &e) && err_close(reply));
-        return AL_FRAME_REPLY;
+        return ZORN_FRAME_REPLY;
     }
     if (!three) {
         protocol_error(reply, 2, doc, idv, SUPPORTED_3, 1, "no offered version is supported; the stream closes");
-        return AL_FRAME_CLOSE;
+        return ZORN_FRAME_CLOSE;
     }
-    *phase = AL_WIRE_3;
+    *phase = ZORN_WIRE_3;
     (void)(ok_open(reply, 2, doc, idv) && kv_u64(reply, "version", 3) && ok_close(reply));
-    return AL_FRAME_REPLY;
+    return ZORN_FRAME_REPLY;
 }
 
-al_frame_t al_wire_frame(int *phase, bool legacy, const char *line, size_t len, const al_json_doc_t *doc,
-                         al_json_t *reply, al_frame_info_t *info)
+zorn_frame_t zorn_wire_frame(int *phase, bool legacy, const char *line, size_t len, const zorn_json_doc_t *doc,
+                         zorn_json_t *reply, zorn_frame_info_t *info)
 {
     static const uint32_t undecided[] = {2, 1};
-    if (*phase == AL_WIRE_LEGACY) return AL_FRAME_LEGACY;
-    const al_json_value_t *root = al_json_root(doc);
-    bool object = al_json_kind(root) == AL_JSON_OBJECT;
-    const al_json_value_t *v = object ? al_json_get(doc, root, "v") : NULL;
-    const al_json_value_t *idv = object ? al_json_get(doc, root, "id") : NULL;
-    const char *method = object ? str_of(doc, al_json_get(doc, root, "method"), NULL) : NULL;
+    if (*phase == ZORN_WIRE_LEGACY) return ZORN_FRAME_LEGACY;
+    const zorn_json_value_t *root = zorn_json_root(doc);
+    bool object = zorn_json_kind(root) == ZORN_JSON_OBJECT;
+    const zorn_json_value_t *v = object ? zorn_json_get(doc, root, "v") : NULL;
+    const zorn_json_value_t *idv = object ? zorn_json_get(doc, root, "id") : NULL;
+    const char *method = object ? str_of(doc, zorn_json_get(doc, root, "method"), NULL) : NULL;
     uint64_t ver = 0;
-    bool has_ver = v && al_json_get_u64(v, &ver);
-    if (*phase == AL_WIRE_UNDECIDED) {
+    bool has_ver = v && zorn_json_get_u64(v, &ver);
+    if (*phase == ZORN_WIRE_UNDECIDED) {
         if (has_ver && ver == 2 && method && strcmp(method, "negotiate") == 0) return negotiate(phase, doc, root, reply, integer_tokens(line, len));
         if (!legacy) {
             protocol_error(reply, 2, doc, idv, undecided, 1, "negotiate wire 3 first; the stream closes");
-            return AL_FRAME_CLOSE;
+            return ZORN_FRAME_CLOSE;
         }
         if (has_ver && ver == 3) {
             protocol_error(reply, 2, doc, idv, undecided, 2, "wire 3 needs negotiation first; the stream closes");
-            return AL_FRAME_CLOSE;
+            return ZORN_FRAME_CLOSE;
         }
-        if (object && (!v || (has_ver && ver == 1))) *phase = AL_WIRE_LEGACY;
-        return AL_FRAME_LEGACY;
+        if (object && (!v || (has_ver && ver == 1))) *phase = ZORN_WIRE_LEGACY;
+        return ZORN_FRAME_LEGACY;
     }
     /* Wire 3. */
     if (!object) {
-        al_wire_error(reply, 3, doc, NULL, "E_BAD_REQUEST", "a request is a JSON object {\"v\":3,\"id\",\"method\",\"params\"}");
-        return AL_FRAME_REPLY;
+        zorn_wire_error(reply, 3, doc, NULL, "E_BAD_REQUEST", "a request is a JSON object {\"v\":3,\"id\",\"method\",\"params\"}");
+        return ZORN_FRAME_REPLY;
     }
     if (!has_ver || ver != 3) {
         protocol_error(reply, 3, doc, idv, SUPPORTED_3, 1, "this stream speaks wire 3 only; the stream closes");
-        return AL_FRAME_CLOSE;
+        return ZORN_FRAME_CLOSE;
     }
     if (method && strcmp(method, "negotiate") == 0) {
         protocol_error(reply, 3, doc, idv, SUPPORTED_3, 1, "wire 3 is already selected; the stream closes");
-        return AL_FRAME_CLOSE;
+        return ZORN_FRAME_CLOSE;
     }
     size_t idlen = 0;
     const char *id = str_of(doc, idv, &idlen);
@@ -1004,33 +1004,33 @@ al_frame_t al_wire_frame(int *phase, bool legacy, const char *line, size_t len, 
     werr_t e = {0};
     bool ok = true;
     size_t count = 0;
-    for (const al_json_value_t *c = al_json_first(root); ok && c; c = al_json_next(root, c)) {
+    for (const zorn_json_value_t *c = zorn_json_first(root); ok && c; c = zorn_json_next(root, c)) {
         size_t len = 0;
-        const char *key = al_json_get_key(doc, c, &len);
+        const char *key = zorn_json_get_key(doc, c, &len);
         static const char *const keys[] = {"v", "id", "method", "params", "timeout_ms"};
         size_t k = 0;
         while (k < 5 && !(strlen(keys[k]) == len && memcmp(keys[k], key, len) == 0)) k++;
         if (k == 5) ok = fail_field(&e, "unknown_field", "request", "the request has an unknown member");
-        else if (al_json_get_n(doc, root, key, len) != c)
+        else if (zorn_json_get_n(doc, root, key, len) != c)
             ok = fail_field(&e, "duplicate_field", keys[k], "the request repeats a member");
         if (++count > 5 && ok) ok = fail_field(&e, "duplicate_field", "request", "the request repeats a member");
     }
-    const al_json_value_t *params = al_json_get(doc, root, "params");
-    const al_json_value_t *timeout = al_json_get(doc, root, "timeout_ms");
+    const zorn_json_value_t *params = zorn_json_get(doc, root, "params");
+    const zorn_json_value_t *timeout = zorn_json_get(doc, root, "timeout_ms");
     if (ok && !good_id) ok = invalid(&e, "id", "1-128 characters of [A-Za-z0-9._-]");
     if (ok && !method) ok = invalid(&e, "method", "a method name");
-    if (ok && params && al_json_kind(params) != AL_JSON_OBJECT) ok = invalid(&e, "params", "an object");
+    if (ok && params && zorn_json_kind(params) != ZORN_JSON_OBJECT) ok = invalid(&e, "params", "an object");
     uint64_t timeout_ms = 0;
-    if (ok && timeout && !al_json_get_u64(timeout, &timeout_ms)) ok = invalid(&e, "timeout_ms", "an unsigned integer");
+    if (ok && timeout && !zorn_json_get_u64(timeout, &timeout_ms)) ok = invalid(&e, "timeout_ms", "an unsigned integer");
     if (ok && !integer_tokens(line, len)) ok = invalid(&e, "number", "an exact integer token (no fraction or exponent)");
     if (!ok) {
         (void)(err_open(reply, 3, doc, good_id ? idv : NULL, e.code, e.message) && write_details(reply, &e) &&
                err_close(reply));
-        return AL_FRAME_REPLY;
+        return ZORN_FRAME_REPLY;
     }
-    *info = (al_frame_info_t){.method = method, .id = idv, .params = params, .has_timeout = timeout != NULL,
+    *info = (zorn_frame_info_t){.method = method, .id = idv, .params = params, .has_timeout = timeout != NULL,
                               .timeout_ms = timeout_ms};
-    return AL_FRAME_WIRE3;
+    return ZORN_FRAME_WIRE3;
 }
 
 /* ==== Wire 3 host methods: source_open and patch ====================================== */
@@ -1040,35 +1040,35 @@ static int cmp_str(const void *a, const void *b)
     return strcmp(*(char *const *)a, *(char *const *)b);
 }
 
-static bool wire3_call(const al_host_req_t *req, al_host_reply_t *reply)
+static bool wire3_call(const zorn_host_req_t *req, zorn_host_reply_t *reply)
 {
     if (req->wire == 3 && req->ctx) return true;
-    al_json_t *j = al_host_reply_error(reply, "E_UNKNOWN_METHOD", "unknown method");
+    zorn_json_t *j = zorn_host_reply_error(reply, "E_UNKNOWN_METHOD", "unknown method");
     (void)kv_str(j, "method", req->method);
     return false;
 }
 
-static void m_source_open(al_host_t *host, const al_host_req_t *req, al_host_reply_t *reply, void *user)
+static void m_source_open(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
 {
-    al_transfer_t *t = user;
+    zorn_transfer_t *t = user;
     if (!wire3_call(req, reply)) return;
-    al_transfer_call_t *call = req->ctx;
+    zorn_transfer_call_t *call = req->ctx;
     werr_t e;
     if (!strict(req->doc, req->params, NULL, 0, "params", &e)) {
         host_werr(reply, &e);
         return;
     }
     uint64_t commit = 0;
-    if (!al_store_head_commit(al_store_ext_instance(), &commit)) {
-        al_host_reply_error(reply, "E_NO_STORE", "source_open needs the host's store");
+    if (!zorn_store_head_commit(zorn_store_ext_instance(), &commit)) {
+        zorn_host_reply_error(reply, "E_NO_STORE", "source_open needs the host's store");
         return;
     }
-    const al_cell_descriptor_t *d = al_host_active_descriptor(host);
-    const char *text = d->source_al ? d->source_al : "";
+    const zorn_cell_descriptor_t *d = zorn_host_active_descriptor(host);
+    const char *text = d->source_zorn ? d->source_zorn : "";
     size_t len = strlen(text);
     uint32_t ng = 0;
-    const char *const *grants = al_host_grants(host, &ng);
-    al_transfer_pin_t *pin = calloc(1, sizeof(*pin));
+    const char *const *grants = zorn_host_grants(host, &ng);
+    zorn_transfer_pin_t *pin = calloc(1, sizeof(*pin));
     char *copy = malloc(len ? len : 1);
     char **granted = calloc(ng ? ng : 1, sizeof(*granted));
     bool ok = pin && copy && granted;
@@ -1078,7 +1078,7 @@ static void m_source_open(al_host_t *host, const al_host_req_t *req, al_host_rep
         free(granted);
         free(copy);
         free(pin);
-        al_host_reply_error(reply, "E_OOM", "cannot pin the source");
+        zorn_host_reply_error(reply, "E_OOM", "cannot pin the source");
         return;
     }
     qsort(granted, ng, sizeof(*granted), cmp_str);
@@ -1102,18 +1102,18 @@ static void m_source_open(al_host_t *host, const al_host_req_t *req, al_host_rep
         host_werr(reply, &e);
         return;
     }
-    *pin = (al_transfer_pin_t){.t = t, .h = h, .text = copy, .len = len};
+    *pin = (zorn_transfer_pin_t){.t = t, .h = h, .text = copy, .len = len};
     call->pin = pin;
-    al_host_reply_result(reply); /* provisional: al_transfer_pin_finish writes the reply */
+    zorn_host_reply_result(reply); /* provisional: zorn_transfer_pin_finish writes the reply */
 }
 
-void al_transfer_pin_finish(al_transfer_call_t *call, const al_json_doc_t *doc, const al_json_value_t *id,
-                            bool deliver, al_json_t *reply)
+void zorn_transfer_pin_finish(zorn_transfer_call_t *call, const zorn_json_doc_t *doc, const zorn_json_value_t *id,
+                            bool deliver, zorn_json_t *reply)
 {
-    al_transfer_pin_t *pin = call ? call->pin : NULL;
+    zorn_transfer_pin_t *pin = call ? call->pin : NULL;
     if (!pin) return;
     call->pin = NULL;
-    al_transfer_t *t = pin->t;
+    zorn_transfer_t *t = pin->t;
     handle_t *h = pin->h;
     werr_t e;
     bool ok = deliver;
@@ -1155,41 +1155,41 @@ void al_transfer_pin_finish(al_transfer_call_t *call, const al_json_doc_t *doc, 
         memcpy(ir, h->ir_hash, sizeof(ir));
     }
     /* granted is immutable once pinned; the handle cannot go while we write: copy under the lock. */
-    al_json_t out = {0};
+    zorn_json_t out = {0};
     if (ok) {
         bool w = ok_open(&out, 3, doc, id) && kv_str(&out, "transfer_id", xid) && write_artifact(&out, length, sha) &&
-                 kv_u64(&out, "commit_id", commit) && kv_str(&out, "ir_hash", ir) && al_json_key(&out, "granted") &&
-                 al_json_array_begin(&out);
-        for (uint32_t i = 0; w && i < h->ngranted; i++) w = al_json_string(&out, h->granted[i]);
-        (void)(w && al_json_array_end(&out) && ok_close(&out));
+                 kv_u64(&out, "commit_id", commit) && kv_str(&out, "ir_hash", ir) && zorn_json_key(&out, "granted") &&
+                 zorn_json_array_begin(&out);
+        for (uint32_t i = 0; w && i < h->ngranted; i++) w = zorn_json_string(&out, h->granted[i]);
+        (void)(w && zorn_json_array_end(&out) && ok_close(&out));
     }
     pthread_mutex_unlock(&t->mu);
     free(pin->text);
     free(pin);
     if (!deliver) {
-        al_json_destroy(&out);
+        zorn_json_destroy(&out);
         return;
     }
-    al_json_destroy(reply);
+    zorn_json_destroy(reply);
     if (ok) *reply = out;
     else reply_werr(reply, doc, id, &e);
 }
 
-static bool write_stale(al_json_t *j, uint64_t base_commit, const char *base_ir, uint64_t commit, const char *ir)
+static bool write_stale(zorn_json_t *j, uint64_t base_commit, const char *base_ir, uint64_t commit, const char *ir)
 {
     return kv_u64(j, "base_commit", base_commit) && kv_str(j, "base_ir_hash", base_ir) &&
            kv_u64(j, "commit_id", commit) && kv_str(j, "ir_hash", ir);
 }
 
-static void m_patch(al_host_t *host, const al_host_req_t *req, al_host_reply_t *reply, void *user)
+static void m_patch(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
 {
     static const char *const keys[] = {"transfer_id", "proposal_id", "base_commit", "base_ir_hash", "ir_hash",
                                        "added_caps"};
-    al_transfer_t *t = user;
+    zorn_transfer_t *t = user;
     if (!wire3_call(req, reply)) return;
-    al_transfer_call_t *call = req->ctx;
-    const al_json_doc_t *doc = req->doc;
-    const al_json_value_t *p = req->params;
+    zorn_transfer_call_t *call = req->ctx;
+    const zorn_json_doc_t *doc = req->doc;
+    const zorn_json_value_t *p = req->params;
     werr_t e;
     char xid[33], proposal[65], base_ir[65], ir[65];
     uint64_t base_commit;
@@ -1222,10 +1222,10 @@ static void m_patch(al_host_t *host, const al_host_req_t *req, al_host_reply_t *
     }
     /* At the update point: the exact durable base (DESIGN.md §8.5.1), before any candidate code. */
     uint64_t commit = 0;
-    bool have_commit = al_store_head_commit(al_store_ext_instance(), &commit);
-    const char *active_ir = al_host_active_descriptor(host)->ir_hash;
+    bool have_commit = zorn_store_head_commit(zorn_store_ext_instance(), &commit);
+    const char *active_ir = zorn_host_active_descriptor(host)->ir_hash;
     if (!have_commit || commit != base_commit || strcmp(active_ir, base_ir) != 0) {
-        al_json_t *j = al_host_reply_error(reply, "E_PATCH_STALE_BASE",
+        zorn_json_t *j = zorn_host_reply_error(reply, "E_PATCH_STALE_BASE",
                                            "the patch base is not the active store commit and program");
         write_stale(j, base_commit, base_ir, commit, active_ir);
         handle_unref(t, h, false);
@@ -1235,39 +1235,39 @@ static void m_patch(al_host_t *host, const al_host_req_t *req, al_host_reply_t *
     }
     char note[8 + 65];
     snprintf(note, sizeof(note), "managed:%s", proposal);
-    al_host_patch_args_t a = {.so_path = so_path, .ir_hash = ir, .base_ir_hash = base_ir, .note = note,
+    zorn_host_patch_args_t a = {.so_path = so_path, .ir_hash = ir, .base_ir_hash = base_ir, .note = note,
                               .probation_ticks = 1, .deadline_ms = 200, .snapshot_full = true,
                               .grant = caps, .grant_count = ncaps};
-    al_host_error_t err;
-    al_host_error_init(&err);
+    zorn_host_error_t err;
+    zorn_host_error_init(&err);
     uint64_t old_gen = 0, new_gen = 0;
     bool migrated = false;
-    ok = al_host_patch(host, &a, &err, &old_gen, &new_gen, &migrated);
+    ok = zorn_host_patch(host, &a, &err, &old_gen, &new_gen, &migrated);
     handle_unref(t, h, ok);
     free(so_path);
     free(caps);
     if (!ok) {
-        al_host_reply_host_error(reply, &err);
+        zorn_host_reply_host_error(reply, &err);
         return;
     }
     uint64_t new_commit = 0;
-    (void)al_store_head_commit(al_store_ext_instance(), &new_commit);
-    al_json_t *j = al_host_reply_result(reply);
-    (void)(kv_u64(j, "old_gen", old_gen) && kv_u64(j, "new_gen", new_gen) && al_json_key(j, "migrated") &&
-           al_json_bool(j, migrated) && kv_u64(j, "probation_ticks", 1) && kv_u64(j, "commit_id", new_commit));
+    (void)zorn_store_head_commit(zorn_store_ext_instance(), &new_commit);
+    zorn_json_t *j = zorn_host_reply_result(reply);
+    (void)(kv_u64(j, "old_gen", old_gen) && kv_u64(j, "new_gen", new_gen) && zorn_json_key(j, "migrated") &&
+           zorn_json_bool(j, migrated) && kv_u64(j, "probation_ticks", 1) && kv_u64(j, "commit_id", new_commit));
 }
 
-/* ==== The agentlang-host extension and the seed bootstrap ============================== */
+/* ==== The zorn-host extension and the seed bootstrap ============================== */
 
-#define SCOPE_CONTROL AL_TRANSFER_SCOPE_CONTROL
+#define SCOPE_CONTROL ZORN_TRANSFER_SCOPE_CONTROL
 
 static struct {
     bool await_seed, any;
-    al_transfer_limits_t lim;
-} xo = {.lim = {AL_TRANSFER_DEFAULT_STORAGE, AL_TRANSFER_DEFAULT_HANDLES, AL_TRANSFER_DEFAULT_IDLE_MS}};
+    zorn_transfer_limits_t lim;
+} xo = {.lim = {ZORN_TRANSFER_DEFAULT_STORAGE, ZORN_TRANSFER_DEFAULT_HANDLES, ZORN_TRANSFER_DEFAULT_IDLE_MS}};
 
 static struct {
-    al_transfer_t *table;
+    zorn_transfer_t *table;
     int fd;
     char so_path[4096];
     char *id;        /* install_seed request id, once accepted */
@@ -1279,7 +1279,7 @@ static struct {
 
 static void ext_close(void)
 {
-    al_transfer_destroy(xs.table);
+    zorn_transfer_destroy(xs.table);
     xs.table = NULL;
     free(xs.id);
     free(xs.reply);
@@ -1323,7 +1323,7 @@ static int ext_parse_flag(const char *flag, const char *value)
     return 2;
 }
 
-void al_transfer_ext_bind(int control_fd)
+void zorn_transfer_ext_bind(int control_fd)
 {
     xs.fd = control_fd;
 }
@@ -1335,8 +1335,8 @@ typedef struct seed {
     char *in;
     size_t len, cap;
     bool eof;
-    const al_host_config_t *cfg;
-    al_host_error_t *err;
+    const zorn_host_config_t *cfg;
+    zorn_host_error_t *err;
 } seed_t;
 
 static bool send_line(int fd, const char *data, size_t len)
@@ -1357,14 +1357,14 @@ static bool send_line(int fd, const char *data, size_t len)
     return true;
 }
 
-static bool send_json(int fd, al_json_t *j)
+static bool send_json(int fd, zorn_json_t *j)
 {
-    bool ok = al_json_data(j) && send_line(fd, al_json_data(j), al_json_size(j));
-    al_json_destroy(j);
+    bool ok = zorn_json_data(j) && send_line(fd, zorn_json_data(j), zorn_json_size(j));
+    zorn_json_destroy(j);
     return ok;
 }
 
-static bool same_grants(const al_host_config_t *cfg, const char *const *g, uint32_t n)
+static bool same_grants(const zorn_host_config_t *cfg, const char *const *g, uint32_t n)
 {
     uint32_t have = cfg->grants_set ? cfg->grant_count : 0;
     char **sorted = calloc(have ? have : 1, sizeof(*sorted));
@@ -1383,11 +1383,11 @@ static bool same_grants(const al_host_config_t *cfg, const char *const *g, uint3
 }
 
 /* install_seed: 1 installed, 0 refused (reply written). */
-static int install_seed(seed_t *s, const al_json_doc_t *doc, const al_json_value_t *root, al_json_t *reply)
+static int install_seed(seed_t *s, const zorn_json_doc_t *doc, const zorn_json_value_t *root, zorn_json_t *reply)
 {
     static const char *const keys[] = {"transfer_id", "ir_hash", "granted"};
-    const al_json_value_t *idv = al_json_get(doc, root, "id");
-    const al_json_value_t *p = al_json_get(doc, root, "params");
+    const zorn_json_value_t *idv = zorn_json_get(doc, root, "id");
+    const zorn_json_value_t *p = zorn_json_get(doc, root, "params");
     werr_t e;
     char xid[33], ir[65];
     const char **granted = NULL;
@@ -1404,7 +1404,7 @@ static int install_seed(seed_t *s, const al_json_doc_t *doc, const al_json_value
         reply_werr(reply, doc, idv, &e);
         return 0;
     }
-    al_transfer_t *t = xs.table;
+    zorn_transfer_t *t = xs.table;
     pthread_mutex_lock(&t->mu);
     handle_t *h = lookup(t, SCOPE_CONTROL, xid);
     bool ok = h != NULL;
@@ -1418,10 +1418,10 @@ static int install_seed(seed_t *s, const al_json_doc_t *doc, const al_json_value
         return 0;
     }
     /* The probed program must be the checked one before the store exists. */
-    al_host_error_t err;
-    al_host_error_init(&err);
+    zorn_host_error_t err;
+    zorn_host_error_init(&err);
     char *name = NULL, probed[65] = "";
-    if (!al_store_probe(h->path, s->cfg->gen_dir, &name, probed, &err)) {
+    if (!zorn_store_probe(h->path, s->cfg->gen_dir, &name, probed, &err)) {
         handle_unref(t, h, false);
         (void)(err_open(reply, 3, doc, idv, err.code ? err.code : "E_LOAD_FAILED", err.message) && err_close(reply));
         return 0;
@@ -1435,7 +1435,7 @@ static int install_seed(seed_t *s, const al_json_doc_t *doc, const al_json_value
     }
     int n = snprintf(xs.so_path, sizeof(xs.so_path), "%s/seed-%ld.so", s->cfg->gen_dir, (long)getpid());
     size_t idlen = 0;
-    const char *id = al_json_get_string(doc, idv, &idlen);
+    const char *id = zorn_json_get_string(doc, idv, &idlen);
     pthread_mutex_lock(&t->mu);
     h->refs--;
     ok = n > 0 && (size_t)n < sizeof(xs.so_path) && rename(h->path, xs.so_path) == 0;
@@ -1460,10 +1460,10 @@ static int install_seed(seed_t *s, const al_json_doc_t *doc, const al_json_value
     return 1;
 }
 
-static void seed_ping(al_json_t *reply, const al_json_doc_t *doc, const al_json_value_t *id)
+static void seed_ping(zorn_json_t *reply, const zorn_json_doc_t *doc, const zorn_json_value_t *id)
 {
-    (void)(ok_open(reply, 3, doc, id) && kv_u64(reply, "pid", (uint64_t)getpid()) && al_json_key(reply, "cell_name") &&
-           al_json_null(reply) && kv_str(reply, "status", "awaiting_seed") && kv_u64(reply, "step_running_ms", 0) &&
+    (void)(ok_open(reply, 3, doc, id) && kv_u64(reply, "pid", (uint64_t)getpid()) && zorn_json_key(reply, "cell_name") &&
+           zorn_json_null(reply) && kv_str(reply, "status", "awaiting_seed") && kv_u64(reply, "step_running_ms", 0) &&
            kv_u64(reply, "queued", 0) && ok_close(reply));
 }
 
@@ -1481,28 +1481,28 @@ static int seed_line(seed_t *s, const char *line, size_t len)
     size_t i = 0;
     while (i < len && (line[i] == ' ' || line[i] == '\t' || line[i] == '\r')) i++;
     if (i == len) return 0;
-    al_json_doc_t doc = {0};
-    al_json_t reply = {0};
-    al_json_error_t perr = {0};
+    zorn_json_doc_t doc = {0};
+    zorn_json_t reply = {0};
+    zorn_json_error_t perr = {0};
     int result = 0;
-    if (!al_json_parse(&doc, line, len, &perr)) {
-        al_wire_error(&reply, s->phase == AL_WIRE_3 ? 3 : 2, NULL, NULL, "E_BAD_REQUEST", "the request is not valid JSON");
+    if (!zorn_json_parse(&doc, line, len, &perr)) {
+        zorn_wire_error(&reply, s->phase == ZORN_WIRE_3 ? 3 : 2, NULL, NULL, "E_BAD_REQUEST", "the request is not valid JSON");
         return send_json(s->fd, &reply) ? 0 : -1;
     }
-    al_frame_info_t info;
-    switch (al_wire_frame(&s->phase, false, line, len, &doc, &reply, &info)) {
-    case AL_FRAME_CLOSE:
+    zorn_frame_info_t info;
+    switch (zorn_wire_frame(&s->phase, false, line, len, &doc, &reply, &info)) {
+    case ZORN_FRAME_CLOSE:
         result = -1;
         break;
-    case AL_FRAME_REPLY:
-    case AL_FRAME_LEGACY: /* not reachable without legacy */
+    case ZORN_FRAME_REPLY:
+    case ZORN_FRAME_LEGACY: /* not reachable without legacy */
         break;
-    case AL_FRAME_WIRE3:
+    case ZORN_FRAME_WIRE3:
         if (strcmp(info.method, "ping") == 0) {
             seed_ping(&reply, &doc, info.id);
         } else if (strcmp(info.method, "install_seed") == 0) {
-            result = install_seed(s, &doc, al_json_root(&doc), &reply);
-        } else if (al_transfer_verb(xs.table, SCOPE_CONTROL, &doc, al_json_root(&doc), info.method, &reply)) {
+            result = install_seed(s, &doc, zorn_json_root(&doc), &reply);
+        } else if (zorn_transfer_verb(xs.table, SCOPE_CONTROL, &doc, zorn_json_root(&doc), info.method, &reply)) {
             /* replied */
         } else if (host_method(info.method)) {
             (void)(err_open(&reply, 3, &doc, info.id, "E_CELL_BUSY", "the host awaits its seed (install_seed)") &&
@@ -1513,9 +1513,9 @@ static int seed_line(seed_t *s, const char *line, size_t len)
         }
         break;
     }
-    al_json_doc_destroy(&doc);
+    zorn_json_doc_destroy(&doc);
     if (result == 1) {
-        al_json_destroy(&reply); /* answered after the bootstrap */
+        zorn_json_destroy(&reply); /* answered after the bootstrap */
         return 1;
     }
     if (!send_json(s->fd, &reply)) return -1;
@@ -1538,12 +1538,12 @@ static int seed_serve(seed_t *s)
             if (nl) {
                 len = (size_t)(nl - s->in);
                 consume = len + 1;
-            } else if (s->len > AL_RPC_MAX_REQUEST) {
-                al_json_t reply = {0};
-                (void)(err_open(&reply, s->phase == AL_WIRE_3 ? 3 : 2, NULL, NULL, "E_BAD_REQUEST",
+            } else if (s->len > ZORN_RPC_MAX_REQUEST) {
+                zorn_json_t reply = {0};
+                (void)(err_open(&reply, s->phase == ZORN_WIRE_3 ? 3 : 2, NULL, NULL, "E_BAD_REQUEST",
                                 "the request line exceeds 1 MiB (1048576 bytes without its newline); the stream "
                                 "closes") &&
-                       kv_u64(&reply, "limit_bytes", AL_RPC_MAX_REQUEST) && err_close(&reply));
+                       kv_u64(&reply, "limit_bytes", ZORN_RPC_MAX_REQUEST) && err_close(&reply));
                 (void)send_json(s->fd, &reply);
                 return 0;
             } else if (s->eof && s->len) {
@@ -1557,18 +1557,18 @@ static int seed_serve(seed_t *s)
             if (r) return r > 0;
         }
         if (s->eof) return 0;
-        uint64_t next = al_transfer_next_expiry(xs.table), now = now_ns();
+        uint64_t next = zorn_transfer_next_expiry(xs.table), now = now_ns();
         int timeout = 100; /* also the bound on noticing SIGINT/SIGTERM, which stay blocked */
         if (next && next > now && (next - now) / NS_PER_MS < 100) timeout = (int)((next - now) / NS_PER_MS) + 1;
         if (next && next <= now) timeout = 0;
         struct pollfd p = {.fd = s->fd, .events = POLLIN};
         int n = poll(&p, 1, timeout);
         if (signal_pending()) return 0;
-        al_transfer_sweep(xs.table);
+        zorn_transfer_sweep(xs.table);
         if (n <= 0) continue;
         if (s->len == s->cap) {
             size_t cap = s->cap ? 2 * s->cap : 65536;
-            if (cap > (size_t)AL_RPC_MAX_REQUEST + 1) cap = (size_t)AL_RPC_MAX_REQUEST + 1;
+            if (cap > (size_t)ZORN_RPC_MAX_REQUEST + 1) cap = (size_t)ZORN_RPC_MAX_REQUEST + 1;
             if (cap == s->cap) continue; /* full: the oversized check above answers */
             char *q = realloc(s->in, cap);
             if (!q) return 0;
@@ -1594,38 +1594,38 @@ static bool store_not_empty(const char *dir)
     return used;
 }
 
-static bool ext_pre_create(al_host_config_t *cfg, al_host_error_t *err)
+static bool ext_pre_create(zorn_host_config_t *cfg, zorn_host_error_t *err)
 {
     if (!cfg->controlled) {
         if (!xo.any) return true;
-        al_host_error_set(err, "E_USAGE", "%s --control-fd",
+        zorn_host_error_set(err, "E_USAGE", "%s --control-fd",
                           xo.await_seed ? "--await-seed needs"
                                         : "--transfer-storage, --transfer-handles and --transfer-idle-ms need");
-        al_host_error_str(err, "flag", xo.await_seed ? "--await-seed" : "--transfer-storage");
+        zorn_host_error_str(err, "flag", xo.await_seed ? "--await-seed" : "--transfer-storage");
         return false;
     }
-    const char *store = al_store_ext_dir();
+    const char *store = zorn_store_ext_dir();
     if (xo.await_seed) {
         if (cfg->so_path) {
-            al_host_error_set(err, "E_USAGE", "--await-seed takes no cell .so: the seed arrives on the control stream");
-            al_host_error_str(err, "flag", "--await-seed");
+            zorn_host_error_set(err, "E_USAGE", "--await-seed takes no cell .so: the seed arrives on the control stream");
+            zorn_host_error_str(err, "flag", "--await-seed");
             return false;
         }
         if (!store || !*store) {
-            al_host_error_set(err, "E_USAGE", "--await-seed needs --store DIR");
-            al_host_error_str(err, "flag", "--await-seed");
+            zorn_host_error_set(err, "E_USAGE", "--await-seed needs --store DIR");
+            zorn_host_error_str(err, "flag", "--await-seed");
             return false;
         }
         if (store_not_empty(store)) {
-            al_host_error_set(err, "E_STORE_MISMATCH", "--await-seed needs an empty store: %s already has a journal",
+            zorn_host_error_set(err, "E_STORE_MISMATCH", "--await-seed needs an empty store: %s already has a journal",
                               store);
-            al_host_error_str(err, "reason", "not_empty");
-            al_host_error_str(err, "store_dir", store);
+            zorn_host_error_str(err, "reason", "not_empty");
+            zorn_host_error_str(err, "store_dir", store);
             return false;
         }
     }
-    if (!(xs.table = al_transfer_create(cfg->gen_dir, &xo.lim))) {
-        al_host_error_set(err, "E_OOM", "cannot allocate the transfer table");
+    if (!(xs.table = zorn_transfer_create(cfg->gen_dir, &xo.lim))) {
+        zorn_host_error_set(err, "E_OOM", "cannot allocate the transfer table");
         return false;
     }
     atexit(ext_close);
@@ -1635,13 +1635,13 @@ static bool ext_pre_create(al_host_config_t *cfg, al_host_error_t *err)
         cfg->grant_count = 0;
         cfg->grants_set = true;
     }
-    seed_t s = {.fd = xs.fd, .phase = AL_WIRE_UNDECIDED, .cfg = cfg, .err = err};
+    seed_t s = {.fd = xs.fd, .phase = ZORN_WIRE_UNDECIDED, .cfg = cfg, .err = err};
     int r = s.fd >= 0 ? seed_serve(&s) : 0;
     if (r != 1) {
         /* No seed: leave without a store (DESIGN.md §8.5.1). */
         free(s.in);
         ext_close();
-        al_rpc_remove_gen_dir(cfg->gen_dir);
+        zorn_rpc_remove_gen_dir(cfg->gen_dir);
         exit(0);
     }
     if (s.len) {
@@ -1654,32 +1654,32 @@ static bool ext_pre_create(al_host_config_t *cfg, al_host_error_t *err)
     return true;
 }
 
-static bool ext_post_create(al_host_t *host, al_host_error_t *err)
+static bool ext_post_create(zorn_host_t *host, zorn_host_error_t *err)
 {
     if (!xs.table) return true;
-    if (!al_host_register_method(host, "wire3.source_open", m_source_open, xs.table) ||
-        !al_host_register_method(host, "wire3.patch", m_patch, xs.table)) {
-        al_host_error_set(err, "E_OOM", "cannot register the wire 3 methods");
+    if (!zorn_host_register_method(host, "wire3.source_open", m_source_open, xs.table) ||
+        !zorn_host_register_method(host, "wire3.patch", m_patch, xs.table)) {
+        zorn_host_error_set(err, "E_OOM", "cannot register the wire 3 methods");
         return false;
     }
     if (!xs.id) return true;
     uint64_t commit = 0;
-    if (!al_store_head_commit(al_store_ext_instance(), &commit)) {
-        al_host_error_set(err, "E_INIT_FAILED", "the seed bootstrap produced no root commit");
+    if (!zorn_store_head_commit(zorn_store_ext_instance(), &commit)) {
+        zorn_host_error_set(err, "E_INIT_FAILED", "the seed bootstrap produced no root commit");
         return false;
     }
-    al_json_t j = {0};
-    bool ok = al_json_object_begin(&j) && kv_u64(&j, "v", 3) && kv_str(&j, "id", xs.id) && al_json_key(&j, "ok") &&
-         al_json_bool(&j, true) && al_json_key(&j, "result") && al_json_object_begin(&j) &&
-         kv_u64(&j, "commit_id", commit) && kv_u64(&j, "generation", al_host_generation(host)) &&
-         kv_str(&j, "ir_hash", al_host_active_descriptor(host)->ir_hash) && ok_close(&j) && al_json_data(&j);
-    if (ok) ok = (xs.reply = strdup(al_json_data(&j))) != NULL;
-    al_json_destroy(&j);
-    if (!ok) al_host_error_set(err, "E_OOM", "cannot build the install_seed reply");
+    zorn_json_t j = {0};
+    bool ok = zorn_json_object_begin(&j) && kv_u64(&j, "v", 3) && kv_str(&j, "id", xs.id) && zorn_json_key(&j, "ok") &&
+         zorn_json_bool(&j, true) && zorn_json_key(&j, "result") && zorn_json_object_begin(&j) &&
+         kv_u64(&j, "commit_id", commit) && kv_u64(&j, "generation", zorn_host_generation(host)) &&
+         kv_str(&j, "ir_hash", zorn_host_active_descriptor(host)->ir_hash) && ok_close(&j) && zorn_json_data(&j);
+    if (ok) ok = (xs.reply = strdup(zorn_json_data(&j))) != NULL;
+    zorn_json_destroy(&j);
+    if (!ok) zorn_host_error_set(err, "E_OOM", "cannot build the install_seed reply");
     return ok;
 }
 
-void al_transfer_ext_rpc_config(struct al_rpc_config *cfg)
+void zorn_transfer_ext_rpc_config(struct zorn_rpc_config *cfg)
 {
     if (!xs.table || cfg->dir) return;
     cfg->transfers = xs.table;
@@ -1692,7 +1692,7 @@ void al_transfer_ext_rpc_config(struct al_rpc_config *cfg)
     }
 }
 
-void al_transfer_seed_failed(const char *startup_error_json)
+void zorn_transfer_seed_failed(const char *startup_error_json)
 {
     if (!xs.id || xs.answered || xs.fd < 0 || !startup_error_json || startup_error_json[0] != '{') return;
     xs.answered = true;
@@ -1705,7 +1705,7 @@ void al_transfer_seed_failed(const char *startup_error_json)
     free(line);
 }
 
-const al_host_ext_t al_ext_transfer = {
+const zorn_host_ext_t zorn_ext_transfer = {
     .name = "transfer",
     .usage = "--await-seed (needs --control-fd and --store DIR, no cell .so), --transfer-storage BYTES, "
              "--transfer-handles N and --transfer-idle-ms MS (positive integers; need --control-fd)",

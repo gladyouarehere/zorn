@@ -7,11 +7,11 @@ implementations, with independent numerical and framebuffer checks. A
 production sizes on one CPU; repeat it for more stable comparisons.
 In that container, GCC's `-fopt-info-vec-optimized` reports 16-byte vectors
 for the C GEMM inner loop at `-O2 -ffp-contract=off`. A diagnostic compile
-of the generated agentlang workload with the same optimization and floating
+of the generated Zorn workload with the same optimization and floating
 point settings reports no vectorized loop. This does not isolate the effect of
 any single bounds check or safepoint.
 
-The main runner compares four workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript, Lua, Python and Ruby kernels come from that checkout. The agentlang, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, Bounce, NBody, Richards, CD, Havlak, DeltaBlue, memory, word count and loopback HTTP.
+The main runner compares four workloads from [Are We Fast Yet? at the measured revision](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1). The upstream C++, Java, JavaScript, Lua, Python and Ruby kernels come from that checkout. The Zorn, Rust, Zig and Go ports, matched adapters, and the [source notices](AWFY-LICENSE.md) are in this directory. Separate runners cover Storage allocation, Json, Towers, Bounce, NBody, Richards, CD, Havlak, DeltaBlue, memory, word count and loopback HTTP.
 
 For fresh-process CLI file I/O and multilingual word-frequency comparisons at 1, 10,
 and 100 MiB, see the [word-count benchmark](word_count/README.md).
@@ -35,22 +35,22 @@ A later [GCC/Clang codegen study](codegen-study/README.md) examines Sieve, Mande
 
 A follow-up measures Sieve, Queens and Mandelbrot over four input sizes with per-check ablations and hardware counters on the historical CPU core. [Native gap attribution](codegen-study/ATTRIBUTION.md)
 
-| Workload | agentlang (gcc) | agentlang (clang) | C++ (upstream) | C++ (matched) | Rust | Python | agentlang (gcc) / C++ (matched) |
+| Workload | Zorn (gcc) | Zorn (clang) | C++ (upstream) | C++ (matched) | Rust | Python | Zorn (gcc) / C++ (matched) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Sieve | 6.55 | 7.54 | 4.53 | 4.47 | 5.76 | 419.45 | 1.46× |
 | Queens | 9.29 | 8.26 | 6.89 | 7.53 | 6.80 | 517.90 | 1.23× |
 | Mandelbrot | 1,691.79 | 2,035.22 | 1,677.76 | 1,678.77 | 1,672.02 | 45,702.53 | 1.01× |
 
 Key observations from this run:
-- **Mandelbrot**: `agentlang (gcc)` is within 0.8% of `C++ (matched)` and 1.2% of `Rust`, while `agentlang (clang)` is 21% slower than GCC.
-- **Sieve**: `agentlang (gcc)` is 1.46× `C++ (matched)` and 1.14× `Rust`; `agentlang (clang)` is 1.69× `C++ (matched)`.
-- **Queens**: `agentlang (clang)` is 1.10× `C++ (matched)` and 1.21× `Rust`; `agentlang (gcc)` is 1.23× `C++ (matched)` and 1.35× `C++ (upstream)` (where G++ 16 self-inlines recursive `Queens::place_queen` under `-fvisibility=hidden`).
+- **Mandelbrot**: `zorn (gcc)` is within 0.8% of `C++ (matched)` and 1.2% of `Rust`, while `zorn (clang)` is 21% slower than GCC.
+- **Sieve**: `zorn (gcc)` is 1.46× `C++ (matched)` and 1.14× `Rust`; `zorn (clang)` is 1.69× `C++ (matched)`.
+- **Queens**: `zorn (clang)` is 1.10× `C++ (matched)` and 1.21× `Rust`; `zorn (gcc)` is 1.23× `C++ (matched)` and 1.35× `C++ (upstream)` (where G++ 16 self-inlines recursive `Queens::place_queen` under `-fvisibility=hidden`).
 
 Each row describes its named workload and machine profile, not a universal language ratio.
 
 ## Reproduce the comparison
 
-Use [the shared Linux benchmark image](../docker/README.md) from the repository root. It contains the pinned upstream sources and JDK and builds agentlang alongside the reference languages. Choose a CPU in your affinity mask (5 below).
+Use [the shared Linux benchmark image](../docker/README.md) from the repository root. It contains the pinned upstream sources and JDK and builds Zorn alongside the reference languages. Choose a CPU in your affinity mask (5 below).
 
 ```sh
 bench/docker/run.sh test
@@ -61,7 +61,7 @@ The runner builds before timing and rotates all available implementations over b
 
 The JSON records the Zig version, target and compiler flags, source digests, and separate samples for both modes.
 
-The JSON reports `agentlang_c_ratio` for each workload: agentlang built with GCC or Clang at `-O2` divided by its same-compiler C baseline at `-O2` and separately at `-O3`. Ratios greater than one mean agentlang took longer. `-O3` is an optimization reference, not the backend's shipping optimization level.
+The JSON reports `zorn_c_ratio` for each workload: Zorn built with GCC or Clang at `-O2` divided by its same-compiler C baseline at `-O2` and separately at `-O3`. Ratios greater than one mean Zorn took longer. `-O3` is an optimization reference, not the backend's shipping optimization level.
 
 ### Hardware counters
 
@@ -70,7 +70,7 @@ bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --pmu --workload sieve > sieve-pmu.json
 ```
 
-The runner's `--pmu` opts into Linux hardware counters for agentlang and the C,
+The runner's `--pmu` opts into Linux hardware counters for Zorn and the C,
 C++, Rust and Zig variants run through `bench_host step` or `ref`. Counters
 count user-space activity on the benchmark thread. The host reads each open
 counter once before the start timestamp and once after the end timestamp of
@@ -97,7 +97,7 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy
 ```
 
 The sweep uses runtime sizes with one build per workload and implementation. Every
-size runs the same balanced rotation, including agentlang, C, C++, Rust, Zig, Go,
+size runs the same balanced rotation, including Zorn, C, C++, Rust, Zig, Go,
 Java, JavaScript, TypeScript, Lua, Python and Ruby. It uses matched C++, Java, JavaScript and TypeScript because their upstream Sieve, Queens and Permute
 entry points have fixed sizes. Lua, Python and Ruby use size-aware adapters for
 the upstream Sieve, Mandelbrot and Permute kernels and a size-aware Queens port.
@@ -146,10 +146,10 @@ AWFY's Permute counts the calls of a recursive generator. `permute(n)` calls
 `n - 1` and `i`, calls `permute(n - 1)` again and swaps the two elements back.
 Six elements take 8,660 calls and 10,078 swaps per invocation.
 
-The agentlang, C, matched C++, Rust, Zig, Go, matched Java and matched JavaScript
+The Zorn, C, matched C++, Rust, Zig, Go, matched Java and matched JavaScript
 ports keep the counter and the array in one record that the recursion updates by
 reference, as the upstream object does with its fields. The native ports use an
-inline array of 11 `i32` elements; agentlang passes the record as an `inout`
+inline array of 11 `i32` elements; Zorn passes the record as an `inout`
 borrow, and its swap remains a separate checked function like AWFY's `swap`. The
 size comes from runtime state or the command line. Each port fills the active
 prefix with 0, 1, …, *n* − 1 and checks after the recursion that every element
@@ -163,7 +163,7 @@ The JavaScript, Lua, Python and Ruby adapters also check that the upstream array
 is still zero-filled after each run. In sweep mode, Lua, Python and Ruby run the
 upstream recursion on distinct elements and check the restored array. Eleven elements take
 823,059,745 calls, the largest count that fits AWFY's 32-bit counter, so the
-matched ports reject larger sizes. The agentlang cell states this bound as its
+matched ports reject larger sizes. The Zorn cell states this bound as its
 invariant.
 
 ```sh
@@ -173,13 +173,13 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy
 
 The first command times all implementations at six elements. The second
 measures matched implementations at 6, 7 and 8 elements (8,660, 69,281 and
-623,530 calls), with agentlang compiled by GCC and by Clang. Every native
+623,530 calls), with Zorn compiled by GCC and by Clang. Every native
 batch checks the count before warmup and after timing. The Go, Java, JavaScript,
 TypeScript, Lua, Python and Ruby drivers check every invocation.
 
 ### GraalVM JIT and Native Image
 
-`graal_bench.py` compares zero-GC agentlang, OpenJDK HotSpot, GraalVM Community
+`graal_bench.py` compares zero-GC Zorn, OpenJDK HotSpot, GraalVM Community
 JIT, and Native Image with Serial and G1. It runs the Sieve, Queens and Mandelbrot
 kernels above using the matched Java adapter, the multilingual fixture from
 `application_bench.py` through the shipped word-count algorithm, and the
@@ -212,14 +212,14 @@ check each invocation against the shared numerical oracle.
 The report includes the warmup curve where timed and all individual samples
 after the fixed warmup budget. `warmup_stable` compares the last three 50-call
 window medians, with a 10% tolerance. It is a heuristic for interpreting JIT
-results and is null when fewer than 150 warmup calls were recorded. Agentlang
+results and is null when fewer than 150 warmup calls were recorded. Zorn
 kernel warmup runs without per-call timing. Process peak RSS covers the
 complete run, including startup, warmup, and runtime overhead. The report
 records exact SDK versions, JVM and Native Image flags, build time, builder
 peak RSS, and executable size for the image containing all five workloads.
 
-`native_image_over_agentlang` divides the same-workload Native Image medians
-by the agentlang medians for startup latency, peak RSS, and warm invocation or
+`native_image_over_zorn` divides the same-workload Native Image medians
+by the Zorn medians for startup latency, peak RSS, and warm invocation or
 request latency. Ratios above one indicate higher time or memory use for
 Native Image. Each ratio reflects the recorded collector, workload, and CPU.
 
@@ -281,7 +281,7 @@ bench/docker/run.sh -- python3 -IB -m unittest discover -s bench/cross-language 
 
 ### Storage allocation and teardown
 
-`storage_bench.py` compares the depth-7, four-way AWFY Storage tree on agentlang, upstream C++, Rust, Go, upstream Java, upstream JavaScript on Node, and upstream Python. It uses AWFY's seed 74755 and `(seed * 1309 + 13849) & 65535`; the 4,096 leaves contain 22,420 slots in total. Every implementation checks the 5,461-node result before and after each timed batch. The agentlang, Rust, Go, Node and Python runners also check the final random seed.
+`storage_bench.py` compares the depth-7, four-way AWFY Storage tree on Zorn, upstream C++, Rust, Go, upstream Java, upstream JavaScript on Node, and upstream Python. It uses AWFY's seed 74755 and `(seed * 1309 + 13849) & 65535`; the 4,096 leaves contain 22,420 slots in total. Every implementation checks the 5,461-node result before and after each timed batch. The Zorn, Rust, Go, Node and Python runners also check the final random seed.
 
 ```sh
 bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/storage_bench.py /opt/awfy > storage-run.json
@@ -290,7 +290,7 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/storage_bench.py
 In addition to the prerequisites above, this runner requires Go, Node.js, and both `java` and `javac`. It builds before timing, pins each process to the selected CPU, rotates the language order, and reports raw individual invocation times, median, nearest-rank p95/p99, p99-minus-median jitter, and per-process peak RSS (`ru_maxrss`, KiB). `--rounds`, `--samples` and `--warmup` adjust the run; use enough invocations for tail percentiles. RSS includes each language runtime and the measurement harness, not only the tree. Java records its existing GC telemetry and warmup-stability heuristic; its warmup cap includes the first invocation.
 Each sample is forked by a small native launcher before `wait4`, so the child's RSS high-water mark does not inherit the Python coordinator's resident memory. The launcher is outside the invocation timers; Java's cold-process number includes the launcher.
 
-The agentlang tree is rooted in state and uses one arena for nodes and a sequence of owned sequences for leaf storage. A **fresh domain** is created and initialized for each invocation, and destroyed inside the timer after reading the checksum. This also times domain/state creation, initialization, invariant checks and guarded dispatch. The upstream C++ tree is released with `delete[]`, Rust drops owned vectors, and Python's reference counting releases the tree before the call returns. Java, Go and Node leave reclamation to their runtimes; a timed invocation need not include a collection. Layouts and allocation counts differ: in particular, agentlang sequences grow to at least 16 slots, and its arena batches nodes. The results compare these implementations, not identical allocation layouts or isolated GC pause times.
+The Zorn tree is rooted in state and uses one arena for nodes and a sequence of owned sequences for leaf storage. A **fresh domain** is created and initialized for each invocation, and destroyed inside the timer after reading the checksum. This also times domain/state creation, initialization, invariant checks and guarded dispatch. The upstream C++ tree is released with `delete[]`, Rust drops owned vectors, and Python's reference counting releases the tree before the call returns. Java, Go and Node leave reclamation to their runtimes; a timed invocation need not include a collection. Layouts and allocation counts differ: in particular, Zorn sequences grow to at least 16 slots, and its arena batches nodes. The results compare these implementations, not identical allocation layouts or isolated GC pause times.
 
 Node and Python invoke the upstream tree builder directly to retain the root until construction completes and check the RNG. Java uses the unmodified upstream benchmark and may be optimized by the JVM. The Go and Rust ports retain their trees until the end of each invocation. Cross-runtime timer and validation overhead are included; do not infer a universal language ratio from this microkernel.
 
@@ -304,7 +304,7 @@ fixture digest and equality across the upstream sources; the C++ and Java
 drivers also compare their embedded fixture with the bytes supplied to the
 ports. Every invocation verifies the root object, `head`, the 156-element
 `operations` array, the request counter and the first operation's structure.
-The agentlang, Rust, Go, Node.js and Python drivers also check its text. The agentlang
+The Zorn, Rust, Go, Node.js and Python drivers also check its text. The Zorn
 port stores values in an `Arena<Node>` with typed payload variants, owned
 `String` values, and sequences of array elements and object members. Member
 order and duplicate names are retained; lookup selects the last matching name.
@@ -327,14 +327,14 @@ The default warmup is short; JVM and V8 compilation or later collection may
 still affect the samples. Increase `--warmup`, `--samples`, and `--rounds` for
 longer studies.
 
-Timed work includes validation. For agentlang it also includes copying the
+Timed work includes validation. For Zorn it also includes copying the
 fixture into an owned string, creating and destroying a fresh allocation domain,
 initialization and guarded dispatch. C++ copies the fixture in its parser and
 deletes the tree in the timed call; Rust drops its tree before returning and
 Python's reference counting normally releases it there. Java, Go and Node.js
 may collect later. These differences, the ports' distinct layouts and validation
 accessors, and runtime startup retained in RSS limit direct attribution of a
-ratio to parsing alone. The checked-in agentlang fixture is split into bounded
+ratio to parsing alone. The checked-in Zorn fixture is split into bounded
 string literals and checked against the pinned upstream input before building;
 it is not read from disk inside a measured invocation.
 
@@ -348,7 +348,7 @@ individual samples. The core was pinned, not isolated from other workloads.
 
 | Implementation | Median latency (ms) | MiB/s | Maximum process RSS (MiB) |
 |---|---:|---:|---:|
-| agentlang (fresh domain) | 9.634 | 2.56 | 16.08 |
+| Zorn (fresh domain) | 9.634 | 2.56 | 16.08 |
 | C++ (upstream) | 0.277 | 88.82 | 4.45 |
 | Rust | 0.128 | 193.00 | 2.63 |
 | Go | 0.266 | 92.49 | 7.96 |
@@ -358,7 +358,7 @@ individual samples. The core was pinned, not isolated from other workloads.
 
 ### Word count and loopback HTTP
 
-`application_bench.py` compares the Go ports with the shipped agentlang examples. It uses the same small UTF-8 input and sorted count output as [the Linux application benchmarks](../LINUX-APPLICATIONS.md). This is a startup and functional check; use the [multi-megabyte file benchmark](word_count/README.md) for throughput. The word-count port uses 4 KiB input buffering, UTF-8 decoding, FNV-1a hashing with linear probing, and heapsort. It compares all output bytes on every invocation. Agentlang timings include each run-once process launch. Go reports a fresh process through its first verified result, then in-process timings using the same input bytes.
+`application_bench.py` compares the Go ports with the shipped Zorn examples. It uses the same small UTF-8 input and sorted count output as [the Linux application benchmarks](../LINUX-APPLICATIONS.md). This is a startup and functional check; use the [multi-megabyte file benchmark](word_count/README.md) for throughput. The word-count port uses 4 KiB input buffering, UTF-8 decoding, FNV-1a hashing with linear probing, and heapsort. It compares all output bytes on every invocation. Zorn timings include each run-once process launch. Go reports a fresh process through its first verified result, then in-process timings using the same input bytes.
 
 The HTTP port runs the same incremental state machine with an 8 KiB request buffer. Two Go workers use TCP on an ephemeral IPv4 loopback port and close each connection after one response. Both servers run the same two-client workload, with eight requests per client per batch and byte validation on every response. Request latency includes connection and response transfer through EOF. The cold measurement ends when the parent receives the listening port.
 
@@ -374,14 +374,14 @@ In the shared runners, each Go sample starts a new process. `cold_startup_ns` me
 
 ### Towers linked piles and arena reclamation
 
-`towers_bench.py` moves 13 disks between three linked piles and checks **8,191 moves on every invocation**. It follows AWFY's setup with sizes 0 through 13, where the size-13 disk remains on the source pile. The comparison uses the upstream C++ heap, Java, Node.js and Python kernels, a Go heap port, a Rust heap port, and three arena implementations in agentlang, C++ and Rust.
+`towers_bench.py` moves 13 disks between three linked piles and checks **8,191 moves on every invocation**. It follows AWFY's setup with sizes 0 through 13, where the size-13 disk remains on the source pile. The comparison uses the upstream C++ heap, Java, Node.js and Python kernels, a Go heap port, a Rust heap port, and three arena implementations in Zorn, C++ and Rust.
 
 ```sh
 bench/docker/run.sh test
 bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/towers_bench.py /opt/awfy --cpu 5 > towers-run.json
 ```
 
-Each arena starts empty, grows to hold 14 nodes, and uses checked generational handles for the pile heads and disk links. The C++ and Rust slabs use separate slot and generation buffers, growing from 8 to 16 slots. All three arena kernels drain the final piles in order, free each disk, and check that zero live slots remain before the arena is destroyed. Timings include construction, moves, validation and explicit arena teardown. The managed runtimes schedule reclamation independently. The agentlang timer also includes guarded cell dispatch.
+Each arena starts empty, grows to hold 14 nodes, and uses checked generational handles for the pile heads and disk links. The C++ and Rust slabs use separate slot and generation buffers, growing from 8 to 16 slots. All three arena kernels drain the final piles in order, free each disk, and check that zero live slots remain before the arena is destroyed. Timings include construction, moves, validation and explicit arena teardown. The managed runtimes schedule reclamation independently. The Zorn timer also includes guarded cell dispatch.
 
 The runner builds all variants before timing, rotates the order across forward and reverse rounds, and records individual invocation latencies and process peak RSS. The default 18 rounds cover both rotations for all nine variants. Java uses the same warmup heuristic and telemetry as Storage.
 
@@ -394,11 +394,11 @@ tick counts once. The runner validates **1,331 bounces** before steady-state
 timing and after every one-invocation timed sample.
 
 The comparison uses pinned upstream C++, Java, JavaScript on Node.js and Python,
-plus agentlang, Rust, matched C++ and a Go port. Agentlang uses a local fixed array
+plus Zorn, Rust, matched C++ and a Go port. Zorn uses a local fixed array
 of signed 32-bit ball records and the standard checked build, including array
 bounds checks, checked arithmetic and safepoints. The matched C++, Rust and Go
 ports use the same fixed-array layout. Timings include ball initialization and
-all 50 ticks. Agentlang timings also include guarded dispatch.
+all 50 ticks. Zorn timings also include guarded dispatch.
 
 ```sh
 bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/bounce_bench.py /opt/awfy --cpu 5
@@ -410,7 +410,7 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/bounce_bench.py 
 Saturn, Uranus and Neptune at 1,000, 25,000 and 250,000 steps. Each batch builds
 a fresh system, balances its initial momentum, advances it with a fixed step
 of 0.01 and reads its total kinetic and potential energy. The step count enters
-agentlang and the native references through the benchmark host's runtime state.
+Zorn and the native references through the benchmark host's runtime state.
 The Go, Java, Node.js and Python drivers take it from their command lines.
 
 | Steps | Expected final energy |
@@ -425,7 +425,7 @@ measurement and validate every warmup and timed batch within an absolute
 tolerance of `1e-12`. Timing includes system initialization, integration
 and energy calculation. The Go timer also includes the oracle comparison.
 
-The agentlang and C builds use GCC and Clang with `-ffp-contract=off`. Rust
+The Zorn and C builds use GCC and Clang with `-ffp-contract=off`. Rust
 uses ordinary binary64 operators, Zig uses strict float mode in both ReleaseSafe
 and ReleaseFast, and Go uses explicit rounding at multiply-add boundaries.
 Java, Node.js and Python run the pinned upstream arithmetic.
@@ -457,10 +457,10 @@ The runner copies the pinned upstream C++, Java, JavaScript and Python sources
 to a temporary directory, changes the idle count, and returns both actual
 counters instead of a boolean. It checks each edit against the expected source
 text. No scheduler operation is replaced. Rust uses indexed vectors, Go uses
-heap objects and interface dispatch, and agentlang uses task and packet arenas,
+heap objects and interface dispatch, and Zorn uses task and packet arenas,
 generational handles and an exhaustive payload-enum dispatch. Their layouts,
 allocation strategies and safety checks differ. The native timer includes
-guarded cell entry for agentlang and the upstream C++ allocation tracker;
+guarded cell entry for Zorn and the upstream C++ allocation tracker;
 managed runtimes control their own reclamation.
 
 All implementations return `queue_count * 2^32 + hold_count`. The runner
@@ -491,7 +491,7 @@ source digests and tool versions are in [the recorded run](richards-reference-ru
 
 | Implementation | Median time (µs) | Estimated process branch misses per call | Median peak RSS (MiB) |
 |---|---:|---:|---:|
-| agentlang (arena) | 361.89 | 607 | 2.93 |
+| Zorn (arena) | 361.89 | 607 | 2.93 |
 | C++ (upstream) | 71.29 | 859 | 4.57 |
 | Rust | 62.86 | 486 | 4.80 |
 | Go | 66.91 | 750 | 3.19 |
@@ -552,7 +552,7 @@ All ports keep the upstream graph and algorithm:
 
 Every pass builds a fresh finder with its own vectors, dictionary and
 union-find nodes, as upstream does. Representations differ by language:
-- agentlang stores blocks and loops in `Seq`s and refers to them by index. Each
+- Zorn stores blocks and loops in `Seq`s and refers to them by index. Each
   finder allocates its union-find nodes and dictionary entries in an `Arena`,
   linked by generational `Handle`s. The standard library's map
   (`stdlib/textmap`) is keyed by `String`, so the port implements the AWFY
@@ -561,12 +561,12 @@ union-find nodes, as upstream does. Representations differ by language:
 - Rust uses the same index-based layout over `Vec`s.
 - Go transliterates the Java pointer graph.
 
-One timed invocation constructs the app and runs `main`. agentlang, C++ and
-Rust also destroy the app inside the timer: the agentlang step's local is
+One timed invocation constructs the app and runs `main`. Zorn, C++ and
+Rust also destroy the app inside the timer: the Zorn step's local is
 destroyed before the step returns, and upstream C++ destroys its temporary
 within `inner_benchmark_loop`. Java, Go, Node.js and Python reclaim the graph
 when their collectors run, which can be during a later invocation. For
-agentlang, the timer also includes guarded cell entry. Each process runs
+Zorn, the timer also includes guarded cell entry. Each process runs
 warmup invocations before its timed samples. By default there are 14 rounds,
 which rotate all seven implementations forward and backward, with five warmups
 and five timed invocations per process and two profiled invocations per
@@ -582,7 +582,7 @@ counters measure different things. The report labels each scope:
 
 | Implementation | Counted inside each timed invocation | Separate untimed profile |
 |---|---|---|
-| agentlang | Allocation-domain calls (`alloc`, `realloc`, `free`) the runtime made for the cell; the bytes they requested; the `mmap`/`munmap` calls behind them; peaks of live domain bytes and mapped bytes. Counted by link-time wrappers in the agentlang host | — |
+| Zorn | Allocation-domain calls (`alloc`, `realloc`, `free`) the runtime made for the cell; the bytes they requested; the `mmap`/`munmap` calls behind them; peaks of live domain bytes and mapped bytes. Counted by link-time wrappers in the Zorn host | — |
 | C++ | Calls to every replaced global `operator new`/`new[]` and `delete`/`delete[]`, and the bytes requested | — |
 | Rust | Global allocator `alloc`/`alloc_zeroed`, `realloc` and `dealloc` calls, and the bytes requested | — |
 | Go | `runtime.MemStats` deltas: `Mallocs`, `Frees`, `TotalAlloc`, GC cycles and pause time, including runtime-internal allocations | — |
@@ -618,7 +618,7 @@ of this machine and run only.
 
 | Implementation | Median latency (ms) | p95 latency (ms) | Median peak RSS (MiB) | Kernel share of process CPU time |
 |---|---:|---:|---:|---:|
-| agentlang | 3,061.0 | 4,955.8 | 112.7 | 85% |
+| Zorn | 3,061.0 | 4,955.8 | 112.7 | 85% |
 | C++ (upstream) | 77.4 | 114.5 | 8.6 | 8% |
 | Rust | 45.1 | 69.4 | 6.4 | 1% |
 | Go | 209.9 | 295.2 | 34.9 | 4% |
@@ -631,7 +631,7 @@ accounting table above:
 
 | Implementation | Allocations | Allocated MiB |
 |---|---|---:|
-| agentlang | 701,111 domain `alloc`/`realloc` calls, behind 697,886 `mmap` calls | 258.3 requested |
+| Zorn | 701,111 domain `alloc`/`realloc` calls, behind 697,886 `mmap` calls | 258.3 requested |
 | C++ (upstream) | 2,628,188 `operator new` calls | 274.4 requested |
 | Rust | 710,078 `alloc`/`realloc` calls | 137.8 requested |
 | Go | 2,608,210 mallocs | 151.9 |
@@ -639,7 +639,7 @@ accounting table above:
 | Node.js (upstream) | 7,349,308 objects (heap profile) | 469.4 (V8 heap) |
 | Python (upstream) | 11,650,630 OBJ, 1,484,071 MEM and 2,319 RAW allocator calls (profile) | not measured |
 
-agentlang took about 40 times as long as C++ and slightly less than CPython.
+Zorn took about 40 times as long as C++ and slightly less than CPython.
 Most of its time goes to the allocation domain, not to the algorithm: the
 process spent 85% of its CPU time in the kernel.
 
@@ -662,7 +662,7 @@ allocator, and its whole invocation takes 45 ms.
 
 Live domain data peaks at 6.3 MiB, while mapped domain memory peaks at
 110.9 MiB, because every small sequence occupies at least one 4 KiB page. That
-page rounding sets agentlang's peak RSS. Even agentlang's user time, about
+page rounding sets Zorn's peak RSS. Even Zorn's user time, about
 0.46 s per invocation (process user time divided by its ten invocations), is
 more than six times C++'s 0.07 s.
 
@@ -683,7 +683,7 @@ host's noise.
 `deltablue_bench.py` compares the full AWFY DeltaBlue constraint solver
 (`chainTest` and `projectionTest`, covering `Stay`, `Edit`, `Equality`, and
 `Scale` constraints, strength propagation, incremental add/remove, and plan
-extraction/execution) across agentlang, upstream C++, Rust, Go, upstream Java,
+extraction/execution) across Zorn, upstream C++, Rust, Go, upstream Java,
 upstream Node.js, and upstream Python at problem sizes **100**, **500**, and
 **1,000**.
 
@@ -695,7 +695,7 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/deltablue_bench.
 All seven implementations preserve the full constraint graph, all eight strength
 levels, incremental satisfaction/retraction, stay optimization, and polymorphic
 constraint execution:
-- **agentlang (`deltablue.al`)** stores variables and constraints in typed
+- **Zorn (`deltablue.zorn`)** stores variables and constraints in typed
   `Arena<Variable>` and `Arena<Constraint>` pools linked by generational
   `Handle<T>`, represents variable adjacency lists, plans, and solver worklists
   with `Seq<T>`, and dispatches `Stay`, `Edit`, `Equality`, and `Scale`
@@ -727,7 +727,7 @@ JVM stability passed in 3/3 rounds at `n = 100`, 1/3 at `n = 500`, and 0/3 at
 
 | Implementation | `n = 100` median (ms) | `n = 500` median (ms) | `n = 1000` median (ms) | `n = 1000` peak RSS (MiB) |
 |---|---:|---:|---:|---:|
-| agentlang (arena) | 1.902 | 9.376 | 18.978 | 10.62 |
+| Zorn (arena) | 1.902 | 9.376 | 18.978 | 10.62 |
 | C++ (upstream) | 0.071 | 0.409 | 0.831 | 4.86 |
 | Rust | 0.048 | 0.257 | 0.568 | 5.08 |
 | Go | 0.081 | 0.332 | 0.819 | 8.11 |
@@ -736,8 +736,8 @@ JVM stability passed in 3/3 rounds at `n = 100`, 1/3 at `n = 500`, and 0/3 at
 | Python (upstream) | 2.553 | 12.992 | 28.232 | 34.94 |
 
 Each variable's `Seq<Handle<Constraint>>` and each transient worklist `Seq` in
-agentlang currently allocates a page-aligned block in the runtime's allocation
-domain (`al_domain`), which accounts for both the linear latency overhead and
+Zorn currently allocates a page-aligned block in the runtime's allocation
+domain (`zorn_domain`), which accounts for both the linear latency overhead and
 the ~10.6 MiB peak RSS at `n = 1,000`. Peak RSS includes each runtime and its
 measurement harness.
 
@@ -777,16 +777,16 @@ first and last counts from each process.
 
 The Rust and Go ports in this repository follow AWFY's C++ and Java code.
 Rust keeps the tree nodes in vectors linked by index, and Go uses one generic
-pointer tree. Agentlang has no generic functions, so `cd.al` writes the tree
+pointer tree. Zorn has no generic functions, so `cd.zorn` writes the tree
 once for call-sign keys and once for voxel keys. Its nodes are arena slots
 linked by generational handles. Frames, motions and per-voxel motion lists are
 sequences. Each implementation creates the trees and lists where upstream does,
 but allocation granularity differs. The benchmark never removes an aircraft,
-so `test_cd.py` also drives both agentlang trees through random insertions and
+so `test_cd.py` also drives both Zorn trees through random insertions and
 removals against a reference table and checks the red-black invariants after
 every operation.
 
-The agentlang implementation uses its platform's square root and ports the
+The Zorn implementation uses its platform's square root and ports the
 sine and cosine needed for the simulation from fdlibm 5.3. The test compares
 these functions with `java.lang.StrictMath` at the 200 frame times and around
 the argument-reduction thresholds. The comparison implementations use their
@@ -798,11 +798,11 @@ invocations (default 10) and `--samples` individually timed invocations
 (default 10). The default 14 rounds rotate the order forward and in reverse
 for each aircraft count. The JVM and V8 use the same counts without a stability
 check. Peak RSS covers the whole process, including each runtime and the
-harness, and comes from the launcher that Richards also uses. The agentlang
+harness, and comes from the launcher that Richards also uses. The Zorn
 timer includes guarded cell entry. The report also records the host's load
 averages before and after timing.
 
-Agentlang uses its standard allocation domain for temporary arenas and
+Zorn uses its standard allocation domain for temporary arenas and
 sequences. Each allocated buffer occupies at least one page in an anonymous
 mapping. The per-motion trees and per-voxel lists exercise this allocation
 path repeatedly.
@@ -818,7 +818,7 @@ during the run. Its one-minute load average rose from 20.5 to 47.7.
 
 | Implementation | 100 aircraft (ms) | 100 aircraft (MiB) | 250 aircraft (ms) | 250 aircraft (MiB) |
 |---|---:|---:|---:|---:|
-| agentlang (arena) | 598.91 | 4.07 | 1,784.14 | 5.69 |
+| Zorn (arena) | 598.91 | 4.07 | 1,784.14 | 5.69 |
 | C++ (upstream) | 25.04 | 4.74 | 79.43 | 4.83 |
 | Rust | 23.90 | 5.07 | 83.82 | 5.11 |
 | Go | 33.68 | 7.95 | 133.64 | 8.27 |
@@ -826,7 +826,7 @@ during the run. Its one-minute load average rose from 20.5 to 47.7.
 | Node.js (upstream) | 47.67 | 71.91 | 160.56 | 88.20 |
 | Python (upstream) | 1,536.28 | 28.66 | 4,967.86 | 30.88 |
 
-The agentlang runs took 23.9× and 22.5× as long as upstream C++ at 100 and
+The Zorn runs took 23.9× and 22.5× as long as upstream C++ at 100 and
 250 aircraft, respectively. Their median peak RSS was 4.07 and 5.69 MiB.
 
 ## Benchmarks Game: fannkuch-redux and spectral-norm
@@ -834,11 +834,11 @@ The agentlang runs took 23.9× and 22.5× as long as upstream C++ at 100 and
 `benchgame_bench.py` compares single-threaded scalar implementations of
 [fannkuch-redux](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fannkuchredux.html)
 and [spectral-norm](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/spectralnorm.html).
-It builds agentlang with GCC and Clang, C with each compiler, a matched C++
+It builds Zorn with GCC and Clang, C with each compiler, a matched C++
 baseline compiled from the same C-compatible source with G++, Rust, Zig in
 ReleaseSafe and ReleaseFast, Go, HotSpot Java, Node.js, LuaJIT and CPython in
 the same container. The kernels take their size from runtime input; the host
-sets the agentlang cell's state field before its first invocation.
+sets the Zorn cell's state field before its first invocation.
 
 | Workload | N | Exact result |
 |---|---:|---|
@@ -892,7 +892,7 @@ batches across implementations.
   computed checksums at two sizes. Fixed-size upstream adapters and the C++
   Mandelbrot adapter that reports a fixed success value fail this check.
 - `nm` and `objdump` check x86-64 ELF exports and calls through the PLT to
-  functions defined in the same library. Agentlang cell checks also reconcile
+  functions defined in the same library. Zorn cell checks also reconcile
   generated and native trap-site counts and compare the artifact with a rebuild
   using the checked runtime header and shipping compiler flags.
 - Native Sieve and Queens checks require a successful run and a different
@@ -915,21 +915,21 @@ batches across implementations.
 
 - **C baseline:** ISO C17 references use the same inline array/board layouts and checksum outputs as the native ports, built by GCC and, when available, Clang. `-O2` uses the full generated-C flags (`-std=c17 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off` and warning flags); `-O3` changes only the optimization level. The host supplies the input size after initialization, before validation and timing, to both cell and reference state. Matched native Sieve supports sizes 1–33,554,432, Queens 1–12 and Permute 1–11. Upstream C++ Sieve, Queens and Permute remain fixed at 5,000, eight and six.
 - **Repeated work:** The C Queens kernel reads a C17 volatile local size for each solve, so all ten board resets and solutions remain observable to the optimizer without nonstandard assembly. All ports consume the result, and all matched Queens ports check the written board.
-- **Visibility and linkage parity:** C++ shared objects (`C++ (upstream)` and `C++ (matched)`) compile with `-O2 -ffp-contract=off -fPIC -shared -fvisibility=hidden` (matching agentlang's hidden visibility so recursive C++ calls do not pay `@plt` overhead). Rust compiles with `-C opt-level=2 -C relocation-model=pic --crate-type=staticlib` and links statically into its reference DSO. Zig compiles with `-target native -mcpu baseline -fPIC -fcompiler-rt` in both ReleaseSafe and ReleaseFast, then links statically into the same hidden-visibility adapter; its archive symbols are hidden with `--exclude-libs,ALL`.
+- **Visibility and linkage parity:** C++ shared objects (`C++ (upstream)` and `C++ (matched)`) compile with `-O2 -ffp-contract=off -fPIC -shared -fvisibility=hidden` (matching Zorn's hidden visibility so recursive C++ calls do not pay `@plt` overhead). Rust compiles with `-C opt-level=2 -C relocation-model=pic --crate-type=staticlib` and links statically into its reference DSO. Zig compiles with `-target native -mcpu baseline -fPIC -fcompiler-rt` in both ReleaseSafe and ReleaseFast, then links statically into the same hidden-visibility adapter; its archive symbols are hidden with `--exclude-libs,ALL`.
 - **Layout parity:** `C++ (upstream)` preserves unmodified AWFY C++ (`std::any`, by-value `std::array<bool, 5000>` in Sieve, per-solve `new[]`/`delete[]` in Queens, and an uninitialized `new int32_t[6]` per Permute invocation). Matched native implementations keep Sieve flags in benchmark state and Queens boards and Permute arrays on the stack, and report a direct `uint64_t` checksum.
 - **Dead-store prevention:** The matched Queens ports observe every active `queen_rows` entry (`>= 0` and column sum `== size * (size - 1) / 2`) on every solve. The matched Permute ports read every active element after the recursion. Rust, Zig, and `C++ (matched)` also use optimization barriers around the board reset and solve, and around the permutation.
-- **Safety:** Both agentlang variants run through guarded cell entry with bounds checks, integer overflow checks, stack checks, and safepoints enabled. Zig ReleaseSafe enables runtime safety checks; ReleaseFast disables them. Differences between these modes also include compiler optimization effects, so they do not isolate an exact cost of agentlang's checks or guard. The separate [steady-state ablation](../steady/NOTES.md#variants-attributing-the-overhead) measures individual agentlang check variants.
+- **Safety:** Both Zorn variants run through guarded cell entry with bounds checks, integer overflow checks, stack checks, and safepoints enabled. Zig ReleaseSafe enables runtime safety checks; ReleaseFast disables them. Differences between these modes also include compiler optimization effects, so they do not isolate an exact cost of Zorn's checks or guard. The separate [steady-state ablation](../steady/NOTES.md#variants-attributing-the-overhead) measures individual Zorn check variants.
 
 ### List linked-list recursion
 
 `list_bench.py` runs AWFY's Takeuchi recursion on three newly built singly linked
 lists of lengths 15, 10 and 6. Every invocation traverses the returned tail and
-checks that its length is **10**. Agentlang stores each node in an `Arena<Node>`
+checks that its length is **10**. Zorn stores each node in an `Arena<Node>`
 and follows `Handle<Node>` links; it frees all 31 nodes and checks that the
 arena is empty before dropping it. The comparison uses the unmodified upstream
 C++, Java, Node.js and Python kernels, a Rust heap port, a Go heap port, and a
 C++ port using checked generational arena handles. The matched C++ arena uses
-separate slot and generation vectors, though vector growth and agentlang arena
+separate slot and generation vectors, though vector growth and Zorn arena
 growth have different temporary allocation lifetimes.
 
 ```sh
@@ -939,7 +939,7 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/list_bench.py /o
 
 The runner builds all eight variants in the same container, rotates the order
 across forward and reverse rounds, and records individual invocation latencies,
-summary percentiles, process peak RSS and machine conditions. Agentlang timing
+summary percentiles, process peak RSS and machine conditions. Zorn timing
 includes a fresh domain, state initialization, guarded invocation and domain
 destruction. C++ and Rust tear down their allocations inside the invocation;
 managed runtimes can reclaim later. The JVM and V8 warmup depends on the chosen
@@ -949,7 +949,7 @@ A separate, untimed run reports memory in bytes; these measurements have
 different scopes and must not be interpreted as directly comparable allocator
 overhead:
 
-- Agentlang records the peak live domain payload, including the state and both
+- Zorn records the peak live domain payload, including the state and both
   old and replacement arena buffers during growth, by wrapping domain allocation.
 - C++ and Rust count peak requested live heap bytes in their kernels, including
   temporary vector growth but excluding allocator headers and fragmentation.
@@ -979,7 +979,7 @@ include the samples, environment, toolchains and source hashes.
 
 | Implementation | Median (µs) | p95 (µs) | Peak bytes and scope |
 |---|---:|---:|---|
-| agentlang (arena) | 64.302 | 544.631 | 968 domain payload |
+| Zorn (arena) | 64.302 | 544.631 | 968 domain payload |
 | C++ (upstream) | 11.473 | 11.917 | 744 requested heap |
 | C++ (matched arena) | 55.240 | 65.772 | 832 requested heap |
 | Rust | 11.399 | 12.096 | 496 requested heap |
@@ -993,7 +993,7 @@ read as equivalent whole-process heap measurements.
 
 ### Retained memory and allocation churn
 
-`memory_bench.py` compares compiled agentlang with C++, Rust, Zig, Go,
+`memory_bench.py` compares compiled Zorn with C++, Rust, Zig, Go,
 Node.js, Python, and Java with G1GC, ZGC and SerialGC. Each Java collector is
 run once with its default heap sizing and once with `-Xms512m -Xmx512m`. It
 requires the shared benchmark image and Linux `/proc/<pid>/smaps_rollup`.
@@ -1010,7 +1010,7 @@ Each process retains a table of 1, 16 or 128 MiB of payload in 4 KiB blocks,
 then repeatedly creates and checks another table of the same size before
 releasing it. The first and last byte of every block are touched and summed;
 checkpoints and every iteration must produce `3 * block_count`. The retained
-table is checked again after timing. Agentlang stores blocks inline in an
+table is checked again after timing. Zorn stores blocks inline in an
 `Arena<Block>` in a long-lived cell domain, and creates a separate cell domain
 for every transient table. The other implementations use a table of separately
 allocated blocks; the table representation, allocator, managed heap layout and
@@ -1028,7 +1028,7 @@ For each process the JSON report includes:
 - PSS at two untimed checkpoints: first with the retained table live, then
   with both tables live. The child waits while the runner reads
   `/proc/<pid>/smaps_rollup`; these are snapshots, not a sampled peak PSS.
-- For agentlang, each checkpoint's `al_domain_bytes` and
+- For Zorn, each checkpoint's `zorn_domain_bytes` and
   `domain_overhead_ratio = (domain_bytes - payload_bytes) / payload_bytes`.
   This is the runtime's live payload accounting, including state, arena
   capacity and generation arrays. It excludes mapping headers, page rounding,
@@ -1038,7 +1038,7 @@ For each process the JSON report includes:
   payload allocation throughput in MiB/s (logical transient payload divided by
   the sum of cycle times). Each cycle includes table allocation, initialization,
   checksum and release of its reference or domain. The native adapters and
-  agentlang additionally report individual release times.
+  Zorn additionally report individual release times.
 - Java GC logs and the p99/p99.9 of logged stop-the-world `Pause` events, when
   present. Go GC trace lines and their first and last stop-the-world phases are
   reported separately in the same form. The cycle percentiles are observable
@@ -1055,7 +1055,7 @@ short smoke runs validate behavior but do not establish tail latency. Each round
 uses fresh processes and rotates execution order; use at least 13 rounds to
 cover all starting positions. Record the full JSON, host/container conditions,
 compiler versions and source hashes for comparisons. The shared wrapper pins
-all implementations, including agentlang, to the same CPU and builds them in
+all implementations, including Zorn, to the same CPU and builds them in
 the same container. RSS, PSS and timings include the language-specific runtimes
 and harnesses, rather than subtracting a baseline.
 
@@ -1080,8 +1080,8 @@ contain all sizes, counts, source hashes and individual observations.
 
 | Implementation | Dijkstra ms | A* ms | BFS ms | DFS ms | Topological ms | Dijkstra RSS MiB | Branch misses M | Cache misses M |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| agentlang (gcc) | 300.30 | 87.27 | 202.26 | 133.08 | 333.18 | 27.85 | 2.52 | 3.62 |
-| agentlang (clang) | 302.14 | 91.57 | 209.43 | 139.89 | 339.72 | 27.83 | 2.67 | 3.73 |
+| Zorn (gcc) | 300.30 | 87.27 | 202.26 | 133.08 | 333.18 | 27.85 | 2.52 | 3.62 |
+| Zorn (clang) | 302.14 | 91.57 | 209.43 | 139.89 | 339.72 | 27.83 | 2.67 | 3.73 |
 | C++ | 126.17 | 37.43 | 64.62 | 60.07 | 79.03 | 22.61 | 2.71 | 1.44 |
 | Rust | 117.37 | 32.96 | 69.15 | 62.28 | 78.07 | 26.06 | 1.03 | 1.71 |
 | Go | 249.65 | 65.92 | 103.81 | 101.91 | 125.13 | 45.22 | 2.70 | 2.35 |
@@ -1098,7 +1098,7 @@ differ between ports. See the [method](graph/README.md) before comparing ratios.
 
 `hashmap_bench.py` compares the `stdlib/textmap` u64 specialization with Rust
 `HashMap`, C++ `std::unordered_map`, Go `map`, Java `HashMap`, Node.js `Map`,
-and Python `dict`. It builds every adapter and agentlang inside the shared
+and Python `dict`. It builds every adapter and Zorn inside the shared
 container and defaults to 1,000, 10,000, 100,000, and 500,000 entries.
 
 ```sh
@@ -1135,7 +1135,7 @@ iteration are outside the timer. Timed iteration includes a checksum over the
 key bytes and values. Every operation is followed by an untimed full-map
 iteration: its order-independent 32-bit sum of `FNV-1a(key) XOR value`, the
 operation result, and the final entry count are checked against an independent
-oracle. The agentlang host performs the final verification in a separate guarded
+oracle. The Zorn host performs the final verification in a separate guarded
 step outside the timer. A failed result, missing RSS, or nonpositive duration
 fails the run. RSS is the process high-water mark in KiB from `wait4`, including
 runtime startup, prepared keys, the map, the harness, and verification; it is
@@ -1151,12 +1151,12 @@ allocator effects. Treat the machine's settings and competing load as part of
 the result.
 
 Implementations use their normal APIs, so their data layout, string ownership,
-hash function, resize policy, and reclamation differ. Agentlang, C++ and Rust
+hash function, resize policy, and reclamation differ. Zorn, C++ and Rust
 copy owned keys on insertion; Java, Go, Node.js and Python retain their string
 values. Java and the dynamic languages can cache string hashes. An update mutates
-an entry in agentlang, C++ and Rust; Go, Java, Node.js and Python use their
+an entry in Zorn, C++ and Rust; Go, Java, Node.js and Python use their
 native map update operations, which may perform additional lookups or allocate
-boxed values. Agentlang uses its checked operations, safepoints and guarded
+boxed values. Zorn uses its checked operations, safepoints and guarded
 cell dispatch. These measurements include those real costs and should not be
 read as an isolated hash-function or allocator comparison.
 
@@ -1176,7 +1176,7 @@ keys and the runtime, so it is not the map's memory alone.
 
 | Implementation | Delete 1k | Delete 10k | Delete 100k | Delete 500k | Churn 500k | Peak RSS 500k (MiB) |
 |---|---:|---:|---:|---:|---:|---:|
-| agentlang | 1,889 | 2,242 | 2,048 | 2,169 | 5,230 | 5,899 |
+| Zorn | 1,889 | 2,242 | 2,048 | 2,169 | 5,230 | 5,899 |
 | C++ | 57 | 64 | 85 | 258 | 420 | 72 |
 | Rust | 41 | 57 | 90 | 201 | 236 | 121 |
 | Go | 44 | 59 | 67 | 201 | 226 | 77 |
@@ -1184,14 +1184,14 @@ keys and the runtime, so it is not the map's memory alone.
 | Node.js | 66 | 88 | 96 | 82 | 201 | 225 |
 | Python | 69 | 83 | 90 | 126 | 414 | 145 |
 
-The 500,000-key agentlang process used approximately 5.8 GiB at its peak in
+The 500,000-key Zorn process used approximately 5.8 GiB at its peak in
 this run. Its prepared key strings and the map's owned keys each use the
 runtime's allocation domain; allow for that footprint when running the full
 suite.
 
 ## Sorting and searching
 
-`sort_bench.py` compares the same five kernels in agentlang, C, C++, Rust, Java,
+`sort_bench.py` compares the same five kernels in Zorn, C, C++, Rust, Java,
 Go, Zig, Node.js and Python. It builds every implementation in the shared image
 and reports each sample, the median, compiler versions, source hashes and the
 cell bundle identity. The default matrix is 10,000, 100,000 and 1,000,000
@@ -1218,7 +1218,7 @@ bottom-up auxiliary buffer, heapsort uses a binary max heap, and radix sort uses
 stable least-significant-byte passes (four for the biased integer, ten for the
 text). Binary search computes lower bounds for one query per element, alternating
 a present key at `(q * 7919) % n` and a missing key above the generated range.
-The host prepares search input in sorted order before the timer; the agentlang
+The host prepares search input in sorted order before the timer; the Zorn
 cell prepares it with the same quicksort and the other implementations read the
 independently prepared ordered input. No standard-library sort is measured.
 
@@ -1232,7 +1232,7 @@ the first matching position for hits, including duplicates. The checks are
 non-cryptographic, but the paired multiset checks detect changes that XOR alone
 would miss when duplicate values cancel. Any failed verification aborts the run.
 
-Strings use each language's ordinary representation: agentlang moves owned
+Strings use each language's ordinary representation: Zorn moves owned
 `String` values between `Seq` buffers; C and Zig use owned null-terminated
 strings, and managed languages retain string references. C and Zig share the C
 input, timing and verification launcher; the measured Zig algorithms themselves
@@ -1245,7 +1245,7 @@ not treat a single sample as a stable performance claim.
 
 The [text suite](text/README.md) compares strict UTF-8 validation, substring
 search, boundary-aware slicing, code-point iteration, RFC 4180 CSV and
-structured access-log parsing across agentlang, C++, Rust, Go, Zig, Python,
+structured access-log parsing across Zorn, C++, Rust, Go, Zig, Python,
 Node.js and both Java string and UTF-8 byte views. It generates 1, 16 and
 64 MiB ASCII and multilingual corpora and rejects malformed UTF-8. Its report
 includes throughput, peak RSS and allocation counts with their measurement
@@ -1253,7 +1253,7 @@ scopes.
 
 ### Sustained HTTP/1.1 load
 
-The [HTTP load suite](http_load/README.md) compares the shipped agentlang
+The [HTTP load suite](http_load/README.md) compares the shipped Zorn
 server with C++, Rust, Go, JDK HTTP server, Netty, Node.js and Python under
 concurrent close and persistent connections. It checks every response and
 request counter, exercises malformed and oversized inputs, and reports
@@ -1268,7 +1268,7 @@ The recorded revision and source hashes identify the measured code.
 
 ### Process, pipe, poll and Unix RPC primitives
 
-The [sysio suite](sysio/README.md) compares agentlang (its process broker, a
+The [sysio suite](sysio/README.md) compares Zorn (its process broker, a
 poll-driven TCP cell and the host's Unix control socket) with C, Rust, Go, Java
 and Python. It covers process spawn and reap at 1, 8 and 16 children in flight,
 1–64 MiB pipe streams in both directions, loopback TCP echo fan-in across 16, 64
@@ -1280,7 +1280,7 @@ leaked descriptors, unreaped children and surviving processes. A
 ## Binary trees and DNA
 
 The [binary-trees, FASTA, and reverse-complement suite](benchgame_dna/README.md)
-compares fresh tree allocation and exact DNA output across agentlang, native
+compares fresh tree allocation and exact DNA output across Zorn, native
 languages, Java's G1GC/ZGC/SerialGC, Go, Node.js, and Python in the shared
 container.
 A one-round [verification run](benchgame-dna-verification-run.json) records
@@ -1300,7 +1300,7 @@ The [cold startup, size, and compile-time suite](startup_size_compile/README.md)
 (`startup_size_compile_bench.py`) measures clean compile time, incremental
 single-function rebuild time, stripped and unstripped artifact/bundle sizes, and
 cold process startup latency (median and p95 across 20 fresh processes) plus cold
-peak RSS (KiB) on identical 50 LOC and 2,000 LOC programs across agentlang
-(GCC, Clang, and direct `agentlang-host`), C (GCC/Clang), C++ (G++), Rust
+peak RSS (KiB) on identical 50 LOC and 2,000 LOC programs across Zorn
+(GCC, Clang, and direct `zorn-host`), C (GCC/Clang), C++ (G++), Rust
 (`rustc`), Go, Java (`javac` + HotSpot and GraalVM `native-image`), Zig,
 Node.js, and Python inside the shared benchmark container.

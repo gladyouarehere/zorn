@@ -10,17 +10,17 @@
 # Generation, IR hash, PID, listener, held connection and request counter stay as they were, and
 # every response is still the original `ok`. The author then corrects the edit and applies it in
 # the same process. The release qualification (release.sh) runs this case with the installed
-# toolchain by setting AGENTLANG and AGENTLANG_HOST.
+# toolchain by setting ZORN and ZORN_HOST.
 . "${E2E_LIB:=$(cd "$(dirname "$0")/../lib" && pwd)}/common.sh"
 [ "$(uname -s)" = Linux ] || e2e_skip 'live server requires Linux'
 [ "$(id -u)" -ne 0 ] || e2e_skip 'live server requires an ordinary local account'
 e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
-[ -x "$AGENTLANG" ] || make -C "$root" build-compiler || e2e_fail 'build compiler and runtime'
-e2e_start "$root/examples/http-server.alproj" --grant poll,tcp
-timeout 120 python3 - "$AGENTLANG" "$E2E_ID" "$E2E_PID" "$root/examples/http-server" "$E2E_TMP" <<'PY' || e2e_fail 'rejected live edit'
+case $ZORN in /*) ;; *) ZORN=$root/$ZORN ;; esac
+[ -x "$ZORN" ] || make -C "$root" build-compiler || e2e_fail 'build compiler and runtime'
+e2e_start "$root/examples/http-server.zornproj" --grant poll,tcp
+timeout 120 python3 - "$ZORN" "$E2E_ID" "$E2E_PID" "$root/examples/http-server" "$E2E_TMP" <<'PY' || e2e_fail 'rejected live edit'
 import json
 import os
 import pathlib
@@ -144,12 +144,12 @@ with socket.create_connection(address, timeout=5) as held:
         before_count = progress()
 
         # The ill-typed edit is a compile diagnostic: exit 1, nothing reaches the process.
-        bad = patch_file('ill-typed.al', ILL_TYPED)
+        bad = patch_file('ill-typed.zorn', ILL_TYPED)
         reply = command('patch', target, str(bad), '--probation-ticks', '0', expected=1)
         assert reply['error']['code'] == 'E_TYPE_MISMATCH', reply
         located = [(d['code'], pathlib.Path(d['span']['file']).name, d['span']['line'])
                    for d in reply['diagnostics'] if d['severity'] == 'error']
-        assert located == [('E_TYPE_MISMATCH', 'ill-typed.al', 3)], reply
+        assert located == [('E_TYPE_MISMATCH', 'ill-typed.zorn', 3)], reply
         assert brief() == before_edit, 'a rejected edit changed the running program'
         wait_for(lambda: progress() >= before_count + 3, 'traffic after the rejected edit')
         assert all(reply == old_response for reply in replies), 'response changed without an edit'
@@ -158,7 +158,7 @@ with socket.create_connection(address, timeout=5) as held:
         assert held_peer()['stream'] == stream, 'held connection was lost'
 
         # Diagnose and continue: the corrected handler applies in the same process.
-        good = patch_file('handler.al', (examples / 'handler.al').read_text())
+        good = patch_file('handler.zorn', (examples / 'handler.zorn').read_text())
         result = command('patch', target, str(good), '--probation-ticks', '0')['result']
         assert not result['migrated'], result
         after_edit = brief()

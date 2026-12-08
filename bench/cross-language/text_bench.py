@@ -22,7 +22,7 @@ import smoke
 OPERATIONS = ('validate', 'find', 'slice', 'codepoints', 'csv', 'log')
 PROFILED = {'Python', 'Node.js', 'Java String', 'Java bytes'}
 ALLOCATION_FIELDS = {
-    'agentlang': ('domain_growths', 'agentlang Bytes/String domain growth calls'),
+    'zorn': ('domain_growths', 'zorn Bytes/String domain growth calls'),
     'C++': ('allocation_calls', 'C++ operator new/new[] calls'),
     'Rust': ('allocation_calls', 'Rust global allocator alloc/zeroed/realloc calls'),
     'Go': ('allocation_calls', 'Go runtime MemStats.Mallocs delta'),
@@ -32,7 +32,7 @@ ALLOCATION_FIELDS = {
     'Java String': ('allocation_calls', 'JFR object allocations on the benchmark thread, -XX:-UseTLAB'),
     'Java bytes': ('allocation_calls', 'JFR object allocations on the benchmark thread, -XX:-UseTLAB'),
 }
-RSS_MARKER = '__AL_PEAK_RSS_KIB__='
+RSS_MARKER = '__ZORN_PEAK_RSS_KIB__='
 
 
 def sample(command, launcher, fixture, op, warmup, samples, profile, expected):
@@ -112,8 +112,8 @@ def main():
     for value in (args.operations, args.alphabets, args.input_cases):
         if len(set(value)) != len(value):
             p.error('duplicate selections are not allowed')
-    if not os.environ.get('AGENTLANG'):
-        p.error('AGENTLANG must name the compiler built in the benchmark container')
+    if not os.environ.get('ZORN'):
+        p.error('ZORN must name the compiler built in the benchmark container')
     os.sched_setaffinity(0, {args.cpu})
     files = sorted(path for path in TEXT.iterdir() if path.is_file()) + [Path(__file__), HERE / 'storage_rss.c']
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
@@ -132,7 +132,7 @@ def main():
         }.items()},
         'cases': [],
     }
-    with tempfile.TemporaryDirectory(prefix='al-text-bench-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='zorn-text-bench-') as tmp:
         out = Path(tmp)
         commands = smoke.build(out)
         launcher = build_launcher(out)

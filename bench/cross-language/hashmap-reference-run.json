@@ -56,8 +56,8 @@
     "bench/cross-language/hashmap/map.js": "84dece2041626b1b8cdf0b1f6915b2ac343add6986f40ffe0a8f7b4ec06e6c06",
     "bench/cross-language/hashmap/map.py": "e9ecfd247f908840fea380c071a2f3d28d3dcacf0c3d64ba7b15af0b04d12464",
     "bench/cross-language/hashmap/map.rs": "863d9ccf3ad962b32f46b12007e3e09e7e30089e838cd00ea7c43527b9749b9c",
-    "bench/cross-language/hashmap/workload.al": "c82a20d312faa2469bc075820c583e884ea1df376d7245c44be7e0adda3ce4a8",
-    "bench/cross-language/hashmap/workload.alproj": "ebf9a444a6d6031ad5d838bdd88acab1be9518cac7834c2c43154ab456d5d1d4",
+    "bench/cross-language/hashmap/workload.zorn": "c82a20d312faa2469bc075820c583e884ea1df376d7245c44be7e0adda3ce4a8",
+    "bench/cross-language/hashmap/workload.zornproj": "ebf9a444a6d6031ad5d838bdd88acab1be9518cac7834c2c43154ab456d5d1d4",
     "bench/cross-language/hashmap_bench.py": "63086f43075836c4974fd7362d45faf256ad1d026dd367db961b9cb7920362b7",
     "bench/cross-language/storage_rss.c": "476712bf4181b79f760d37808d04e69138026a3cdccfeb9c2d81d9758d166e9d",
     "bench/docker/Dockerfile": "b91266a94b543eaef639e21449d88baab3868343976a5be03925643eac179460",
@@ -73,8 +73,8 @@
     "runtime/src/platform.c": "8849e26a707f78da5e87deed9fe7b255a77128a691e0dc798f5527e5b188ce24",
     "runtime/src/reflect.c": "3eb9f1f48ebc8fd75a9b00f2107c4e45a93444f34888f26732e447cb5eca7e15",
     "runtime/src/resource.c": "4392d8472fe4b159170353113a985d32cc769d952c6ee3c10f996b81ee99d2c7",
-    "stdlib/textmap/counts.alproj": "e9c71bc278e77412cdb2265bc77ff33b83594e43631dda175450b8963fc7a8e5",
-    "stdlib/textmap/map.al": "78dda72c1491fdc6a899849511f5b38d857b117426f5b47af81c3b06433a899b"
+    "stdlib/textmap/counts.zornproj": "e9c71bc278e77412cdb2265bc77ff33b83594e43631dda175450b8963fc7a8e5",
+    "stdlib/textmap/map.zorn": "78dda72c1491fdc6a899849511f5b38d857b117426f5b47af81c3b06433a899b"
   },
   "sizes": [
     1000,
@@ -3411,7 +3411,7 @@
             ]
           }
         },
-        "agentlang": {
+        "zorn": {
           "churn": {
             "ns": {
               "max": 5341921.0,
@@ -3920,7 +3920,7 @@
       },
       "order": [
         [
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -3935,7 +3935,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "Rust",
@@ -3943,7 +3943,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++"
         ],
         [
@@ -3951,7 +3951,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust"
         ],
@@ -3959,7 +3959,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go"
@@ -3967,7 +3967,7 @@
         [
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -3975,7 +3975,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -7312,7 +7312,7 @@
             ]
           }
         },
-        "agentlang": {
+        "zorn": {
           "churn": {
             "ns": {
               "max": 62061497.0,
@@ -7821,7 +7821,7 @@
       },
       "order": [
         [
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -7836,7 +7836,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "Rust",
@@ -7844,7 +7844,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++"
         ],
         [
@@ -7852,7 +7852,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust"
         ],
@@ -7860,7 +7860,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go"
@@ -7868,7 +7868,7 @@
         [
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -7876,7 +7876,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -11213,7 +11213,7 @@
             ]
           }
         },
-        "agentlang": {
+        "zorn": {
           "churn": {
             "ns": {
               "max": 543183226.0,
@@ -11722,7 +11722,7 @@
       },
       "order": [
         [
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -11737,7 +11737,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "Rust",
@@ -11745,7 +11745,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++"
         ],
         [
@@ -11753,7 +11753,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust"
         ],
@@ -11761,7 +11761,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go"
@@ -11769,7 +11769,7 @@
         [
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -11777,7 +11777,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -15114,7 +15114,7 @@
             ]
           }
         },
-        "agentlang": {
+        "zorn": {
           "churn": {
             "ns": {
               "max": 2836155138.0,
@@ -15623,7 +15623,7 @@
       },
       "order": [
         [
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -15638,7 +15638,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "Rust",
@@ -15646,7 +15646,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++"
         ],
         [
@@ -15654,7 +15654,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust"
         ],
@@ -15662,7 +15662,7 @@
           "Java",
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go"
@@ -15670,7 +15670,7 @@
         [
           "Node.js",
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",
@@ -15678,7 +15678,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C++",
           "Rust",
           "Go",

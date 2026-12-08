@@ -20,7 +20,7 @@ static bool memory_check(bench_t *b, uint64_t expected)
     return cell_result(b, value, sizeof value) && strtoull(value, NULL, 10) == expected;
 }
 
-static bool memory_step(bench_t *b, al_guard_t *guard, uint64_t expected)
+static bool memory_step(bench_t *b, zorn_guard_t *guard, uint64_t expected)
 {
     return cell_start(b, guard) && guarded(b, guard, call_step, "memory step") && memory_check(b, expected);
 }
@@ -36,29 +36,29 @@ static void *memory_thread(void *arg)
 {
     memory_bench_t *m = arg;
     bench_t *b = &m->b;
-    al_guard_t *g = al_guard_create(&b->ctx, 0);
+    zorn_guard_t *g = zorn_guard_create(&b->ctx, 0);
     if (!g) return NULL;
-    al_domain_t *retained_domain = b->domain;
+    zorn_domain_t *retained_domain = b->domain;
     if (!memory_step(b, g, m->expected)) goto done;
     void *retained_state = b->state;
-    m->retained_bytes = al_domain_bytes(retained_domain);
+    m->retained_bytes = zorn_domain_bytes(retained_domain);
     if (!checkpoint("retained", m->expected, m->retained_bytes)) goto done;
 
-    b->domain = al_domain_create(0);
+    b->domain = zorn_domain_create(0);
     b->hctx.domain = b->domain;
     if (!b->domain || !memory_step(b, g, m->expected)) goto done;
-    m->transient_bytes = al_domain_bytes(b->domain);
+    m->transient_bytes = zorn_domain_bytes(b->domain);
     if (!checkpoint("transient", m->expected, m->transient_bytes)) goto done;
-    al_domain_destroy(b->domain);
+    zorn_domain_destroy(b->domain);
     b->domain = NULL;
 
     for (unsigned long i = 0; i < m->warmup + m->samples; i++) {
         uint64_t start = now_ns();
-        b->domain = al_domain_create(0);
+        b->domain = zorn_domain_create(0);
         b->hctx.domain = b->domain;
         if (!b->domain || !memory_step(b, g, m->expected)) goto done;
         uint64_t release_start = now_ns();
-        al_domain_destroy(b->domain);
+        zorn_domain_destroy(b->domain);
         b->domain = NULL;
         uint64_t end = now_ns();
         if (i >= m->warmup) {
@@ -72,10 +72,10 @@ static void *memory_thread(void *arg)
     if (!guarded(b, g, call_step, "retained validation") || !memory_check(b, m->expected)) goto done;
     m->ok = true;
 done:
-    if (b->domain && b->domain != retained_domain) al_domain_destroy(b->domain);
+    if (b->domain && b->domain != retained_domain) zorn_domain_destroy(b->domain);
     b->domain = retained_domain;
     b->hctx.domain = retained_domain;
-    al_guard_destroy(g);
+    zorn_guard_destroy(g);
     return NULL;
 }
 
@@ -97,7 +97,7 @@ int main(int argc, char **argv)
     if (!dl) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 2; }
     const char *why = NULL;
     if (!load_cell(b, dl, &why)) { fprintf(stderr, "load: %s\n", why); return 2; }
-    int rc = al_host_run_cell_thread(0, memory_thread, &m, NULL);
+    int rc = zorn_host_run_cell_thread(0, memory_thread, &m, NULL);
     if (rc || !m.ok) {
         fprintf(stderr, "memory cell failed: %s %s\n", b->error ? b->error : "", b->detail);
         return 2;
@@ -107,8 +107,8 @@ int main(int argc, char **argv)
     printf("],\"release_ns\":[");
     for (unsigned long i = 0; i < m.samples; i++) printf("%s%" PRIu64, i ? "," : "", m.releases[i]);
     puts("]}");
-    al_resources_destroy(&b->resources);
-    al_domain_destroy(b->domain);
+    zorn_resources_destroy(&b->resources);
+    zorn_domain_destroy(b->domain);
     free(b->imports);
     free(m.times);
     free(m.releases);

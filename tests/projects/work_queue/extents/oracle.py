@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Independent resize oracle for the single-extent work queue (examples/work-queue/with-extents).
 
-`four.al` and `eight.al` are the hand-checked single-file programs that `agentlang pack` must
+`four.zorn` and `eight.zorn` are the hand-checked single-file programs that `zorn pack` must
 emit for the project and for the project after the one-literal capacity edit. Every expected
 state in expectations.json was written by hand, never captured from a run. Each state also
 carries its logical FIFO order and free slot count, and the oracle checks these against the
@@ -13,13 +13,13 @@ unchanged state type hash.
 
 1. Static: both programs check, are canonical and have the pinned IR hash, state type hash and
    layout. Apart from 0 and 1, the only integer literal in either program is the capacity in
-   `items: [i64; N]`, and eight.al is four.al with only that line changed. The project members
-   are canonical; joined and formatted they give four.al, `pack` gives four.al and `ir` matches
-   the single-file IR. Edited in that one line, the project packs to eight.al. Explicit
+   `items: [i64; N]`, and eight.zorn is four.zorn with only that line changed. The project members
+   are canonical; joined and formatted they give four.zorn, `pack` gives four.zorn and `ir` matches
+   the single-file IR. Edited in that one line, the project packs to eight.zorn. Explicit
    `[0; N]` has the same layout as `[0; _]` and a different program identity, and matches the
    v0.3 layout at N = 4. The resize changes the state type hash. Both v0.3 programs adopt the
    four-slot spelling with offline `diff` at the pinned four-slot hash. Offline `diff` refuses
-   the resize without a migration, and with migrate_capacity.al gives an ordinary patch at the
+   the resize without a migration, and with migrate_capacity.zorn gives an ordinary patch at the
    exact base hash.
 2. Live: the v0.3 behavioral cases on the four-slot project; a wrapped nonempty four-slot FIFO
    resized with the derived patch, then refilled, refused and drained; a fresh eight-slot
@@ -29,7 +29,7 @@ unchanged state type hash.
 
 Each host started here is stopped (and if need be killed) on every exit path.
 
-Environment: AGENTLANG and AGENTLANG_HOST choose the CLI and host; both default to this
+Environment: ZORN and ZORN_HOST choose the CLI and host; both default to this
 checkout's build outputs.
 """
 
@@ -50,7 +50,7 @@ _spec.loader.exec_module(v03)
 
 OracleFailure = v03.OracleFailure
 check = v03.check
-al = v03.al
+zorn = v03.zorn
 ok = v03.ok
 
 EXPECT = json.loads((HERE / "expectations.json").read_text(encoding="utf-8"))
@@ -98,12 +98,12 @@ def program_checks(cap):
     pin = EXPECT[cap]
     path = HERE / pin["program"]
     text = read(path)
-    rc, env = al("check", path)
+    rc, env = zorn("check", path)
     ok(rc, env, f"check {pin['program']}")
     check(env["diagnostics"] == [], f"{pin['program']} checks without diagnostics", env["diagnostics"])
-    rc, _ = al("fmt", path, "--check", json_mode=False)
+    rc, _ = zorn("fmt", path, "--check", json_mode=False)
     check(rc == 0, f"{pin['program']} is canonically formatted")
-    ir = ok(*al("ir", path), f"ir {pin['program']}")
+    ir = ok(*zorn("ir", path), f"ir {pin['program']}")
     for key in ("ir_hash", "state_type", "state_type_hash"):
         check(ir[key] == pin[key], f"pinned {cap} {key}", {"actual": ir[key], "pinned": pin[key]})
     check(ir["cell_name"] == EXPECT["cell"], "cell name", ir["cell_name"])
@@ -134,13 +134,13 @@ def project_checks(tmp, texts, irs):
     joined = []
     for member in members:
         path = project.parent / member
-        rc, _ = al("fmt", path, "--check", json_mode=False)
+        rc, _ = zorn("fmt", path, "--check", json_mode=False)
         check(rc == 0, f"member {member} is canonically formatted")
         joined.append(read(path))
-    concat = tmp / "members.al"
+    concat = tmp / "members.zorn"
     concat.write_text("\n".join(joined), encoding="utf-8")
-    rc, formatted = al("fmt", concat, json_mode=False)
-    check(rc == 0 and formatted == texts["four"], "four.al equals the members in order, canonically formatted")
+    rc, formatted = zorn("fmt", concat, json_mode=False)
+    check(rc == 0 and formatted == texts["four"], "four.zorn equals the members in order, canonically formatted")
 
     # Private copies: one as published, one with the plain author's single edit.
     copies = {"four": tmp / "project4", "eight": tmp / "project8"}
@@ -162,23 +162,23 @@ def project_checks(tmp, texts, irs):
     for cap, copy in copies.items():
         manifest = copy / project.name
         manifests[cap] = manifest
-        packed = ok(*al("pack", manifest), f"pack the {cap}-slot project")
+        packed = ok(*zorn("pack", manifest), f"pack the {cap}-slot project")
         check(packed["text"] == texts[cap] and packed["ir_hash"] == EXPECT[cap]["ir_hash"],
               f"the {cap}-slot project packs to {EXPECT[cap]['program']}", packed["ir_hash"])
-        rc, raw = al("pack", manifest, json_mode=False)
+        rc, raw = zorn("pack", manifest, json_mode=False)
         check(rc == 0 and raw == texts[cap], f"text-mode pack of the {cap}-slot project")
-        ir = ok(*al("ir", manifest), f"ir of the {cap}-slot project")
+        ir = ok(*zorn("ir", manifest), f"ir of the {cap}-slot project")
         check(same_ir(ir, irs[cap]), f"the {cap}-slot project and {EXPECT[cap]['program']} have the same IR")
-    print(f"ok: {len(members)} members pack to four.al; the one-line edit packs to eight.al")
+    print(f"ok: {len(members)} members pack to four.zorn; the one-line edit packs to eight.zorn")
     return manifests
 
 
 def spelling_checks(tmp, texts, irs):
     for cap in CAPS:
         n = EXPECT[cap]["capacity"]
-        explicit = tmp / f"explicit_{n}.al"
+        explicit = tmp / f"explicit_{n}.zorn"
         explicit.write_text(replace_once(texts[cap], "[0; _]", f"[0; {n}]", "contextual repeat"), encoding="utf-8")
-        ir = ok(*al("ir", explicit), f"ir of explicit [0; {n}]")
+        ir = ok(*zorn("ir", explicit), f"ir of explicit [0; {n}]")
         check(ir["state_type_hash"] == irs[cap]["state_type_hash"] and layout(ir) == layout(irs[cap])
               and ir["manifest"]["types"] == irs[cap]["manifest"]["types"],
               f"explicit and contextual {n}-slot spelling have the same layout")
@@ -194,11 +194,11 @@ def spelling_checks(tmp, texts, irs):
 def adoption_checks(tmp, manifests):
     v03_seed = HERE.parent / v03.EXPECT["program"]
     bases = {"seed": v03_seed}
-    edited = tmp / "v03_edit.al"
+    edited = tmp / "v03_edit.zorn"
     edited.write_text(v03.edit_text(read(v03_seed)), encoding="utf-8")
     bases["edit"] = edited
     for name in EXPECT["adopt_from_v03"]:
-        result = ok(*al("diff", bases[name], manifests["four"]), f"diff v0.3 {name} -> four-slot project")
+        result = ok(*zorn("diff", bases[name], manifests["four"]), f"diff v0.3 {name} -> four-slot project")
         check(result["base_ir_hash"] == v03.EXPECT[name]["ir_hash"] and result["ir_hash"] == EXPECT["four"]["ir_hash"]
               and result.get("migration") is None and result["reordered"] is False,
               f"the v0.3 {name} program adopts the four-slot spelling at its pinned hash",
@@ -208,7 +208,7 @@ def adoption_checks(tmp, manifests):
 
 def migration_checks(migration_path):
     text = read(migration_path)
-    rc, _ = al("fmt", migration_path, "--check", json_mode=False)
+    rc, _ = zorn("fmt", migration_path, "--check", json_mode=False)
     check(rc == 0, "the migration is canonically formatted")
     four = EXPECT["four"]
     check(text.startswith(f"patch {EXPECT['cell']} base #{four['ir_hash']} {{\n"), "migration base is the four-slot program")
@@ -222,7 +222,7 @@ def migration_checks(migration_path):
 
 def derive_patch(tmp, manifests, migration_path, name):
     four, eight = EXPECT["four"], EXPECT["eight"]
-    result = ok(*al("diff", manifests["four"], manifests["eight"], "--migrate", migration_path),
+    result = ok(*zorn("diff", manifests["four"], manifests["eight"], "--migrate", migration_path),
                 f"diff --migrate {name}")
     pin = EXPECT["patch"]
     actual = {k: result.get(k) for k in ("base_ir_hash", "ir_hash", *pin)}
@@ -235,9 +235,9 @@ def derive_patch(tmp, manifests, migration_path, name):
     text = result["text"]
     check(text.startswith(f"patch {EXPECT['cell']} base #{four['ir_hash']} {{\n"), "an exact-base patch", text[:120])
     check("caps:" not in text and "extern" not in text, "the patch requests no capability")
-    rc, raw = al("diff", manifests["four"], manifests["eight"], "--migrate", migration_path, json_mode=False)
+    rc, raw = zorn("diff", manifests["four"], manifests["eight"], "--migrate", migration_path, json_mode=False)
     check(rc == 0 and raw == text, f"text-mode diff {name} prints only the patch")
-    path = tmp / f"{name}.patch.al"
+    path = tmp / f"{name}.patch.zorn"
     path.write_text(text, encoding="utf-8")
     return path
 
@@ -247,14 +247,14 @@ def static_checks(tmp):
     for cap in CAPS:
         texts[cap], irs[cap] = program_checks(cap)
         print(f"ok: {EXPECT[cap]['program']} pins ir_hash {EXPECT[cap]['ir_hash']}")
-    check(edit_capacity(texts["four"]) == texts["eight"], "eight.al is four.al with only the capacity line changed")
+    check(edit_capacity(texts["four"]) == texts["eight"], "eight.zorn is four.zorn with only the capacity line changed")
     manifests = project_checks(tmp, texts, irs)
     spelling_checks(tmp, texts, irs)
     adoption_checks(tmp, manifests)
 
     migration_path = ROOT / EXPECT["migration"]
     migration_text = migration_checks(migration_path)
-    rc, env = al("diff", manifests["four"], manifests["eight"])
+    rc, env = zorn("diff", manifests["four"], manifests["eight"])
     check(rc == 1 and env.get("ok") is False and env["error"]["code"] == "E_MIGRATE_UNDERIVABLE",
           f"diff refuses the resize without a migration (exit {rc})", env)
     patch = derive_patch(tmp, manifests, migration_path, "resize")
@@ -288,7 +288,7 @@ class Cell(v03.Live):
         self.cap = None
 
     def start(self, manifest, cap):
-        result = ok(*self.al("run", manifest, "--paused", "--detach"), f"run the {cap}-slot project")
+        result = ok(*self.zorn("run", manifest, "--paused", "--detach"), f"run the {cap}-slot project")
         self.id = result["id"]
         check(Path(f"/proc/{result['pid']}/exe").samefile(v03.HOST), "running on the selected host", result)
         pin = EXPECT[cap]
@@ -300,7 +300,7 @@ class Cell(v03.Live):
         if "state" in step and "order" in step:
             pin = EXPECT[self.cap]
             consistent(step, pin["capacity"])
-            result = ok(*self.al("state", self.id), "state")
+            result = ok(*self.zorn("state", self.id), "state")
             check(result["type"] == pin["state_type"] and result["type_hash"] == pin["state_type_hash"],
                   f"{self.cap}-slot state type", result)
             check(json.dumps(result["value"], sort_keys=True) == json.dumps(step["state"], sort_keys=True),
@@ -308,15 +308,15 @@ class Cell(v03.Live):
         elif "source" in step:
             which = "four" if step["source"] == "seed" else step["source"]
             check(which == self.cap, "source step names the running capacity", step)
-            result = ok(*self.al("source", self.id), "source")
+            result = ok(*self.zorn("source", self.id), "source")
             check(result["ir_hash"] == EXPECT[which]["ir_hash"], f"running {which}-slot ir_hash", result["ir_hash"])
             check(result["text"] == self.texts[which], f"running source is {EXPECT[which]['program']}")
         elif "patch" in step:
             four, eight = EXPECT["four"], EXPECT["eight"]
-            verified = ok(*self.al("verify", self.id, self.patch), "verify the derived patch")
+            verified = ok(*self.zorn("verify", self.id, self.patch), "verify the derived patch")
             check(verified.get("added_caps", []) == [], "the patch adds no capability", verified)
-            before = ok(*self.al("inspect", self.id, "--brief"), "inspect before the patch")
-            result = ok(*self.al("patch", self.id, self.patch, "--probation-ticks", "0"), "patch the resize")
+            before = ok(*self.zorn("inspect", self.id, "--brief"), "inspect before the patch")
+            result = ok(*self.zorn("patch", self.id, self.patch, "--probation-ticks", "0"), "patch the resize")
             actual = {k: result.get(k) for k in ("ir_hash", "state_type_hash", "migrated", "new_gen")}
             expect = {"ir_hash": eight["ir_hash"], "state_type_hash": eight["state_type_hash"], "migrated": True,
                       "new_gen": before["generation"] + 1}
@@ -334,7 +334,7 @@ class Cell(v03.Live):
             except OracleFailure as err:
                 raise OracleFailure(f"[{part['name']}] {err}") from None
             print(f"ok: {part['name']}")
-        live = ok(*self.al("inspect", self.id, "--brief"), "final inspect")
+        live = ok(*self.zorn("inspect", self.id, "--brief"), "final inspect")
         check(live["last_fault"] is None and live["status"] == "paused", "no fault at the end", live)
 
 
@@ -387,8 +387,8 @@ def self_check(tmp, texts, manifests):
 
 
 def main():
-    if not Path(v03.AGENTLANG).is_file():
-        print(f"FAIL: {v03.AGENTLANG} is missing; run `make build-compiler` first", file=sys.stderr)
+    if not Path(v03.ZORN).is_file():
+        print(f"FAIL: {v03.ZORN} is missing; run `make build-compiler` first", file=sys.stderr)
         return 1
     tmp = v03.short_tmpdir()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(130))

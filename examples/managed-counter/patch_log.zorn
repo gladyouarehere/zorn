@@ -1,0 +1,15 @@
+// Asks for the `log` capability: pending until the operator approves this exact proposal.
+// Once committed, the cell logs its count each time it passes a multiple of 100
+// (about once a second at the default 16 ms tick); the lines appear in the daemon log.
+patch counter base #{{ir_hash}} {
+    extern "C" fn zorn_log_i64(v: i64) caps [log] -> void;
+    caps: [log];
+
+    fn counter.step(inout s: CounterState, dt: f64) caps [log] -> void {
+        let inc = s.step_size * s.multiplier;
+        s.count = s.count + inc;
+        if s.count % 100 < inc {
+            zorn_log_i64(s.count);
+        }
+    }
+}

@@ -42,7 +42,7 @@
         "error_count": 1,
         "diagnostic": {
           "code": "E_TYPE_MISMATCH", "details": {"expected": "u64", "actual": "i64"},
-          "span": {"file": "base.al", "line": 5, "col": 1, "end_line": 5, "end_col": 7}
+          "span": {"file": "base.zorn", "line": 5, "col": 1, "end_line": 5, "end_col": 7}
         }
       }
     },
@@ -50,12 +50,12 @@
       "name": "relocated-warning",
       "candidate": "trivia-base",
       "authored": ["spare"],
-      "path": "moved/member.al",
+      "path": "moved/member.zorn",
       "expect": {
         "misses": {"body": 0, "object": 0},
         "diagnostic": {
           "code": "W_UNUSED_VARIABLE",
-          "span": {"file": "moved/member.al", "line": 8, "col": 1, "end_line": 8, "end_col": 7}
+          "span": {"file": "moved/member.zorn", "line": 8, "col": 1, "end_line": 8, "end_col": 7}
         }
       }
     },

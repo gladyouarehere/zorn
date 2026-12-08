@@ -88,7 +88,7 @@ class NumericOracleTests(unittest.TestCase):
                     bench.sample(['broken'], 'ray', 32, Path(temp)/'input', output, 'unused')
 
 
-@unittest.skipUnless(os.environ.get('AGENTLANG'), 'requires the shared benchmark container')
+@unittest.skipUnless(os.environ.get('ZORN'), 'requires the shared benchmark container')
 class NumericImplementationsTests(unittest.TestCase):
     def test_every_port_and_workload(self):
         command = [sys.executable,'-IB',str(HERE/'numeric/bench.py'), '--rounds','1',

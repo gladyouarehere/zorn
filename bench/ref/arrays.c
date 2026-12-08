@@ -1,4 +1,4 @@
-/* C reference of bench/programs/arrays.al: the same indexed reads and writes,
+/* C reference of bench/programs/arrays.zorn: the same indexed reads and writes,
  * without bounds checks. */
 #include "bench_ref.h"
 

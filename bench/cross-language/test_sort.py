@@ -77,18 +77,18 @@ class SortOracleTests(unittest.TestCase):
 
 
 class SortContainerTests(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get("AGENTLANG"), "requires the shared benchmark container")
+    @unittest.skipUnless(os.environ.get("ZORN"), "requires the shared benchmark container")
     def test_wrong_permutation_checksum_aborts_every_language(self):
-        with tempfile.TemporaryDirectory(prefix="al-sort-negative-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="zorn-sort-negative-") as temporary:
             out = Path(temporary)
-            implementations, _ = bench.build(out, Path(os.environ["AGENTLANG"]))
+            implementations, _ = bench.build(out, Path(os.environ["ZORN"]))
             data = out / "input.txt"
             original = list(bench.values(33, "random"))
             data.write_text("".join(f"{v}\n" for v in original), encoding="ascii")
             expected = bench.checksum(33, "random", "i64")
             wrong = str(expected ^ 1)
             for language, launcher in implementations.items():
-                if language == "agentlang":
+                if language == "zorn":
                     args = launcher + [str(bench.config(33, "i64", "random", "quicksort")), "0", "1", wrong]
                 else:
                     args = launcher + ["i64", "quicksort", str(data), "0", "1", wrong]
@@ -100,20 +100,20 @@ class SortContainerTests(unittest.TestCase):
             original[0] += 1 << 32
             data.write_text("".join(f"{v}\n" for v in original), encoding="ascii")
             for language, launcher in implementations.items():
-                if language == "agentlang":  # Its checked u32 cast enforces the same bound.
+                if language == "zorn":  # Its checked u32 cast enforces the same bound.
                     continue
                 args = launcher + ["i64", "quicksort", str(data), "0", "1", str(expected)]
                 with self.subTest(language=language, corruption="high bits"):
                     result = subprocess.run(args, text=True, capture_output=True)
                     self.assertNotEqual(result.returncode, 0, f"{language} accepted an out-of-range value")
 
-    @unittest.skipUnless(os.environ.get("AGENTLANG"), "requires the shared benchmark container")
+    @unittest.skipUnless(os.environ.get("ZORN"), "requires the shared benchmark container")
     def test_all_languages_all_kernels_and_edge_sizes(self):
         command = [sys.executable, "-IB", str(HERE / "sort_bench.py"), "--sizes", "1", "33",
                    "--warmup", "0", "--samples", "2", "--rounds", "1"]
         report = json.loads(subprocess.check_output(command, text=True))
         self.assertEqual(len(report["cases"]), 80)
-        names = {"agentlang", "C", "C++", "Rust", "Java", "Go", "Zig", "Node.js", "Python"}
+        names = {"zorn", "C", "C++", "Rust", "Java", "Go", "Zig", "Node.js", "Python"}
         for case in report["cases"]:
             with self.subTest(size=case["size"], kind=case["type"],
                               distribution=case["distribution"], algorithm=case["algorithm"]):

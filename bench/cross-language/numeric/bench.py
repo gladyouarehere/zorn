@@ -19,7 +19,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
 import run as common
 
-IMPLEMENTATIONS = ('agentlang (gcc)', 'agentlang (clang)', 'C', 'C++', 'Rust', 'Go', 'Zig', 'Java', 'Node.js', 'Python')
+IMPLEMENTATIONS = ('zorn (gcc)', 'zorn (clang)', 'C', 'C++', 'Rust', 'Go', 'Zig', 'Java', 'Node.js', 'Python')
 MODES = {'gemm': 0, 'fft': 1, 'ray': 2, 'raster': 3}
 # Complete RGBA framebuffers, calculated independently from the published scene.
 FRAME_SHA256 = {
@@ -51,13 +51,13 @@ def build(out, cli):
             HERE / 'agent_host.c', *sources, *providers, '-o', host, '-pthread', '-ldl', '-lm')
     commands, bundles = {}, {}
     for cc in ('gcc', 'clang'):
-        bundle = out / (cc + '.albundle')
-        command(cli, '--json', 'build', HERE / 'workload.al', '-o', bundle, env={**os.environ, 'CC': cc})
+        bundle = out / (cc + '.zornbundle')
+        command(cli, '--json', 'build', HERE / 'workload.zorn', '-o', bundle, env={**os.environ, 'CC': cc})
         manifest = json.loads((bundle / 'manifest.json').read_text())
         if '-ffp-contract=off' not in manifest['build']['flags'].split():
-            raise ValueError(f'{cc} agentlang bundle permits floating-point contraction')
+            raise ValueError(f'{cc} zorn bundle permits floating-point contraction')
         bundles[cc] = {k: manifest[k] for k in ('ir_hash', 'bundle_hash', 'compiler_version', 'build')}
-        commands[f'agentlang ({cc})'] = [host, bundle / manifest['binary']]
+        commands[f'zorn ({cc})'] = [host, bundle / manifest['binary']]
     launcher = out / 'native_host.o'
     command('gcc', '-std=c17', *CFLAGS, '-c', HERE / 'native_host.c', '-o', launcher)
     for name, cc, std in (('C', 'gcc', 'c17'), ('C++', 'g++', 'c++17')):
@@ -182,7 +182,7 @@ def sample(command_line, mode, n, input_path, output_path, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--agentlang', type=Path, default=Path(os.environ.get('AGENTLANG', ROOT / 'compiler/target/release/agentlang')))
+    parser.add_argument('--zorn', type=Path, default=Path(os.environ.get('ZORN', ROOT / 'compiler/target/release/zorn')))
     parser.add_argument('--cpu', type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument('--rounds', type=int, default=2)
     parser.add_argument('--modes', nargs='+', choices=MODES, default=list(MODES))
@@ -205,8 +205,8 @@ def main():
               'tools': tools, 'flags': {'c_cpp': CFLAGS, 'rust': RUSTFLAGS, 'zig': ZIGFLAGS+['strict float mode'], 'go': ['GOAMD64=v1', 'explicit product rounding']},
               'source_sha256': {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}, 'cases': {}}
     cases = [(mode,n) for mode in args.modes for n in (args.gemm_sizes if mode=='gemm' else [args.fft_size] if mode=='fft' else [args.image_size])]
-    with tempfile.TemporaryDirectory(prefix='al-numeric-') as tmp:
-        out = Path(tmp); commands, report['bundles'] = build(out, args.agentlang.resolve())
+    with tempfile.TemporaryDirectory(prefix='zorn-numeric-') as tmp:
+        out = Path(tmp); commands, report['bundles'] = build(out, args.zorn.resolve())
         before = common.conditions(args.cpu)
         for mode, n in cases:
             print(f'numeric: {mode}/{n} ({args.rounds} rounds)', file=sys.stderr, flush=True)

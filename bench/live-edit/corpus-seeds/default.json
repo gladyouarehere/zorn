@@ -1,5 +1,5 @@
 {
-  "schema": "agentlang.live-edit-corpus/v1",
+  "schema": "zorn.live-edit-corpus/v1",
   "seed": 20261207,
   "tiers": {
     "small": {

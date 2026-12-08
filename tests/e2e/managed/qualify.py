@@ -16,7 +16,7 @@ from launcher import CELL, Demo, DemoError, main
 
 def qualify():
     report = {'ok': False, 'checks': [], 'scenarios': [],
-              'host': os.environ.get('AGENTLANG_HOST') or 'runtime/build/agentlang-host'}
+              'host': os.environ.get('ZORN_HOST') or 'runtime/build/zorn-host'}
     try:
         for stage, argv in [('build', ['make', '-s', 'build-compiler']),
                             ('namespace', [str(EXAMPLE / 'run.sh'), '--test-managed'])]:
@@ -59,9 +59,9 @@ class Client:
 
     def cli(self, role, method):
         if role == 'agent':
-            argv = [os.path.join(self.kit, 'agentlang'), '--json', 'managed', '--fd', str(self.daemon['agent_end'].fileno())]
+            argv = [os.path.join(self.kit, 'zorn'), '--json', 'managed', '--fd', str(self.daemon['agent_end'].fileno())]
         else:
-            argv = [os.path.join(self.bin, 'agentlang'), '--json', 'operator', '--socket',
+            argv = [os.path.join(self.bin, 'zorn'), '--json', 'operator', '--socket',
                     os.path.join(self.runtime, 'operator.sock')]
         return self.process(role, [*argv, method])
 
@@ -132,10 +132,10 @@ class Suite(Demo):
             g.check('refused launch preserves existing workspace', Path(keep.name).is_file())
         self.provision()
         self.probe_sandbox()
-        g.check('production host qualification record', Path(self.bin, 'agentlang-host.profile').stat().st_size > 0)
+        g.check('production host qualification record', Path(self.bin, 'zorn-host.profile').stat().st_size > 0)
         for scenario in (boundary, limits, recovery, projects, array_extents, prepared, navigation):
             self.store = os.path.join(self.store_fs, scenario.__name__)
-            self.cell, self.seed = CELL, os.path.join(self.op_dir, 'counter.al')
+            self.cell, self.seed = CELL, os.path.join(self.op_dir, 'counter.zorn')
             if hasattr(scenario, 'prepare'):
                 scenario.prepare(g)  # an operator-selected seed for this scenario's fresh store
             self.start_daemon(initial=True)

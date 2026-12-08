@@ -58,12 +58,12 @@ class GoTests(unittest.TestCase):
             go_bench.sample(command, self.launcher)
 
 
-@unittest.skipUnless(os.environ.get("AGENTLANG"), "requires agentlang built by the shared Docker wrapper")
+@unittest.skipUnless(os.environ.get("ZORN"), "requires zorn built by the shared Docker wrapper")
 class ApplicationReportTests(unittest.TestCase):
     def test_word_count_and_http_share_verified_fixtures(self):
         report = json.loads(common.output(sys.executable, "-IB", common.HERE / "application_bench.py",
                                           "--rounds", "2", "--warmup", "1", "--samples", "1"))
-        self.assertEqual(report["order"], [["agentlang", "Go"], ["Go", "agentlang"]])
+        self.assertEqual(report["order"], [["zorn", "Go"], ["Go", "zorn"]])
         for workload, expected_samples in (("word_count", 1), ("http", 2 * apps.REQUESTS)):
             with self.subTest(workload=workload):
                 implementations = report["workloads"][workload]

@@ -61,8 +61,8 @@ class JavaSampleTests(unittest.TestCase):
         result = subprocess.run([self.launcher, "/bin/sh", "-c", "printf 'failed\\n' >&2; kill -TERM $$"],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 143)
-        self.assertTrue(result.stderr.startswith("failed\n\n__AL_PEAK_RSS_KIB__="))
-        self.assertNotIn("__AL_CHILD_SIGNAL__", result.stderr)
+        self.assertTrue(result.stderr.startswith("failed\n\n__ZORN_PEAK_RSS_KIB__="))
+        self.assertNotIn("__ZORN_CHILD_SIGNAL__", result.stderr)
 
     def test_success_without_rss_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "did not report peak RSS"):

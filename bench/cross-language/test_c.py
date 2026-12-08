@@ -114,13 +114,13 @@ class NativeBenchmarkTests(unittest.TestCase):
                               f"-DAWFY_EXPECTED={expected}", f"-DAWFY_INPUT_{name.upper()}",
                               HERE / "reference.cpp", *extra, "-o", so)
                 variants[label] = ("ref", so)
-            if os.environ.get("AGENTLANG"):
+            if os.environ.get("ZORN"):
                 for cc in cls.compilers:
-                    bundle = out / f"{name}-{cc}.albundle"
-                    runner.output(os.environ["AGENTLANG"], "--json", "build", HERE / f"{name}.al", "-o", bundle,
+                    bundle = out / f"{name}-{cc}.zornbundle"
+                    runner.output(os.environ["ZORN"], "--json", "build", HERE / f"{name}.zorn", "-o", bundle,
                                   env={**os.environ, "CC": cc})
                     manifest = json.loads((bundle / "manifest.json").read_text())
-                    variants[f"agentlang ({cc})"] = ("step", bundle / manifest["binary"])
+                    variants[f"zorn ({cc})"] = ("step", bundle / manifest["binary"])
 
     def sample(self, mode, so, size):
         return json.loads(runner.output(self.host, mode, so, "--size", str(size), "--steps", "3",
@@ -180,8 +180,8 @@ class NativeBenchmarkTests(unittest.TestCase):
 
     def test_pmu_reports_each_batch_without_requiring_counter_access(self):
         labels = ["C (gcc -O2)"]
-        if os.environ.get("AGENTLANG"):
-            labels.append("agentlang (gcc)")
+        if os.environ.get("ZORN"):
+            labels.append("zorn (gcc)")
         for label in labels:
             with self.subTest(variant=label):
                 mode, so = self.variants["sieve"][label]
@@ -243,34 +243,34 @@ class NativeBenchmarkTests(unittest.TestCase):
         self.assertEqual(upstream["status"], "fail")
         self.assertIn("without reading its array", upstream["reason"])
 
-    @unittest.skipUnless(os.environ.get("AGENTLANG"), "requires AGENTLANG")
+    @unittest.skipUnless(os.environ.get("ZORN"), "requires ZORN")
     def test_audit_rejects_cell_rebuilt_with_missing_poll(self):
-        _, cell = self.variants["sieve"]["agentlang (gcc)"]
+        _, cell = self.variants["sieve"]["zorn (gcc)"]
         bundle = cell.parent
         out = Path(self.directory.name)
-        original = audit.safety_check("sieve", "agentlang (gcc)", cell,
+        original = audit.safety_check("sieve", "zorn (gcc)", cell,
                                       audit.nm_symbols(cell), out / "checked-sieve")
         self.assertEqual(original["status"], "pass", original)
         scratch = out / "changed-cell"
         scratch.mkdir()
         generated = (bundle / "generated.c").read_text()
-        changed = generated.replace("al_safepoint(ctx, 0u);", "", 1)
+        changed = generated.replace("zorn_safepoint(ctx, 0u);", "", 1)
         self.assertNotEqual(changed, generated)
         (scratch / "generated.c").write_text(changed)
-        shutil.copy(bundle / "agentlang_rt.h", scratch)
+        shutil.copy(bundle / "zorn_rt.h", scratch)
         compiled = scratch / "generated.so"
         audit.capture("gcc", *runner.steady.SHIPPED_FLAGS, "-fstack-usage", "-I.",
                       "generated.c", "-o", compiled, cwd=scratch)
         artifact = bundle / "changed.so"
         shutil.copy(compiled, artifact)
-        changed_result = audit.safety_check("sieve", "agentlang (gcc)", artifact,
+        changed_result = audit.safety_check("sieve", "zorn (gcc)", artifact,
                                             audit.nm_symbols(artifact), out / "replay-sieve")
         self.assertEqual(changed_result["status"], "fail", changed_result)
         self.assertFalse(changed_result["matches_checked_rebuild"])
 
 
-@unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG"),
-                     "requires AWFY_CHECKOUT and AGENTLANG")
+@unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("ZORN"),
+                     "requires AWFY_CHECKOUT and ZORN")
 class RunnerReportTests(unittest.TestCase):
     def test_report_contains_same_compiler_ratios(self):
         compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
@@ -291,7 +291,7 @@ class RunnerReportTests(unittest.TestCase):
         sizes = {name: (size, expected, 1, 1, 1, 1)
                  for name, (size, expected, *_) in runner.CASES.items()}
         affinity = os.sched_getaffinity(0)
-        args = ["run.py", os.environ["AWFY_CHECKOUT"], "--agentlang", os.environ["AGENTLANG"], "--pmu",
+        args = ["run.py", os.environ["AWFY_CHECKOUT"], "--zorn", os.environ["ZORN"], "--pmu",
                 "--rounds", str(rounds), "--java-warmup", "2", "--java-samples", "2",
                 "--script-warmup", "2", "--script-samples", "2",
                 "--dynamic-warmup", "1", "--dynamic-samples", "1"]
@@ -347,9 +347,9 @@ class RunnerReportTests(unittest.TestCase):
                     self.assertEqual(len(workload["java"][variant]["runs"]), rounds)
             for cc in compilers:
                 for level in (2, 3):
-                    key = f"agentlang ({cc}) / C ({cc} -O{level})"
-                    self.assertAlmostEqual(workload["agentlang_c_ratio"][key],
-                                           workload["median_ns"][f"agentlang ({cc})"] /
+                    key = f"zorn ({cc}) / C ({cc} -O{level})"
+                    self.assertAlmostEqual(workload["zorn_c_ratio"][key],
+                                           workload["median_ns"][f"zorn ({cc})"] /
                                            workload["median_ns"][f"C ({cc} -O{level})"])
 
     def test_sweep_rejects_mismatches_before_and_after_measurement(self):

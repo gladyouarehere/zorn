@@ -3,14 +3,14 @@
   "cell": "marker",
   "type": "MarkState",
   "seed": {
-    "source": "seed.al",
+    "source": "seed.zorn",
     "marker": 41,
     "step_size": 1,
     "layout": ["marker", "step_size"],
     "grants": []
   },
   "repair": {
-    "source": "repair.al",
+    "source": "repair.zorn",
     "base": "root",
     "old_layout": {"marker": "i64", "step_size": "i64"},
     "marker": 42,
@@ -18,7 +18,7 @@
     "grants": []
   },
   "capability": {
-    "source": "log.al",
+    "source": "log.zorn",
     "base": "repair",
     "cap": "log",
     "added_caps": ["log"],

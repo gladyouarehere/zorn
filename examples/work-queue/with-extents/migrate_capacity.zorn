@@ -1,0 +1,12 @@
+patch work_queue base #8ec52e8f245c6176b9a9e84460301a86028fcf9c5d995d3242cfb0db8bed9987 {
+    /// Changes the capacity: copies the queued jobs oldest first to slots 0.., so a ring that had
+    /// wrapped around stays in FIFO order. `old.items.len` is the old capacity, `[0; _]` takes
+    /// the new one; the free slots hold 0 and `head` restarts at 0.
+    migrate QueueState#8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9 -> QueueState (old) {
+        let mut next: QueueState = QueueState { items: [0; _], head: 0usize, ..old };
+        for i in 0usize..old.len {
+            next.items[i] = old.items[(old.head + i) % old.items.len];
+        }
+        return next;
+    }
+}

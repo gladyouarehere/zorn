@@ -5,7 +5,7 @@
 // an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND.
 // Modified: ported to Rust from the pinned AWFY Java sources.
 //
-// Index-based port, following bench/cross-language/havlak.al: basic blocks
+// Index-based port, following bench/cross-language/havlak.zorn: basic blocks
 // live in the CFG's Vec and are referenced by index, loops live in the LSG's
 // Vec, and union-find nodes and identity-dictionary entries live in per-finder
 // Vecs linked by index. Every findLoops call builds a fresh HavlakLoopFinder
@@ -856,7 +856,7 @@ fn run() -> Result<String, String> {
         let before = Counters::read();
         let start = Instant::now();
         // The app is dropped inside the timed region, as a local of AWFY's
-        // innerBenchmarkLoop is, and as the agentlang step destroys its app.
+        // innerBenchmarkLoop is, and as the zorn step destroys its app.
         let (loops, nodes) = {
             let mut app = LoopTesterApp::new();
             black_box(app.main(black_box(inner), 50, 10, 10, 5))

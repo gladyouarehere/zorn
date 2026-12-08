@@ -22,7 +22,7 @@ ROOT = HERE.parents[1]
 # The collision counts that every AWFY implementation verifies after 200 frames.
 ORACLES = {2: 42, 10: 390, 100: 4305, 200: 8655, 250: 10830, 500: 14484, 1000: 14484}
 PRIVATE_ENTRY = " private:\n  static size_t benchmark(int32_t numAircrafts) {"
-RSS_MARKER = "__AL_PEAK_RSS_KIB__="
+RSS_MARKER = "__ZORN_PEAK_RSS_KIB__="
 
 
 def prepare_upstream(out, upstream):
@@ -59,7 +59,7 @@ def python_sample(upstream, warmup, samples, aircraft):
 
 
 def build_cell(out, cli, source):
-    """Build bench_host and an agentlang bundle; return the host and the cell's manifest."""
+    """Build bench_host and a Zorn bundle; return the host and the cell's manifest."""
     steady = common.steady
     host = out / "bench_host"
     if not host.exists():
@@ -68,7 +68,7 @@ def build_cell(out, cli, source):
         common.output("gcc", *steady.HOST_FLAGS, "-I", ROOT / "runtime/include", "-I", ROOT / "bench/ref",
                       ROOT / "bench/harness/bench_host.c", *sources, *providers, "-o", host,
                       "-pthread", "-ldl", "-lm")
-    bundle = out / (source.stem + ".albundle")
+    bundle = out / (source.stem + ".zornbundle")
     common.output(cli, "--json", "build", source, "-o", bundle, env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     manifest["path"] = bundle / manifest["binary"]
@@ -77,7 +77,7 @@ def build_cell(out, cli, source):
 
 def build(out, upstream, cli, warmup, samples):
     cpp = prepare_upstream(out, upstream)
-    host, manifest = build_cell(out, cli, HERE / "cd.al")
+    host, manifest = build_cell(out, cli, HERE / "cd.zorn")
     launcher = out / "measure"
     common.output("gcc", *common.steady.HOST_FLAGS, HERE / "richards_measure.c", "-o", launcher)
     rust = out / "libcd.a"
@@ -99,7 +99,7 @@ def build(out, upstream, cli, warmup, samples):
     def commands(aircraft):
         size = str(aircraft)
         return {
-            "agentlang (arena)": [host, "step", manifest["path"], *native, "--size", size],
+            "zorn (arena)": [host, "step", manifest["path"], *native, "--size", size],
             "C++ (upstream)": [host, "ref", cpp_so, *native, "--size", size],
             "Rust": [host, "ref", rust_so, *native, "--size", size],
             "Go": [go, *managed, size],
@@ -134,7 +134,7 @@ def sample(command, launcher, expected, samples):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path, help="pinned Are We Fast Yet? checkout")
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--aircraft", type=int, choices=sorted(ORACLES), action="append",
                         help="aircraft count with an AWFY oracle; repeat for several (default: 100 and 250)")
@@ -161,7 +161,7 @@ def main():
     versions.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                      for name in ("java", "javac")})
     versions["python"] = platform.python_implementation() + " " + platform.python_version()
-    names = ("cd.al", "cd.rs", "cd.go", "cd.js", "cd_ref.cpp", "CDJava.java", "cd_bench.py", "reference.cpp",
+    names = ("cd.zorn", "cd.rs", "cd.go", "cd.js", "cd_ref.cpp", "CDJava.java", "cd_bench.py", "reference.cpp",
              "richards_measure.c", "run.py", "storage_bench.py")
     files = [HERE / name for name in names] + [ROOT / name for name in ("bench/harness/bench_host.c", "bench/docker/Dockerfile")]
     report = {"upstream": common.UPSTREAM, "project_revision": common.output("git", "-C", ROOT, "rev-parse", "HEAD"),
@@ -172,8 +172,8 @@ def main():
               "flags": {"cpp": common.CPP_FLAGS, "rust": common.RUST_FLAGS, "host": common.steady.HOST_FLAGS},
               "tools": versions, "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
     os.sched_setaffinity(0, {args.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-cd-") as temporary:
-        commands, launcher, report["bundle"] = build(Path(temporary), upstream, args.agentlang.resolve(),
+    with tempfile.TemporaryDirectory(prefix="zorn-cd-") as temporary:
+        commands, launcher, report["bundle"] = build(Path(temporary), upstream, args.zorn.resolve(),
                                                        args.warmup, args.samples)
         report["conditions_before"] = common.conditions(args.cpu)
         # The host-wide 1, 5 and 15 minute load averages show contention from other processes.

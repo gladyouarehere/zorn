@@ -1,16 +1,16 @@
 """A source-only fixed-array resize under the two real UIDs (DESIGN.md §§8.5.1, 10.3).
 
-The operator bootstraps the frozen v0.3 work queue (`tests/projects/work_queue/expected.al`,
+The operator bootstraps the frozen v0.3 work queue (`tests/projects/work_queue/expected.zorn`,
 which spells the capacity five times). The agent keeps its own copy of the single-extent
 project (`examples/work-queue/with-extents`) in a workspace only it can read. Every change starts
-from one saved managed `source` reply, goes through offline `agentlang diff` and sends only the
+from one saved managed `source` reply, goes through offline `zorn diff` and sends only the
 patch text with the saved `(commit_id, ir_hash)` pair:
 
 1. adopt the four-slot v0.4 spelling at the same layout (no migration, same state type hash);
 2. wrap a nonempty queue of distinct jobs with the live queue operations, then restore the
    project's step, so the live program is the four-slot project again;
 3. resize 4 -> 8 by editing exactly the declaration `items: [i64; 4]` and supplying the
-   project's `migrate_capacity.al`, after a stale pair and a trapping migration are refused.
+   project's `migrate_capacity.zorn`, after a stale pair and a trapping migration are refused.
 
 Expected states, FIFO orders and identities come from the independent resize oracle
 (`tests/projects/work_queue/extents/expectations.json`), never from a run. The operator-only
@@ -30,7 +30,7 @@ from recovery import rows, wait_for
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT = ROOT / 'examples/work-queue/with-extents'
-FROZEN = ROOT / 'tests/projects/work_queue/expected.al'
+FROZEN = ROOT / 'tests/projects/work_queue/expected.zorn'
 EXTENTS = ROOT / 'tests/projects/work_queue/extents'
 EXPECT = json.loads((EXTENTS / 'expectations.json').read_text())
 FOUR, EIGHT, EDIT = EXPECT['four'], EXPECT['eight'], EXPECT['capacity_edit']
@@ -96,12 +96,12 @@ def published_commit_id(head, base_commit):
 def prepare(g):
     """The operator selects the frozen v0.3 seed; the agent's kit gets a read-only project copy."""
     demo = g.demo
-    seed = Path(demo.op_dir, 'work_queue_v03.al')
+    seed = Path(demo.op_dir, 'work_queue_v03.zorn')
     shutil.copyfile(FROZEN, seed)
     os.chown(seed, *demo.operator)
     os.chmod(seed, 0o400)
     kit = Path(demo.kit, KIT_DIR)
-    for name in ['queue.alproj', *json.loads((PROJECT / 'queue.alproj').read_text())['sources'], MIGRATION]:
+    for name in ['queue.zornproj', *json.loads((PROJECT / 'queue.zornproj').read_text())['sources'], MIGRATION]:
         target = kit / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PROJECT / name, target)
@@ -177,10 +177,10 @@ def run(g):
            for role in ('operator', 'agent')]
     check(f'operator uid {ids[0]} and agent uid {ids[1]} are distinct and unprivileged',
           ids == [g.demo.operator[0], g.demo.agent[0]] and ids[0] != ids[1] and 0 not in ids)
-    hosts = [pid for pid, (comm, _) in descendants(g.daemon['pid']).items() if comm == 'agentlang-host']
+    hosts = [pid for pid, (comm, _) in descendants(g.daemon['pid']).items() if comm == 'zorn-host']
     check(f'work queue runs on the selected host {g.demo.args.host}', len(hosts) == 1
-          and Path(f'/proc/{hosts[0]}/exe').samefile(Path(g.bin, 'agentlang-host'))
-          and Path(g.bin, 'agentlang-host').read_bytes() == Path(g.demo.args.host).read_bytes())
+          and Path(f'/proc/{hosts[0]}/exe').samefile(Path(g.bin, 'zorn-host'))
+          and Path(g.bin, 'zorn-host').read_bytes() == Path(g.demo.args.host).read_bytes())
     check('frozen v0.3 seed is the bootstrap root at the four-slot layout without grants',
           g.agent('inspect')['result']['cell'] == CELL and head[1] == SEED_HASH and head[2] == []
           and head[3] == FOUR['state_type_hash'] and state() == oracle_steps('four slots fill, refuse and wrap')[1]['state'])
@@ -189,17 +189,17 @@ def run(g):
     ws = Path(g.home, WS)
     probe = 'import json,os,sys; print(json.dumps([os.access(p, os.R_OK) for p in sys.argv[1:]]))'
     rc, seen, _ = agent.run(['/usr/bin/python3', '-I', '-c', probe, g.seed])
-    reader = g.process('operator', ['/usr/bin/python3', '-I', '-c', probe, str(ws / 'queue.alproj'), str(ws / MIGRATION)])
+    reader = g.process('operator', ['/usr/bin/python3', '-I', '-c', probe, str(ws / 'queue.zornproj'), str(ws / MIGRATION)])
     check('agent workspace is agent-private; the operator seed is not readable by the agent',
           ws.stat().st_uid == g.demo.agent[0] and ws.stat().st_mode & 0o7777 == 0o700
           and rc == 0 and json.loads(seen) == [False] and g.result(reader, None, 0) == [False, False])
 
     # --- 1. same-layout adoption of the v0.4 spelling ------------------------------------------
-    s0 = saved_source('frozen.al')
+    s0 = saved_source('frozen.zorn')
     check('managed source is the frozen v0.3 program with its live pair',
           s0['text'] == FROZEN.read_text() and (s0['commit_id'], s0['ir_hash']) == head[:2])
-    for label, text in [('project manifest', (PROJECT / 'queue.alproj').read_text()),
-                        ('workspace project path', str(ws / 'queue.alproj')),
+    for label, text in [('project manifest', (PROJECT / 'queue.zornproj').read_text()),
+                        ('workspace project path', str(ws / 'queue.zornproj')),
                         ('relative migration path', WS + '/' + MIGRATION)]:
         before, ledger = g.facts(), journals()
         checked = g.agent('verify', request(s0, text, nonce=False), rc=1)
@@ -209,7 +209,7 @@ def run(g):
               checked['ok'] is False and reply['ok'] is False and checked['diagnostics']
               and [d['code'] for d in reply['diagnostics']][:1] == [checked['diagnostics'][0]['code']]
               and g.facts() == before and journals() == ledger and unknown(params))
-    adopt = agent.diff('frozen.al', WS + '/queue.alproj')
+    adopt = agent.diff('frozen.zorn', WS + '/queue.zornproj')
     check('offline diff adopts the four-slot spelling at the oracle hash without a migration',
           adopt['base_ir_hash'] == SEED_HASH and adopt['ir_hash'] == FOUR['ir_hash'] and adopt['migration'] is None
           and adopt['reordered'] is False and not LOCAL_AUTHORITY & adopt.keys())
@@ -217,8 +217,8 @@ def run(g):
     check('verify of the adoption matches the offline candidate and adds no capability',
           verified['ir_hash'] == FOUR['ir_hash'] and verified['added_caps'] == [] and g.facts() == head)
     _, adopted = commit('same-layout adoption', s0, adopt['text'], FOUR['ir_hash'], head[3])
-    s1 = saved_source('adopted.al')
-    rc, packed, _ = agent.run([agent.env['AL'], 'pack', WS + '/queue.alproj'])
+    s1 = saved_source('adopted.zorn')
+    rc, packed, _ = agent.run([agent.env['ZORN'], 'pack', WS + '/queue.zornproj'])
     four_text = (EXTENTS / FOUR['program']).read_text()
     check('live source is the packed four-slot project and keeps `.len` and `[0; _]`',
           rc == 0 and s1['text'] == packed == four_text and (s1['commit_id'], s1['ir_hash']) == adopted[:2]
@@ -227,16 +227,16 @@ def run(g):
           and state() == oracle_steps('four slots fill, refuse and wrap')[1]['state'])
 
     # --- 2. a nonempty wrapped queue of distinct jobs, then the project's own step again -------
-    agent.edit(WS + '/cell.al', STEP_SEED, wrap_step())
-    fill = agent.diff('adopted.al', WS + '/queue.alproj')
+    agent.edit(WS + '/cell.zorn', STEP_SEED, wrap_step())
+    fill = agent.diff('adopted.zorn', WS + '/queue.zornproj')
     check('offline diff of the wrapping step changes only the step',
           fill['changed'] == ['work_queue.step'] and fill['base_ir_hash'] == FOUR['ir_hash'] and fill['migration'] is None)
     _, filling = commit('wrapping step', s1, fill['text'], fill['ir_hash'], FOUR['state_type_hash'])
     wrapped = oracle_state('four slots fill, refuse and wrap')
     wait_state('wrapping step is live', lambda v: v['rejected'] == wrapped['state']['rejected'])
-    s2 = saved_source('filling.al')
-    agent.edit(WS + '/cell.al', wrap_step(), STEP_SEED)
-    unfill = agent.diff('filling.al', WS + '/queue.alproj')
+    s2 = saved_source('filling.zorn')
+    agent.edit(WS + '/cell.zorn', wrap_step(), STEP_SEED)
+    unfill = agent.diff('filling.zorn', WS + '/queue.zornproj')
     check('restoring the step returns to the four-slot program',
           unfill['ir_hash'] == FOUR['ir_hash'] and unfill['changed'] == ['work_queue.step'])
     _, base = commit('restored step', s2, unfill['text'], FOUR['ir_hash'], FOUR['state_type_hash'])
@@ -244,14 +244,14 @@ def run(g):
 
     # --- 3. the one-literal resize --------------------------------------------------------------
     agent.edit(WS + '/' + EDIT['member'], EDIT['old'] + '\n', EDIT['new'] + '\n')
-    rc, packed, _ = agent.run([agent.env['AL'], 'pack', WS + '/queue.alproj'])
+    rc, packed, _ = agent.run([agent.env['ZORN'], 'pack', WS + '/queue.zornproj'])
     check('the edited workspace differs from the four-slot project in exactly the declaration',
           rc == 0 and packed == (EXTENTS / EIGHT['program']).read_text()
           and packed == four_text.replace(EDIT['old'].strip(), EDIT['new'].strip()))
-    rc, out, _ = agent.run([agent.env['AL'], '--json', 'diff', 'adopted.al', WS + '/queue.alproj'])
+    rc, out, _ = agent.run([agent.env['ZORN'], '--json', 'diff', 'adopted.zorn', WS + '/queue.zornproj'])
     check('offline diff refuses the resize without a migration',
           rc != 0 and json.loads(out)['error']['code'] == 'E_MIGRATE_UNDERIVABLE')
-    resize = agent.diff('adopted.al', WS + '/queue.alproj', '--migrate', WS + '/' + MIGRATION)
+    resize = agent.diff('adopted.zorn', WS + '/queue.zornproj', '--migrate', WS + '/' + MIGRATION)
     pin = EXPECT['patch']
     check('offline diff with the project migration is the oracle patch at the exact four-slot base',
           resize['base_ir_hash'] == FOUR['ir_hash'] and resize['ir_hash'] == EIGHT['ir_hash']
@@ -271,9 +271,9 @@ def run(g):
           g.facts() == before and state() == held and journals() == ledger and unknown(stale))
 
     # A migration that traps on the wrapped ring rolls back to the four-slot generation.
-    s3 = saved_source('base.al')
-    agent.write('trap.al', TRAPPING.format(ir=s3['ir_hash'], layout=FOUR['state_type_hash']))
-    bad = agent.diff('base.al', WS + '/queue.alproj', '--migrate', 'trap.al')
+    s3 = saved_source('base.zorn')
+    agent.write('trap.zorn', TRAPPING.format(ir=s3['ir_hash'], layout=FOUR['state_type_hash']))
+    bad = agent.diff('base.zorn', WS + '/queue.zornproj', '--migrate', 'trap.zorn')
     check('offline diff accepts the trapping migration (the trap depends on live state)',
           bad['ir_hash'] == EIGHT['ir_hash'] and bad['base_ir_hash'] == s3['ir_hash'] == FOUR['ir_hash'])
     params = request(s3, bad['text'])
@@ -289,9 +289,9 @@ def run(g):
           and all(json.loads(r)['type'] != 'commit' for r in added[len(ledger[1]):].splitlines()))
 
     # The edit is derived again from one fresh reply; an old edit is never renewed with it.
-    s4 = saved_source('base.al')
+    s4 = saved_source('base.zorn')
     check('the failed migration did not move the head', (s4['commit_id'], s4['ir_hash']) == before[:2])
-    again = agent.diff('base.al', WS + '/queue.alproj', '--migrate', WS + '/' + MIGRATION)
+    again = agent.diff('base.zorn', WS + '/queue.zornproj', '--migrate', WS + '/' + MIGRATION)
     check('the resize derived from the fresh reply is the same ordinary patch',
           again['text'] == resize['text'] and again['base_ir_hash'] == s4['ir_hash'])
     verified = g.agent('verify', request(s4, again['text'], nonce=False))['result']

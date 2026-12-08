@@ -5,7 +5,7 @@ here=$(cd "$(dirname "$0")" && pwd) || exit 1
 corpus=$here/../../conformance
 : "${E2E_LIB:=$here/../lib}"
 . "$E2E_LIB/common.sh"
-export AGENTLANG
+export ZORN
 
 python3 -B -m unittest discover -s "$here" -p test_check.py || exit 1
 
@@ -20,20 +20,20 @@ run_case() (
         fi
         e2e_start "$fixture" "$@"
     else
-        e2e_start "$fixture/base.al" "$@"
-        e2e_template "$fixture/patch.al" "$E2E_TMP/patch.al" "$E2E_ID"
+        e2e_start "$fixture/base.zorn" "$@"
+        e2e_template "$fixture/patch.zorn" "$E2E_TMP/patch.zorn" "$E2E_ID"
     fi
     python3 "$here/check.py" "$fixture" "$E2E_ID" || exit 1
     e2e_stop "$E2E_ID"
     e2e_assert_clean
 )
 if [ "$#" -eq 0 ]; then
-    set -- "$corpus/run/"*.al "$corpus/patch/"*/
+    set -- "$corpus/run/"*.zorn "$corpus/patch/"*/
 fi
 failed=0
 for fixture do
     case $fixture in
-        *.al) name=run/$(basename "$fixture") ;;
+        *.zorn) name=run/$(basename "$fixture") ;;
         *)
             fixture=${fixture%/}
             name=patch/$(basename "$fixture") ;;

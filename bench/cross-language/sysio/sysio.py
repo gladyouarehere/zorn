@@ -14,8 +14,8 @@ import time
 CHUNK = 65536
 PERIOD = 251
 LINE_LIMIT = 1 << 20
-# type_hash of u8, identical in every agentlang program (DESIGN.md §8.7).
-U8_TYPE_HASH = "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"
+# type_hash of u8, identical in every Zorn program (DESIGN.md §8.7).
+U8_TYPE_HASH = "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"
 
 
 def die(message):

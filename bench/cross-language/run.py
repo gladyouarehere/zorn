@@ -120,7 +120,7 @@ def script_sample(command):
         log = stderr.read().splitlines()
     if process.returncode:
         raise RuntimeError(f"JavaScript benchmark failed (exit {process.returncode}):\n" + "\n".join(log))
-    marker = "__AL_PEAK_RSS_KIB__="
+    marker = "__ZORN_PEAK_RSS_KIB__="
     if not log or not log[-1].startswith(marker):
         raise RuntimeError("JavaScript benchmark did not report peak RSS")
     sample = json.loads(first)
@@ -157,7 +157,7 @@ def java_sample(command, launcher=None):
         child_log, marker, rss = log.rpartition("\n" + go_bench.RSS_MARKER)
         if marker:
             log = child_log
-            child_log, signal_marker, signal_number = log.rpartition("\n__AL_CHILD_SIGNAL__=")
+            child_log, signal_marker, signal_number = log.rpartition("\n__ZORN_CHILD_SIGNAL__=")
             if signal_marker and signal_number.isdecimal() and process.returncode == 128 + int(signal_number):
                 process.returncode = -int(signal_number)
                 log = child_log
@@ -279,9 +279,9 @@ def build_artifacts(out, upstream, cli, compilers, java, sweep_mode, workloads=N
         native = binaries[name] = {}
         artifacts[name] = {}
         for cc in compilers:
-            label = f"agentlang ({cc})"
-            bundle = out / f"{name}-{cc}.albundle"
-            source = HERE / (name + ".al")
+            label = f"zorn ({cc})"
+            bundle = out / f"{name}-{cc}.zornbundle"
+            source = HERE / (name + ".zorn")
             if fixture:
                 directory = out / f"{name}-{cc}-fixture"
                 meta = steady.emit_fixture(fixture, source, directory)
@@ -440,9 +440,9 @@ def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
         "order": orders,
         "ns_per_invocation": samples,
         "median_ns": medians,
-        "agentlang_c_ratio": {
-            f"agentlang ({cc}) / C ({cc} -O{level})":
-                medians[f"agentlang ({cc})"] / medians[f"C ({cc} -O{level})"]
+        "zorn_c_ratio": {
+            f"zorn ({cc}) / C ({cc} -O{level})":
+                medians[f"zorn ({cc})"] / medians[f"C ({cc} -O{level})"]
                 if medians[f"C ({cc} -O{level})"] else None
             for cc in compilers for level in (2, 3)
         },
@@ -516,7 +516,7 @@ def run():
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("upstream", type=Path, help="local Are We Fast Yet? checkout")
-    p.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    p.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     p.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     p.add_argument("--sweep", action="store_true", help="measure multiple verified sizes for each workload")
     p.add_argument("--pmu", action="store_true", help="collect Linux hardware counters for native step/ref batches")
@@ -537,7 +537,7 @@ def run():
         p.error("Node.js and the TypeScript compiler are required")
     if args.sweep and not all(java.values()):
         p.error("--sweep requires both java and javac")
-    languages = [f"agentlang ({cc})" for cc in compilers] + [
+    languages = [f"zorn ({cc})" for cc in compilers] + [
         f"C ({cc} -O{level})" for cc in compilers for level in (2, 3)
     ]
     if not args.sweep:
@@ -617,7 +617,7 @@ def run():
         "flags": flags,
         "python": platform.python_implementation() + " " + platform.python_version(),
         "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                   if f.suffix in (".c", ".rs", ".zig", ".al", ".cpp", ".go", ".py", ".java", ".cts", ".lua", ".rb")},
+                   if f.suffix in (".c", ".rs", ".zig", ".zorn", ".cpp", ".go", ".py", ".java", ".cts", ".lua", ".rb")},
         "java": {"available": all(java.values()), "missing": [name for name, path in java.items() if not path],
                  "warmup_max_iterations": args.java_warmup, "warm_invocations": args.java_samples},
         "scripts": {"available": [tool for tool in ("node", "bun", "deno") if scripts[tool]],
@@ -635,11 +635,11 @@ def run():
     if args.sweep:
         caches = sweep.data_caches(args.cpu)
         data["sweep"] = {"schema_version": 1, "cpu_caches": caches}
-    with tempfile.TemporaryDirectory(prefix="al-awfy-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="zorn-awfy-") as tmp:
         os.sched_setaffinity(0, {args.cpu})
         out = Path(tmp)
         host, binaries, classes, go, data["bundles"], data["go"] = build_artifacts(
-            out, upstream, args.agentlang.resolve(), compilers, java, args.sweep, args.workload)
+            out, upstream, args.zorn.resolve(), compilers, java, args.sweep, args.workload)
         output(scripts["tsc"], *TYPESCRIPT_FLAGS, "--outDir", out, HERE / "CrossLanguageScript.cts")
         lua_clock = dynamic_bench.build_lua_clock(out) if dynamic.get("lua") else None
         data["tools"]["go"] = data["go"]["version"]

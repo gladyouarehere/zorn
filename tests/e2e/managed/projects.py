@@ -1,9 +1,9 @@
 """Source-only project editing and capability approval under the two real UIDs (DESIGN.md §10.1).
 
 The operator packs the work-queue project and bootstraps the service from the ordinary canonical
-`.al`. The agent keeps its own copy of the members in a workspace only it can read. For every
+`.zorn`. The agent keeps its own copy of the members in a workspace only it can read. For every
 change it saves one managed `source` reply, edits a member, derives the patch offline with
-`agentlang diff` and sends only that patch text with the saved `(commit_id, ir_hash)` pair.
+`zorn diff` and sends only that patch text with the saved `(commit_id, ir_hash)` pair.
 """
 import hashlib
 import json
@@ -18,8 +18,8 @@ from launcher import descendants
 
 CELL = 'work_queue'
 EXAMPLE = Path(__file__).resolve().parents[3] / 'examples/work-queue'
-ORACLE = Path(__file__).resolve().parents[3] / 'tests/projects/work_queue/expected.al'
-SEED_HASH = '6cfe4fec4a84afce6caadc1655f927b5a3cf3116ec55c66295df21792f7f94b1'
+ORACLE = Path(__file__).resolve().parents[3] / 'tests/projects/work_queue/expected.zorn'
+SEED_HASH = '2e5dc5bfcd2a632ecd557808061b7ce5096e2482fc119b790ada565a691ce2c6'
 
 STEP_SEED = 'fn work_queue.step(inout _s: QueueState, _dt: f64) -> void {}\n'
 # Ordinary edit: the step queues job 101 whenever the queue is empty (the seed's step does nothing).
@@ -30,12 +30,12 @@ STEP_FILL = '''fn work_queue.step(inout s: QueueState, _dt: f64) -> void {
 }
 '''
 # Declared capability: the step queues job 202 while fewer than two jobs wait and logs it.
-STEP_LOG = '''extern "C" fn al_log_i64(v: i64) caps [log] -> void;
+STEP_LOG = '''extern "C" fn zorn_log_i64(v: i64) caps [log] -> void;
 
 fn work_queue.step(inout s: QueueState, _dt: f64) caps [log] -> void {
     if s.len < 2usize {
         if queue_push(inout s, 202) {
-            al_log_i64(202);
+            zorn_log_i64(202);
         }
     }
 }
@@ -55,8 +55,8 @@ LOCAL_AUTHORITY = {'grant', 'granted', 'commit_id', 'proposal_id', 'receipt', 'n
 
 
 def members():
-    manifest = json.loads((EXAMPLE / 'queue.alproj').read_text())
-    return ['queue.alproj', *manifest['sources']]
+    manifest = json.loads((EXAMPLE / 'queue.zornproj').read_text())
+    return ['queue.zornproj', *manifest['sources']]
 
 
 def copy_project(dest, uid, gid, dir_mode, file_mode):
@@ -76,16 +76,16 @@ def copy_project(dest, uid, gid, dir_mode, file_mode):
 
 
 def prepare(g):
-    """The operator packs the project it reviewed and bootstraps from the canonical `.al`."""
+    """The operator packs the project it reviewed and bootstraps from the canonical `.zorn`."""
     demo = g.demo
     project = Path(demo.op_dir, 'work-queue')
     copy_project(project, *demo.operator, 0o700, 0o400)
     # The agent's kit receives a read-only copy of the members, never an operator path.
     copy_project(Path(demo.kit, 'work-queue'), *demo.operator, 0o755, 0o444)
-    packed = g.result(g.process('operator', [demo.bin + '/agentlang', '--json', 'pack', 'work-queue/queue.alproj']),
+    packed = g.result(g.process('operator', [demo.bin + '/zorn', '--json', 'pack', 'work-queue/queue.zornproj']),
                       None, 0)['result']
-    seed = Path(demo.op_dir, 'work_queue.al')
-    shell = g.process('operator', ['/bin/sh', '-c', 'umask 077 && exec "$AL" pack work-queue/queue.alproj > work_queue.al'])
+    seed = Path(demo.op_dir, 'work_queue.zorn')
+    shell = g.process('operator', ['/bin/sh', '-c', 'umask 077 && exec "$ZORN" pack work-queue/queue.zornproj > work_queue.zorn'])
     g.communicate(shell)
     oracle = ORACLE.read_text()
     g.check('operator packs the project into the independent single-file oracle',
@@ -124,7 +124,7 @@ class Agent:
         self.write(name, text.replace(old, new))
 
     def diff(self, base, edited, *extra):
-        rc, out, err = self.run([self.env['AL'], '--json', 'diff', base, edited, *extra])
+        rc, out, err = self.run([self.env['ZORN'], '--json', 'diff', base, edited, *extra])
         reply = json.loads(out)
         if rc or not reply.get('ok'):
             raise RuntimeError(f'offline diff failed ({rc}): {out[:2000]} {err[:500]}')
@@ -132,7 +132,7 @@ class Agent:
 
 
 def proposal_id(params):
-    body = dict(params, agentlang='proposal/v1', cell=CELL)
+    body = dict(params, zorn='proposal/v1', cell=CELL)
     data = json.dumps(body, separators=(',', ':'), sort_keys=True, ensure_ascii=False).encode()
     return hashlib.sha256(data).hexdigest()
 
@@ -155,7 +155,7 @@ def run(g):
     def saved_source():
         """One managed `source` reply: its text is the diff base and its pair is the patch base."""
         reply = g.agent('source')['result']
-        agent.write('base.al', reply['text'])
+        agent.write('base.zorn', reply['text'])
         return reply
 
     def request(saved, text, nonce=True):
@@ -179,17 +179,17 @@ def run(g):
     head = g.facts()
     g.check('project seed is the bootstrap root without grants',
             g.agent('inspect')['result']['cell'] == CELL and head[1] == SEED_HASH and head[2] == [])
-    hosts = [pid for pid, (comm, _) in descendants(g.daemon['pid']).items() if comm == 'agentlang-host']
+    hosts = [pid for pid, (comm, _) in descendants(g.daemon['pid']).items() if comm == 'zorn-host']
     g.check('work queue runs on the selected native host', len(hosts) == 1
-            and Path(f'/proc/{hosts[0]}/exe').samefile(Path(g.bin, 'agentlang-host')))
+            and Path(f'/proc/{hosts[0]}/exe').samefile(Path(g.bin, 'zorn-host')))
 
     # The workspace belongs to the agent; the operator's project and seed stay private.
     agent.sh('cp -R "$KIT/work-queue" ws && chmod -R u+w ws && chmod 700 ws')
     ws = Path(g.home, 'ws')
     probe = 'import json,os,sys; print(json.dumps([os.getuid(), *[os.access(p, os.R_OK) for p in sys.argv[1:]]]))'
     rc, seen_by_agent, _ = agent.run(['/usr/bin/python3', '-I', '-c', probe, g.seed,
-                                      os.path.join(g.op_dir, 'work-queue/queue.alproj')])
-    reader = g.process('operator', ['/usr/bin/python3', '-I', '-c', probe, str(ws / 'queue.alproj'), str(ws / 'cell.al')])
+                                      os.path.join(g.op_dir, 'work-queue/queue.zornproj')])
+    reader = g.process('operator', ['/usr/bin/python3', '-I', '-c', probe, str(ws / 'queue.zornproj'), str(ws / 'cell.zorn')])
     g.check('agent workspace is agent-private; operator project and seed are not readable by the agent',
             ws.stat().st_uid == g.demo.agent[0] and ws.stat().st_mode & 0o7777 == 0o700
             and rc == 0 and json.loads(seen_by_agent) == [g.demo.agent[0], False, False]
@@ -200,18 +200,18 @@ def run(g):
             s1['text'] == ORACLE.read_text() and (s1['commit_id'], s1['ir_hash']) == head[:2])
 
     # A manifest or a path is not patch text: the service never reads the agent's files.
-    for label, text in [('manifest text', (EXAMPLE / 'queue.alproj').read_text()),
-                        ('relative project path', 'ws/queue.alproj'),
-                        ('absolute project path', str(ws / 'queue.alproj'))]:
+    for label, text in [('manifest text', (EXAMPLE / 'queue.zornproj').read_text()),
+                        ('relative project path', 'ws/queue.zornproj'),
+                        ('absolute project path', str(ws / 'queue.zornproj'))]:
         checked = g.agent('verify', request(s1, text, nonce=False), rc=1)
         g.check(label + ' in place of patch text: verify reports a compiler diagnostic',
                 checked['ok'] is False and checked['diagnostics'] and g.facts() == head)
         refused(label + ' in place of patch text', request(s1, text), checked['diagnostics'][0]['code'], 1)
 
     # 1. Ordinary commit derived offline from an edited member.
-    agent.edit('ws/cell.al', STEP_SEED, STEP_FILL)
+    agent.edit('ws/cell.zorn', STEP_SEED, STEP_FILL)
     before, ledger, held = g.facts(), journals(), state()
-    fill = agent.diff('base.al', 'ws/queue.alproj')
+    fill = agent.diff('base.zorn', 'ws/queue.zornproj')
     g.check('offline diff anchors to the saved hash and changes the edited function',
             fill['base_ir_hash'] == s1['ir_hash'] and fill['changed'] == ['work_queue.step']
             and fill['text'].startswith(f'patch {CELL} base #{s1["ir_hash"]} {{\n') and fill['migration'] is None)
@@ -230,7 +230,7 @@ def run(g):
     filled = wait_state('edited step is live', lambda v: v['len'] == 1)
     g.check('edited step changes the observable queue', filled == {'items': [101, 0, 0, 0], 'head': 0, 'len': 1, 'rejected': 0})
     reopened = g.agent('source')['result']
-    rc, packed, _ = agent.run([agent.env['AL'], 'pack', 'ws/queue.alproj'])
+    rc, packed, _ = agent.run([agent.env['ZORN'], 'pack', 'ws/queue.zornproj'])
     g.check('live source is the packed edited workspace', rc == 0 and reopened['text'] == packed
             and (reopened['commit_id'], reopened['ir_hash']) == after[:2])
     g.stop_daemon()
@@ -243,15 +243,15 @@ def run(g):
 
     # 3. A stale pair whose hash is current: an intervening same-hash repair advanced the commit.
     s2 = saved_source()
-    agent.edit('ws/queue/operations.al', PUSH_OLD, PUSH_NEW)
-    positive = agent.diff('base.al', 'ws/queue.alproj')
-    agent.write('repair.al', f'''patch {CELL} base #{s2["ir_hash"]} {{
+    agent.edit('ws/queue/operations.zorn', PUSH_OLD, PUSH_NEW)
+    positive = agent.diff('base.zorn', 'ws/queue.zornproj')
+    agent.write('repair.zorn', f'''patch {CELL} base #{s2["ir_hash"]} {{
     migrate QueueState#{head[3]} -> QueueState (old) {{
         return QueueState {{ rejected: old.rejected + 1u64, ..old }};
     }}
 }}
 ''')
-    repair = agent.diff('base.al', 'base.al', '--migrate', 'repair.al')
+    repair = agent.diff('base.zorn', 'base.zorn', '--migrate', 'repair.zorn')
     g.check('offline repair keeps the program hash and carries a migration',
             repair['ir_hash'] == s2['ir_hash'] and repair['changed'] == [] and repair['migration'] is not None
             and positive['changed'] == ['queue_push'] and positive['base_ir_hash'] == s2['ir_hash'])
@@ -262,7 +262,7 @@ def run(g):
             and state() == {**filled, 'rejected': 1})
     refused('stale commit_id with the current ir_hash', request(s2, positive['text']), 'E_PATCH_STALE_BASE', 4)
     s3 = saved_source()
-    again = agent.diff('base.al', 'ws/queue.alproj')
+    again = agent.diff('base.zorn', 'ws/queue.zornproj')
     params = request(s3, again['text'])
     accepted = g.agent('submit', params)['result']
     g.check('the same edit from one fresh source reply commits', again['text'] == positive['text']
@@ -272,10 +272,10 @@ def run(g):
 
     # 4. A declared capability stays pending until the operator approves that exact proposal.
     s4 = saved_source()
-    agent.edit('ws/cell.al', STEP_FILL, STEP_LOG)
-    agent.edit('ws/cell.al', '    caps: [];\n', '    caps: [log];\n')
+    agent.edit('ws/cell.zorn', STEP_FILL, STEP_LOG)
+    agent.edit('ws/cell.zorn', '    caps: [];\n', '    caps: [log];\n')
     base, ledger, held = g.facts(), journals(), state()
-    logged = agent.diff('base.al', 'ws/queue.alproj')
+    logged = agent.diff('base.zorn', 'ws/queue.zornproj')
     g.check('offline diff of a declared capability is only a local ceiling', 'caps: [log];' in logged['text']
             and logged['base_ir_hash'] == s4['ir_hash'] and not LOCAL_AUTHORITY & logged.keys()
             and g.facts() == base and base[2] == [] and journals() == ledger and state() == held)

@@ -76,7 +76,7 @@ class GraphOracleTests(unittest.TestCase):
     def test_mismatched_order_is_rejected_even_with_matching_checksum(self):
         process = subprocess.CompletedProcess([], 0,
             stdout=json.dumps({"checksum": 3, "elapsed_ns": 1, "order": [0, 2, 1], "path": [0, 2]}),
-            stderr="__AL_PEAK_RSS_KIB__=1\n")
+            stderr="__ZORN_PEAK_RSS_KIB__=1\n")
         with mock.patch.object(graph_bench.subprocess, "run", return_value=process):
             with self.assertRaisesRegex(ValueError, "visitation order mismatch"):
                 graph_bench.sample(["fake"], "launcher", False, {"checksum": 3, "order": [0, 1, 2], "path": [0, 2]})
@@ -91,7 +91,7 @@ class GraphOracleTests(unittest.TestCase):
         def process():
             return subprocess.CompletedProcess([], 0,
                 stdout=json.dumps({"checksum": 1, "elapsed_ns": 1, "order": [0], "path": []}),
-                stderr="__GRAPH_PERF__=" + json.dumps(counts) + "\n__AL_PEAK_RSS_KIB__=1\n")
+                stderr="__GRAPH_PERF__=" + json.dumps(counts) + "\n__ZORN_PEAK_RSS_KIB__=1\n")
         with mock.patch.object(graph_bench.subprocess, "run", return_value=process()):
             result = graph_bench.sample(["fake"], "launcher", True, {"checksum": 1, "order": [0], "path": []})
         self.assertEqual(result["counters"]["cache_misses"]["scaled"], 20)
@@ -106,7 +106,7 @@ class GraphOracleTests(unittest.TestCase):
 
 
 class GraphCrossLanguageTests(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get("AGENTLANG"), "requires the shared benchmark container")
+    @unittest.skipUnless(os.environ.get("ZORN"), "requires the shared benchmark container")
     def test_all_ports_and_algorithms_at_two_sizes(self):
         command = [sys.executable, "-IB", str(HERE / "graph/graph_bench.py"),
                    "--sizes", "16", "100", "--rounds", "1"]

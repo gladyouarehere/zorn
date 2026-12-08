@@ -1,6 +1,6 @@
 /* Reuse the production guard, domain and descriptor setup of the steady host.
  * Setup and verification run outside the timer for every invocation. */
-#define main al_steady_bench_main
+#define main zorn_steady_bench_main
 #include "../harness/bench_host.c"
 #undef main
 
@@ -16,7 +16,7 @@ static void *sort_thread(void *argument)
 {
     struct sort_run *run = argument;
     bench_t *b = &run->bench;
-    al_guard_t *guard = al_guard_create(&b->ctx, 0);
+    zorn_guard_t *guard = zorn_guard_create(&b->ctx, 0);
     if (!guard) { b->error = "cannot arm guard"; return NULL; }
     if (!cell_start(b, guard)) goto done;
     for (unsigned long i = 0; i < run->warmup + b->samples; i++) {
@@ -37,7 +37,7 @@ static void *sort_thread(void *argument)
         if (i >= run->warmup) b->ns[i - run->warmup] = (double)elapsed;
     }
 done:
-    al_guard_destroy(guard);
+    zorn_guard_destroy(guard);
     return NULL;
 }
 
@@ -69,14 +69,14 @@ int main(int argc, char **argv)
     if (!dl) return fail("dlopen", "cannot load cell");
     const char *why = NULL;
     if (!load_cell(b, dl, &why)) return fail("load", why);
-    int rc = al_host_run_cell_thread(0, sort_thread, &run, NULL);
+    int rc = zorn_host_run_cell_thread(0, sort_thread, &run, NULL);
     if (rc) return fail("thread", strerror(rc));
     if (b->error) return fail(b->error, b->detail);
     printf("{\"checksum\":\"%" PRIu64 "\",\"ns_per_step\":", expected);
     print_ns(b->ns, (size_t)samples);
     puts("}");
-    al_resources_destroy(&b->resources);
-    al_domain_destroy(b->domain);
+    zorn_resources_destroy(&b->resources);
+    zorn_domain_destroy(b->domain);
     free(b->imports);
     free(b->ns);
     dlclose(dl);

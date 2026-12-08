@@ -47,7 +47,7 @@ int main(int argc, char **argv)
         perror("wait4");
         return 2;
     }
-    fprintf(stderr, "\n__AL_STARTUP_MEASURE__={\"wall_ns\":%llu,\"peak_rss_kib\":%ld}\n",
+    fprintf(stderr, "\n__ZORN_STARTUP_MEASURE__={\"wall_ns\":%llu,\"peak_rss_kib\":%ld}\n",
             (unsigned long long)(to_ns(end) - to_ns(start)), usage.ru_maxrss);
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 2;

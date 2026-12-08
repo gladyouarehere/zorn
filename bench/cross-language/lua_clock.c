@@ -4,7 +4,7 @@
 #include <lua.h>
 #include <time.h>
 
-static int al_monotonic_ns(lua_State *L)
+static int zorn_monotonic_ns(lua_State *L)
 {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
@@ -15,8 +15,8 @@ static int al_monotonic_ns(lua_State *L)
     return 1;
 }
 
-int luaopen_al_lua_clock(lua_State *L)
+int luaopen_zorn_lua_clock(lua_State *L)
 {
-    lua_pushcfunction(L, al_monotonic_ns);
+    lua_pushcfunction(L, zorn_monotonic_ns);
     return 1;
 }

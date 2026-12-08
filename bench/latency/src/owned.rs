@@ -12,7 +12,7 @@ use host::{Env, Host};
 use pipeline::{Built, Prog, ms_since};
 use serde_json::{Value, json};
 
-const TEMPLATE: &str = include_str!("../owned.al.tmpl");
+const TEMPLATE: &str = include_str!("../owned.zorn.tmpl");
 const GRANTS: &[&str] = &["clock"];
 const TIMEOUT: u64 = 300_000;
 const DEADLINE: u64 = 60_000;
@@ -41,21 +41,21 @@ impl Size {
     }
 }
 
-struct Opts { runs: usize, quick: bool, agentlang: PathBuf, host: PathBuf, helper: PathBuf }
+struct Opts { runs: usize, quick: bool, zorn: PathBuf, host: PathBuf, helper: PathBuf }
 
 fn args() -> Result<Opts, String> {
     let mut runs = 5;
     let mut quick = false;
-    let mut agentlang = std::env::var_os("AGENTLANG").map(PathBuf::from);
-    let mut host = std::env::var_os("AGENTLANG_HOST").map(PathBuf::from);
-    let mut helper = std::env::var_os("AL_OWNED_HOST").map(PathBuf::from);
+    let mut zorn = std::env::var_os("ZORN").map(PathBuf::from);
+    let mut host = std::env::var_os("ZORN_HOST").map(PathBuf::from);
+    let mut helper = std::env::var_os("ZORN_OWNED_HOST").map(PathBuf::from);
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         let mut next = || it.next().ok_or_else(|| format!("{arg} requires a value"));
         match arg.as_str() {
             "--quick" => quick = true,
             "--runs" => runs = next()?.parse().map_err(|_| "invalid --runs")?,
-            "--agentlang" => agentlang = Some(next()?.into()),
+            "--zorn" => zorn = Some(next()?.into()),
             "--host" => host = Some(next()?.into()),
             "--helper" => helper = Some(next()?.into()),
             _ => return Err(format!("unknown argument {arg}")),
@@ -66,7 +66,7 @@ fn args() -> Result<Opts, String> {
         let p = v.ok_or_else(|| format!("{flag} is required"))?;
         std::fs::canonicalize(&p).map_err(|e| format!("{}: {e}", p.display()))
     };
-    Ok(Opts { runs, quick, agentlang: path(agentlang, "--agentlang")?, host: path(host, "--host")?,
+    Ok(Opts { runs, quick, zorn: path(zorn, "--zorn")?, host: path(host, "--host")?,
         helper: path(helper, "--helper")? })
 }
 
@@ -103,7 +103,7 @@ impl Live {
         let tick = if self.alt { "s.tick + 1" } else { "1 + s.tick" };
         let trap = if trap { "assert false;" } else { "" };
         format!("fn bstate.step(inout s: S, dt: f64) caps [clock] -> void {{\n\
-            let now = al_clock_now_ns();\n\
+            let now = zorn_clock_now_ns();\n\
             if s.last_ns != 0 && now > s.last_ns {{\n\
                 let gap = now - s.last_ns; if gap > s.max_gap_ns {{ s.max_gap_ns = gap; }}\n\
             }}\n\
@@ -307,16 +307,16 @@ fn stop_on_signal(env: Env) {
 }
 
 fn main() {
-    let opts = args().unwrap_or_else(|e| { eprintln!("al-bench-owned: {e}"); std::process::exit(2) });
-    let env = Env::new(opts.agentlang.clone(), opts.host.clone(), Path::new("/tmp"))
-        .unwrap_or_else(|e| { eprintln!("al-bench-owned: {e}"); std::process::exit(1) });
+    let opts = args().unwrap_or_else(|e| { eprintln!("zorn-bench-owned: {e}"); std::process::exit(2) });
+    let env = Env::new(opts.zorn.clone(), opts.host.clone(), Path::new("/tmp"))
+        .unwrap_or_else(|e| { eprintln!("zorn-bench-owned: {e}"); std::process::exit(1) });
     stop_on_signal(env.clone());
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&env, &opts)));
     env.cleanup();
     match result {
         Ok(Ok(value)) => println!("{value}"),
-        Ok(Err(e)) => { eprintln!("al-bench-owned: {e}"); std::process::exit(1); },
-        Err(_) => { eprintln!("al-bench-owned: internal error"); std::process::exit(1); },
+        Ok(Err(e)) => { eprintln!("zorn-bench-owned: {e}"); std::process::exit(1); },
+        Err(_) => { eprintln!("zorn-bench-owned: internal error"); std::process::exit(1); },
     }
 }
 

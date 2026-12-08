@@ -77,7 +77,7 @@ future implementation. The recorded timings contain no cached trials.
 The verifier side of the contract is implemented in the compiler; native fragment reuse is
 not (see `tk-68368f`).
 
-- **Unit certificates** (`compiler/crates/al-check/src/reuse.rs`). A unit is a function body,
+- **Unit certificates** (`compiler/crates/zorn-check/src/reuse.rs`). A unit is a function body,
   the main block or one cell invariant. A check that reports nothing at all is certified with
   the unit's expression slots, the inferred types it interned, and its destruction schedule
   keyed by the preorder index of each block and statement. A certificate is reused only when
@@ -87,14 +87,14 @@ not (see `tk-68368f`).
   Any unit with a diagnostic, and every unit after a declaration change, is checked again, so
   diagnostics, spans and fixes always come from current inputs. Structure, module, capability,
   hook, migration and whole-program checks run on the complete merged program every time.
-- **Finalization** (`compiler/crates/al-ir/src/reuse.rs`). An item identical to a base item
+- **Finalization** (`compiler/crates/zorn-ir/src/reuse.rs`). An item identical to a base item
   with the same expression slots contributes its exact wire bytes from the base `ir.json`, and
   its body hash when no shared type hash changed. The frame, manifest, source and `ir_hash` are
   computed from the current program.
-- **Toolchain identity** (`compiler/crates/al-ir/build.rs`): a hash of the syntax, IR and checker
+- **Toolchain identity** (`compiler/crates/zorn-ir/build.rs`): a hash of the syntax, IR and checker
   sources, `Cargo.lock`, `rustc -vV` and the build profile.
-- **Standalone cache** (`compiler/crates/al-cli/src/reuse_store.rs`). The user's private
-  `$XDG_CACHE_HOME/agentlang/verified-bases` (`~/.cache/…` by default, `0700`, owner-checked)
+- **Standalone cache** (`compiler/crates/zorn-cli/src/reuse_store.rs`). The user's private
+  `$XDG_CACHE_HOME/zorn/verified-bases` (`~/.cache/…` by default, `0700`, owner-checked)
   holds one immutable pack per verified program: exact `ir.json`, canonical source, manifest,
   slots and certificates, published by private temporary file and hard link. Readers check
   ownership, permissions, file type, format, toolchain, every section digest and that the IR
@@ -103,18 +103,18 @@ not (see `tk-68368f`).
   host every time and use a pack only for exactly that hash; then the IR is neither fetched nor
   decoded. A freshly fetched base is verified once and recorded, and every verified candidate is
   recorded for the next operation. The managed build worker never uses the cache.
-  `AGENTLANG_CACHE=off` disables all reuse for cold qualification.
+  `ZORN_CACHE=off` disables all reuse for cold qualification.
 
 Differential qualification:
 
 ```sh
 cd compiler
-cargo test -p al-check --test reuse     # every conformance patch case and the vectors, cold vs warm
-cargo test -p al-cli --test reuse_cli   # cold and warm operations on two equivalent live hosts
-cargo test -p al-cli --lib reuse_store  # corrupt, truncated, foreign, linked and shared packs
+cargo test -p zorn-check --test reuse     # every conformance patch case and the vectors, cold vs warm
+cargo test -p zorn-cli --test reuse_cli   # cold and warm operations on two equivalent live hosts
+cargo test -p zorn-cli --lib reuse_store  # corrupt, truncated, foreign, linked and shared packs
 ```
 
-`al-check/tests/reuse.rs` compares canonical IR bytes, source, manifest, body hashes, span map,
+`zorn-check/tests/reuse.rs` compares canonical IR bytes, source, manifest, body hashes, span map,
 structured diagnostics with fixes, migration plans and checked migrations, and the elaborated
 program including destruction schedules, for: all 65 conformance patch cases (with and without
 certificates); a local body edit; a 33-caller signature edit (parameter rename, all units
@@ -122,7 +122,7 @@ revalidated) and an incompatible result type (33 inherited rejections); field la
 migration, capability escalation and grant, invariant replacement and an ill-typed invariant,
 a same-schema repair; moved definitions with a warning; a stale base; change-back to the
 original `ir_hash` with a new parent; and foreign, truncated, misplaced and uninternable
-certificates. `al-cli/tests/reuse_cli.rs` runs verification, a pre-commit invariant failure, a
+certificates. `zorn-cli/tests/reuse_cli.rs` runs verification, a pre-commit invariant failure, a
 migrating commit, a stale base and a probation rollback cold against one host and warm against
 an equivalent one, and compares results, retained state and history.
 
@@ -133,7 +133,7 @@ python3 tests/projects/incremental-proof/measure.py --cpu 7 --pairs 30 --size 50
 ```
 
 `measure.py` generates the 50,000-line scaling project (32 modules, two specializations, 4,179
-functions, 10.8 MB `ir.json`) and its edited twin, builds the `reuse_bench` example of al-check
+functions, 10.8 MB `ir.json`) and its edited twin, builds the `reuse_bench` example of zorn-check
 and checks that the merged program equals the independently composed edited project
 (`d0390ac3…`). The base is seeded as the CLI seeds a freshly fetched live program: decoded from
 its `ir.json` and verified once. Each sample is a fresh fork of that prepared process verifying

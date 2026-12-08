@@ -61,7 +61,7 @@ def main():
         }.items()},
         'cases': [],
     }
-    with tempfile.TemporaryDirectory(prefix='al-bytes-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='zorn-bytes-') as tmp:
         out = Path(tmp)
         commands, report['bundle'] = smoke.build(out)
         fixture, compressed = out / 'input', out / 'compressed'

@@ -1,7 +1,7 @@
-# `agentlang` — Agent & Swarm Instructions
+# `zorn` — Agent & Swarm Instructions
 
-`agentlang` is a statically verified, zero-GC, agent-native systems language for living software:
-- **Compiler, Verifier & CLI (`compiler/`)**: Rust Cargo workspace (`al-syntax`, `al-ir`, `al-check`, `al-codegen-c`, `al-cli`).
+`zorn` is a statically verified, zero-GC, agent-native systems language for living software:
+- **Compiler, Verifier & CLI (`compiler/`)**: Rust Cargo workspace (`zorn-syntax`, `zorn-ir`, `zorn-check`, `zorn-codegen-c`, `zorn-cli`).
 - **Target Runtime (`runtime/`)**: Pure portable C17 (`-std=c17 -Wall -Wextra -Wpedantic -Werror`) with **zero external library dependencies**.
 - **Conformance Corpus (`tests/conformance/`)**: the executable form of the language specification, shared by all compiler and runtime tickets.
 - **Research Archive (`research/`)**: Local copies of the foundational papers informing the design.
@@ -39,7 +39,7 @@ If a proposed feature violates any of the 10 Core Principles or touches an Expli
 
 1. **Zero Garbage Collection:** Never introduce a tracing GC or stop-the-world collector into generated code or `runtime/`.
 2. **Zero External Dependencies in `runtime/`:** `runtime/` must compile strictly with standard C17 + POSIX and zero third-party C libraries, with `-Wall -Wextra -Wpedantic -Werror` under gcc and clang, and with clean ASan/UBSan test runs. Under `-std=c17`, each `.c` file defines the feature-test macro it needs (`_XOPEN_SOURCE 700`) before any include.
-3. **No Undefined Behavior in Generated Code:** Generated C never applies a raw C operator to an integer — no raw arithmetic, shifts, bitwise operations, casts, or indexing; everything goes through the checked helpers of `agentlang_rt.h`, and evaluation order is fixed by lowering to temporaries. Every dynamic failure is a language **trap** (`DESIGN.md` §4.8). Correctness never depends on a hardware fault or a signal.
+3. **No Undefined Behavior in Generated Code:** Generated C never applies a raw C operator to an integer — no raw arithmetic, shifts, bitwise operations, casts, or indexing; everything goes through the checked helpers of `zorn_rt.h`, and evaluation order is fixed by lowering to temporaries. Every dynamic failure is a language **trap** (`DESIGN.md` §4.8). Correctness never depends on a hardware fault or a signal.
 4. **Never Trust Unverified Layouts:** Every generated C struct MUST emit `_Static_assert` checks for `sizeof`, `_Alignof`, and `offsetof` matching `manifest.json`. Every swap MUST re-verify `abi_version`, the loaded `ir_hash`, the `base_ir_hash` lineage, and `migrate_from_hash == active->state_type_hash` when the state type changes.
 5. **Never Allow Escaping Borrows:** `in` and `inout` must remain strictly second-class. There is **no `update_point` statement**: update points exist only between entry invocations, when no cell code is on the stack.
 6. **Migration Never Modifies the Old State:** `migrate` reads the old state through a read-only view and builds the new state in a new allocation domain. The old state is the rollback snapshot.
@@ -48,7 +48,7 @@ If a proposed feature violates any of the 10 Core Principles or touches an Expli
 9. **Safe Code Loading:** The host loads code only from its private generation directory, never from a client-controlled path. Bundle files are content-addressed and written by temporary file + `rename`; a loaded `.so` is never rewritten in place.
 10. **No Pointers or Code Addresses in Cell State:** State contains values, arenas, and handles only, so it is always cloneable, serializable, and checkpointable by the reflective walker.
 11. **Respect `UNIX_PATH_MAX` (108 bytes)** on Linux Unix domain sockets; runtime directories are `0700`, sockets `0600`, and the peer's uid is checked on every connection.
-12. **Structured JSON Everywhere:** Every `agentlang` CLI subcommand MUST support `--json` and print exactly one JSON object in the envelope of `DESIGN.md` §8.3 on both success and failure paths, with the specified exit codes (never panic with unstructured output on user errors).
+12. **Structured JSON Everywhere:** Every `zorn` CLI subcommand MUST support `--json` and print exactly one JSON object in the envelope of `DESIGN.md` §8.3 on both success and failure paths, with the specified exit codes (never panic with unstructured output on user errors).
 13. **Do Not Silence Warnings Ad Hoc:** Runtime code is warning-free without pragmas. Generated code uses exactly the fixed pragma block of `DESIGN.md` §6 and nothing else; a C compiler diagnostic on generated code is a code-generator bug (`E_CC_FAILED`).
 
 ---
@@ -71,10 +71,10 @@ The shared ticket store is `.tickets/*.md`. **Every open ticket in `.tickets/` i
    | Phase | Tickets (parallel within a phase) |
    |---|---|
    | P0 | scaffold + ABI header |
-   | P1 | `al-syntax` · domains & arena · guard · platform · conformance corpus |
-   | P2 | `al-ir` · JSON & reflective walker |
-   | P3 | `al-check` core · host core |
-   | P4 | patch verifier · code generator core · RPC server & `agentlang-host` |
+   | P1 | `zorn-syntax` · domains & arena · guard · platform · conformance corpus |
+   | P2 | `zorn-ir` · JSON & reflective walker |
+   | P3 | `zorn-check` core · host core |
+   | P4 | patch verifier · code generator core · RPC server & `zorn-host` |
    | P5 | migration lowering & patch bundles |
    | P6 | CLI + E2E test runner |
    | P7 | `eval`/`exec`/`call` · durable store · `apply` |
@@ -86,10 +86,10 @@ The shared ticket store is `.tickets/*.md`. **Every open ticket in `.tickets/` i
    - Rust compiler/CLI: `make test-compiler` from the repository root (builds the runtime host before running the Cargo workspace tests).
    - C17 runtime: `make -C runtime test asan check-compilers`
    - Standalone conformance and E2E: `make test` and `make asan`
-   - Parsers, verifier, reflection, checkpoints and RPC framing: `make fuzz-smoke` (`FUZZ_SECONDS` per target, default 60; needs clang with libFuzzer). It fails only on new findings; known open bugs are listed in `compiler/crates/al-fuzz/src/known.rs` and `runtime/fuzz/README.md`. `make test` already replays both seed corpora.
+   - Parsers, verifier, reflection, checkpoints and RPC framing: `make fuzz-smoke` (`FUZZ_SECONDS` per target, default 60; needs clang with libFuzzer). It fails only on new findings; known open bugs are listed in `compiler/crates/zorn-fuzz/src/known.rs` and `runtime/fuzz/README.md`. `make test` already replays both seed corpora.
    - Managed production boundary: `make test-managed` with both host profiles ([commands and prerequisites](tests/e2e/managed/README.md)); `make test` does not run this gate.
-   - Cross-language benchmarks and adapter tests: use [the benchmark container](bench/docker/README.md). Put `bench/docker/run.sh test` and the container command for the changed workload in each ticket. Build and measure agentlang and its peers in the same container on the same CPU. Add missing toolchains to `bench/docker/Dockerfile` in that ticket; a missing host tool or skipped test is not a pass. Native runtime and release gates remain separate.
-6. Commit cleanly (never commit `target/`, `build/`, `.so`, `.o`, `.albundle/`, or temp sockets). Integrate into the release branch before marking `done`: a pushed topic branch alone must not unblock dependent workers. Record the integrated commit and the passing checks:
+   - Cross-language benchmarks and adapter tests: use [the benchmark container](bench/docker/README.md). Put `bench/docker/run.sh test` and the container command for the changed workload in each ticket. Build and measure Zorn and its peers in the same container on the same CPU. Add missing toolchains to `bench/docker/Dockerfile` in that ticket; a missing host tool or skipped test is not a pass. Native runtime and release gates remain separate.
+6. Commit cleanly (never commit `target/`, `build/`, `.so`, `.o`, `.zornbundle/`, or temp sockets). Integrate into the release branch before marking `done`: a pushed topic branch alone must not unblock dependent workers. Record the integrated commit and the passing checks:
    ```bash
    agenticket done <id> --by <your-agent-name> --token <claim_token> --note "Implemented in <commit>; tests pass" --json
    ```

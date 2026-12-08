@@ -1,0 +1,21 @@
+//! expect: E_IMPURE_INVARIANT @ 12:16
+
+extern "C" fn zorn_clock_now_ns() caps [clock] -> u64;
+
+struct State {
+    n: i64,
+}
+
+cell c {
+    state: State;
+    caps: [clock];
+    invariant: zorn_clock_now_ns() > 0;
+}
+
+fn c.init() -> State {
+    return State { n: 0 };
+}
+
+fn c.step(inout s: State, dt: f64) -> void {
+    s.n = cast<i64>(dt);
+}

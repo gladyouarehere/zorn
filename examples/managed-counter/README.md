@@ -28,25 +28,25 @@ submit native code.
 operator UID (your account)                              agent UID (first subordinate UID)
 ──────────────────────────────────────────               ──────────────────────────────────
 launcher.py (trusted namespace setup)                    agent.sh — delegated fd + stdio only
-  ├─ agentlangd --agent-fd FD ◄── socketpair ──────────► agentlang managed --fd "$AGENT_FD" METHOD
-  │    ├─ agentlang-host --control-fd (private stream, no listener)
-  │    └─ bwrap → agentlang-build-job → worker (no network, no store, no descriptors)
-  └─ operator.sh: agentlang operator --socket $WORK/operator/run/operator.sock
+  ├─ zornd --agent-fd FD ◄── socketpair ──────────► zorn managed --fd "$AGENT_FD" METHOD
+  │    ├─ zorn-host --control-fd (private stream, no listener)
+  │    └─ bwrap → zorn-build-job → worker (no network, no store, no descriptors)
+  └─ operator.sh: zorn operator --socket $WORK/operator/run/operator.sock
 ```
 
-| Path under `$WORK` (`/tmp/al-managed.XXXXXX`, `0711`) | Owner, mode | Contents |
+| Path under `$WORK` (`/tmp/zorn-managed.XXXXXX`, `0711`) | Owner, mode | Contents |
 |---|---|---|
 | `operator/` | operator, `0700` | everything below; the agent cannot list or enter it |
-| `operator/bin/` | operator, `0700`; binaries `0500` | copies of the production binaries `agentlangd`, `agentlang-build-job`, `agentlang-build-worker`, `agentlang-host` (+ its stack profile), `agentlang` |
+| `operator/bin/` | operator, `0700`; binaries `0500` | copies of the production binaries `zornd`, `zorn-build-job`, `zorn-build-worker`, `zorn-host` (+ its stack profile), `zorn` |
 | `operator/store/` | operator, `0700`, tmpfs `size=$MANAGED_COUNTER_QUOTA` | the managed store: `counter/control/` (proposal ledger) and `counter/cell/` (host journal, generations, checkpoints) |
 | `operator/run/` | operator, `0700` | `operator.sock` (`0600`; the daemon also checks the peer UID) |
-| `operator/log/` | operator, `0700` | `agentlangd-N.log`: daemon and host stderr, including the cell's `log` output |
-| `kit/` | operator, `0755`, files read-only | the agent's release client `agentlang`, `agent.sh` and the patch templates |
+| `operator/log/` | operator, `0700` | `zornd-N.log`: daemon and host stderr, including the cell's `log` output |
+| `kit/` | operator, `0755`, files read-only | the agent's release client `zorn`, `agent.sh` and the patch templates |
 | `agent/` | agent, `0700` | the agent's `HOME`; its own scratch files |
 
 The agent runs with `no_new_privs`, an explicit environment, no supplementary groups and no
 capabilities. `AGENT_FD` identifies its only inherited descriptor besides stdio: the agent
-end of the stream. `agentlangd` marks its own end close-on-exec, so neither the host nor a
+end of the stream. `zornd` marks its own end close-on-exec, so neither the host nor a
 build job inherits it. Before any proposal the demo has the agent try to
 list the store and runtime directories, connect to `operator.sock`, read the daemon's
 descriptors, signal it and discover standalone cells; each attempt must fail or the demo stops.
@@ -78,14 +78,14 @@ credential is created or stored.
 
 `make build-compiler` builds the runtime and then the Cargo workspace:
 
-- `runtime/build/agentlang-host` with its `agentlang-host.profile` stack qualification (the host
+- `runtime/build/zorn-host` with its `zorn-host.profile` stack qualification (the host
   refuses to run without it),
-- `compiler/target/debug/agentlangd` (supervisor), `agentlang-build-job` (in-sandbox runner),
-  `agentlang-build-worker` (frontend, verifier and code generator on untrusted input) and
-  `agentlang` (the release client both principals use).
+- `compiler/target/debug/zornd` (supervisor), `zorn-build-job` (in-sandbox runner),
+  `zorn-build-worker` (frontend, verifier and code generator on untrusted input) and
+  `zorn` (the release client both principals use).
 
 These are the binaries the release gate runs. To use another build, point the launcher at it:
-`AGENTLANG_BIN_DIR=/path/with/the/four/binaries AGENTLANG_HOST=/path/agentlang-host run.sh`.
+`ZORN_BIN_DIR=/path/with/the/four/binaries ZORN_HOST=/path/zorn-host run.sh`.
 The launcher copies them into `operator/bin/` before starting, so rebuilding the checkout during
 a run changes nothing, and nothing the agent can write is ever executed by the operator.
 
@@ -93,27 +93,27 @@ a run changes nothing, and nothing the agent can write is ever executed by the o
 
 1. **Provision.** Map the two identities, mount the quota-bounded store, copy the binaries,
    probe the sandbox.
-2. **Bootstrap.** `agentlangd --cell counter --store … --runtime-dir … --agent-fd FD --initial counter.al`
+2. **Bootstrap.** `zornd --cell counter --store … --runtime-dir … --agent-fd FD --initial counter.zorn`
    with no grants. The agent's isolation probes run.
 3. **Read and migrate.** The agent runs `inspect`, `source`, `state`, then `verify` and `submit`
-   [`patch_migrate.al`](patch_migrate.al), which adds `multiplier` with `..old`. Its
+   [`patch_migrate.zorn`](patch_migrate.zorn), which adds `multiplier` with `..old`. Its
    `added_caps` is empty, so the supervisor dispatches it: receipt `committed` with `commit_id`
    and `generation`; `state` shows the new field.
-4. **Deny.** The agent submits [`patch_clock.al`](patch_clock.al) (`clock`): receipt `pending`. It
+4. **Deny.** The agent submits [`patch_clock.zorn`](patch_clock.zorn) (`clock`): receipt `pending`. It
    hands the `proposal_id` to the operator, who `review`s the exact source and capability delta and
    `deny`s. The agent's `proposal` query reports `denied` with `E_CAP_NOT_GRANTED`.
-5. **Approve.** The agent submits [`patch_log.al`](patch_log.al) (`log`); the operator reviews and
+5. **Approve.** The agent submits [`patch_log.zorn`](patch_log.zorn) (`log`); the operator reviews and
    `approve`s that exact proposal: it commits with `granted: ["log"]`. Scope check: `verify` of
    the clock patch still reports `added_caps: ["clock"]`.
 6. **Checkpoint and restart.** The operator checkpoints, the counter keeps ticking, the operator
    stops the daemon and starts a new one on the same store with a **fresh** socket pair. `inspect`
    reports `restored_tick`; the agent reads the current count rather than assuming every tick survived.
-7. **Lost reply.** The agent submits [`patch_speed.al`](patch_speed.al); the launcher `SIGKILL`s the
+7. **Lost reply.** The agent submits [`patch_speed.zorn`](patch_speed.zorn); the launcher `SIGKILL`s the
    daemon while it builds. The client exits 3 with `E_TRANSPORT` and `error.details.proposal_id`.
    On a fresh channel the agent queries that ID, resends the **identical** params if the ID is
    unknown, and reads the durable outcome. A `not_committed` receipt is final; it is not permission to resend.
-8. **Parked fault.** The agent deliberately parks the cell ([`patch_overflow.al`](patch_overflow.al)),
-   reads `last_fault`, and commits a source repair ([`patch_repair.al`](patch_repair.al)). The repair
+8. **Parked fault.** The agent deliberately parks the cell ([`patch_overflow.zorn`](patch_overflow.zorn)),
+   reads `last_fault`, and commits a source repair ([`patch_repair.zorn`](patch_repair.zorn)). The repair
    passes probation and the cell runs again; the operator's invariant-checked `resume` then reports
    `E_NOT_PARKED` (nothing left to resume).
 9. **Logs.** The daemon logs, readable only by the operator, contain the counter's `log` output.
@@ -121,19 +121,19 @@ a run changes nothing, and nothing the agent can write is ever executed by the o
 ## Agent runbook
 
 The agent holds one connected stream. The examples below assume it is fd 3; in the launcher,
-use `"$AGENT_FD"` instead. `agentlang --json managed --fd FD METHOD` reads **one** params object from stdin and prints
+use `"$AGENT_FD"` instead. `zorn --json managed --fd FD METHOD` reads **one** params object from stdin and prints
 one [§8.3 envelope](../../DESIGN.md). These are the commands [`agent.sh`](agent.sh) runs.
 
 ```sh
-al=agentlang                                     # the release client
+zorn=zorn                                     # the release client
 field() { python3 -c 'import json,sys; print(json.load(sys.stdin)["result"][sys.argv[1]])' "$1"; }
 
-printf '{}' | "$al" --json managed --fd 3 inspect > head.json   # status, commit_id, ir_hash, state_type_hash, granted
-printf '{}' | "$al" --json managed --fd 3 source                # canonical text + ir_hash + commit_id of one generation
-printf '{"path":"count"}' | "$al" --json managed --fd 3 state
+printf '{}' | "$zorn" --json managed --fd 3 inspect > head.json   # status, commit_id, ir_hash, state_type_hash, granted
+printf '{}' | "$zorn" --json managed --fd 3 source                # canonical text + ir_hash + commit_id of one generation
+printf '{"path":"count"}' | "$zorn" --json managed --fd 3 state
 
 # Fill the patch base from ONE reply: base #ir_hash, the old type hash for migrate, base_commit.
-python3 - head.json patch_migrate.al > migrate.json <<'EOF'
+python3 - head.json patch_migrate.zorn > migrate.json <<'EOF'
 import json, secrets, sys
 h = json.load(open(sys.argv[1]))["result"]
 text = open(sys.argv[2]).read().replace("{{ir_hash}}", h["ir_hash"]) \
@@ -142,9 +142,9 @@ print(json.dumps({"base_commit": h["commit_id"], "base_ir_hash": h["ir_hash"],
                   "source": text, "nonce": secrets.token_hex(16)}))
 EOF
 python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); p.pop("nonce"); print(json.dumps(p))' migrate.json |
-    "$al" --json managed --fd 3 verify                          # ir_hash + added_caps; no build, no mutation
-"$al" --json managed --fd 3 submit < migrate.json > receipt.json # keep migrate.json until the receipt is terminal
-printf '{"proposal_id":"%s"}' "$(field proposal_id < receipt.json)" | "$al" --json managed --fd 3 proposal
+    "$zorn" --json managed --fd 3 verify                          # ir_hash + added_caps; no build, no mutation
+"$zorn" --json managed --fd 3 submit < migrate.json > receipt.json # keep migrate.json until the receipt is terminal
+printf '{"proposal_id":"%s"}' "$(field proposal_id < receipt.json)" | "$zorn" --json managed --fd 3 proposal
 ```
 
 | Receipt `status` | Meaning | Next step |
@@ -181,12 +181,12 @@ reply has no proposal ID; inspect the host before taking further action.
 ```
 
 The ID is lowercase SHA-256 of the canonical JSON
-`{"agentlang":"proposal/v1","cell":NAME,"base_commit":N,"base_ir_hash":H,"source":TEXT,"nonce":NONCE}`
+`{"zorn":"proposal/v1","cell":NAME,"base_commit":N,"base_ir_hash":H,"source":TEXT,"nonce":NONCE}`
 (§8.5.1); it depends only on your params and the cell name, so you can also recompute it. Then:
 
 1. Do **not** submit again with a new nonce: that is a second, independent proposal.
 2. Ask the operator for a fresh channel if the stream is closed. Query
-   `printf '{"proposal_id":"%s"}' "$id" | agentlang --json managed --fd "$AGENT_FD" proposal`.
+   `printf '{"proposal_id":"%s"}' "$id" | zorn --json managed --fd "$AGENT_FD" proposal`.
 3. `committed`, `denied`, `failed`, `not_committed`: that is the outcome. `pending`/`dispatching`:
    poll. `E_BAD_REQUEST` with `details.reason: "unknown_proposal"`: the supervisor never recorded
    it; resend the **identical** params file (same nonce, same base): the ID is the same, so a
@@ -205,7 +205,7 @@ A trap, deadline overrun or interrupt outside probation **parks** the cell with 
 still works. Recovery is a **source repair plus an invariant-checked operator resume**:
 
 1. Read `last_fault` against `source`. Fix the code, and/or write a patch whose `migrate` rewrites
-   the bad state (`return CounterState { count: 0, ..old };` in [`patch_repair.al`](patch_repair.al)).
+   the bad state (`return CounterState { count: 0, ..old };` in [`patch_repair.zorn`](patch_repair.zorn)).
 2. `verify` and `submit` it like any patch. It runs one probation step; if that passes it commits
    and the cell continues, `host_status: "running"`. If the step faults, the patch rolls back
    (`failed`) and the cell keeps its previous code and state.
@@ -219,11 +219,11 @@ Managed `eval`, `exec`, `call`, `apply`, `rollback`, `pause`, `tick`, `history`,
 paths, raw IR, native units, `--grant`, toolchain options and snapshot overrides are not release
 features: the client rejects them as usage errors (exit 2), and the agent endpoint answers
 `E_UNKNOWN_METHOD` or `E_BAD_REQUEST` before any side effect. Standalone commands
-(`agentlang list/inspect/patch …`) find nothing to control. Do not look for the operator socket.
+(`zorn list/inspect/patch …`) find nothing to control. Do not look for the operator socket.
 
 ## Operator runbook
 
-The operator uses `agentlang --json operator --socket "$OPERATOR_SOCKET" METHOD`
+The operator uses `zorn --json operator --socket "$OPERATOR_SOCKET" METHOD`
 (stdin: one params object), see [`operator.sh`](operator.sh):
 
 | Method | Params | Use |
@@ -239,7 +239,7 @@ Approve only what you reviewed: the decision is bound to the proposal ID, which 
 base commit, base hash, exact source bytes and nonce. Approving one request grants nothing to
 another; grants become durable only with the host's commit and stay unchanged on rollback.
 
-**Start, stop, status.** Start `agentlangd --cell NAME --store DIR --runtime-dir DIR --agent-fd FD`
+**Start, stop, status.** Start `zornd --cell NAME --store DIR --runtime-dir DIR --agent-fd FD`
 with `--initial FILE [--grant a,b]` only for an empty store; reopen without them (the store keeps
 its seed identity and grants). The daemon prints one ready line
 (`{"ready":true,"pid":…,"cell":…,"status":…,"operator_socket":…}`) or one error line on stderr.
@@ -249,7 +249,7 @@ lookups; `review` is the operator's.
 **A fresh channel to the same store.** A daemon serves the stream it was started with; one store
 has one daemon (it is locked). To give the agent a new channel, for example to look up a receipt
 after a lost reply, stop the daemon (`SIGTERM`; after a crash wait for its host to exit), create a
-new connected socket pair, start `agentlangd` on the **same** `--store` and `--runtime-dir`
+new connected socket pair, start `zornd` on the **same** `--store` and `--runtime-dir`
 without `--initial`, and hand the agent its end. `launcher.py` (`start_daemon`) does exactly this.
 Proposal IDs, receipts and approvals live in the store's control ledger, so the lookup works on
 the new channel; they are not credentials and mean nothing to another store.
@@ -258,12 +258,12 @@ the new channel; they are not credentials and mean nothing to another store.
 of the whole guest OS ([DESIGN.md §10.5](../../DESIGN.md#105-v06-disk-backed-cold-restart)),
 keep the same store directory on ext4 with flushes enabled and follow the seed-once rule:
 
-1. **Seed once.** With an empty store, start `agentlangd ... --initial FILE`. Submit patches and
+1. **Seed once.** With an empty store, start `zornd ... --initial FILE`. Submit patches and
    approve capabilities through the normal endpoints; take an explicit operator `checkpoint` and
    record its `path`, `bytes`, `tick` and each submit receipt outside the store.
 2. **Stop and boot anew.** Stop the daemon (`SIGTERM`) and power off the guest. In the new OS
    instance mount the **same** ext4 filesystem (same UUID); never re-format or re-seed it.
-3. **Reopen without `--initial`.** Start `agentlangd --cell NAME --store DIR --runtime-dir DIR
+3. **Reopen without `--initial`.** Start `zornd --cell NAME --store DIR --runtime-dir DIR
    --agent-fd FD` with a fresh socket pair. `--initial` is only for the first
    boot: on a store that already holds a managed identity a different seed is refused
    (`seed identity mismatch`), and the daemon never re-seeds or reformats an existing store. `inspect` reports the
@@ -305,8 +305,8 @@ with a short path (`operator.sock` must fit in 108 bytes), and an agent UID that
 | File | Role |
 |---|---|
 | [`run.sh`](run.sh) | preflight checks, then starts the launcher in a fresh user + mount namespace |
-| [`launcher.py`](launcher.py) | trusted launcher: provisions directories, quota, binaries and the two identities; starts `agentlangd` with the socket pair; runs the steps |
+| [`launcher.py`](launcher.py) | trusted launcher: provisions directories, quota, binaries and the two identities; starts `zornd` with the socket pair; runs the steps |
 | [`agent.sh`](agent.sh) | the agent's steps, using only the descriptor in `AGENT_FD` |
 | [`operator.sh`](operator.sh) | the operator's decisions over `operator.sock` |
-| [`counter.al`](counter.al) | the seed program (no capabilities) |
-| `patch_*.al` | patch templates; `{{ir_hash}}` and `{{type_hash:CounterState}}` are filled from one `inspect` reply |
+| [`counter.zorn`](counter.zorn) | the seed program (no capabilities) |
+| `patch_*.zorn` | patch templates; `{{ir_hash}}` and `{{type_hash:CounterState}}` are filled from one `inspect` reply |

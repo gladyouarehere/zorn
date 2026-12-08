@@ -1,0 +1,187 @@
+// Run with `zorn run examples/tcp-echo.zorn --detach`; `zorn state tcp_echo`
+// shows the ephemeral loopback port and each peer's outstanding echo.
+struct TcpListener { unused: u8 }
+struct TcpStream { unused: u8 }
+
+extern "C" fn zorn_tcp_listen(port: u16) caps [tcp] -> Handle<TcpListener>;
+extern "C" fn zorn_tcp_port(listener: Handle<TcpListener>) caps [tcp] -> i64;
+extern "C" fn zorn_tcp_accept(listener: Handle<TcpListener>) caps [tcp] -> Handle<TcpStream>;
+extern "C" fn zorn_tcp_accept_error(listener: Handle<TcpListener>) caps [tcp] -> i64;
+extern "C" fn zorn_tcp_read(stream: Handle<TcpStream>, inout data: Bytes, offset: usize, count: usize) caps [tcp] -> i64;
+extern "C" fn zorn_tcp_write(stream: Handle<TcpStream>, in data: Bytes, offset: usize, count: usize) caps [tcp] -> i64;
+extern "C" fn zorn_tcp_close_listener(listener: Handle<TcpListener>) caps [tcp] -> bool;
+extern "C" fn zorn_tcp_close(stream: Handle<TcpStream>) caps [tcp] -> bool;
+extern "C" fn zorn_poll_watch_tcp_listener(listener: Handle<TcpListener>, id: u64) caps [tcp] -> i64;
+extern "C" fn zorn_poll_watch_tcp_read(stream: Handle<TcpStream>, id: u64) caps [tcp] -> i64;
+extern "C" fn zorn_poll_watch_tcp_write(stream: Handle<TcpStream>, id: u64) caps [tcp] -> i64;
+extern "C" fn zorn_poll_timer(id: u64, ms: u32) caps [poll] -> i64;
+extern "C" fn zorn_poll_next() caps [poll] -> i64;
+extern "C" fn zorn_poll_wait(ms: u32) caps [poll] -> void;
+
+struct Peer {
+    stream: Option<Handle<TcpStream>>,
+    written: u64,
+    offset: usize,
+    pending: usize,
+    data: Bytes,
+}
+
+struct Echo {
+    port: i64,
+    listener: Handle<TcpListener>,
+    accept_armed: bool,
+    active: usize,
+    accepted: u64,
+    eof: u64,
+    errors: u64,
+    peers: [Peer; 2],
+}
+
+cell tcp_echo {
+    state: Echo;
+    caps: [tcp, poll];
+}
+
+fn empty_peer() -> Peer {
+    let mut data = bytes_new();
+    for _i in 0..4096usize {
+        bytes_push(inout data, 0);
+    }
+    return Peer { stream: None, written: 0, offset: 0, pending: 0, data: move data };
+}
+
+fn tcp_echo.init() caps [tcp, poll] -> Echo {
+    let listener = zorn_tcp_listen(0);
+    let port = zorn_tcp_port(listener);
+    assert port > 0;
+    assert zorn_poll_watch_tcp_listener(listener, 3) == 0;
+    zorn_poll_wait(60000);
+    return Echo {
+        port: port,
+        listener: listener,
+        accept_armed: true,
+        active: 0,
+        accepted: 0,
+        eof: 0,
+        errors: 0,
+        peers: [empty_peer(), empty_peer()],
+    };
+}
+
+fn retry_io(status: i64) -> bool {
+    return status == -11 || status == -4; // Linux EAGAIN or EINTR.
+}
+
+fn accept_peer(inout s: Echo) caps [tcp, poll] -> void {
+    let stream = zorn_tcp_accept(s.listener);
+    let error = zorn_tcp_accept_error(s.listener);
+    if error != 0 {
+        if !retry_io(error) {
+            // A readable listener can keep failing to accept, e.g. at the fd limit.
+            assert zorn_poll_timer(3, 100) == 0;
+            s.accept_armed = true;
+        }
+        return;
+    }
+    for i in 0..2usize {
+        match s.peers[i].stream {
+            Some(_open) => {},
+            None => {
+                s.peers[i].stream = Some(stream);
+                s.peers[i].written = 0;
+                s.active += 1;
+                s.accepted += 1;
+                assert zorn_poll_watch_tcp_read(stream, cast<u64>(i) + 1) == 0;
+                return;
+            },
+        }
+    }
+    assert false;
+}
+
+// One read and one write at most; no new read until the previous bytes have drained.
+fn echo_ready(inout peer: Peer, stream: Handle<TcpStream>, id: u64) caps [tcp] -> i64 {
+    if peer.pending == 0usize {
+        let capacity = bytes_len(in peer.data);
+        let count = zorn_tcp_read(stream, inout peer.data, 0, capacity);
+        if retry_io(count) {
+            assert zorn_poll_watch_tcp_read(stream, id) == 0;
+            return 1;
+        }
+        if count <= 0 {
+            return count;
+        }
+        peer.offset = 0;
+        peer.pending = cast<usize>(count);
+    }
+
+    let count = zorn_tcp_write(stream, in peer.data, peer.offset, peer.pending);
+    if count > 0 {
+        peer.offset += cast<usize>(count);
+        peer.pending -= cast<usize>(count);
+        peer.written += cast<u64>(count);
+    } else if count < 0 && !retry_io(count) {
+        return count;
+    }
+
+    if peer.pending == 0usize {
+        assert zorn_poll_watch_tcp_read(stream, id) == 0;
+    } else {
+        assert zorn_poll_watch_tcp_write(stream, id) == 0;
+    }
+    return 1;
+}
+
+fn tcp_echo.step(inout s: Echo, _dt: f64) caps [tcp, poll] -> void {
+    // Take all ready IDs before rearming any, so the lowest ID cannot starve the others.
+    let mut ready = [false; 3];
+    let mut id = zorn_poll_next();
+    while id > 0 {
+        ready[cast<usize>(id - 1)] = true;
+        id = zorn_poll_next();
+    }
+    assert id == 0;
+
+    for i in 0..2usize {
+        if ready[i] {
+            match s.peers[i].stream {
+                Some(stream) => {
+                    let status = echo_ready(inout s.peers[i], stream, cast<u64>(i) + 1);
+                    if status <= 0 {
+                        assert zorn_tcp_close(stream);
+                        s.peers[i].stream = None;
+                        s.peers[i].pending = 0;
+                        s.active -= 1;
+                        if status == 0 {
+                            s.eof += 1;
+                        } else {
+                            s.errors += 1;
+                        }
+                    }
+                },
+                None => { assert false; },
+            }
+        }
+    }
+
+    if ready[2] {
+        s.accept_armed = false;
+        accept_peer(inout s);
+    }
+    // Leave queued connections in the kernel while both peer slots are in use.
+    if !s.accept_armed && s.active < 2usize {
+        assert zorn_poll_watch_tcp_listener(s.listener, 3) == 0;
+        s.accept_armed = true;
+    }
+    zorn_poll_wait(60000);
+}
+
+fn tcp_echo.destroy(inout s: Echo) caps [tcp] -> void {
+    for i in 0..2usize {
+        match s.peers[i].stream {
+            Some(stream) => { zorn_tcp_close(stream); },
+            None => {},
+        }
+    }
+    zorn_tcp_close_listener(s.listener);
+}

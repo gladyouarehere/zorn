@@ -108,8 +108,8 @@ def build(out, upstream, cli, warmup, java_warmup, samples, idle):
                   "-pthread", "-ldl", "-lm")
     launcher = out / "richards_measure"
     common.output("gcc", *steady.HOST_FLAGS, HERE / "richards_measure.c", "-o", launcher)
-    bundle = out / "richards.albundle"
-    common.output(cli, "--json", "build", HERE / "richards.al", "-o", bundle, env={**os.environ, "CC": "gcc"})
+    bundle = out / "richards.zornbundle"
+    common.output(cli, "--json", "build", HERE / "richards.zorn", "-o", bundle, env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     rust = out / "librichards.a"
     common.output("rustc", *common.RUST_FLAGS, HERE / "richards.rs", "-o", rust)
@@ -131,7 +131,7 @@ def build(out, upstream, cli, warmup, java_warmup, samples, idle):
     expected = packed(ORACLES[idle])
     native = ["--steps", "1", "--samples", str(samples), "--warmup", str(warmup), "--validate", "1"]
     commands = {
-        "agentlang (arena)": [host, "step", bundle / manifest["binary"], *native, "--size", str(idle)],
+        "zorn (arena)": [host, "step", bundle / manifest["binary"], *native, "--size", str(idle)],
         "C++ (upstream)": [host, "ref", cpp_so, *native],
         "Rust": [host, "ref", rust_so, *native, "--size", str(idle)],
         "Go": [go, str(warmup), str(samples), str(idle)],
@@ -161,7 +161,7 @@ def sample(command, launcher, counters, java, expected):
             if process.returncode:
                 raise RuntimeError(f"Richards failed (exit {process.returncode}):\n" + "\n".join(log))
             result = json.load(stdout)
-    rss = "__AL_PEAK_RSS_KIB__="
+    rss = "__ZORN_PEAK_RSS_KIB__="
     if not log or not log[-1].startswith(rss):
         raise RuntimeError("Richards did not report peak RSS")
     result["peak_rss_kib"] = int(log.pop()[len(rss):])
@@ -182,7 +182,7 @@ def sample(command, launcher, counters, java, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path, help="pinned Are We Fast Yet? checkout")
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--idle-count", type=int, choices=sorted(ORACLES), default=1000)
     parser.add_argument("--rounds", type=int, default=14)
@@ -209,7 +209,7 @@ def main():
     versions.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                      for name in ("java", "javac")})
     versions["python"] = platform.python_implementation() + " " + platform.python_version()
-    names = ("richards.al", "richards.rs", "richards.go", "richards.js", "richards_ref.cpp", "richards_measure.c",
+    names = ("richards.zorn", "richards.rs", "richards.go", "richards.js", "richards_ref.cpp", "richards_measure.c",
              "richards_bench.py", "reference.cpp", "CrossLanguageJava.java", "run.py", "storage_bench.py")
     files = [HERE / name for name in names] + [ROOT / "bench/harness/bench_host.c"]
     report = {"upstream": common.UPSTREAM, "project_revision": common.output("git", "-C", ROOT, "rev-parse", "HEAD"),
@@ -222,8 +222,8 @@ def main():
                         "host": common.steady.HOST_FLAGS, "java": common.JAVA_FLAGS},
               "tools": versions, "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
     os.sched_setaffinity(0, {args.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-richards-") as temporary:
-        commands, launcher, report["bundle"] = build(Path(temporary), upstream, args.agentlang.resolve(),
+    with tempfile.TemporaryDirectory(prefix="zorn-richards-") as temporary:
+        commands, launcher, report["bundle"] = build(Path(temporary), upstream, args.zorn.resolve(),
                                                        args.warmup, args.java_warmup, args.samples, args.idle_count)
         report["conditions_before"] = common.conditions(args.cpu)
         languages = list(commands)

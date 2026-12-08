@@ -3,7 +3,7 @@
  *   havlak_host CELL.so INNER WARMUP SAMPLES
  *
  * This reuses the production-runtime benchmark host (bench/harness/bench_host.c).
- * The cell runs on a cell thread, every step under al_guard_run, exactly as in
+ * The cell runs on a cell thread, every step under zorn_guard_run, exactly as in
  * `bench_host step`. The state's u32 `size` field receives INNER after init, and
  * each step is one AWFY invocation: LoopTesterApp().main(INNER, 50, 10, 10, 5).
  * WARMUP untimed steps run first, then SAMPLES timed steps. Every step's checksum
@@ -11,7 +11,7 @@
  * oracle afterwards.
  *
  * The executable is linked with
- *   -Wl,--wrap=al_domain_alloc,--wrap=al_domain_realloc,--wrap=al_domain_free,--wrap=mmap,--wrap=munmap
+ *   -Wl,--wrap=zorn_domain_alloc,--wrap=zorn_domain_realloc,--wrap=zorn_domain_free,--wrap=mmap,--wrap=munmap
  * so each sample also reports, for the duration of its step:
  *   - the domain allocator calls the runtime made on the cell's behalf,
  *   - the bytes those calls requested,
@@ -36,49 +36,49 @@ typedef struct {
 } havlak_counts_t;
 
 static havlak_counts_t counted;
-static al_domain_t *observed;          /* the cell's domain while a step runs, else NULL */
+static zorn_domain_t *observed;          /* the cell's domain while a step runs, else NULL */
 static uint64_t live_base, mapped, mapped_base;
 
-static void note_live(al_domain_t *domain)
+static void note_live(zorn_domain_t *domain)
 {
     if (domain != observed) return;
-    uint64_t live = al_domain_bytes(domain);
+    uint64_t live = zorn_domain_bytes(domain);
     if (live > live_base && live - live_base > counted.peak_live_bytes) counted.peak_live_bytes = live - live_base;
 }
 
-void *__real_al_domain_alloc(al_domain_t *, size_t, size_t);
-void *__real_al_domain_realloc(al_domain_t *, void *, size_t, size_t);
-void __real_al_domain_free(al_domain_t *, void *);
+void *__real_zorn_domain_alloc(zorn_domain_t *, size_t, size_t);
+void *__real_zorn_domain_realloc(zorn_domain_t *, void *, size_t, size_t);
+void __real_zorn_domain_free(zorn_domain_t *, void *);
 void *__real_mmap(void *, size_t, int, int, int, off_t);
 int __real_munmap(void *, size_t);
-void *__wrap_al_domain_alloc(al_domain_t *, size_t, size_t);
-void *__wrap_al_domain_realloc(al_domain_t *, void *, size_t, size_t);
-void __wrap_al_domain_free(al_domain_t *, void *);
+void *__wrap_zorn_domain_alloc(zorn_domain_t *, size_t, size_t);
+void *__wrap_zorn_domain_realloc(zorn_domain_t *, void *, size_t, size_t);
+void __wrap_zorn_domain_free(zorn_domain_t *, void *);
 void *__wrap_mmap(void *, size_t, int, int, int, off_t);
 int __wrap_munmap(void *, size_t);
 
-void *__wrap_al_domain_alloc(al_domain_t *domain, size_t size, size_t align)
+void *__wrap_zorn_domain_alloc(zorn_domain_t *domain, size_t size, size_t align)
 {
     ++counted.alloc_calls;
     counted.requested_bytes += size;
-    void *result = __real_al_domain_alloc(domain, size, align);
+    void *result = __real_zorn_domain_alloc(domain, size, align);
     note_live(domain);
     return result;
 }
 
-void *__wrap_al_domain_realloc(al_domain_t *domain, void *ptr, size_t size, size_t align)
+void *__wrap_zorn_domain_realloc(zorn_domain_t *domain, void *ptr, size_t size, size_t align)
 {
     ++counted.realloc_calls;
     counted.requested_bytes += size;
-    void *result = __real_al_domain_realloc(domain, ptr, size, align);
+    void *result = __real_zorn_domain_realloc(domain, ptr, size, align);
     note_live(domain);
     return result;
 }
 
-void __wrap_al_domain_free(al_domain_t *domain, void *ptr)
+void __wrap_zorn_domain_free(zorn_domain_t *domain, void *ptr)
 {
     ++counted.free_calls;
-    __real_al_domain_free(domain, ptr);
+    __real_zorn_domain_free(domain, ptr);
 }
 
 void *__wrap_mmap(void *addr, size_t len, int prot, int flags, int fd, off_t off)
@@ -120,11 +120,11 @@ typedef struct {
 
 static uint64_t *checksum_field(bench_t *b)
 {
-    const al_type_desc_t *st = &b->d->types[b->d->state_type];
-    if (st->kind != AL_K_STRUCT) return NULL;
+    const zorn_type_desc_t *st = &b->d->types[b->d->state_type];
+    if (st->kind != ZORN_K_STRUCT) return NULL;
     for (uint32_t i = 0; i < st->count; ++i) {
-        const al_field_desc_t *f = &st->fields[i];
-        if (!strcmp(f->name, "checksum") && b->d->types[f->type].kind == AL_K_U64)
+        const zorn_field_desc_t *f = &st->fields[i];
+        if (!strcmp(f->name, "checksum") && b->d->types[f->type].kind == ZORN_K_U64)
             return (uint64_t *)(void *)((unsigned char *)b->state + f->offset);
     }
     return NULL;
@@ -134,7 +134,7 @@ static void *havlak_thread(void *arg)
 {
     havlak_bench_t *h = arg;
     bench_t *b = &h->b;
-    al_guard_t *guard = al_guard_create(&b->ctx, 0);
+    zorn_guard_t *guard = zorn_guard_create(&b->ctx, 0);
     if (!guard) return NULL;
     if (!cell_start(b, guard)) goto done;
     uint64_t *checksum = checksum_field(b);
@@ -146,7 +146,7 @@ static void *havlak_thread(void *arg)
         *checksum = 0;
         counted = (havlak_counts_t){0};
         observed = b->domain;
-        live_base = al_domain_bytes(b->domain);
+        live_base = zorn_domain_bytes(b->domain);
         mapped_base = mapped;
         uint64_t start = now_ns();
         bool ok = guarded(b, guard, call_step, "havlak step");
@@ -169,7 +169,7 @@ static void *havlak_thread(void *arg)
     }
     h->ok = true;
 done:
-    al_guard_destroy(guard);
+    zorn_guard_destroy(guard);
     return NULL;
 }
 
@@ -211,7 +211,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "load: %s\n", why);
         return 2;
     }
-    int rc = al_host_run_cell_thread(0, havlak_thread, &h, NULL);
+    int rc = zorn_host_run_cell_thread(0, havlak_thread, &h, NULL);
     if (rc || !h.ok) {
         fprintf(stderr, "havlak cell failed: %s %s\n", h.b.error ? h.b.error : "", h.b.detail);
         return 2;
@@ -228,8 +228,8 @@ int main(int argc, char **argv)
                c->mmap_calls, c->munmap_calls, c->peak_live_bytes, c->peak_mapped_bytes);
     }
     puts("]}");
-    al_resources_destroy(&h.b.resources);
-    al_domain_destroy(h.b.domain);
+    zorn_resources_destroy(&h.b.resources);
+    zorn_domain_destroy(h.b.domain);
     free(h.b.imports);
     free(h.ns);
     free(h.counts);

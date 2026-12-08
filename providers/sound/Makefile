@@ -4,9 +4,9 @@ BUILD ?= build
 san_flags := -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1
 
 .PHONY: all asan clean
-all: $(BUILD)/agentlang-sound
+all: $(BUILD)/zorn-sound
 
-$(BUILD)/agentlang-sound: sound.c Makefile
+$(BUILD)/zorn-sound: sound.c Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SANITIZE) -std=c17 -Wall -Wextra -Wpedantic -Werror \
 		$$(pkg-config --cflags libpulse-simple) $< -o $@ $(LDFLAGS) $$(pkg-config --libs libpulse-simple)

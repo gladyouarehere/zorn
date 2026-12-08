@@ -1,6 +1,6 @@
 # Are We Fast Yet? source notices
 
-The Agentlang, C, C++, Go, Rust and Zig ports in this directory follow revision `715573ac44d59a449eea593ceb3709fcb6b0cbf1` of [Are We Fast Yet?](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1).
+The Zorn, C, C++, Go, Rust and Zig ports in this directory follow revision `715573ac44d59a449eea593ceb3709fcb6b0cbf1` of [Are We Fast Yet?](https://github.com/smarr/are-we-fast-yet/tree/715573ac44d59a449eea593ceb3709fcb6b0cbf1).
 
 ## Richards
 
@@ -160,7 +160,7 @@ SOFTWARE.
 
 ## Havlak
 
-The Havlak loop-recognition ports `havlak.al`, `havlak.rs` and `havlak.go` are
+The Havlak loop-recognition ports `havlak.zorn`, `havlak.rs` and `havlak.go` are
 ported from the pinned Java sources, whose files carry the notice below.
 `havlak_cpp.cpp`, `HavlakJava.java`, `havlak.js` and the Python modes of
 `havlak_bench.py` drive the unmodified upstream C++, Java, JavaScript and Python
@@ -188,7 +188,7 @@ limitations under the License.
 The CD collision detector descends from the CDx benchmark. The pinned
 JavaScript source carries the following notice. The Java and Python sources
 carry Stefan Marr's notices (2001-2016 and 2001-2021) under the same MIT terms
-as the SOM class library above. The sine and cosine of `cd.al` follow fdlibm
+as the SOM class library above. The sine and cosine of `cd.zorn` follow fdlibm
 5.3 and keep its notice in the source.
 
 Copyright (c) 2001-2010, Purdue University. All rights reserved.

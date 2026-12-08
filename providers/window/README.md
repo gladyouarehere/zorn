@@ -5,16 +5,16 @@ The optional SDL2 display process opens windows outside the core runtime. It nee
 ```sh
 make build-compiler
 make -C providers/window
-providers/window/build/agentlang-window &
-compiler/target/debug/agentlang run providers/window/window.al --tick-ms 16 --grant window
+providers/window/build/zorn-window &
+compiler/target/debug/zorn run providers/window/window.zorn --tick-ms 16 --grant window
 ```
 
-The example opens an `agentlang` window. Its `window_demo` cell keeps the last input event in state and closes its window on a window-manager close request. Use `agentlang inspect window_demo` or `agentlang state window_demo` from another terminal; stop the cell and provider when finished. Set `AGENTLANG_WINDOW_SOCKET` to the same absolute path for both processes to use a private socket other than `$XDG_RUNTIME_DIR/agentlang-window.sock`.
+The example opens a `zorn` window. Its `window_demo` cell keeps the last input event in state and closes its window on a window-manager close request. Use `zorn inspect window_demo` or `zorn state window_demo` from another terminal; stop the cell and provider when finished. Set `ZORN_WINDOW_SOCKET` to the same absolute path for both processes to use a private socket other than `$XDG_RUNTIME_DIR/zorn-window.sock`.
 
 [DESIGN.md §10.6.16](../../DESIGN.md#10616-linux-windows-and-keyboard-input-a77) specifies input, readiness and resource lifetime; [§10.6.17](../../DESIGN.md#10617-window-frames-a78) specifies drawing. Startup is asynchronous; an open handle does not guarantee that the display accepted the window. Closing the window does not stop the cell.
-Use `al_window_watch` with `al_poll_next` and `al_poll_wait` to wake an idle cell without blocking its stack.
+Use `zorn_window_watch` with `zorn_poll_next` and `zorn_poll_wait` to wake an idle cell without blocking its stack.
 
-Run `compiler/target/debug/agentlang run examples/render.al --tick-ms 16 --grant window` to draw a four-color sprite. Frames are tightly packed RGBA byte buffers of any size that fits one `Bytes` value, scaled to the current window size. Each window owns a sealed shared-memory arena ([`frame.h`](frame.h)): a frame is copied into it whole and announced with a small fixed-size message, so a native 4K or 8K frame needs neither a large socket packet nor a large stack object. `AGENTLANG_WINDOW_FRAME_BUDGET` (host, bytes per window, default 256 MiB) and `AGENTLANG_WINDOW_PROVIDER_BUDGET` (provider, all windows, default 4 GiB) bound the queued payloads; a full queue returns `-EAGAIN` so the next step can retry, and a frame larger than the whole window budget returns `-ENOSPC`.
+Run `compiler/target/debug/zorn run examples/render.zorn --tick-ms 16 --grant window` to draw a four-color sprite. Frames are tightly packed RGBA byte buffers of any size that fits one `Bytes` value, scaled to the current window size. Each window owns a sealed shared-memory arena ([`frame.h`](frame.h)): a frame is copied into it whole and announced with a small fixed-size message, so a native 4K or 8K frame needs neither a large socket packet nor a large stack object. `ZORN_WINDOW_FRAME_BUDGET` (host, bytes per window, default 256 MiB) and `ZORN_WINDOW_PROVIDER_BUDGET` (provider, all windows, default 4 GiB) bound the queued payloads; a full queue returns `-EAGAIN` so the next step can retry, and a frame larger than the whole window budget returns `-ENOSPC`.
 
 The raw window path converts the full source into drawable tiles and updates the complete surface in one call.
 On X11 SDL writes to the native framebuffer, and source dimensions are bounded by the payload representation and budgets.
@@ -34,7 +34,7 @@ Run `sh tests/e2e/linux-language/frame-transport.sh` to check 4K and 8K payloads
 
 Real-window smoke (2026-12-06): the example opened a visible native Wayland window under Hyprland, received the compositor's resize event, and closed on host shutdown. Both the qualified release host and an ASan/UBSan host were exercised. This does not replace the virtual-display input test.
 
-The Linux `al_cli::window_scene` adapter lets a trusted application frontend opt
+The Linux `zorn_cli::window_scene` adapter lets a trusted application frontend opt
 its own scene into frame picking. `SceneWindow` rasterizes clipped rectangles and
 queues the resulting pixels and their optional role and owner bindings together.
 The scene renderer fits its source into the drawable with nearest-neighbor

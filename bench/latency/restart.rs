@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 
-const MAGIC: &[u8; 8] = b"ALOWNED1";
+const MAGIC: &[u8; 8] = b"ZROWNED1";
 const LINES: [&str; 3] = ["alpha", "Grüße", "🌍"];
 
 struct State {

@@ -1,0 +1,6 @@
+//! expect: ok
+fn log_all() caps [log] -> void {
+    zorn_log_str(in "");
+    zorn_log_str(in "UTF-8: café 雪");
+    zorn_log_str(in "\n\t\r\\\"\0\x41\u{1F642}");
+}

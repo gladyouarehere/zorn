@@ -1,9 +1,9 @@
 {
  "tested_tree": "38f1c570903e78693f7f518a29be06069065c80f",
  "code_identical_to": "75442a2d7ce569b330b258cbf5ca4236855b40e2",
- "command": "AGENTLANG_BIN_DIR=\"$PWD/compiler/target/release\" examples/managed-counter/run.sh --bench-managed",
- "build": "cargo build --manifest-path compiler/Cargo.toml --release --locked --workspace --features al-cli/bench-managed",
- "host": "runtime/build/agentlang-host (default cc production build, qualified profile)",
+ "command": "ZORN_BIN_DIR=\"$PWD/compiler/target/release\" examples/managed-counter/run.sh --bench-managed",
+ "build": "cargo build --manifest-path compiler/Cargo.toml --release --locked --workspace --features zorn-cli/bench-managed",
+ "host": "runtime/build/zorn-host (default cc production build, qualified profile)",
  "clocks": {
   "build_ns": "supervisor CLOCK_MONOTONIC (Rust Instant) around managed_build::run: confined compiler job through bundle publication",
   "host_ns": "supervisor CLOCK_MONOTONIC around the private host.patch request through its commit reply",

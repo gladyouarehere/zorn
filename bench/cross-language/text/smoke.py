@@ -13,8 +13,8 @@ import agent
 
 
 def build(out):
-    agent_host, binary = agent.build(out, Path(os.environ["AGENTLANG"]))
-    commands = {"agentlang": [agent_host, binary]}
+    agent_host, binary = agent.build(out, Path(os.environ["ZORN"]))
+    commands = {"zorn": [agent_host, binary]}
     for name, tool, flags, source in (
         ("C++", "g++", ["-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror"], "text.cpp"),
         ("Rust", "rustc", ["--edition=2024", "-C", "opt-level=2"], "text.rs"),
@@ -48,7 +48,7 @@ def build(out):
 
 def run():
     operations = ("validate", "find", "slice", "codepoints", "csv", "log")
-    with tempfile.TemporaryDirectory(prefix="al-text-smoke-") as temp:
+    with tempfile.TemporaryDirectory(prefix="zorn-text-smoke-") as temp:
         out = Path(temp)
         commands = build(out)
         path = out / "input"

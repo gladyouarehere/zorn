@@ -6,11 +6,11 @@
 1. Every backticked reference in the part of coverage.md after the line
    "## Audit evidence" must resolve. The forms are:
 
-    al-cli/tests/cli.rs::live_counter_lifecycle     Rust test (compiler/crates/...): `fn NAME` in the file
-    al-syntax/src/lexer.rs::tests::name              Rust test in a src module (last segment is the fn)
+    zorn-cli/tests/cli.rs::live_counter_lifecycle     Rust test (compiler/crates/...): `fn NAME` in the file
+    zorn-syntax/src/lexer.rs::tests::name              Rust test in a src module (last segment is the fn)
     test_host.c:test_park                            C test (runtime/tests/...): NAME defined in the file
     runtime/qualification/test_check.py:test_x       Python test: `def NAME` in the file
-    e2e/store/run.sh  conformance/run/x.al           files under tests/ (or any repo-relative path)
+    e2e/store/run.sh  conformance/run/x.zorn           files under tests/ (or any repo-relative path)
     e2e/store/run.sh:kill_after_patch                shell case: NAME appears in the file
 
 2. Every case key of the planned tables (before "## Audit evidence") has exactly
@@ -36,7 +36,7 @@ STATUSES = ("covered", "partial", "design review", "open question", "skipped")
 
 
 def resolve(path):
-    if path.startswith("al-"):
+    if path.startswith("zorn-"):
         return os.path.join("compiler/crates", path)
     if re.fullmatch(r"test_\w+\.c", path):
         return os.path.join("runtime/tests", path)
@@ -46,7 +46,7 @@ def resolve(path):
 
 
 # A path has a directory part, or is a runtime test file; `ir.json` or a case key is not a path.
-REF = re.compile(r"`((?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.(?:rs|c|h|py|sh|al|json|md)|test_\w+\.c)((?:::|:)[A-Za-z0-9_:]+)?`")
+REF = re.compile(r"`((?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.(?:rs|c|h|py|sh|zorn|json|md)|test_\w+\.c)((?:::|:)[A-Za-z0-9_:]+)?`")
 # Planned case keys: "| `host.park` |" in the language and host tables, "| WIRE-1 discovery · §8.1 |" in the
 # wire and CLI tables. Evidence rows: "| `host.park` | Partial |".
 PLANNED_DOTTED = re.compile(r"^\| `([a-z]+\.[a-z0-9-]+)` \|")

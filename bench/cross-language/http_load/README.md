@@ -1,6 +1,6 @@
 # Sustained HTTP/1.1 load
 
-`../http_load_bench.py` compares the shipped agentlang loopback HTTP example
+`../http_load_bench.py` compares the shipped Zorn loopback HTTP example
 with C++ and Rust nonblocking `poll` servers, Go `net/http`, the JDK HTTP
 server, Netty, Node.js `http`, and Python. Each reference has a single-worker
 and a multi-worker configuration. C++ and Rust use one or four poll loops; Go
@@ -32,10 +32,10 @@ oversized header are sent separately: a 4xx response or a closed connection
 counts as rejection, and the server's request counter must remain unchanged.
 The servers use their own HTTP parsers and header limits; the oversized probe
 exceeds all of those limits and does not claim that their limits are identical.
-Warmup and timed counter deltas are both checked independently. The agentlang
+Warmup and timed counter deltas are both checked independently. The Zorn
 host's accepted/completed/active counters are also required to drain.
 
-DESIGN.md §10.6.21 specifies that `examples/http-server.alproj` serves `ok\n`,
+DESIGN.md §10.6.21 specifies that `examples/http-server.zornproj` serves `ok\n`,
 closes each connection after one request, and has two peer slots. Those are
 measured as shipped for the small response. Keep-alive is explicitly marked
 unsupported. For the larger response the harness builds a separately labeled,
@@ -63,7 +63,7 @@ The wrapper builds every implementation in the same pinned container. The load
 generator, telemetry sampler, server, and all server workers share that one CPU,
 so CPU percentages and throughput include competition with the clients and do
 not measure multi-core scaling. The CPU is pinned, not isolated from other host
-work. Environment, source hashes, toolchain versions, agentlang IR hashes and
+work. Environment, source hashes, toolchain versions, Zorn IR hashes and
 the start/end times accompany the results. Custom `--samples`, `--warmup`,
 `--levels`, `--sizes`, `--modes`, and `--implementations` support debugging;
 results below 10,000 samples are marked non-qualifying in the report.

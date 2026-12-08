@@ -5,8 +5,8 @@
 e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-e2e_start "$root/examples/tcp-echo.al" --grant poll,tcp
-timeout 30 python3 - "$AGENTLANG" "$E2E_ID" <<'PY' || e2e_fail 'TCP echo workload'
+e2e_start "$root/examples/tcp-echo.zorn" --grant poll,tcp
+timeout 30 python3 - "$ZORN" "$E2E_ID" <<'PY' || e2e_fail 'TCP echo workload'
 import hashlib
 import json
 import select

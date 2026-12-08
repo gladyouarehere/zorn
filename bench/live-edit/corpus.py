@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and play a seeded Agentlang maze, or verify its native blind-edit workloads."""
+"""Generate and play a seeded Zorn maze, or verify its native blind-edit workloads."""
 
 import argparse
 from collections import Counter, deque
@@ -24,7 +24,7 @@ sys.path.insert(0, str(BENCH))
 from check_scaling import write_project_manifest
 from compiler_scaling import put
 
-SCHEMA = "agentlang.live-edit-corpus/v1"
+SCHEMA = "zorn.live-edit-corpus/v1"
 SEEDS = Path(__file__).with_name("corpus-seeds")
 MINIMUM_LINES = {"small": 0, "100k": 100_000, "million": 1_000_000}
 SECTOR_SIZE = 8
@@ -189,7 +189,7 @@ class Room:
 
     @property
     def member(self):
-        return f"{self.sector}/room_{self.number:05d}.al"
+        return f"{self.sector}/room_{self.number:05d}.zorn"
 
     @property
     def visit(self):
@@ -355,25 +355,25 @@ def project_tree(directory, seed, rooms):
 
     def manifest(name, members, dependencies):
         prefix = "modules/" if name else ""
-        path = f"{prefix}{name or 'game'}.alproj"
+        path = f"{prefix}{name or 'game'}.zornproj"
         data = write_project_manifest(directory / path, members,
-                                      [f"{'' if name else 'modules/'}{dep}.alproj" for dep in dependencies],
+                                      [f"{'' if name else 'modules/'}{dep}.zornproj" for dep in dependencies],
                                       name=name or None)
         record(path, data)
         counts["manifest_bytes"] += len(data)
         library_edges[name or "game"] = dependencies
 
-    source("modules/materials/palette.al", "materials", MATERIALS.splitlines())
-    manifest("materials", ["materials/palette.al"], [])
-    source("modules/engine/scene.al", "engine", ENGINE.splitlines())
-    manifest("engine", ["engine/scene.al"], ["materials"])
+    source("modules/materials/palette.zorn", "materials", MATERIALS.splitlines())
+    manifest("materials", ["materials/palette.zorn"], [])
+    source("modules/engine/scene.zorn", "engine", ENGINE.splitlines())
+    manifest("engine", ["engine/scene.zorn"], ["materials"])
 
     sectors = []
     for start in range(0, rooms, SECTOR_SIZE):
         end = min(start + SECTOR_SIZE, rooms)
         members = [make_room(seed, number) for number in range(start, end)]
         name = members[0].sector
-        router = f"{name}/routes.al"
+        router = f"{name}/routes.zorn"
         deps = ["engine", "materials"]
         source(f"modules/{router}", name, routing(deps, [(r.number + 1, r.visit) for r in members]))
         for room in members:
@@ -385,17 +385,17 @@ def project_tree(directory, seed, rooms):
     for start in range(0, len(sectors), REGION_SIZE):
         group = sectors[start:start + REGION_SIZE]
         name = f"region_{start // REGION_SIZE:03d}"
-        path = f"{name}/routes.al"
+        path = f"{name}/routes.zorn"
         deps = ["engine", *(sector for _, sector in group)]
         source(f"modules/{path}", name, routing(deps, [(end, f"{sector}::visit") for end, sector in group]))
         manifest(name, [path], deps)
         regions.append((group[-1][0], name))
 
     deps = ["engine", *(region for _, region in regions)]
-    source("modules/atlas/routes.al", "atlas", routing(deps, [(end, f"{region}::visit") for end, region in regions]))
-    manifest("atlas", ["atlas/routes.al"], deps)
-    source("game.al", "", GAME.replace("@ROOMS@", str(rooms)).splitlines())
-    manifest("", ["game.al"], ["atlas", "engine"])
+    source("modules/atlas/routes.zorn", "atlas", routing(deps, [(end, f"{region}::visit") for end, region in regions]))
+    manifest("atlas", ["atlas/routes.zorn"], deps)
+    source("game.zorn", "", GAME.replace("@ROOMS@", str(rooms)).splitlines())
+    manifest("", ["game.zorn"], ["atlas", "engine"])
     return hashes.hexdigest(), counts, sources, library_edges
 
 
@@ -478,7 +478,7 @@ def generate(directory, tier, seed):
         raise IndexFailure(counts) from error
     public = [replay.public() for replay in replays]
     manifest = {
-        "schema": SCHEMA, "tier": tier, "project": "game.alproj",
+        "schema": SCHEMA, "tier": tier, "project": "game.zornproj",
         "program_sha256": program_hash, "workload_sha256": digest(public),
         "index_sha256": index_hash, "rooms": rooms, "workloads": public,
         "source_members": len(sources), "libraries": len(libraries) - 1,
@@ -491,7 +491,7 @@ def generate(directory, tier, seed):
 
 
 def expected_frames(replay, *, render_edit=False, simulation_edit=False):
-    """Model the input trace independently of the generated Agentlang rules."""
+    """Model the input trace independently of the generated Zorn rules."""
     room = replay.room
     x, y = 1, 2
     stamina, score = 12, 0
@@ -566,7 +566,7 @@ def cli_command(cli, args, *, env, timeout):
     error = envelope.get("error", {}) if isinstance(envelope, dict) else {}
     code = error.get("code")
     diagnostic = envelope.get("diagnostics", []) if isinstance(envelope, dict) else []
-    message = error.get("message", "agentlang did not return a successful JSON envelope")
+    message = error.get("message", "zorn did not return a successful JSON envelope")
     details = error.get("details", {})
     evidence = f"{message} {log} {details.get('output', '')}".lower()
     limited = (code == "E_INPUT_RESOURCE" or child.returncode == -signal.SIGKILL
@@ -640,7 +640,7 @@ def observe(command, target, replays, *, render_edit=False, simulation_edit=Fals
 def apply_edit(command, target, scratch, room, lane, edit, base_hash):
     lines = edit(room, lane, changed=True)
     lines[0] = lines[0].replace("fn ", f"fn {room.sector}::", 1)
-    patch = scratch / "verification.al"
+    patch = scratch / "verification.zorn"
     put(patch, [f"patch game base #{base_hash} {{", *lines, "}"])
     previous = snapshot(command, target)
     applied = command("patch", target, patch, "--probation-ticks", 0)
@@ -692,10 +692,10 @@ def play(command, target, rooms):
 
 def toolchain():
     binaries = ROOT / "compiler/target"
-    default = next((candidate for candidate in (binaries / "release/agentlang", binaries / "debug/agentlang")
-                    if candidate.is_file()), binaries / "debug/agentlang")
-    cli = os.environ.get("AGENTLANG", str(default))
-    host = os.environ.get("AGENTLANG_HOST", str(ROOT / "runtime/build/agentlang-host"))
+    default = next((candidate for candidate in (binaries / "release/zorn", binaries / "debug/zorn")
+                    if candidate.is_file()), binaries / "debug/zorn")
+    cli = os.environ.get("ZORN", str(default))
+    host = os.environ.get("ZORN_HOST", str(ROOT / "runtime/build/zorn-host"))
     return cli, host
 
 
@@ -703,13 +703,13 @@ def run_project(directory, scratch, names, replays, args, report):
     cli, host = toolchain()
     runtime = scratch / "rt"
     runtime.mkdir(mode=0o700)
-    env = dict(os.environ, AGENTLANG_HOST=host, AGENTLANG_RUNTIME_DIR=str(runtime), TMPDIR=str(scratch))
+    env = dict(os.environ, ZORN_HOST=host, ZORN_RUNTIME_DIR=str(runtime), TMPDIR=str(scratch))
 
     def command(*args_):
         return cli_command(cli, args_, env=env, timeout=args.timeout)
 
-    project = directory / "game.alproj"
-    bundle = scratch / "game.albundle"
+    project = directory / "game.zornproj"
+    bundle = scratch / "game.zornbundle"
     stage = "check"
     try:
         print(f"{report['tier']}: checking {report['source_lines']:,} source lines", file=sys.stderr, flush=True)
@@ -780,7 +780,7 @@ def main(argv=None):
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     seed = args.seed if args.seed is not None else json.loads((SEEDS / "default.json").read_bytes())["seed"]
-    with tempfile.TemporaryDirectory(prefix="al-corpus-", dir="/tmp") as work:
+    with tempfile.TemporaryDirectory(prefix="zorn-corpus-", dir="/tmp") as work:
         scratch = Path(work)
         directory = args.output.resolve() if args.output else scratch / "source"
         try:

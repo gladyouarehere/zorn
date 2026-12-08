@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run mixed-state agentlang, restart, JVM HotSwap and BEAM measurements together."""
+"""Run mixed-state zorn, restart, JVM HotSwap and BEAM measurements together."""
 
 import argparse
 import json
@@ -87,11 +87,11 @@ def build(tmp):
     command(["make", "-C", ROOT / "runtime", f"BUILD={runtime}", "-j8", "all"])
     helper = tmp / "owned-host"
     command(["cc", "-std=c17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-O2", "-I", ROOT / "runtime/include",
-             HERE / "owned_host.c", runtime / "libagentlang_rt.a", runtime / "qualification/services.o",
+             HERE / "owned_host.c", runtime / "libzorn_rt.a", runtime / "qualification/services.o",
              "-Wl,--dynamic-list=runtime/qualification/exports.list", "-pthread", "-ldl", "-lm", "-o", helper])
-    command(["cargo", "build", "--manifest-path", HERE / "Cargo.toml", "--release", "--locked", "--bin", "al-bench-owned"])
+    command(["cargo", "build", "--manifest-path", HERE / "Cargo.toml", "--release", "--locked", "--bin", "zorn-bench-owned"])
     target = Path(os.environ["CARGO_TARGET_DIR"])
-    owned = target / "release/al-bench-owned"
+    owned = target / "release/zorn-bench-owned"
     rust, go = tmp / "restart-rust", tmp / "restart-go"
     command(["rustc", "-O", "--edition=2024", HERE / "restart.rs", "-o", rust])
     command(["go", "build", "-o", go, HERE / "restart.go"])
@@ -107,7 +107,7 @@ def build(tmp):
     command(["erlc", "-o", beam1, HERE / "beam/owned_beam.erl", HERE / "beam/v1/owned_target.erl"])
     command(["erlc", "-o", beam2, HERE / "beam/v2/owned_target.erl"])
     java_cmd = ["java", f"-javaagent:{agent}", "-cp", java, "OwnedRestart"]
-    return {"owned": owned, "host": runtime / "agentlang-host", "helper": helper,
+    return {"owned": owned, "host": runtime / "zorn-host", "helper": helper,
             "workers": {"Rust": [rust], "Go": [go], "Java": java_cmd}, "java": java_cmd,
             "java_images": [java2 / "SwapTarget.class", java / "SwapTarget.class"],
             "beam": ["erl", "+S", "1:1", "+A", "1", "-noshell", "-pa", beam1, "-s", "owned_beam", "main", "-extra"],
@@ -196,7 +196,7 @@ def main():
     if "BENCH_CPU" not in os.environ:
         parser.error("run via bench/docker/run.sh --cpu N -- python3 bench/latency/owned_bench.py")
     sizes = SIZES[:2] if args.quick else SIZES
-    with tempfile.TemporaryDirectory(prefix="al-owned-bench-") as temp:
+    with tempfile.TemporaryDirectory(prefix="zorn-owned-bench-") as temp:
         tmp = Path(temp)
         tools = build(tmp)
         interoperability(tools["workers"], tmp)
@@ -204,7 +204,7 @@ def main():
         if args.quick:
             owned_args.append("--quick")
         result = subprocess.run([str(x) for x in owned_args], cwd=ROOT, text=True, stdout=subprocess.PIPE, check=True)
-        agentlang = json.loads(result.stdout)
+        zorn = json.loads(result.stdout)
         restart = []
         hot = []
         for label, size in sizes:
@@ -224,7 +224,7 @@ def main():
                         **hot_samples(tools["java"], tools["java_images"], size, args.runs)})
             hot.append({"language": "Erlang/BEAM", "state": label, "runs": args.runs,
                         **hot_samples(tools["beam"], tools["beam_images"], size, args.runs, beam=True)})
-        print(json.dumps({"cpu": os.environ["BENCH_CPU"], "agentlang": agentlang,
+        print(json.dumps({"cpu": os.environ["BENCH_CPU"], "zorn": zorn,
                           "restart": restart, "hot_reload": hot}, separators=(",", ":")))
 
 

@@ -75,7 +75,7 @@ class ReportValidation(unittest.TestCase):
                 producer = '''import json, os, sys
 from pathlib import Path
 with open(os.environ["BENCH_TRACE"], "a") as trace:
-    trace.write(json.dumps([os.environ["BENCH_PART"], sys.argv[sys.argv.index("--agentlang") + 1]]) + "\\n")
+    trace.write(json.dumps([os.environ["BENCH_PART"], sys.argv[sys.argv.index("--zorn") + 1]]) + "\\n")
 print(Path(os.environ["BENCH_FIXTURE"]).read_text())
 '''
                 # The two producers have distinct fixture and trace labels.
@@ -97,33 +97,33 @@ profile = "release" if "--release" in sys.argv else "debug"
 out = Path(os.environ["CARGO_TARGET_DIR"]) / profile
 out.mkdir(parents=True, exist_ok=True)
 if "--bin" in sys.argv:
-    cli = out / "agentlang"
+    cli = out / "zorn"
     cli.write_text("#!/bin/sh\\nexit 0\\n")
     cli.chmod(0o755)
-shutil.copy2(os.environ["BENCH_LATENCY_STUB"], out / "al-bench-latency")
+shutil.copy2(os.environ["BENCH_LATENCY_STUB"], out / "zorn-bench-latency")
 ''')
                 cargo.chmod(0o755)
                 host = root / "host"
                 host.write_text("#!/bin/sh\nexit 0\n")
                 host.chmod(0o755)
-                debug_cli = root / "compiler/target/debug/agentlang"
+                debug_cli = root / "compiler/target/debug/zorn"
                 debug_cli.parent.mkdir(parents=True)
                 debug_cli.write_text("#!/bin/sh\nexit 0\n")
                 debug_cli.chmod(0o755)
                 custom_cli = root / "custom cli"
                 custom_cli.write_text("#!/bin/sh\nexit 0\n")
                 custom_cli.chmod(0o755)
-                env = dict(os.environ, CARGO=str(cargo), AGENTLANG_HOST=str(host),
+                env = dict(os.environ, CARGO=str(cargo), ZORN_HOST=str(host),
                            BENCH_BUILD=str(root / "build"), BENCH_TRACE=str(root / "trace"),
                            BENCH_LATENCY_STUB=str(root / "latency_stub"))
-                env.pop("AGENTLANG", None)
+                env.pop("ZORN", None)
                 if override:
-                    env["AGENTLANG"] = str(custom_cli)
+                    env["ZORN"] = str(custom_cli)
                 run = subprocess.run([str(bench / "run.sh"), *(["--quick"] if quick else []), "--json"],
                                      env=env, text=True, capture_output=True, check=True)
                 result = json.loads(run.stdout)
                 expected_profile = "unknown" if override else ("debug" if quick else "release")
-                expected_cli = custom_cli if override else root / "compiler/target" / expected_profile / "agentlang"
+                expected_cli = custom_cli if override else root / "compiler/target" / expected_profile / "zorn"
                 self.assertEqual(result["cli_build_profile"], expected_profile)
                 saved = root / "report.json"
                 saved.write_text(run.stdout)

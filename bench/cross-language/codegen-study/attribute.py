@@ -28,8 +28,8 @@ SIZES = {
     "queens": sweep.SIZES["queens"],
     "mandelbrot": sweep.SIZES["mandelbrot"],
 }
-POLL = r"^ *al_safepoint\(ctx, \d+u\);\n"
-STACK = r"^ *al_stack_check\(ctx, \d+u\);\n"
+POLL = r"^ *zorn_safepoint\(ctx, \d+u\);\n"
+STACK = r"^ *zorn_stack_check\(ctx, \d+u\);\n"
 ENTRY = rf"({STACK})({POLL})"
 EVENTS = ("cycles", "instructions", "branches", "branch_misses", "cache_misses")
 
@@ -93,13 +93,13 @@ def rust_libraries(out, name):
 
 
 def queens_inlining(text, helper, qualifier):
-    return substitute(text, rf"^(static )((?:bool|void) al_fn_{helper}\()", rf"\g<1>{qualifier} \g<2>", 2)
+    return substitute(text, rf"^(static )((?:bool|void) zorn_fn_{helper}\()", rf"\g<1>{qualifier} \g<2>", 2)
 
 
 def direct_unsigned_sub(text):
-    return replace(text, "    AL_PRIVATE_DEF_CHECK_BIN(TAG, T, sub, -, a < b) \\\n",
-                   "    AL_PRIVATE_INLINE T al_sub_##TAG(al_ctx_t *ctx, T a, T b, uint32_t site) { \\\n"
-                   "        if (a < b) al_trap(ctx, AL_TRAP_INT_OVERFLOW, site); \\\n"
+    return replace(text, "    ZORN_PRIVATE_DEF_CHECK_BIN(TAG, T, sub, -, a < b) \\\n",
+                   "    ZORN_PRIVATE_INLINE T zorn_sub_##TAG(zorn_ctx_t *ctx, T a, T b, uint32_t site) { \\\n"
+                   "        if (a < b) zorn_trap(ctx, ZORN_TRAP_INT_OVERFLOW, site); \\\n"
                    "        return (T)(a - b); \\\n"
                    "    } \\\n")
 
@@ -132,13 +132,13 @@ def patch(text, variant, removes):
         # four consecutive repeat-initializer polls (removed separately).
         entries = len(re.findall(STACK, text, flags=re.MULTILINE))
         text = substitute(text, ENTRY, r"\g<1>/* entry poll */ \g<2>", entries)
-        if "al_fn_solve(" in text:
+        if "zorn_fn_solve(" in text:
             text = protect_repeat_polls(text)
         text = substitute(text, POLL, "").replace("/* entry poll */ ", "").replace("/* repeat poll */ ", "")
     if "stack" in removes:
         text = substitute(text, STACK, "")
     if "getter_entry" in removes:
-        text = substitute(text, r"(^static bool al_fn_get_row_column[^;\n]+\n\{\n)" + ENTRY,
+        text = substitute(text, r"(^static bool zorn_fn_get_row_column[^;\n]+\n\{\n)" + ENTRY,
                           r"\g<1>", 1)
     if "repeat_polls" in removes:
         text = substitute(protect_repeat_polls(text), r"^/\* repeat poll \*/ [^\n]+\n", "", 4)
@@ -151,7 +151,7 @@ def patch(text, variant, removes):
 
 def protect_repeat_polls(text):
     # Match the four small array fills in solve(), independently of site IDs.
-    pattern = (r"^(    al_safepoint\(ctx, \d+u\);\n)(?=    for \(;;\) \{\n"
+    pattern = (r"^(    zorn_safepoint\(ctx, \d+u\);\n)(?=    for \(;;\) \{\n"
                r"        if \(!\(\w+ < (?:12|24)u\)\) break;\n"
                r"        v_board\.f_(?:free_rows|free_maxs|free_mins|queen_rows)\.e\[)")
     return substitute(text, pattern, r"/* repeat poll */ \g<1>", 4)
@@ -168,9 +168,9 @@ def save_artifact(archive, label, binary, generated=None, flags=None):
 
 def build_cells(out, cli, name, archive):
     cells, manifests = {}, {}
-    source = cross.HERE / f"{name}.al"
+    source = cross.HERE / f"{name}.zorn"
     if name == "mandelbrot":
-        early_exit = out / "mandelbrot-early-exit.al"
+        early_exit = out / "mandelbrot-early-exit.zorn"
         text = replace(source.read_text(), "            let mut not_done = true;\n", "")
         text = replace(text, "while not_done && z < 50", "while z < 50")
         text = replace(text, "                if zrzr + zizi > 4.0 {\n"
@@ -185,14 +185,14 @@ def build_cells(out, cli, name, archive):
                        "                }")
         early_exit.write_text(text)
     for cc in COMPILERS:
-        bundle = out / f"{name}-{cc}.albundle"
+        bundle = out / f"{name}-{cc}.zornbundle"
         env = {**os.environ, "CC": cc}
         cross.output(cli, "--json", "build", source, "-o", bundle, env=env)
         manifest = json.loads((bundle / "manifest.json").read_text())
         flags = shlex.split(manifest["build"]["flags"])
         manifests[cc] = {key: manifest[key] for key in ("ir_hash", "bundle_hash", "build")}
         baseline = bundle / manifest["binary"]
-        cells[f"agentlang/{cc}"] = "step", baseline
+        cells[f"zorn/{cc}"] = "step", baseline
         generated = bundle / "generated.c"
         save_artifact(archive, f"{name}-{cc}", baseline, generated, flags if cc == "clang" else None)
         for variant, removes in variants(name).items():
@@ -200,20 +200,20 @@ def build_cells(out, cli, name, archive):
             private.mkdir()
             src = private / "generated.c"
             src.write_text(patch(generated.read_text(), variant, removes))
-            header = steady.patch_header((bundle / "agentlang_rt.h").read_text(), removes, variant)
+            header = steady.patch_header((bundle / "zorn_rt.h").read_text(), removes, variant)
             if variant == "direct_unsigned_sub":
                 header = direct_unsigned_sub(header)
-            (private / "agentlang_rt.h").write_text(header)
+            (private / "zorn_rt.h").write_text(header)
             binary = private / "variant.so"
             cross.output(cc, *flags, src, "-o", binary)
-            cells[f"agentlang/{cc}/{variant}"] = "step", binary
+            cells[f"zorn/{cc}/{variant}"] = "step", binary
             save_artifact(archive, private.name, binary, src, flags if cc == "clang" else None)
         if name == "mandelbrot":
-            candidate = out / f"{name}-{cc}-early_exit.albundle"
+            candidate = out / f"{name}-{cc}-early_exit.zornbundle"
             cross.output(cli, "--json", "build", early_exit, "-o", candidate, env=env)
             metadata = json.loads((candidate / "manifest.json").read_text())
             binary = candidate / metadata["binary"]
-            cells[f"agentlang/{cc}/early_exit"] = "step", binary
+            cells[f"zorn/{cc}/early_exit"] = "step", binary
             save_artifact(archive, candidate.stem, binary, candidate / "generated.c", flags if cc == "clang" else None)
     return cells, manifests
 
@@ -281,7 +281,7 @@ def main():
     head = cross.output("git", "-C", upstream, "rev-parse", "HEAD")
     if head != cross.UPSTREAM or cross.output("git", "-C", upstream, "status", "--porcelain", "--", "benchmarks/C++/src"):
         parser.error("expected clean pinned AWFY C++ sources")
-    cli = steady.find_agentlang(None)
+    cli = steady.find_zorn(None)
     pmu = hardware_pmu(cpu)
     args.artifacts.mkdir(parents=True, exist_ok=True)
     report = {
@@ -331,7 +331,7 @@ def main():
                         save_artifact(args.artifacts, binary.stem, binary)
                 print(f"{name} size {size}: {len(cells) + len(binaries)} builds", file=sys.stderr, flush=True)
                 points.append(run_case(host, {**binaries, **cells}, case, args.cycles, pmu))
-                report["workloads"][name] = {"agentlang_builds": manifests, "points": points}
+                report["workloads"][name] = {"zorn_builds": manifests, "points": points}
                 pending = args.output.with_name(f".{args.output.name}.{os.getpid()}.tmp")
                 with pending.open("w") as stream:
                     json.dump(report, stream, separators=(",", ":"))

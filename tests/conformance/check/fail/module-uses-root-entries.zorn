@@ -1,0 +1,17 @@
+//! expect: E_PRIVATE_ITEM @ 6:12
+//! expect: E_PRIVATE_ITEM @ 10:12
+
+extern "C" fn zorn_sqrt_f64(x: f64) -> f64;
+pub fn math::root(x: f64) -> f64 {
+    return zorn_sqrt_f64(x);
+}
+
+pub fn math::answer() -> i64 {
+    return c.answer();
+}
+
+struct State { n: i64 }
+cell c { state: State; }
+fn c.init() -> State { return State { n: 0 }; }
+fn c.step(inout s: State, dt: f64) -> void {}
+fn c.answer() -> i64 { return 42; }

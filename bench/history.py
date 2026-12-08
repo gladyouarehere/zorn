@@ -14,8 +14,8 @@ from statistics import median
 import sys
 import tempfile
 
-CAPTURE = "agentlang.benchmark-capture/v1"
-HISTORY = "agentlang.benchmark-history/v1"
+CAPTURE = "zorn.benchmark-capture/v1"
+HISTORY = "zorn.benchmark-history/v1"
 MIN_RUNS = 8
 ALPHA = 0.05
 ALIASES = {"amd64": "x86_64", "arm64": "aarch64"}
@@ -46,8 +46,8 @@ def steady(doc):
 
 def latency(doc):
     if "owned_state" in doc or "restart" in doc:
-        agentlang = doc.get("agentlang", doc)
-        for row in agentlang["owned_state"]:
+        zorn = doc.get("zorn", doc)
+        for row in zorn["owned_state"]:
             case = ("owned state", row["state"], row["runs"])
             for part in ("isolated_host", "live_patch", "pause"):
                 yield from timing_summaries(row[part], (*case, part))
@@ -97,7 +97,7 @@ def linux_application(doc):
 
 
 def scaling(doc):
-    if doc.get("schema") == "agentlang.compiler-scaling/v1":
+    if doc.get("schema") == "zorn.compiler-scaling/v1":
         for row in doc["cases"]:
             for stage, stats in row["stages"].items():
                 case = (row["loc"], row["module_count"], row["source_sha256"], doc["rounds"], doc["warmup"], stage)
@@ -125,7 +125,7 @@ def cross_language(doc):
             case = (workload, point["size"], point["expected"])
             for implementation, value in point["median_ns"].items():
                 yield (*case, implementation), "ns/invocation", value
-            for label, value in point.get("agentlang_c_ratio", {}).items():
+            for label, value in point.get("zorn_c_ratio", {}).items():
                 if value is not None:
                     yield (*case, label), "ratio", value
 

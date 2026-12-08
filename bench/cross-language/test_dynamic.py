@@ -34,7 +34,7 @@ class DynamicDetectionTests(unittest.TestCase):
         case = runner.Case(50_000, 5133, 1, 1, 1, 1, 1, 1, 200)
         cmds, budgets = dynamic_bench.commands(
             Path("/tmp/out"), tools, Path("/tmp/awfy"), "sieve", case, sweep_mode=True,
-            lua_clock=Path("/tmp/out/al_lua_clock.so"), base_work=100,
+            lua_clock=Path("/tmp/out/zorn_lua_clock.so"), base_work=100,
         )
         self.assertEqual(set(cmds), set(dynamic_bench.labels(tools)))
         self.assertEqual(budgets["LuaJIT"], (500, 50))
@@ -43,7 +43,7 @@ class DynamicDetectionTests(unittest.TestCase):
         self.assertEqual(budgets["PyPy"], (500, 50))
         self.assertEqual(budgets["Ruby"], (16, 16))
         self.assertEqual(budgets["Ruby (YJIT)"], (500, 50))
-        self.assertEqual(cmds["Lua"][-1], Path("/tmp/out/al_lua_clock.so"))
+        self.assertEqual(cmds["Lua"][-1], Path("/tmp/out/zorn_lua_clock.so"))
         self.assertEqual(cmds["LuaJIT"][-1], "none")
         self.assertIn("--disable-yjit", cmds["Ruby"])
         self.assertIn("--yjit", cmds["Ruby (YJIT)"])

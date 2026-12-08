@@ -1,6 +1,6 @@
 # Entity-component system and discrete-event simulation
 
-The benchmark runs the same persistent simulation with agentlang (GCC and Clang),
+The benchmark runs the same persistent simulation with Zorn (GCC and Clang),
 C (GCC and Clang), C++, Rust, Java (OpenJDK HotSpot), Go, Zig, and C# (.NET).
 The default world sizes are 100,000 and 1,000,000 entities.
 
@@ -9,7 +9,7 @@ bench/docker/run.sh test
 bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/ecs/run.py > ecs.json
 ```
 
-Choose an allowed Linux CPU for `--cpu`. The wrapper builds agentlang and the runner
+Choose an allowed Linux CPU for `--cpu`. The wrapper builds Zorn and the runner
 builds all ports inside the same image, including the .NET SDK and GNU time. The
 runner needs every toolchain and exits with an error on any build failure, trap,
 missing sample, or checksum mismatch. Use `--sizes`, `--warmup`, `--ticks`, and
@@ -36,10 +36,10 @@ with 256 lanes due on any tick.
    accumulated position. Both additions are modulo 2³².
 
 Every port checks index, occupancy, and generation when consuming a handle,
-including frees and the sweep. The agentlang port uses `Arena<Entity>`,
+including frees and the sweep. The Zorn port uses `Arena<Entity>`,
 `Handle<Entity>`, and `handles` with the shipped runtime, and the harness executes
 each tick under the runtime guard. The references use flat entity storage and a
-separate generation array. They reserve their known capacity once. Agentlang's
+separate generation array. They reserve their known capacity once. Zorn's
 arena grows during population. The timed arena population is constant, while
 the free list and event handles turn over at each tick.
 
@@ -59,7 +59,7 @@ maximum, and p99.9 and maximum jitter as deviations above the median. With fewer
 than 1,000 measured frames per implementation and size, p99.9 is the maximum.
 Sampled times include descheduling and runtime activity seen during ticks.
 
-Agentlang uses its standard build flags with each C compiler. C and C++ use
+Zorn uses its standard build flags with each C compiler. C and C++ use
 `-O2`, Rust uses `opt-level=2`, and Zig uses `ReleaseSafe`. Go, HotSpot, and
 .NET use their default runtime settings.
 
@@ -67,7 +67,7 @@ Peak memory is the maximum resident set size in KiB from GNU time for each child
 process. It includes process startup, initialization, runtime and JIT memory,
 and benchmark state. The summary takes the largest process peak across rounds.
 The JSON includes execution order, CPU affinity, toolchain versions, source
-digests, and agentlang bundle build details. Timings and memory use have no
+digests, and Zorn bundle build details. Timings and memory use have no
 pass/fail threshold.
 
 ## Reference run
@@ -75,7 +75,7 @@ pass/fail threshold.
 The default run on 7 December 2026 used CPU 5 of an Intel Core Ultra 7 255H
 on a shared host. All ten implementations matched the oracle after 1,256
 ticks at each size, including 321,280 accepted and 320,512 rejected events
-per process. The agentlang compiler was built from worktree base `3fa4702`.
+per process. The Zorn compiler was built from worktree base `3fa4702`.
 Toolchains were GCC/G++ 16.2.1, Clang 23.1.5, Rust 1.100.1, OpenJDK 27.0.1.1,
 Go 1.27.4, Zig 0.17.1, and .NET SDK 10.0.114.
 
@@ -87,8 +87,8 @@ Checksum `c3c39d92e60c7130`.
 
 | Implementation | Median | p95 | p99.9 | Max | Max jitter | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|
-| agentlang (GCC) | 0.118 | 0.126 | 0.139 | 0.160 | 0.042 | 5.2 |
-| agentlang (Clang) | 0.116 | 0.124 | 0.133 | 0.134 | 0.018 | 5.2 |
+| Zorn (GCC) | 0.118 | 0.126 | 0.139 | 0.160 | 0.042 | 5.2 |
+| Zorn (Clang) | 0.116 | 0.124 | 0.133 | 0.134 | 0.018 | 5.2 |
 | C (GCC) | 0.081 | 0.085 | 0.090 | 0.106 | 0.025 | 3.8 |
 | C (Clang) | 0.086 | 0.090 | 0.102 | 0.106 | 0.019 | 3.6 |
 | C++ | 0.076 | 0.083 | 0.093 | 0.094 | 0.018 | 5.8 |
@@ -104,8 +104,8 @@ Checksum `9be7deee38f37ef5`.
 
 | Implementation | Median | p95 | p99.9 | Max | Max jitter | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|
-| agentlang (GCC) | 1.714 | 2.059 | 2.397 | 2.812 | 1.098 | 22.6 |
-| agentlang (Clang) | 1.772 | 2.267 | 2.817 | 2.896 | 1.123 | 22.7 |
+| Zorn (GCC) | 1.714 | 2.059 | 2.397 | 2.812 | 1.098 | 22.6 |
+| Zorn (Clang) | 1.772 | 2.267 | 2.817 | 2.896 | 1.123 | 22.7 |
 | C (GCC) | 1.547 | 2.268 | 4.025 | 6.704 | 5.157 | 20.9 |
 | C (Clang) | 1.586 | 1.988 | 3.961 | 4.061 | 2.475 | 20.9 |
 | C++ | 1.501 | 1.922 | 2.498 | 3.328 | 1.827 | 23.0 |

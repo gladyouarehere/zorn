@@ -1,4 +1,4 @@
-"""Build and exercise the agentlang cell inside the benchmark container."""
+"""Build and exercise the Zorn cell inside the benchmark container."""
 import json
 import os
 from pathlib import Path
@@ -20,9 +20,9 @@ def build(out, cli):
                *(str(ROOT / "runtime/src" / (name + ".c")) for name in SOURCES),
                str(ROOT / "providers/event/event.c"), "-o", str(host), "-pthread", "-ldl", "-lm"]
     subprocess.run(command, check=True)
-    bundle = out / "text.albundle"
+    bundle = out / "text.zornbundle"
     env = {**os.environ, "CC": "gcc"}
-    subprocess.run([str(cli), "--json", "build", str(HERE / "workload.al"), "-o", str(bundle)],
+    subprocess.run([str(cli), "--json", "build", str(HERE / "workload.zorn"), "-o", str(bundle)],
                    check=True, stdout=subprocess.PIPE, text=True, env=env)
     manifest = json.loads((bundle / "manifest.json").read_text())
     return host, bundle / manifest["binary"]
@@ -34,14 +34,14 @@ def sample(host, binary, path, operation, warmup=0, samples=1):
     result = json.loads(process.stdout)
     if (len(result["ns_per_step"]) != samples or len(result["domain_growths"]) != samples or
             any(n <= 0 for n in result["ns_per_step"]) or any(n < 0 for n in result["domain_growths"])):
-        raise ValueError("bad agentlang sample")
+        raise ValueError("bad zorn sample")
     return result
 
 
 def smoke(cli):
     import fixtures
     operations = ("validate", "find", "slice", "codepoints", "csv", "log")
-    with tempfile.TemporaryDirectory(prefix="al-text-smoke-") as temp:
+    with tempfile.TemporaryDirectory(prefix="zorn-text-smoke-") as temp:
         out = Path(temp)
         host, binary = build(out, cli)
         path = out / "input"
@@ -66,5 +66,5 @@ def smoke(cli):
 
 
 if __name__ == "__main__":
-    smoke(Path(os.environ["AGENTLANG"]))
-    print("agentlang text workload: oracle checks passed")
+    smoke(Path(os.environ["ZORN"]))
+    print("zorn text workload: oracle checks passed")

@@ -1,3 +1,3 @@
 #!/bin/sh
 bindir=$(CDPATH= cd "$(dirname "$0")" && pwd -P) || exit 1
-exec "$bindir/agentlang" run "$bindir/../lib/agentlang/word-count.alpkg" -- "$@"
+exec "$bindir/zorn" run "$bindir/../lib/zorn/word-count.zornpkg" -- "$@"

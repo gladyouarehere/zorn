@@ -8,7 +8,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import fixtures
 
-with tempfile.TemporaryDirectory(prefix="al-text-java-") as temp:
+with tempfile.TemporaryDirectory(prefix="zorn-text-java-") as temp:
     out = Path(temp)
     subprocess.run(["javac", "-d", str(out), str(HERE / "TextJava.java")], check=True)
     path = out / "input"

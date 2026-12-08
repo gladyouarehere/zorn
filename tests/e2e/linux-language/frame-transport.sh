@@ -52,7 +52,7 @@ provider_dir=$(dirname "$window_provider")
 peer=$provider_dir/frame-peer
 
 fd_count() { ls "/proc/$1/fd" | wc -l; }
-arena_maps() { grep -c agentlang-window-frames "/proc/$1/maps" || :; }
+arena_maps() { grep -c zorn-window-frames "/proc/$1/maps" || :; }
 rss_kib() { awk '$1 == "VmRSS:" { print $2 }' "/proc/$1/status"; }
 
 # arena PID: "seq done allocated_bytes capacity" of each window arena the process holds.
@@ -62,7 +62,7 @@ pid = sys.argv[1]
 for name in sorted(os.listdir(f"/proc/{pid}/fd"), key=int):
     path = f"/proc/{pid}/fd/{name}"
     try:
-        if "agentlang-window-frames" not in os.readlink(path):
+        if "zorn-window-frames" not in os.readlink(path):
             continue
         fd = os.open(path, os.O_RDONLY)
     except OSError:
@@ -80,12 +80,12 @@ arena() { python3 -IB "$E2E_TMP/arena.py" "$1"; }
 # drained PID: every queued frame of the process's only window was consumed.
 drained() { arena "$1" | awk 'NR == 1 && $1 == $2 { ok = 1 } END { exit !ok }'; }
 
-cat >"$E2E_TMP/frames.al" <<'PROGRAM'
+cat >"$E2E_TMP/frames.zorn" <<'PROGRAM'
 struct Window { unused: u8 }
-extern "C" fn al_window_open(width: u32, height: u32) caps [window] -> Handle<Window>;
-extern "C" fn al_window_next(h: Handle<Window>) caps [window] -> i64;
-extern "C" fn al_window_present(h: Handle<Window>, in pixels: Bytes, width: u32, height: u32) caps [window] -> i64;
-extern "C" fn al_window_close(h: Handle<Window>) caps [window] -> bool;
+extern "C" fn zorn_window_open(width: u32, height: u32) caps [window] -> Handle<Window>;
+extern "C" fn zorn_window_next(h: Handle<Window>) caps [window] -> i64;
+extern "C" fn zorn_window_present(h: Handle<Window>, in pixels: Bytes, width: u32, height: u32) caps [window] -> i64;
+extern "C" fn zorn_window_close(h: Handle<Window>) caps [window] -> bool;
 
 struct Frames { window: Handle<Window>, pixels: Bytes, width: u32, height: u32, sent: u64, last: i64 }
 cell frames { state: Frames; caps: [window]; }
@@ -110,7 +110,7 @@ fn fill(inout s: Frames, width: u32, height: u32) -> void {
 }
 
 fn present(inout s: Frames) caps [window] -> i64 {
-    let r = al_window_present(s.window, in s.pixels, s.width, s.height);
+    let r = zorn_window_present(s.window, in s.pixels, s.width, s.height);
     s.last = r;
     if r == 0 {
         s.sent = s.sent + 1;
@@ -144,18 +144,18 @@ fn until_full(inout s: Frames) caps [window] -> u64 {
 
 // The first queued terminal event (kind 5), -32 after a disconnection without one, else 0.
 fn terminal(inout s: Frames) caps [window] -> i64 {
-    let mut e = al_window_next(s.window);
+    let mut e = zorn_window_next(s.window);
     while e != -11 {
         if e == -32 { return e; }
         if e / 281474976710656 == 5 { return e; }
         assert e > 0;
-        e = al_window_next(s.window);
+        e = zorn_window_next(s.window);
     }
     return 0;
 }
 
 fn frames.init() caps [window] -> Frames {
-    return Frames { window: al_window_open(320, 200), pixels: bytes_new(), width: 0, height: 0, sent: 0, last: 0 };
+    return Frames { window: zorn_window_open(320, 200), pixels: bytes_new(), width: 0, height: 0, sent: 0, last: 0 };
 }
 
 fn frames.step(inout s: Frames, dt: f64) caps [window] -> void {
@@ -163,14 +163,14 @@ fn frames.step(inout s: Frames, dt: f64) caps [window] -> void {
 }
 
 fn frames.destroy(inout s: Frames) caps [window] -> void {
-    al_window_close(s.window);
+    zorn_window_close(s.window);
 }
 PROGRAM
 
 # do ID STATEMENTS [DEADLINE_MS]: an exec that must succeed.
 do_exec() {
-    al exec "$1" "$2" --deadline-ms "${3:-240000}"
-    [ "$AL_RC" -eq 0 ] || e2e_fail "exec $2: $AL_OUT $AL_ERR"
+    zr exec "$1" "$2" --deadline-ms "${3:-240000}"
+    [ "$ZORN_RC" -eq 0 ] || e2e_fail "exec $2: $ZORN_OUT $ZORN_ERR"
 }
 
 # ---- 1. Against the transport peer ---------------------------------------------------------------
@@ -183,8 +183,8 @@ start_peer() {
 }
 : >"$peer_log"
 start_peer
-AGENTLANG_WINDOW_SOCKET=$E2E_TMP/peer.sock
-export AGENTLANG_WINDOW_SOCKET
+ZORN_WINDOW_SOCKET=$E2E_TMP/peer.sock
+export ZORN_WINDOW_SOCKET
 
 # The expected peer log: lines "open W H CAPACITY", "frame W H STAMP" (in order, ok, with
 # consecutive transport sequence numbers per connection), "closed" and "refused ERRNO".
@@ -221,7 +221,7 @@ wait_peer() {
 }
 
 # A per-window budget a little above one 8K frame: four 4K frames fit, the fifth waits.
-AGENTLANG_WINDOW_FRAME_BUDGET=140000000 e2e_start "$E2E_TMP/frames.al" --paused --grant window
+ZORN_WINDOW_FRAME_BUDGET=140000000 e2e_start "$E2E_TMP/frames.zorn" --paused --grant window
 main_id=$E2E_ID main_pid=$E2E_PID
 expect "open 320 200 140050432"
 wait_peer
@@ -235,10 +235,10 @@ wait_peer
 
 # A cooperative interruption during the copy publishes nothing and releases the reservation.
 wait_until 60 drained "$main_pid" || e2e_fail 'peer did not consume the 8K frames'
-al exec "$main_id" 'present(inout state);' --deadline-ms 1
+zr exec "$main_id" 'present(inout state);' --deadline-ms 1
 assert_exit 4
-assert_field "$AL_OUT" error.code E_EXEC_TIMEOUT
-assert_field "$AL_OUT" error.details.restored true
+assert_field "$ZORN_OUT" error.code E_EXEC_TIMEOUT
+assert_field "$ZORN_OUT" error.details.restored true
 do_exec "$main_id" 'send(inout state, 1);'
 expect_frames 7680 4320 6 6
 wait_peer
@@ -273,9 +273,9 @@ arena "$main_pid" | awk '$3 <= $4 { ok = 1 } END { exit !ok }' || e2e_fail "aren
 
 # Rollback of a trial open releases both of its descriptors; the peer sees the queued open later.
 host_fds=$(fd_count "$main_pid")
-al exec "$main_id" 'let w = al_window_open(320, 200); assert false;'
+zr exec "$main_id" 'let w = zorn_window_open(320, 200); assert false;'
 assert_exit 4
-assert_field "$AL_OUT" error.details.restored true
+assert_field "$ZORN_OUT" error.details.restored true
 [ "$(fd_count "$main_pid")" -eq "$host_fds" ] || e2e_fail 'rollback of a trial open kept descriptors'
 
 # Sender death with frames queued: the peer still consumes what was queued, then the
@@ -286,7 +286,7 @@ kill -STOP "$peer_pid" && stopped_pid=$peer_pid
 do_exec "$main_id" 'send(inout state, 2);'
 kill -9 "$main_pid" || e2e_fail 'kill host'
 wait_until 10 sh -c "! kill -0 $main_pid 2>/dev/null" || e2e_fail 'host survived SIGKILL'
-al list
+zr list
 kill -CONT "$peer_pid" && stopped_pid=
 expect_frames 3840 2160 108 109
 expect closed "open 320 200 140050432" closed
@@ -295,7 +295,7 @@ wait_peer
 [ "$(arena_maps "$peer_pid")" -eq 0 ] || e2e_fail 'peer kept an arena mapping after the sender died'
 
 # Provider death: presents report -EPIPE, close releases the handle, and a new window works.
-AGENTLANG_WINDOW_FRAME_BUDGET=140000000 e2e_start "$E2E_TMP/frames.al" --paused --grant window
+ZORN_WINDOW_FRAME_BUDGET=140000000 e2e_start "$E2E_TMP/frames.zorn" --paused --grant window
 second_id=$E2E_ID second_pid=$E2E_PID
 expect "open 320 200 140050432"
 do_exec "$second_id" 'fill(inout state, 3840, 2160); send(inout state, 1);'
@@ -304,17 +304,17 @@ wait_peer
 kill -9 "$peer_pid"
 wait "$peer_pid" 2>/dev/null
 peer_pid=
-do_exec "$second_id" 'assert present(inout state) == -32; assert terminal(inout state) == -32; assert al_window_close(state.window); assert al_window_present(state.window, in state.pixels, 3840, 2160) == -9;'
+do_exec "$second_id" 'assert present(inout state) == -32; assert terminal(inout state) == -32; assert zorn_window_close(state.window); assert zorn_window_present(state.window, in state.pixels, 3840, 2160) == -9;'
 closed_fds=$(fd_count "$second_pid")
 : >"$peer_log"
 : >"$expected"
 start_peer
-do_exec "$second_id" 'state.window = al_window_open(640, 360); send(inout state, 2);'
+do_exec "$second_id" 'state.window = zorn_window_open(640, 360); send(inout state, 2);'
 expect "open 640 360 140050432"
 expect_frames 3840 2160 2 3
 wait_peer
 [ "$(fd_count "$second_pid")" -eq "$((closed_fds + 2))" ] || e2e_fail 'a window holds other than its socket and arena'
-do_exec "$second_id" 'assert al_window_close(state.window);'
+do_exec "$second_id" 'assert zorn_window_close(state.window);'
 [ "$(fd_count "$second_pid")" -eq "$closed_fds" ] || e2e_fail 'close did not release the window descriptors'
 expect closed
 wait_peer
@@ -324,7 +324,7 @@ e2e_stop "$second_id"
 # the open. With the consumer stopped until after three frames are queued, it accepts the open and
 # consumes the queued frames in order from the first.
 kill -STOP "$peer_pid" && stopped_pid=$peer_pid
-AGENTLANG_WINDOW_FRAME_BUDGET=67108864 e2e_start "$E2E_TMP/frames.al" --paused --grant window
+ZORN_WINDOW_FRAME_BUDGET=67108864 e2e_start "$E2E_TMP/frames.zorn" --paused --grant window
 do_exec "$E2E_ID" 'fill(inout state, 64, 48); send(inout state, 3);'
 arena "$E2E_PID" | awk 'NR == 1 && $1 == 3 && $2 == 0 { ok = 1 } END { exit !ok }' ||
     e2e_fail "frames were not queued before the open was taken: $(arena "$E2E_PID")"
@@ -337,7 +337,7 @@ expect closed
 wait_peer
 
 # A frame larger than the whole configured budget is refused before anything is queued.
-AGENTLANG_WINDOW_FRAME_BUDGET=67108864 e2e_start "$E2E_TMP/frames.al" --paused --grant window
+ZORN_WINDOW_FRAME_BUDGET=67108864 e2e_start "$E2E_TMP/frames.zorn" --paused --grant window
 expect "open 320 200 67108864"
 do_exec "$E2E_ID" 'fill(inout state, 7680, 4320); assert present(inout state) == -28; fill(inout state, 3840, 2160); send(inout state, 1);'
 expect_frames 3840 2160 1 1
@@ -354,13 +354,13 @@ peer_pid=
 xvfb_start "$E2E_TMP" -screen 0 640x480x24 -nolisten tcp -noreset ||
     e2e_fail "Xvfb did not start: $(cat "$E2E_TMP/xvfb.log")"
 DISPLAY=$xvfb_display SDL_VIDEODRIVER=x11 XAUTHORITY=$E2E_TMP/Xauthority
-AGENTLANG_WINDOW_SOCKET=$E2E_TMP/window.sock
-export DISPLAY SDL_VIDEODRIVER XAUTHORITY AGENTLANG_WINDOW_SOCKET
+ZORN_WINDOW_SOCKET=$E2E_TMP/window.sock
+export DISPLAY SDL_VIDEODRIVER XAUTHORITY ZORN_WINDOW_SOCKET
 "$window_provider" >"$E2E_TMP/provider.log" 2>&1 &
 provider_pid=$!
-wait_until 10 test -S "$AGENTLANG_WINDOW_SOCKET" || e2e_fail "window provider did not start: $(cat "$E2E_TMP/provider.log")"
+wait_until 10 test -S "$ZORN_WINDOW_SOCKET" || e2e_fail "window provider did not start: $(cat "$E2E_TMP/provider.log")"
 
-e2e_start "$E2E_TMP/frames.al" --paused --grant window
+e2e_start "$E2E_TMP/frames.zorn" --paused --grant window
 host_pid=$E2E_PID
 wait_until 10 sh -c "pgrep -P $provider_pid >/dev/null" || e2e_fail 'no window process'
 child=$(pgrep -P "$provider_pid")
@@ -392,7 +392,7 @@ wait_until 10 sh -c "! kill -0 $child 2>/dev/null" || e2e_fail 'window process o
 # The display process, too, accepts an open whose arena already holds frames the host queued
 # before the open was taken, and shows them.
 kill -STOP "$provider_pid" && stopped_pid=$provider_pid
-e2e_start "$E2E_TMP/frames.al" --paused --grant window
+e2e_start "$E2E_TMP/frames.zorn" --paused --grant window
 host_pid=$E2E_PID
 do_exec "$E2E_ID" 'fill(inout state, 64, 48); send(inout state, 3);'
 arena "$host_pid" | awk 'NR == 1 && $1 == 3 && $2 == 0 { ok = 1 } END { exit !ok }' ||
@@ -408,10 +408,10 @@ wait_until 10 sh -c "! kill -0 $child 2>/dev/null" || e2e_fail 'window process o
 # The provider checks the protocol itself: a foreign or malformed open or frame ends the
 # connection with a terminal EPROTO event, an oversized arena with ENOSPC; a valid frame is
 # consumed and its space returned.
-python3 -IB - "$AGENTLANG_WINDOW_SOCKET" <<'PROTOCOL' || e2e_fail 'provider protocol checks'
+python3 -IB - "$ZORN_WINDOW_SOCKET" <<'PROTOCOL' || e2e_fail 'provider protocol checks'
 import errno, fcntl, mmap, os, socket, struct, sys, time
 
-HEADER, ALIGN, MAGIC, PROTOCOL = 65536, 65536, 0x46574C41, 2
+HEADER, ALIGN, MAGIC, PROTOCOL = 65536, 65536, 0x4657525A, 2
 
 def arena(capacity, seal=True, magic=MAGIC, seq=0, done=0):
     fd = os.memfd_create("test-arena", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)

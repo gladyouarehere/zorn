@@ -1,4 +1,4 @@
-/* C reference of bench/programs/calls.al: the same recursive functions,
+/* C reference of bench/programs/calls.zorn: the same recursive functions,
  * without stack checks or safepoint polls. */
 #include "bench_ref.h"
 

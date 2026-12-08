@@ -1,18 +1,18 @@
 {
-  "about": "Independent fixture set for `agentlang prepare` (DESIGN.md §10.4). Every pin here was written by hand and cross-checked with existing `ir`/`fmt`/`pack`/`diff` by `oracle.py --reference`; none was produced by `prepare`. See README.md.",
+  "about": "Independent fixture set for `zorn prepare` (DESIGN.md §10.4). Every pin here was written by hand and cross-checked with existing `ir`/`fmt`/`pack`/`diff` by `oracle.py --reference`; none was produced by `prepare`. See README.md.",
   "cell": "work_queue",
   "frozen": {
-    "@seed.al": "tests/projects/work_queue/extents/four.al",
-    "@seed.alproj": "examples/work-queue/with-extents/queue.alproj",
-    "@migrate_capacity.al": "examples/work-queue/with-extents/migrate_capacity.al",
-    "@repair.al": "tests/projects/managed_prepare/repair.al",
+    "@seed.zorn": "tests/projects/work_queue/extents/four.zorn",
+    "@seed.zornproj": "examples/work-queue/with-extents/queue.zornproj",
+    "@migrate_capacity.zorn": "examples/work-queue/with-extents/migrate_capacity.zorn",
+    "@repair.zorn": "tests/projects/managed_prepare/repair.zorn",
     "extents_expectations": "tests/projects/work_queue/extents/expectations.json"
   },
-  "members": ["types.al", "queue/operations.al", "cell.al"],
+  "members": ["types.zorn", "queue/operations.zorn", "cell.zorn"],
   "edits": {
     "live": {
       "why": "A colleague's change already running in the cell, unrelated to the FIFO operations: `step` queues job 101 whenever the queue is empty.",
-      "member": "cell.al",
+      "member": "cell.zorn",
       "replace": [
         {
           "old": "fn work_queue.step(inout _s: QueueState, _dt: f64) -> void {}\n",
@@ -22,7 +22,7 @@
     },
     "author": {
       "why": "The author's change to one FIFO operation: when the last job leaves, `head` restarts at slot 0. Same state type.",
-      "member": "queue/operations.al",
+      "member": "queue/operations.zorn",
       "replace": [
         {
           "old": "/// Removes and returns the oldest job, or None when the queue is empty (nothing changes then).\n",
@@ -36,12 +36,12 @@
     },
     "capacity": {
       "why": "The v0.4 one-literal resize from four to eight slots; changes the state type and needs a migration.",
-      "member": "types.al",
+      "member": "types.zorn",
       "replace": [{"old": "    items: [i64; 4],\n", "new": "    items: [i64; 8],\n"}]
     },
     "whitespace": {
       "why": "Same IR, different text: canonical formatting restores it.",
-      "member": "cell.al",
+      "member": "cell.zorn",
       "replace": [
         {
           "old": "fn work_queue.size(in s: QueueState) -> usize {\n",
@@ -51,35 +51,35 @@
     },
     "broken": {
       "why": "A type error in an edited member; its diagnostic must name that member.",
-      "member": "queue/operations.al",
+      "member": "queue/operations.zorn",
       "replace": [{"old": "    q.len -= 1usize;\n    if q.len == 0usize {\n", "new": "    q.len -= 1usize;\n    q.head = true;\n    if q.len == 0usize {\n"}]
     }
   },
   "programs": {
-    "seed": {"edits": [], "ir_hash": "3631565658177f712806141e3d800dbf3d291813d59c2e685a0b8bde027aee3a", "state_type_hash": "8fe9800643624f547980835c1bc6a046a9e2a55a01c1f6da350c6e001cc4c6db"},
-    "live": {"edits": ["live"], "ir_hash": "bfc6b79cbaa5002c8b8fc14c992e168c9faa31851dc46da6e0e22c4f490b82ef", "state_type_hash": "8fe9800643624f547980835c1bc6a046a9e2a55a01c1f6da350c6e001cc4c6db"},
-    "live_ws": {"edits": ["live", "whitespace"], "canonical": "live", "ir_hash": "bfc6b79cbaa5002c8b8fc14c992e168c9faa31851dc46da6e0e22c4f490b82ef", "state_type_hash": "8fe9800643624f547980835c1bc6a046a9e2a55a01c1f6da350c6e001cc4c6db"},
-    "edited": {"edits": ["live", "author"], "ir_hash": "6c00fdc2cd9023f4cfffc0bb788f3902adf11e8ebd1bdf3e5cb997a00d0f8adb", "state_type_hash": "8fe9800643624f547980835c1bc6a046a9e2a55a01c1f6da350c6e001cc4c6db"},
-    "stale_edited": {"edits": ["author"], "ir_hash": "a4dbfe502e5c358edae0718ae7ed954ddd74ee2b1655dce5b57caac93c628040", "state_type_hash": "8fe9800643624f547980835c1bc6a046a9e2a55a01c1f6da350c6e001cc4c6db"},
-    "eight": {"edits": ["capacity"], "ir_hash": "3cfb87646dc483be3612c532b133cd9518646cad4496dc5dbf0f16ba880445a8", "state_type_hash": "37ebd1f0e014441a08355f42165656043cf4cec9a6058fe4db44b5144233584e"},
+    "seed": {"edits": [], "ir_hash": "8ec52e8f245c6176b9a9e84460301a86028fcf9c5d995d3242cfb0db8bed9987", "state_type_hash": "8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9"},
+    "live": {"edits": ["live"], "ir_hash": "bfc6b79cbaa5002c8b8fc14c992e168c9faa31851dc46da6e0e22c4f490b82ef", "state_type_hash": "8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9"},
+    "live_ws": {"edits": ["live", "whitespace"], "canonical": "live", "ir_hash": "bfc6b79cbaa5002c8b8fc14c992e168c9faa31851dc46da6e0e22c4f490b82ef", "state_type_hash": "8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9"},
+    "edited": {"edits": ["live", "author"], "ir_hash": "6c00fdc2cd9023f4cfffc0bb788f3902adf11e8ebd1bdf3e5cb997a00d0f8adb", "state_type_hash": "8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9"},
+    "stale_edited": {"edits": ["author"], "ir_hash": "a4dbfe502e5c358edae0718ae7ed954ddd74ee2b1655dce5b57caac93c628040", "state_type_hash": "8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9"},
+    "eight": {"edits": ["capacity"], "ir_hash": "b441c8a683db526fb9d192949c1aa37c6309b424c8796da0d1960dac5d494fe4", "state_type_hash": "604dff02ece4a66200755249de72e8a97f1a03a1dd48f1d13d0b274276be9b56"},
     "broken": {"edits": ["live", "author", "broken"], "invalid": "E_TYPE_MISMATCH"}
   },
   "layouts": {
-    "plain": {"manifest": "queue.alproj", "files": [["types.al", ["types.al"]], ["queue/operations.al", ["queue/operations.al"]], ["cell.al", ["cell.al"]]]},
-    "relocated": {"manifest": "workspace.alproj", "files": [["ws-1_never_serialize/state/types_and_queue.al", ["types.al", "queue/operations.al"]], ["ws-1_never_serialize/cell_only.al", ["cell.al"]]]}
+    "plain": {"manifest": "queue.zornproj", "files": [["types.zorn", ["types.zorn"]], ["queue/operations.zorn", ["queue/operations.zorn"]], ["cell.zorn", ["cell.zorn"]]]},
+    "relocated": {"manifest": "workspace.zornproj", "files": [["ws-1_never_serialize/state/types_and_queue.zorn", ["types.zorn", "queue/operations.zorn"]], ["ws-1_never_serialize/cell_only.zorn", ["cell.zorn"]]]}
   },
   "inputs": {
-    "live.al": {"program": "live"},
-    "live_ws.al": {"program": "live_ws"},
-    "edited.al": {"program": "edited"},
-    "stale_edited.al": {"program": "stale_edited"},
-    "relocated_live/workspace.alproj": {"project": "live", "layout": "relocated"},
-    "relocated_edited/workspace.alproj": {"project": "edited", "layout": "relocated"},
-    "eight/queue.alproj": {"project": "eight", "layout": "plain"},
-    "stale_project/queue.alproj": {"project": "stale_edited", "layout": "plain"},
-    "broken/workspace.alproj": {"project": "broken", "layout": "relocated"}
+    "live.zorn": {"program": "live"},
+    "live_ws.zorn": {"program": "live_ws"},
+    "edited.zorn": {"program": "edited"},
+    "stale_edited.zorn": {"program": "stale_edited"},
+    "relocated_live/workspace.zornproj": {"project": "live", "layout": "relocated"},
+    "relocated_edited/workspace.zornproj": {"project": "edited", "layout": "relocated"},
+    "eight/queue.zornproj": {"project": "eight", "layout": "plain"},
+    "stale_project/queue.zornproj": {"project": "stale_edited", "layout": "plain"},
+    "broken/workspace.zornproj": {"project": "broken", "layout": "relocated"}
   },
-  "never_serialized": ["never_serialize", ".alproj", "replies/", "migrate_capacity", "with-extents"],
+  "never_serialized": ["never_serialize", ".zornproj", "replies/", "migrate_capacity", "with-extents"],
   "commits": {
     "saved": 9007199254740993,
     "rounded": 9007199254740992,
@@ -92,8 +92,8 @@
     "submit": ["base_commit", "base_ir_hash", "nonce", "source"]
   },
   "patches": {
-    "author": {"file": "patches/author.patch.al", "base": "live", "ir_hash": "edited", "changed": ["queue_pop"], "definitions": ["fn queue_pop"]},
-    "repair": {"file": "repair.al", "base": "live", "ir_hash": "live", "changed": [], "definitions": ["migrate QueueState"]},
+    "author": {"file": "patches/author.patch.zorn", "base": "live", "ir_hash": "edited", "changed": ["queue_pop"], "definitions": ["fn queue_pop"]},
+    "repair": {"file": "repair.zorn", "base": "live", "ir_hash": "live", "changed": [], "definitions": ["migrate QueueState"]},
     "resize": {
       "sha256": "8a9054d9d7c35b963ca63dbfa5d2fb82f592734a6e37de56da428fd115fbe459",
       "bytes": 3771,
@@ -109,8 +109,8 @@
   },
   "hazard": {
     "why": "Offline `diff` from the saved live text to the author's edit of a stale workspace is a valid patch that also reverts the colleague's `step`. `prepare` must refuse that workspace before deriving anything.",
-    "base": "live.al",
-    "edited": "stale_edited.al",
+    "base": "live.zorn",
+    "edited": "stale_edited.zorn",
     "changed": ["queue_pop", "work_queue.step"]
   },
   "cases": [
@@ -118,171 +118,171 @@
       "name": "single_verify",
       "why": "Single-file pristine copy and edit; the saved commit is 2^53+1 and must be carried exactly.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "live.al", "edited.al"],
+      "args": ["$REPLY", "live.zorn", "edited.zorn"],
       "expect": {"exit": 0, "params": {"base_commit": "saved", "base_ir_hash": "live", "source": "author"}}
     },
     {
       "name": "fresh_reply_submit",
       "why": "The same program fetched again later at commit u64::MAX (e.g. after a same-schema repair). Its own commit is carried, with the explicit nonce.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "fresh"},
-      "args": ["$REPLY", "live.al", "edited.al", "--nonce", "$NONCE"],
+      "args": ["$REPLY", "live.zorn", "edited.zorn", "--nonce", "$NONCE"],
       "expect": {"exit": 0, "params": {"base_commit": "fresh", "base_ir_hash": "live", "source": "author", "nonce": "$NONCE"}}
     },
     {
       "name": "nonce_before_operands",
       "why": "Options may precede the operands; output is unchanged.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["--nonce", "$NONCE", "$REPLY", "live.al", "edited.al"],
+      "args": ["--nonce", "$NONCE", "$REPLY", "live.zorn", "edited.zorn"],
       "expect": {"exit": 0, "params": {"base_commit": "saved", "base_ir_hash": "live", "source": "author", "nonce": "$NONCE"}}
     },
     {
       "name": "noncanonical_pristine",
       "why": "The pristine file is not canonically formatted but has the saved IR hash and canonical source.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "live_ws.al", "edited.al"],
+      "args": ["$REPLY", "live_ws.zorn", "edited.zorn"],
       "expect": {"exit": 0, "params": {"base_commit": "saved", "base_ir_hash": "live", "source": "author"}}
     },
     {
       "name": "relocated_project",
       "why": "Pristine and edited workspaces are repartitioned projects at member paths that must never be serialized.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "relocated_live/workspace.alproj", "relocated_edited/workspace.alproj"],
+      "args": ["$REPLY", "relocated_live/workspace.zornproj", "relocated_edited/workspace.zornproj"],
       "expect": {"exit": 0, "params": {"base_commit": "saved", "base_ir_hash": "live", "source": "author"}}
     },
     {
       "name": "mixed_forms",
       "why": "A single-file pristine copy and a project edit derive the same patch.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "live.al", "relocated_edited/workspace.alproj"],
+      "args": ["$REPLY", "live.zorn", "relocated_edited/workspace.zornproj"],
       "expect": {"exit": 0, "params": {"base_commit": "saved", "base_ir_hash": "live", "source": "author"}}
     },
     {
       "name": "escaped_reply_key",
       "why": "A JSON key spelled with an escape is the same key after decoding.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"result_rename": {"commit_id": "commit\\u005fid"}}},
-      "args": ["$REPLY", "live.al", "edited.al"],
+      "args": ["$REPLY", "live.zorn", "edited.zorn"],
       "expect": {"exit": 0, "params": {"base_commit": "saved", "base_ir_hash": "live", "source": "author"}}
     },
     {
       "name": "reply_at_file_limit",
       "why": "Exactly 16 MiB including trailing whitespace is accepted.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"pad_to": 16777216}},
-      "args": ["$REPLY", "live.al", "edited.al"],
+      "args": ["$REPLY", "live.zorn", "edited.zorn"],
       "expect": {"exit": 0, "params": {"base_commit": "saved", "base_ir_hash": "live", "source": "author"}}
     },
     {
       "name": "resize_migration",
       "why": "The frozen four-slot project, read in place, grows to eight slots with the frozen migration.",
       "reply": {"text": "seed", "ir_hash": "seed", "commit_id": "resize"},
-      "args": ["$REPLY", "@seed.alproj", "eight/queue.alproj", "--migrate", "@migrate_capacity.al"],
+      "args": ["$REPLY", "@seed.zornproj", "eight/queue.zornproj", "--migrate", "@migrate_capacity.zorn"],
       "expect": {"exit": 0, "params": {"base_commit": "resize", "base_ir_hash": "seed", "source": "resize"}}
     },
     {
       "name": "resize_missing_migration",
       "why": "A state type change without a migration produces no params.",
       "reply": {"text": "seed", "ir_hash": "seed", "commit_id": "resize"},
-      "args": ["$REPLY", "@seed.alproj", "eight/queue.alproj"],
+      "args": ["$REPLY", "@seed.zornproj", "eight/queue.zornproj"],
       "expect": {"exit": 1, "code": "E_MIGRATE_UNDERIVABLE"}
     },
     {
       "name": "same_schema_repair",
       "why": "An unchanged program with a verified repair is a patch at the unchanged hash.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "live.al", "live.al", "--migrate", "@repair.al"],
+      "args": ["$REPLY", "live.zorn", "live.zorn", "--migrate", "@repair.zorn"],
       "expect": {"exit": 0, "params": {"base_commit": "saved", "base_ir_hash": "live", "source": "repair"}}
     },
     {
       "name": "noop",
       "why": "A repartitioned but unchanged workspace without a repair is a no-op, not a patch.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "live.al", "relocated_live/workspace.alproj"],
+      "args": ["$REPLY", "live.zorn", "relocated_live/workspace.zornproj"],
       "expect": {"exit": 1, "code": "E_PATCH_NOOP"}
     },
     {
       "name": "stale_before",
       "why": "The pristine workspace lacks the colleague's live change; a diff would revert it.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "@seed.alproj", "stale_project/queue.alproj"],
+      "args": ["$REPLY", "@seed.zornproj", "stale_project/queue.zornproj"],
       "expect": {"exit": 1, "code": "E_PATCH_STALE_BASE", "details": {"expected": "live", "actual": "seed"}}
     },
     {
       "name": "stale_before_edit_unread",
       "why": "The base comparison happens before the edit is read: a missing edit cannot mask a stale workspace.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "@seed.al", "does-not-exist.al"],
+      "args": ["$REPLY", "@seed.zorn", "does-not-exist.zorn"],
       "expect": {"exit": 1, "code": "E_PATCH_STALE_BASE", "details": {"expected": "live", "actual": "seed"}}
     },
     {
       "name": "text_hash_disagree_format",
       "why": "The saved text has the saved IR hash but is not the canonical source.",
       "reply": {"text": "live_ws", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "live.al", "edited.al"],
+      "args": ["$REPLY", "live.zorn", "edited.zorn"],
       "expect": {"exit": 2, "code": "E_USAGE"}
     },
     {
       "name": "text_hash_disagree_program",
       "why": "The saved text is another program than its recorded hash names.",
       "reply": {"text": "seed", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "live.al", "does-not-exist.al"],
+      "args": ["$REPLY", "live.zorn", "does-not-exist.zorn"],
       "expect": {"exit": 2, "code": "E_USAGE"}
     },
     {
       "name": "edited_member_error",
       "why": "A type error in an edited member keeps its member diagnostic and emits no params.",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "live.al", "broken/workspace.alproj"],
-      "expect": {"exit": 1, "code": "E_TYPE_MISMATCH", "diagnostic_file": "broken/ws-1_never_serialize/state/types_and_queue.al"}
+      "args": ["$REPLY", "live.zorn", "broken/workspace.zornproj"],
+      "expect": {"exit": 1, "code": "E_TYPE_MISMATCH", "diagnostic_file": "broken/ws-1_never_serialize/state/types_and_queue.zorn"}
     },
     {
       "name": "pristine_missing",
       "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"},
-      "args": ["$REPLY", "does-not-exist.al", "edited.al"],
+      "args": ["$REPLY", "does-not-exist.zorn", "edited.zorn"],
       "expect": {"exit": 3, "code": "E_IO"}
     },
     {
       "name": "text_at_limit",
       "why": "A 1 MiB UTF-8 text (524288 two-byte characters) passes the envelope; the hash then mismatches.",
       "reply": {"text": "live", "ir_hash": "seed", "commit_id": "saved", "mutate": {"text_bytes": 1048576}},
-      "args": ["$REPLY", "live.al", "edited.al"],
+      "args": ["$REPLY", "live.zorn", "edited.zorn"],
       "expect": {"exit": 1, "code": "E_PATCH_STALE_BASE", "details": {"expected": "seed", "actual": "live"}}
     },
     {
       "name": "text_over_limit",
       "why": "1 MiB + 1 UTF-8 bytes, although fewer than 2^20 characters.",
       "reply": {"text": "live", "ir_hash": "seed", "commit_id": "saved", "mutate": {"text_bytes": 1048577}},
-      "args": ["$REPLY", "live.al", "edited.al"],
+      "args": ["$REPLY", "live.zorn", "edited.zorn"],
       "expect": {"exit": 2, "code": "E_USAGE"}
     },
-    {"name": "reply_over_file_limit", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"pad_to": 16777217}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "commit_over_u64", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "18446744073709551616"}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "commit_negative", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "-1"}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "commit_fraction", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "9007199254740993.0"}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "commit_exponent", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "1e3"}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "commit_string", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "\"9007199254740993\""}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "hash_uppercase", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"ir_hash_upper": true}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "hash_short", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"ir_hash_truncate": 63}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "result_extra_key", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"result_extra": [["\"generation\"", "3"]]}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "top_extra_key", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_extra": [["\"error\"", "null"]]}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "result_missing_commit", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"result_drop": "commit_id"}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "duplicate_commit_escaped", "why": "The second key is commit_id after decoding.", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"result_extra": [["\"commit\\u005fid\"", "18446744073709551615"]]}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "not_ok", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_set": {"\"ok\"": "false"}}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "ok_as_number", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_set": {"\"ok\"": "1"}}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "other_command", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_set": {"\"command\"": "\"source\""}}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "diagnostics_present", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_set": {"\"diagnostics\"": "[{}]"}}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "trailing_json", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"trailing": "{}"}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "invalid_utf8", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"invalid_utf8": true}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "lone_surrogate", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"text_suffix_raw": "\\ud800"}}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "reply_missing", "reply": {"file": "missing"}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 3, "code": "E_IO"}},
-    {"name": "reply_directory", "reply": {"file": "directory"}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 3, "code": "E_IO"}},
-    {"name": "reply_fifo", "why": "A FIFO with no writer must be refused without blocking.", "reply": {"file": "fifo"}, "args": ["$REPLY", "live.al", "edited.al"], "expect": {"exit": 3, "code": "E_IO"}},
-    {"name": "nonce_uppercase", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.al", "edited.al", "--nonce", "00112233445566778899AABBCCDDEEFF"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "nonce_short", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.al", "edited.al", "--nonce", "00112233445566778899aabbccddeef"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "nonce_long", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.al", "edited.al", "--nonce", "00112233445566778899aabbccddeeff0"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "nonce_repeated", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.al", "edited.al", "--nonce", "$NONCE", "--nonce", "$NONCE"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "migrate_repeated", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.al", "live.al", "--migrate", "@repair.al", "--migrate", "@repair.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "grant_denied", "why": "`prepare` has no grant option.", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.al", "edited.al", "--grant", "clock"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "missing_operand", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.al"], "expect": {"exit": 2, "code": "E_USAGE"}},
-    {"name": "extra_operand", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.al", "edited.al", "edited.al"], "expect": {"exit": 2, "code": "E_USAGE"}}
+    {"name": "reply_over_file_limit", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"pad_to": 16777217}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "commit_over_u64", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "18446744073709551616"}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "commit_negative", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "-1"}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "commit_fraction", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "9007199254740993.0"}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "commit_exponent", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "1e3"}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "commit_string", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"commit_raw": "\"9007199254740993\""}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "hash_uppercase", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"ir_hash_upper": true}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "hash_short", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"ir_hash_truncate": 63}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "result_extra_key", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"result_extra": [["\"generation\"", "3"]]}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "top_extra_key", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_extra": [["\"error\"", "null"]]}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "result_missing_commit", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"result_drop": "commit_id"}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "duplicate_commit_escaped", "why": "The second key is commit_id after decoding.", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"result_extra": [["\"commit\\u005fid\"", "18446744073709551615"]]}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "not_ok", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_set": {"\"ok\"": "false"}}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "ok_as_number", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_set": {"\"ok\"": "1"}}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "other_command", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_set": {"\"command\"": "\"source\""}}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "diagnostics_present", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"top_set": {"\"diagnostics\"": "[{}]"}}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "trailing_json", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"trailing": "{}"}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "invalid_utf8", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"invalid_utf8": true}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "lone_surrogate", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved", "mutate": {"text_suffix_raw": "\\ud800"}}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "reply_missing", "reply": {"file": "missing"}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 3, "code": "E_IO"}},
+    {"name": "reply_directory", "reply": {"file": "directory"}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 3, "code": "E_IO"}},
+    {"name": "reply_fifo", "why": "A FIFO with no writer must be refused without blocking.", "reply": {"file": "fifo"}, "args": ["$REPLY", "live.zorn", "edited.zorn"], "expect": {"exit": 3, "code": "E_IO"}},
+    {"name": "nonce_uppercase", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.zorn", "edited.zorn", "--nonce", "00112233445566778899AABBCCDDEEFF"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "nonce_short", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.zorn", "edited.zorn", "--nonce", "00112233445566778899aabbccddeef"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "nonce_long", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.zorn", "edited.zorn", "--nonce", "00112233445566778899aabbccddeeff0"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "nonce_repeated", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.zorn", "edited.zorn", "--nonce", "$NONCE", "--nonce", "$NONCE"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "migrate_repeated", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.zorn", "live.zorn", "--migrate", "@repair.zorn", "--migrate", "@repair.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "grant_denied", "why": "`prepare` has no grant option.", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.zorn", "edited.zorn", "--grant", "clock"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "missing_operand", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}},
+    {"name": "extra_operand", "reply": {"text": "live", "ir_hash": "live", "commit_id": "saved"}, "args": ["$REPLY", "live.zorn", "edited.zorn", "edited.zorn"], "expect": {"exit": 2, "code": "E_USAGE"}}
   ],
   "self_check": [
     {"case": "single_verify", "mutant": "commit_substituted", "why": "a newer commit of the same program replaces the saved one", "fails": "base_commit"},

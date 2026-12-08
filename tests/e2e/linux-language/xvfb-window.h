@@ -1,5 +1,5 @@
-#ifndef AGENTLANG_TEST_XVFB_WINDOW_H
-#define AGENTLANG_TEST_XVFB_WINDOW_H
+#ifndef ZORN_TEST_XVFB_WINDOW_H
+#define ZORN_TEST_XVFB_WINDOW_H
 
 #include <X11/Xlib.h>
 #include <stdio.h>
@@ -41,7 +41,7 @@ static Window find_xvfb_window(Display *display, Window target, int width, int h
         char *title = NULL;
         XWindowAttributes attrs;
         xvfb_x_error = 0;
-        if (XFetchName(display, child, &title) && !xvfb_x_error && title && strcmp(title, "agentlang") == 0 &&
+        if (XFetchName(display, child, &title) && !xvfb_x_error && title && strcmp(title, "zorn") == 0 &&
             XGetWindowAttributes(display, child, &attrs) && !xvfb_x_error && attrs.map_state == IsViewable &&
             (!width || (attrs.width == width && attrs.height == height)))
             found = child;

@@ -2,7 +2,7 @@
 """Measure cold versus warm patch verification on the scaling workload (DESIGN.md §5.6, A90).
 
 Generates the deterministic multi-module project of bench/compiler_scaling.py, builds the
-`reuse_bench` example of al-check and runs alternating cold/warm pairs of the one-constant edit
+`reuse_bench` example of zorn-check and runs alternating cold/warm pairs of the one-constant edit
 of `m0::work_0`, each from the same verified base, on one pinned CPU. Prints a JSON report.
 
     python3 tests/projects/incremental-proof/measure.py --cpu 5 --pairs 30 --size 50000
@@ -38,13 +38,13 @@ def main(argv=None):
     binary = args.binary
     if binary is None:
         cargo = os.environ.get("CARGO", "cargo")
-        subprocess.run([cargo, "build", "--release", "--locked", "-p", "al-check", "--example", "reuse_bench"],
+        subprocess.run([cargo, "build", "--release", "--locked", "-p", "zorn-check", "--example", "reuse_bench"],
                        cwd=ROOT / "compiler", check=True, stdout=sys.stderr)
         binary = ROOT / "compiler/target/release/examples/reuse_bench"
     with tempfile.TemporaryDirectory(prefix="incremental-proof-") as scratch:
         counts, extra = compiler_scaling.project_shape(args.size)
-        base = compiler_scaling.write_al(Path(scratch) / "base", counts, extra)
-        edited = compiler_scaling.write_al(Path(scratch) / "edited", counts, extra, edited=True)
+        base = compiler_scaling.write_zorn(Path(scratch) / "base", counts, extra)
+        edited = compiler_scaling.write_zorn(Path(scratch) / "edited", counts, extra, edited=True)
         output = subprocess.run(["taskset", "-c", str(args.cpu), binary, base["config"], edited["config"], str(args.pairs)],
                                 check=True, capture_output=True, text=True).stdout
     records = [json.loads(line) for line in output.splitlines()]

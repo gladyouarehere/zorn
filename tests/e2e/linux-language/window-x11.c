@@ -68,7 +68,7 @@ int main(int argc, char **argv)
         nanosleep(&(const struct timespec){ .tv_nsec = 50000000 }, NULL);
     }
     XCloseDisplay(display);
-    if (!ok) fputs(target == None ? "no usable visible 320x240 agentlang window\n" :
-                   "agentlang window still exists\n", stderr);
+    if (!ok) fputs(target == None ? "no usable visible 320x240 zorn window\n" :
+                   "zorn window still exists\n", stderr);
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }

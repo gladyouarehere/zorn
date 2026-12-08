@@ -1,9 +1,9 @@
 #define _XOPEN_SOURCE 700
 #define _GNU_SOURCE
-#include "agentlang_guard.h"
-#include "agentlang_host_base.h"
-#include "agentlang_native.h"
-#include "agentlang_platform.h"
+#include "zorn_guard.h"
+#include "zorn_host_base.h"
+#include "zorn_native.h"
+#include "zorn_platform.h"
 
 #include <pthread.h>
 #include <setjmp.h>
@@ -20,8 +20,8 @@
 /* While an activation runs, the published cell clock is refreshed this often. */
 #define CLOCK_REFRESH_NS NS_PER_MS
 
-struct al_guard {
-    al_ctx_t *ctx;
+struct zorn_guard {
+    zorn_ctx_t *ctx;
     pthread_t cell, watchdog;
     pthread_mutex_t delivery;
     _Atomic bool stop, force_pending, jump_ready;
@@ -30,17 +30,17 @@ struct al_guard {
     _Atomic uint32_t grace_ms;
     uint64_t escalate_at;
     stack_t alt, previous_alt;
-    al_landing_t landing;
+    zorn_landing_t landing;
     sigset_t interrupted_mask;
     volatile sig_atomic_t signo, forced, smashed;
     uint32_t code, site;
 };
 
-static _Thread_local _Atomic(al_guard_t *) owner;
+static _Thread_local _Atomic(zorn_guard_t *) owner;
 static _Atomic bool tainted;
 _Static_assert(ATOMIC_POINTER_LOCK_FREE == 2 && ATOMIC_BOOL_LOCK_FREE == 2,
                "signal handler requires lock-free atomics");
-static const int signals[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, AL_GUARD_FORCE_SIGNAL };
+static const int signals[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, ZORN_GUARD_FORCE_SIGNAL };
 #define SIGNAL_COUNT (sizeof(signals) / sizeof(signals[0]))
 static struct sigaction previous[SIGNAL_COUNT];
 static pthread_mutex_t dispositions = PTHREAD_MUTEX_INITIALIZER;
@@ -56,14 +56,14 @@ static uint64_t now_ns(void)
 static void backstop(int signo, siginfo_t *info, void *context)
 {
     (void)info;
-    al_guard_t *g = atomic_load(&owner);
-    bool forced = g && signo == AL_GUARD_FORCE_SIGNAL && atomic_exchange(&g->force_pending, false);
+    zorn_guard_t *g = atomic_load(&owner);
+    bool forced = g && signo == ZORN_GUARD_FORCE_SIGNAL && atomic_exchange(&g->force_pending, false);
     if (g && atomic_exchange(&g->jump_ready, false)) {
         g->interrupted_mask = ((ucontext_t *)context)->uc_sigmask;
         g->signo = signo;
         g->forced = forced;
         atomic_store(&tainted, true);
-        AL_LANDING_JUMP(g->landing);
+        ZORN_LANDING_JUMP(g->landing);
     }
     if (forced) return; /* Delivery raced with a completed call. */
     struct sigaction def = { .sa_handler = SIG_DFL };
@@ -121,7 +121,7 @@ static bool stack_limit(size_t budget, uintptr_t *limit)
         if (budget > high - low) return false;
         low = high - budget;
     }
-    const size_t reserve = 2 * AL_STACK_FRAME_MAX + AL_STACK_HOST_MAX;
+    const size_t reserve = 2 * ZORN_STACK_FRAME_MAX + ZORN_STACK_HOST_MAX;
     uintptr_t frame = (uintptr_t)__builtin_frame_address(0);
     if (high - low <= reserve || frame >= high || frame < low + reserve) return false;
     *limit = low + reserve;
@@ -137,11 +137,11 @@ static bool stack_limit(size_t budget, uintptr_t *limit)
  * period; after that the watchdog sleeps exactly until the next event. */
 static void *watch(void *arg)
 {
-    al_guard_t *g = arg;
+    zorn_guard_t *g = arg;
     while (!atomic_load(&g->stop)) {
         uint64_t wait = atomic_load_explicit(&g->period, memory_order_relaxed);
         if (atomic_load(&g->epoch) & 1) {
-            al_platform_clock_refresh();
+            zorn_platform_clock_refresh();
             if (wait > CLOCK_REFRESH_NS) wait = CLOCK_REFRESH_NS;
         }
         if (atomic_load(&g->deadline)) {
@@ -151,12 +151,12 @@ static void *watch(void *arg)
                 uint64_t now = now_ns(), next = deadline;
                 if (now >= deadline) {
                     if (!g->escalate_at) {
-                        atomic_fetch_or(&g->ctx->poll, AL_POLL_DEADLINE);
+                        atomic_fetch_or(&g->ctx->poll, ZORN_POLL_DEADLINE);
                         g->escalate_at = now + NS_PER_MS * atomic_load(&g->grace_ms);
                     } else if (now >= g->escalate_at) {
                         atomic_store(&g->deadline, 0);
                         atomic_store(&g->force_pending, true);
-                        if (pthread_kill(g->cell, AL_GUARD_FORCE_SIGNAL)) abort();
+                        if (pthread_kill(g->cell, ZORN_GUARD_FORCE_SIGNAL)) abort();
                     }
                     next = g->escalate_at;
                 }
@@ -172,7 +172,7 @@ static void *watch(void *arg)
     return NULL;
 }
 
-al_guard_t *al_guard_create(al_ctx_t *ctx, size_t usable_stack_bytes)
+zorn_guard_t *zorn_guard_create(zorn_ctx_t *ctx, size_t usable_stack_bytes)
 {
     uintptr_t limit;
     sigset_t mask;
@@ -181,7 +181,7 @@ al_guard_t *al_guard_create(al_ctx_t *ctx, size_t usable_stack_bytes)
     for (size_t i = 0; i < SIGNAL_COUNT; ++i)
         if (sigismember(&mask, signals[i])) return NULL;
 
-    al_guard_t *g = calloc(1, sizeof(*g));
+    zorn_guard_t *g = calloc(1, sizeof(*g));
     if (!g) return NULL;
     g->ctx = ctx;
     g->cell = pthread_self();
@@ -201,7 +201,7 @@ al_guard_t *al_guard_create(al_ctx_t *ctx, size_t usable_stack_bytes)
     if (!install()) goto restore_stack;
     if (pthread_create(&g->watchdog, NULL, watch, g)) goto restore_handlers;
     ctx->stack_limit = limit;
-    ((al_ctx_host_t *)ctx->host)->guard = g;
+    ((zorn_ctx_host_t *)ctx->host)->guard = g;
     atomic_store(&owner, g);
     return g;
 
@@ -218,12 +218,12 @@ fail:
     return NULL;
 }
 
-void al_guard_destroy(al_guard_t *g)
+void zorn_guard_destroy(zorn_guard_t *g)
 {
     atomic_store(&g->stop, true);
     pthread_join(g->watchdog, NULL);
     atomic_store(&owner, NULL);
-    ((al_ctx_host_t *)g->ctx->host)->guard = NULL;
+    ((zorn_ctx_host_t *)g->ctx->host)->guard = NULL;
     uninstall();
     sigaltstack(&g->previous_alt, NULL);
     pthread_mutex_destroy(&g->delivery);
@@ -231,12 +231,12 @@ void al_guard_destroy(al_guard_t *g)
     free(g);
 }
 
-void al_guard_set_grace(al_guard_t *g, uint32_t ms)
+void zorn_guard_set_grace(zorn_guard_t *g, uint32_t ms)
 {
     atomic_store(&g->grace_ms, ms);
 }
 
-bool al_guard_request(al_guard_t *g, uint32_t flags)
+bool zorn_guard_request(zorn_guard_t *g, uint32_t flags)
 {
     uint64_t epoch = atomic_load(&g->epoch);
     if (!(epoch & 1)) return false;
@@ -247,37 +247,37 @@ bool al_guard_request(al_guard_t *g, uint32_t flags)
     return running;
 }
 
-AL_LANDING_JUMPER _Noreturn void al_guard_trap(al_ctx_t *ctx, uint32_t code, uint32_t site)
+ZORN_LANDING_JUMPER _Noreturn void zorn_guard_trap(zorn_ctx_t *ctx, uint32_t code, uint32_t site)
 {
-    al_guard_t *g = ((al_ctx_host_t *)ctx->host)->guard;
+    zorn_guard_t *g = ((zorn_ctx_host_t *)ctx->host)->guard;
     atomic_store(&g->jump_ready, false);
     g->code = code;
     g->site = site;
-    AL_LANDING_JUMP(g->landing);
+    ZORN_LANDING_JUMP(g->landing);
 }
 
-AL_LANDING_JUMPER void al_guard_stack_smash(void)
+ZORN_LANDING_JUMPER void zorn_guard_stack_smash(void)
 {
-    al_guard_t *g = atomic_load(&owner);
+    zorn_guard_t *g = atomic_load(&owner);
     if (!g || !atomic_exchange(&g->jump_ready, false)) return;
     /* No signal was delivered, so the thread's mask needs no restoring. */
     g->signo = SIGABRT;
     g->smashed = 1;
     atomic_store(&tainted, true);
-    AL_LANDING_JUMP(g->landing);
+    ZORN_LANDING_JUMP(g->landing);
 }
 
-AL_SERVICE void al_guard_safepoint(al_ctx_t *ctx, uint32_t site)
+ZORN_SERVICE void zorn_guard_safepoint(zorn_ctx_t *ctx, uint32_t site)
 {
     uint32_t flags = atomic_exchange(&ctx->poll, 0);
-    if (flags & AL_POLL_DEADLINE) al_guard_trap(ctx, AL_TRAP_DEADLINE, site);
-    if (flags & AL_POLL_INTERRUPT) al_guard_trap(ctx, AL_TRAP_INTERRUPT, site);
+    if (flags & ZORN_POLL_DEADLINE) zorn_guard_trap(ctx, ZORN_TRAP_DEADLINE, site);
+    if (flags & ZORN_POLL_INTERRUPT) zorn_guard_trap(ctx, ZORN_TRAP_INTERRUPT, site);
 }
 
-AL_SERVICE void al_guard_run(al_guard_t *g, al_guard_fn fn, void *arg, uint32_t deadline_ms,
-                             al_guard_result_t *out)
+ZORN_SERVICE void zorn_guard_run(zorn_guard_t *g, zorn_guard_fn fn, void *arg, uint32_t deadline_ms,
+                             zorn_guard_result_t *out)
 {
-    uint64_t start = al_platform_clock_refresh();
+    uint64_t start = zorn_platform_clock_refresh();
     uint64_t epoch = atomic_load_explicit(&g->epoch, memory_order_relaxed) + 1;
     g->signo = g->forced = g->smashed = 0;
     g->code = g->site = 0;
@@ -287,17 +287,17 @@ AL_SERVICE void al_guard_run(al_guard_t *g, al_guard_fn fn, void *arg, uint32_t 
         period = period < WATCH_MIN_NS ? WATCH_MIN_NS : period > WATCH_MAX_NS ? WATCH_MAX_NS : period;
         atomic_store_explicit(&g->period, period, memory_order_relaxed);
     }
-    if (AL_LANDING_SET(g->landing) == 0) {
+    if (ZORN_LANDING_SET(g->landing) == 0) {
         atomic_store_explicit(&g->jump_ready, true, memory_order_release);
         if (deadline_ms)
             atomic_store_explicit(&g->deadline, start + NS_PER_MS * deadline_ms, memory_order_relaxed);
         atomic_store_explicit(&g->ctx->poll, 0, memory_order_relaxed);
         /* Readers that observe this activation must see its initialized deadline and poll. */
         atomic_store_explicit(&g->epoch, epoch, memory_order_release);
-        /* al_stack_check, with a direct call: the dispatcher's trap edge is
+        /* zorn_stack_check, with a direct call: the dispatcher's trap edge is
          * part of the qualified native closure. */
         if ((uintptr_t)__builtin_frame_address(0) < g->ctx->stack_limit)
-            al_guard_trap(g->ctx, AL_TRAP_STACK_OVERFLOW, AL_GUARD_DISPATCH_SITE);
+            zorn_guard_trap(g->ctx, ZORN_TRAP_STACK_OVERFLOW, ZORN_GUARD_DISPATCH_SITE);
         fn(g->ctx, arg);
         atomic_store_explicit(&g->jump_ready, false, memory_order_release);
     }
@@ -311,12 +311,12 @@ AL_SERVICE void al_guard_run(al_guard_t *g, al_guard_fn fn, void *arg, uint32_t 
         sigset_t force, old;
         int signo;
         sigemptyset(&force);
-        sigaddset(&force, AL_GUARD_FORCE_SIGNAL);
+        sigaddset(&force, ZORN_GUARD_FORCE_SIGNAL);
         pthread_sigmask(SIG_BLOCK, &force, &old);
         if (atomic_exchange(&g->force_pending, false) && sigwait(&force, &signo)) abort();
         pthread_sigmask(SIG_SETMASK, &old, NULL);
     }
-    *out = (al_guard_result_t){ .kind = g->signo ? AL_GUARD_SIGNAL : g->code ? AL_GUARD_TRAP : AL_GUARD_OK,
-        .code = g->signo ? AL_TRAP_SIGNAL_BASE + (uint32_t)g->signo : g->code, .site = g->site,
+    *out = (zorn_guard_result_t){ .kind = g->signo ? ZORN_GUARD_SIGNAL : g->code ? ZORN_GUARD_TRAP : ZORN_GUARD_OK,
+        .code = g->signo ? ZORN_TRAP_SIGNAL_BASE + (uint32_t)g->signo : g->code, .site = g->site,
         .signo = g->signo, .forced = g->forced, .tainted = atomic_load(&tainted), .elapsed_ns = now_ns() - start };
 }

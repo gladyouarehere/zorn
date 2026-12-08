@@ -1,11 +1,11 @@
 #!/bin/sh
 # Durable generation store suite (DESIGN.md §7.8): restarts through the real CLI, compiler and
-# agentlang-host with `--store DIR`. Every host is started paused and advanced only by explicit
+# zorn-host with `--store DIR`. Every host is started paused and advanced only by explicit
 # `tick`s, so each value below is exact. Hosts are crashed with SIGKILL, never with a sleep.
 #
 #   stop_restore        code-only patch, then a migrating patch; clean stop; `--restore` resumes
 #                       from the shutdown checkpoint: same generation, ir_hash, tick and state
-#   source_roundtrip    after `run <cell-name> --store DIR --restore`, `agentlang source` compiles
+#   source_roundtrip    after `run <cell-name> --store DIR --restore`, `zorn source` compiles
 #                       back to the active ir_hash (counter and particle simulation)
 #   kill_after_patch    kill -9 right after a committed migrating patch: `--restore` comes back on
 #                       the committed generation, ir_hash and migrated state
@@ -27,10 +27,10 @@ e2e_init
 examples=$(pwd)/../../../examples
 counter=$examples/counter
 sim=$examples/live_sim
-mass_patch=$(pwd)/patch_add_mass.al
+mass_patch=$(pwd)/patch_add_mass.zorn
 
 # The store needs a host that accepts --store (the CLI's own live tests probe it the same way).
-host=${AGENTLANG_HOST:-$(pwd)/../../../runtime/build/agentlang-host}
+host=${ZORN_HOST:-$(pwd)/../../../runtime/build/zorn-host}
 if [ -x "$host" ] && ! "$host" --store=/nonexistent --print-platform >/dev/null 2>&1; then
     e2e_skip "$host does not support --store"
 fi
@@ -84,23 +84,23 @@ print(json.dumps(recs[-1]))
 
 # checkpoint_seq PATH: the journal seq a checkpoint file is named after.
 checkpoint_seq() {
-    basename "$1" .alstate
+    basename "$1" .zornstate
 }
 
 inspect_brief() {
-    al inspect "$1" --brief
+    zr inspect "$1" --brief
     assert_exit 0
-    INSPECT=$AL_OUT
+    INSPECT=$ZORN_OUT
 }
 state_value() {
-    al state "$1"
+    zr state "$1"
     assert_exit 0
-    json_field "$AL_OUT" result.value
+    json_field "$ZORN_OUT" result.value
 }
 tick() {
-    al tick "$1" "$2"
+    zr tick "$1" "$2"
     assert_exit 0
-    assert_field "$AL_OUT" result.ticks_run "$2"
+    assert_field "$ZORN_OUT" result.ticks_run "$2"
 }
 
 # fingerprint TARGET: generation, ir_hash, state_type_hash, tick and the full state.
@@ -114,17 +114,17 @@ fingerprint() {
 
 # fill TEMPLATE NAME TARGET: fills a patch template from the live process; prints its path.
 fill() {
-    out=$E2E_TMP/$2.al
+    out=$E2E_TMP/$2.zorn
     e2e_template "$1" "$out" "$3"
     echo "$out"
 }
 
 # patch TARGET FILE: a zero-probation patch that must succeed; PATCH holds the reply.
 patch() {
-    al patch "$1" "$2" --probation-ticks 0
+    zr patch "$1" "$2" --probation-ticks 0
     assert_exit 0
-    assert_field "$AL_OUT" result.probation_ticks 0
-    PATCH=$AL_OUT
+    assert_field "$ZORN_OUT" result.probation_ticks 0
+    PATCH=$ZORN_OUT
 }
 
 # crash ID PID: SIGKILL the host, wait until it is gone, and let `list` reap its sidecar.
@@ -137,9 +137,9 @@ crash() {
         # Bounded wait for the host to exit after SIGKILL.
         python3 -c 'import time; time.sleep(0.05)'
     done
-    al list
+    zr list
     assert_exit 0
-    case $AL_OUT in *"\"$1\""*) e2e_fail "$1 is still listed after SIGKILL: $AL_OUT" ;; esac
+    case $ZORN_OUT in *"\"$1\""*) e2e_fail "$1 is still listed after SIGKILL: $ZORN_OUT" ;; esac
 }
 
 # restore NAME DIR [run flags...]: restarts the stored cell NAME from DIR with --restore (no
@@ -148,46 +148,46 @@ restore() {
     name=$1 dir=$2
     shift 2
     e2e_start "$name" --store "$dir" --restore --paused "$@"
-    assert_field "$AL_OUT" result.store_dir "$dir"
-    assert_field "$AL_OUT" result.cell_name "$name"
-    STORE=$(json_field "$AL_OUT" result.store)
+    assert_field "$ZORN_OUT" result.store_dir "$dir"
+    assert_field "$ZORN_OUT" result.cell_name "$name"
+    STORE=$(json_field "$ZORN_OUT" result.store)
     assert_json "$STORE" dir "\"$dir\""
     assert_json "$STORE" new false
     assert_json "$STORE" restored true
     assert_json "$STORE" reinitialized false
 }
 
-# source_roundtrip TARGET: `agentlang source` compiles back to the active ir_hash.
+# source_roundtrip TARGET: `zorn source` compiles back to the active ir_hash.
 source_roundtrip() {
     inspect_brief "$1"
     active=$(json_field "$INSPECT" result.ir_hash)
-    src=$E2E_TMP/source-$1.al
-    "$AGENTLANG" source "$1" >"$src" || e2e_fail "agentlang source $1"
-    al check "$src"
+    src=$E2E_TMP/source-$1.zorn
+    "$ZORN" source "$1" >"$src" || e2e_fail "zorn source $1"
+    zr check "$src"
     assert_exit 0
-    assert_field "$AL_OUT" result.ir_hash "$active"
+    assert_field "$ZORN_OUT" result.ir_hash "$active"
     echo "PASS store: source of $1 reproduces ir_hash $active"
 }
 
 # ---- stop_restore -------------------------------------------------------------------------------
 s1=$E2E_TMP/s1
-e2e_start "$counter/counter.al" --store "$s1" --paused
-assert_field "$AL_OUT" result.store_dir "$s1"
-assert_json "$AL_OUT" result.store.new true
-assert_json "$AL_OUT" result.store.restored false
-assert_json "$AL_OUT" result.store.gen 1
-assert_json "$AL_OUT" result.store.tick 0
-assert_json "$AL_OUT" result.store.replayed '[]'
+e2e_start "$counter/counter.zorn" --store "$s1" --paused
+assert_field "$ZORN_OUT" result.store_dir "$s1"
+assert_json "$ZORN_OUT" result.store.new true
+assert_json "$ZORN_OUT" result.store.restored false
+assert_json "$ZORN_OUT" result.store.gen 1
+assert_json "$ZORN_OUT" result.store.tick 0
+assert_json "$ZORN_OUT" result.store.replayed '[]'
 tick "$E2E_ID" 2
 assert_json "$(state_value "$E2E_ID")" . '{"count": 43, "step_size": 1}'
 
-patch "$E2E_ID" "$(fill "$counter/patch_code_only.al" s1-add2 "$E2E_ID")"
+patch "$E2E_ID" "$(fill "$counter/patch_code_only.zorn" s1-add2 "$E2E_ID")"
 assert_field "$PATCH" result.new_gen 2
 assert_field "$PATCH" result.migrated false
 tick "$E2E_ID" 1
 assert_json "$(state_value "$E2E_ID")" . '{"count": 45, "step_size": 1}'
 
-patch "$E2E_ID" "$(fill "$counter/patch_v2_migrate.al" s1-v2 "$E2E_ID")"
+patch "$E2E_ID" "$(fill "$counter/patch_v2_migrate.zorn" s1-v2 "$E2E_ID")"
 assert_field "$PATCH" result.new_gen 3
 assert_field "$PATCH" result.migrated true
 hash3=$(json_field "$PATCH" result.ir_hash)
@@ -208,7 +208,7 @@ assert_field "$shutdown" commit "$commit3"
 assert_field "$shutdown" gen 3
 assert_field "$shutdown" tick 4
 shutdown_seq=$(json_field "$shutdown" seq)
-[ -s "$s1/checkpoints/$shutdown_seq.alstate" ] || e2e_fail "no shutdown checkpoint file $shutdown_seq.alstate"
+[ -s "$s1/checkpoints/$shutdown_seq.zornstate" ] || e2e_fail "no shutdown checkpoint file $shutdown_seq.zornstate"
 
 restore counter "$s1"
 assert_json "$STORE" gen 3
@@ -236,9 +236,9 @@ e2e_stop "$E2E_ID"
 
 # ---- kill_after_patch ---------------------------------------------------------------------------
 s2=$E2E_TMP/s2
-e2e_start "$counter/counter.al" --store "$s2" --paused
+e2e_start "$counter/counter.zorn" --store "$s2" --paused
 tick "$E2E_ID" 3
-patch "$E2E_ID" "$(fill "$counter/patch_v2_migrate.al" s2-v2 "$E2E_ID")"
+patch "$E2E_ID" "$(fill "$counter/patch_v2_migrate.zorn" s2-v2 "$E2E_ID")"
 assert_field "$PATCH" result.new_gen 2
 assert_field "$PATCH" result.migrated true
 hash2=$(json_field "$PATCH" result.ir_hash)
@@ -260,9 +260,9 @@ assert_field "$INSPECT" result.ir_hash "$hash2"
 assert_field "$INSPECT" result.state_type_hash "$type2"
 assert_field "$INSPECT" result.tick 3
 assert_json "$(state_value "$E2E_ID")" . '{"count": 44, "step_size": 1, "multiplier": 2}'
-al eval "$E2E_ID" 'state.step_size > 0 && state.multiplier >= 1'
+zr eval "$E2E_ID" 'state.step_size > 0 && state.multiplier >= 1'
 assert_exit 0
-assert_json "$AL_OUT" result.value true
+assert_json "$ZORN_OUT" result.value true
 tick "$E2E_ID" 1
 assert_json "$(state_value "$E2E_ID")" . '{"count": 46, "step_size": 1, "multiplier": 2}'
 e2e_stop "$E2E_ID"
@@ -273,17 +273,17 @@ echo "PASS store: kill_after_patch restores committed gen 2"
 # SIM_BEFORE (fingerprint of gen 3).
 lineage_setup() {
     dir=$1
-    e2e_start "$sim/sim.al" --store "$dir" --paused --grant log
-    al checkpoint "$E2E_ID"
+    e2e_start "$sim/sim.zorn" --store "$dir" --paused --grant log
+    zr checkpoint "$E2E_ID"
     assert_exit 0
-    assert_field "$AL_OUT" result.tick 0
-    CKPT1=$(checkpoint_seq "$(json_field "$AL_OUT" result.path)")
+    assert_field "$ZORN_OUT" result.tick 0
+    CKPT1=$(checkpoint_seq "$(json_field "$ZORN_OUT" result.path)")
     record=$(journal_last "$dir" checkpoint)
     assert_field "$record" seq "$CKPT1"
     assert_field "$record" gen 1
     assert_field "$record" reason request
 
-    patch "$E2E_ID" "$(fill "$sim/patch_add_drag.al" "$(basename "$dir")-drag" "$E2E_ID")"
+    patch "$E2E_ID" "$(fill "$sim/patch_add_drag.zorn" "$(basename "$dir")-drag" "$E2E_ID")"
     assert_field "$PATCH" result.new_gen 2
     assert_field "$PATCH" result.migrated true
     commit=$(journal_last "$dir" commit)
@@ -302,9 +302,9 @@ lineage_setup() {
     assert_json "$commit" parent "$P1"
     [ "$(json_field "$commit" artifact)" != "$A1" ] || e2e_fail "both patches share artifact $A1"
 
-    al eval "$E2E_ID" "$leader.mass == 11.0f32 && $leader.position == 10.0f32 && $follower.mass == 1.0f32 && $follower.position == 0.0f32"
+    zr eval "$E2E_ID" "$leader.mass == 11.0f32 && $leader.position == 10.0f32 && $follower.mass == 1.0f32 && $follower.position == 0.0f32"
     assert_exit 0
-    assert_json "$AL_OUT" result.value true
+    assert_json "$ZORN_OUT" result.value true
     SIM_BEFORE=$(fingerprint "$E2E_ID") || exit 1
     crash "$E2E_ID" "$E2E_PID"
 }
@@ -329,16 +329,16 @@ inspect_brief "$E2E_ID"
 assert_field "$INSPECT" result.generation 3
 assert_field "$INSPECT" result.ir_hash "$HASH3"
 # Each handle resolves to its own element: mass was derived from that element's position.
-al eval "$E2E_ID" "$leader.mass == 11.0f32 && $leader.position == 10.0f32 && $leader.drag == 0.5f32 && $leader.energy == 8.0f32"
+zr eval "$E2E_ID" "$leader.mass == 11.0f32 && $leader.position == 10.0f32 && $leader.drag == 0.5f32 && $leader.energy == 8.0f32"
 assert_exit 0
-assert_json "$AL_OUT" result.value true
-al eval "$E2E_ID" "$follower.mass == 1.0f32 && $follower.position == 0.0f32 && $follower.drag == 0.5f32 && $follower.energy == 2.0f32"
+assert_json "$ZORN_OUT" result.value true
+zr eval "$E2E_ID" "$follower.mass == 1.0f32 && $follower.position == 0.0f32 && $follower.drag == 0.5f32 && $follower.energy == 2.0f32"
 assert_exit 0
-assert_json "$AL_OUT" result.value true
+assert_json "$ZORN_OUT" result.value true
 tick "$E2E_ID" 1
-al eval "$E2E_ID" "$leader.position == 12.0f32 && $follower.position == 1.0f32 && $leader.mass == 11.0f32"
+zr eval "$E2E_ID" "$leader.position == 12.0f32 && $follower.position == 1.0f32 && $leader.mass == 11.0f32"
 assert_exit 0
-assert_json "$AL_OUT" result.value true
+assert_json "$ZORN_OUT" result.value true
 echo "PASS store: lineage_replay replays commits $P1 and $P2 to gen 3 with handles intact"
 source_roundtrip "$E2E_ID"
 e2e_stop "$E2E_ID"
@@ -348,34 +348,34 @@ s4=$E2E_TMP/s4
 lineage_setup "$s4"
 [ -d "$s4/artifacts/$A1" ] || e2e_fail "no artifact directory $A1"
 rm -rf "${s4:?}/artifacts/$A1"
-al run sim --store "$s4" --restore --paused --grant log --detach
-[ "$AL_RC" -ne 0 ] || e2e_fail "restore without the gen 2 artifact started: $AL_OUT"
-assert_field "$AL_OUT" ok false
-assert_field "$AL_OUT" error.code E_CHECKPOINT_LINEAGE_BROKEN
-assert_field "$AL_OUT" error.details.missing artifact
-al list
+zr run sim --store "$s4" --restore --paused --grant log --detach
+[ "$ZORN_RC" -ne 0 ] || e2e_fail "restore without the gen 2 artifact started: $ZORN_OUT"
+assert_field "$ZORN_OUT" ok false
+assert_field "$ZORN_OUT" error.code E_CHECKPOINT_LINEAGE_BROKEN
+assert_field "$ZORN_OUT" error.details.missing artifact
+zr list
 assert_exit 0
-assert_json "$AL_OUT" result.processes '[]'
+assert_json "$ZORN_OUT" result.processes '[]'
 echo "PASS store: lineage_broken fails with E_CHECKPOINT_LINEAGE_BROKEN"
 
 # ---- checkpoint_skipped -------------------------------------------------------------------------
 s5=$E2E_TMP/s5
-e2e_start "$counter/counter.al" --store "$s5" --paused
+e2e_start "$counter/counter.zorn" --store "$s5" --paused
 tick "$E2E_ID" 2
-al checkpoint "$E2E_ID"
+zr checkpoint "$E2E_ID"
 assert_exit 0
-assert_field "$AL_OUT" result.tick 2
-older_path=$(json_field "$AL_OUT" result.path)
+assert_field "$ZORN_OUT" result.tick 2
+older_path=$(json_field "$ZORN_OUT" result.path)
 older=$(checkpoint_seq "$older_path")
 tick "$E2E_ID" 3
-al checkpoint "$E2E_ID"
+zr checkpoint "$E2E_ID"
 assert_exit 0
-assert_field "$AL_OUT" result.tick 5
-newer_path=$(json_field "$AL_OUT" result.path)
-newer_bytes=$(json_field "$AL_OUT" result.bytes)
+assert_field "$ZORN_OUT" result.tick 5
+newer_path=$(json_field "$ZORN_OUT" result.path)
+newer_bytes=$(json_field "$ZORN_OUT" result.bytes)
 newer=$(checkpoint_seq "$newer_path")
 [ "$newer" -gt "$older" ] || e2e_fail "checkpoint seqs $older, $newer are not increasing"
-[ "$newer_path" = "$s5/checkpoints/$newer.alstate" ] || e2e_fail "unexpected checkpoint path $newer_path"
+[ "$newer_path" = "$s5/checkpoints/$newer.zornstate" ] || e2e_fail "unexpected checkpoint path $newer_path"
 crash "$E2E_ID" "$E2E_PID"
 [ "$(wc -c <"$newer_path")" -eq "$newer_bytes" ] || e2e_fail "$newer_path is not $newer_bytes bytes"
 python3 -c 'import os, sys; os.truncate(sys.argv[1], int(sys.argv[2]) // 2)' "$newer_path" "$newer_bytes" \
@@ -401,9 +401,9 @@ echo "PASS store: checkpoint_skipped skips seq $newer and resumes at tick 2 from
 
 # ---- replay_boundary ----------------------------------------------------------------------------
 s6=$E2E_TMP/s6
-e2e_start "$counter/counter.al" --store "$s6" --paused
+e2e_start "$counter/counter.zorn" --store "$s6" --paused
 tick "$E2E_ID" 2
-patch "$E2E_ID" "$(fill "$counter/patch_code_only.al" s6-add2 "$E2E_ID")"
+patch "$E2E_ID" "$(fill "$counter/patch_code_only.zorn" s6-add2 "$E2E_ID")"
 assert_field "$PATCH" result.new_gen 2
 assert_field "$PATCH" result.migrated false
 hash2=$(json_field "$PATCH" result.ir_hash)
@@ -437,8 +437,8 @@ assert_json "$STORE" checkpoint.seq "$commit2"
 # Uncheckpointed ordinary steps and an exec after the anchor, then kill -9.
 tick "$E2E_ID" 3
 assert_json "$(state_value "$E2E_ID")" . '{"count": 49, "step_size": 1}'
-exec_file=$E2E_TMP/long-exec.al
-oversized_exec=$E2E_TMP/oversized-exec.al
+exec_file=$E2E_TMP/long-exec.zorn
+oversized_exec=$E2E_TMP/oversized-exec.zorn
 python3 - "$exec_file" "$oversized_exec" <<'PY' || e2e_fail "writing exec sources"
 import sys
 from pathlib import Path
@@ -449,17 +449,17 @@ Path(sys.argv[1]).write_bytes(b"//" + b"x" * (512 * 1024 - 3) + "é\n".encode()
 # Raw text fits, but JSON escaping doubles the backslashes. The trap detects any execution.
 Path(sys.argv[2]).write_bytes(b"//" + b"\\" * (512 * 1024) + b"\nassert false;\n")
 PY
-al exec "$E2E_ID" -f "$oversized_exec"
+zr exec "$E2E_ID" -f "$oversized_exec"
 assert_exit 4
-assert_field "$AL_OUT" error.code E_STORE_WRITE
-assert_json "$AL_OUT" error.details.max_record_bytes 1048575
+assert_field "$ZORN_OUT" error.code E_STORE_WRITE
+assert_json "$ZORN_OUT" error.details.max_record_bytes 1048575
 assert_json "$(state_value "$E2E_ID")" . '{"count": 49, "step_size": 1}'
-al history "$E2E_ID"
+zr history "$E2E_ID"
 assert_exit 0
-printf '%s' "$AL_OUT" | python3 -c 'import json, sys; assert len(json.load(sys.stdin)["result"]["entries"]) == 2' \
+printf '%s' "$ZORN_OUT" | python3 -c 'import json, sys; assert len(json.load(sys.stdin)["result"]["entries"]) == 2' \
     || e2e_fail "oversized exec was recorded"
 
-al exec "$E2E_ID" -f "$exec_file"
+zr exec "$E2E_ID" -f "$exec_file"
 assert_exit 0
 assert_json "$(state_value "$E2E_ID")" . '{"count": 1049, "step_size": 5}'
 exec_rec=$(journal_last "$s6" exec)
@@ -467,9 +467,9 @@ assert_field "$exec_rec" status applied
 assert_field "$exec_rec" gen 2
 assert_field "$exec_rec" tick 5
 exec_seq=$(json_field "$exec_rec" seq)
-al history "$E2E_ID"
+zr history "$E2E_ID"
 assert_exit 0
-assert_exec_source "$AL_OUT" result.entries.2
+assert_exec_source "$ZORN_OUT" result.entries.2
 tick "$E2E_ID" 1
 assert_json "$(state_value "$E2E_ID")" . '{"count": 1051, "step_size": 5}'
 # Neither the ticks nor the exec published a checkpoint or a commit: the exec is the last record.
@@ -501,11 +501,11 @@ assert_field "$INSPECT" result.ir_hash "$hash2"
 assert_field "$INSPECT" result.tick 2
 assert_json "$(state_value "$E2E_ID")" . '{"count": 43, "step_size": 1}'
 # The history keeps the skipped exec as an event of the past.
-al history "$E2E_ID"
+zr history "$E2E_ID"
 assert_exit 0
-assert_field "$AL_OUT" result.entries.2.kind exec
-assert_field "$AL_OUT" result.entries.2.seq "$exec_seq"
-assert_exec_source "$AL_OUT" result.entries.2
+assert_field "$ZORN_OUT" result.entries.2.kind exec
+assert_field "$ZORN_OUT" result.entries.2.seq "$exec_seq"
+assert_exec_source "$ZORN_OUT" result.entries.2
 # Gen 2 code with the anchored step_size: +2 per tick from count 43.
 tick "$E2E_ID" 1
 assert_json "$(state_value "$E2E_ID")" . '{"count": 45, "step_size": 1}'
@@ -515,8 +515,8 @@ echo "PASS store: replay_boundary restores gen 2 at tick 2 and skips exec $exec_
 # ---- arena_stop_restore: preserve the next allocation, not just the live particles ---------------
 for run in reference restarted; do
     store=$E2E_TMP/arena-$run
-    e2e_start "$sim/sim.al" --store "$store" --paused --grant log
-    al exec "$E2E_ID" 'let extra = arena_alloc(inout state.particles, particle(1.0f32, 1.0f32));
+    e2e_start "$sim/sim.zorn" --store "$store" --paused --grant log
+    zr exec "$E2E_ID" 'let extra = arena_alloc(inout state.particles, particle(1.0f32, 1.0f32));
         let follower = unwrap(state.follower);
         state.follower = None;
         assert arena_free(inout state.particles, follower);
@@ -526,15 +526,15 @@ for run in reference restarted; do
         e2e_stop "$E2E_ID"
         restore sim "$store" --grant log
     fi
-    al exec "$E2E_ID" 'let h = arena_alloc(inout state.particles, particle(3.0f32, 1.0f32)); state.leader = h;'
+    zr exec "$E2E_ID" 'let h = arena_alloc(inout state.particles, particle(3.0f32, 1.0f32)); state.leader = h;'
     assert_exit 0
-    al state "$E2E_ID" --path leader
+    zr state "$E2E_ID" --path leader
     assert_exit 0
     if [ "$run" = reference ]; then
-        handle=$(json_field "$AL_OUT" result.value)
+        handle=$(json_field "$ZORN_OUT" result.value)
         [ "$(json_field "$handle" gen)" -gt 1 ] || e2e_fail "expected a reused slot: $handle"
     else
-        assert_json "$AL_OUT" result.value "$handle"
+        assert_json "$ZORN_OUT" result.value "$handle"
     fi
     e2e_stop "$E2E_ID"
 done

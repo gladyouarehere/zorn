@@ -1,7 +1,7 @@
 # Cross-language cold startup, artifact size, and compile-time benchmark
 
 `startup_size_compile_bench.py` measures end-to-end developer and deployment overhead
-across **agentlang** (GCC, Clang, and direct `agentlang-host`), **C (GCC/Clang)**,
+across **Zorn** (GCC, Clang, and direct `zorn-host`), **C (GCC/Clang)**,
 **C++ (G++)**, **Rust (`rustc`)**, **Go**, **Java (`javac` + HotSpot and GraalVM
 `native-image`)**, **Zig**, **Node.js**, and **Python** inside the shared benchmark
 container (`bench/docker/`).
@@ -15,11 +15,11 @@ base build on two seeds (by default `42` and `1337`) and the edited build on
 the primary seed.
 
 - **Small (50 LOC)** uses one source file and four worker functions,
-  `work_0` through `work_3`. The agentlang program has 50 physical lines.
+  `work_0` through `work_3`. The Zorn program has 50 physical lines.
   The other implementations range from 46 to 59 lines. The edit changes
   one constant in `work_0`.
 - **Medium (2,000 LOC)** chains eight library modules (`m0` through `m7`) and
-  an entry module. Module `m{i}` calls `m{i-1}::work_0`. The agentlang program
+  an entry module. Module `m{i}` calls `m{i-1}::work_0`. The Zorn program
   has 2,000 physical lines and 158 worker functions. The other implementations
   range from 1,657 to 1,993 lines. The edit changes `m7::work_0`, which only
   the entry module imports.
@@ -30,7 +30,7 @@ The C17 launcher (`measure.c`) times each build or startup from `fork` through
 `wait4` using `CLOCK_MONOTONIC`. Linux `ru_maxrss` reports the highest
 per-process peak in the waited child tree in KiB. A small native parent
 launches the process so it inherits the launcher's memory footprint instead
-of the Python coordinator's. `agentlang run` includes the CLI and the host it
+of the Python coordinator's. `zorn run` includes the CLI and the host it
 launches. The direct host row measures the C17 runtime process.
 
 Each implementation runs in 20 fresh processes per workload, in rotating
@@ -40,7 +40,7 @@ nearest-rank p95 latency in milliseconds and peak RSS in KiB.
 
 ## Clean builds and single-function rebuilds
 
-- `agentlang build` emits and qualifies one C translation unit per bundle.
+- `zorn build` emits and qualifies one C translation unit per bundle.
   Clean and edited builds both time the full bundle build.
   See [compiler scaling](../../COMPILER-SCALING.md) for live-patch stage timings.
 - C and C++ compile all nine medium translation units with `-O2 -c` and link.
@@ -67,7 +67,7 @@ nearest-rank p95 latency in milliseconds and peak RSS in KiB.
 The suite verifies each stripped artifact against the oracle before recording
 its size.
 
-- The agentlang rows report the full `.albundle`. The direct host row reports
+- The Zorn rows report the full `.zornbundle`. The direct host row reports
   the cell shared object. The size calculation replaces the shared object's size
   with its size after `strip --strip-unneeded`. The report lists the shared CLI
   and host executable sizes under `runtime_sizes`.
@@ -100,7 +100,7 @@ Each implementation used 20 fresh processes per workload. The build figures use 
 The raw samples, tool versions, exact revision and source hashes are in the
 [reference JSON](../startup-size-compile-reference-run.json).
 
-The shared `agentlang` CLI occupied 9,713,480 B.
+The shared `zorn` CLI occupied 9,713,480 B.
 The host occupied 336,616 B unstripped and 305,376 B stripped.
 
 The RSS column shows the median of the per-process peak measurements.
@@ -110,9 +110,9 @@ The JSON also records p95 and all individual measurements.
 
 | Implementation | LOC | Clean (ms) | Rebuild (ms) | Unstripped (B) | Stripped (B) | Startup median (ms) | Startup p95 (ms) | Peak RSS (KiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| agentlang (gcc) | 50 | 665.5 | 762.2 | 163,550 | 161,742 | 15.37 | 17.11 | 4,266 |
-| agentlang (clang) | 50 | 738.2 | 777.8 | 159,280 | 157,592 | 15.71 | 16.40 | 4,266 |
-| agentlang-host (gcc) | 50 | — | — | 48,896 | 47,088 | 12.62 | 13.06 | 3,284 |
+| Zorn (gcc) | 50 | 665.5 | 762.2 | 163,550 | 161,742 | 15.37 | 17.11 | 4,266 |
+| Zorn (clang) | 50 | 738.2 | 777.8 | 159,280 | 157,592 | 15.71 | 16.40 | 4,266 |
+| zorn-host (gcc) | 50 | — | — | 48,896 | 47,088 | 12.62 | 13.06 | 3,284 |
 | C (GCC) | 56 | 174.6 | 166.4 | 16,024 | 14,480 | 1.12 | 1.44 | 1,740 |
 | C (Clang) | 56 | 199.2 | 195.6 | 16,040 | 14,496 | 1.03 | 1.54 | 1,788 |
 | C++ (G++) | 56 | 871.5 | 856.6 | 17,360 | 14,672 | 2.52 | 2.83 | 3,982 |
@@ -128,9 +128,9 @@ The JSON also records p95 and all individual measurements.
 
 | Implementation | LOC | Clean (ms) | Rebuild (ms) | Unstripped (B) | Stripped (B) | Startup median (ms) | Startup p95 (ms) | Peak RSS (KiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| agentlang (gcc) | 2,000 | 1,288.7 | 1,310.1 | 1,961,237 | 1,959,093 | 16.78 | 23.70 | 4,606 |
-| agentlang (clang) | 2,000 | 1,284.9 | 1,314.3 | 1,956,671 | 1,954,943 | 17.24 | 23.39 | 4,564 |
-| agentlang-host (gcc) | 2,000 | — | — | 565,328 | 563,184 | 13.23 | 14.88 | 3,142 |
+| Zorn (gcc) | 2,000 | 1,288.7 | 1,310.1 | 1,961,237 | 1,959,093 | 16.78 | 23.70 | 4,606 |
+| Zorn (clang) | 2,000 | 1,284.9 | 1,314.3 | 1,956,671 | 1,954,943 | 17.24 | 23.39 | 4,564 |
+| zorn-host (gcc) | 2,000 | — | — | 565,328 | 563,184 | 13.23 | 14.88 | 3,142 |
 | C (GCC) | 1,980 | 1,626.9 | 278.2 | 20,872 | 18,576 | 1.29 | 1.56 | 1,786 |
 | C (Clang) | 1,980 | 1,272.4 | 252.1 | 20,888 | 18,592 | 1.25 | 1.89 | 1,784 |
 | C++ (G++) | 1,980 | 3,279.2 | 372.3 | 22,288 | 18,768 | 3.21 | 5.65 | 4,000 |

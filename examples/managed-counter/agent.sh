@@ -6,9 +6,9 @@
 # client. It cannot reach the operator socket, the store or the daemon.
 #
 # Usage: agent.sh STEP [ARGS]   (the launcher runs one step at a time; see README.md)
-#   AL   the release client, KIT the read-only directory with the patch templates.
+#   ZORN   the release client, KIT the read-only directory with the patch templates.
 set -eu
-al=${AL:?AL names the agentlang client}
+zorn=${ZORN:?ZORN names the zorn client}
 kit=${KIT:?KIT names the demo kit directory}
 fd=${AGENT_FD:?AGENT_FD names the delegated stream}
 cd "$HOME"
@@ -32,11 +32,11 @@ print(v if isinstance(v, str) else json.dumps(v, sort_keys=True))
 call() {
     method=$1 out=$2 rc=0
     if [ -n "${3-}" ]; then
-        say "agent\$ agentlang --json managed --fd $fd $method < $3"
-        "$al" --json managed --fd "$fd" "$method" < "$3" > "$out" || rc=$?
+        say "agent\$ zorn --json managed --fd $fd $method < $3"
+        "$zorn" --json managed --fd "$fd" "$method" < "$3" > "$out" || rc=$?
     else
-        say "agent\$ printf '{}' | agentlang --json managed --fd $fd $method"
-        printf '{}' | "$al" --json managed --fd "$fd" "$method" > "$out" || rc=$?
+        say "agent\$ printf '{}' | zorn --json managed --fd $fd $method"
+        printf '{}' | "$zorn" --json managed --fd "$fd" "$method" > "$out" || rc=$?
     fi
     python3 -I -c '
 import json, sys
@@ -95,14 +95,14 @@ isolation)
         say "agent: listing $path is refused"
     done
     rc=0
-    printf '{}' | "$al" --json operator --socket "$sock" checkpoint > op.json || rc=$?
+    printf '{}' | "$zorn" --json operator --socket "$sock" checkpoint > op.json || rc=$?
     [ "$rc" -eq 3 ] || { say "agent: operator socket answered (exit $rc)" >&2; exit 1; }
     say "agent: operator socket refused: $(get op.json error.message)"
     if ls "/proc/$daemon/fd" > /dev/null 2>&1; then say "agent: could read the daemon's descriptors" >&2; exit 1; fi
     say "agent: the daemon's descriptors are not readable"
     if kill -0 "$daemon" 2> /dev/null; then say "agent: could signal the daemon" >&2; exit 1; fi
     say "agent: signalling the daemon is refused"
-    "$al" --json list > list.json
+    "$zorn" --json list > list.json
     expect list.json result.processes '[]'
     say "agent: standalone discovery finds no cell to control"
     ;;
@@ -113,7 +113,7 @@ observe)
     call state state.json
     ;;
 migrate)
-    params patch_migrate.al migrate.json nonce
+    params patch_migrate.zorn migrate.json nonce
     verify_only migrate.json verified.json
     expect verified.json result.added_caps '[]'
     call submit receipt.json migrate.json
@@ -139,7 +139,7 @@ scope)
     # The approval granted exactly one capability for one proposal: clock is still not granted.
     call inspect inspect.json
     expect inspect.json result.granted '["log"]'
-    params patch_clock.al clock-again.json
+    params patch_clock.zorn clock-again.json
     verify_only clock-again.json verified.json
     expect verified.json result.added_caps '["clock"]'
     ;;
@@ -157,7 +157,7 @@ restarted)
 uncertain)
     # Submit and keep the exact params: if the reply is lost, the ID in error.details is the
     # receipt to query, and the identical params (same nonce) are the only safe resend.
-    params patch_speed.al speed.json nonce
+    params patch_speed.zorn speed.json nonce
     rc=0
     call submit uncertain.json speed.json || rc=$?
     case $rc in
@@ -197,7 +197,7 @@ reconcile)
     ;;
 fault)
     # Deliberately park the cell (demo only), then read the fault.
-    params patch_overflow.al overflow.json nonce
+    params patch_overflow.zorn overflow.json nonce
     call submit receipt.json overflow.json
     expect receipt.json result.status committed
     i=0
@@ -216,7 +216,7 @@ repair)
     # A source repair: a patch whose migrate rewrites the bad state (a code fix works the
     # same way). It passes probation like any patch; only the operator can resume a cell
     # that is still parked afterwards.
-    params patch_repair.al repair.json nonce
+    params patch_repair.zorn repair.json nonce
     call submit receipt.json repair.json
     expect receipt.json result.status committed
     call inspect inspect.json

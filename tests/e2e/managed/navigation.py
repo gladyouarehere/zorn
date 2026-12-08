@@ -13,7 +13,7 @@ from pathlib import Path
 import secrets
 
 NAME = 'navigation: '
-SCHEMA = 'agentlang.navigation/v1'
+SCHEMA = 'zorn.navigation/v1'
 STEP = {'kind': 'function', 'name': 'counter.step'}
 COUNT = {'kind': 'field', 'name': 'CounterState.count'}
 BODY = 's.count = s.count + s.step_size;'
@@ -50,7 +50,7 @@ def run(g):
         return reply['ok'] is False and reply['error']['code'] == code, reply
 
     def template(name):
-        return Path(g.args.example, 'patch_' + name + '.al').read_text()
+        return Path(g.args.example, 'patch_' + name + '.zorn').read_text()
 
     def anchored(text, at):
         layout = g.facts()[3]

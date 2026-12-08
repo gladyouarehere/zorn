@@ -1,9 +1,9 @@
 #define _XOPEN_SOURCE 700
-/* Checked multiplication (tk-c3bac3): the constant-operand overflow test of agentlang_rt.h
+/* Checked multiplication (tk-c3bac3): the constant-operand overflow test of zorn_rt.h
  * must trap exactly when the mathematical product does not fit the type. The reference is
  * computed independently in wider arithmetic (8 to 32 bits) or by an exact 128-bit product
  * built from 32-bit halves (64 bits); none of it uses the header. */
-#include "agentlang_rt.h"
+#include "zorn_rt.h"
 #include <assert.h>
 #include <setjmp.h>
 #include <stdio.h>
@@ -12,20 +12,20 @@ static jmp_buf guard;
 static uint32_t trapped, at_site;
 enum { SITE = 41 };
 
-static void trap(al_ctx_t *ctx, uint32_t code, uint32_t site) {
+static void trap(zorn_ctx_t *ctx, uint32_t code, uint32_t site) {
     (void)ctx;
     trapped = code;
     at_site = site;
     longjmp(guard, 1);
 }
 
-static void poll(al_ctx_t *ctx, uint32_t site) { (void)ctx; (void)site; }
+static void poll(zorn_ctx_t *ctx, uint32_t site) { (void)ctx; (void)site; }
 
-static const al_host_api_t api = {
-    .abi_version = AL_RT_ABI_VERSION, .api_size = sizeof(al_host_api_t),
+static const zorn_host_api_t api = {
+    .abi_version = ZORN_RT_ABI_VERSION, .api_size = sizeof(zorn_host_api_t),
     .trap = trap, .safepoint = poll,
 };
-static al_ctx_t ctx = { .api = &api };
+static zorn_ctx_t ctx = { .api = &api };
 
 /* try_<fn>_<tag>(a, b, &out) returns true and stores the product if the call did not trap,
  * false if it raised TRAP_INT_OVERFLOW at SITE. Any other trap fails. The jump buffer is set
@@ -33,8 +33,8 @@ static al_ctx_t ctx = { .api = &api };
 #define DEF_TRY(FN, TAG, T) \
     static bool try_##FN##_##TAG(T a, T b, T *out) { \
         trapped = at_site = 0; \
-        if (setjmp(guard) == 0) { *out = al_##FN##_##TAG(&ctx, a, b, SITE); return true; } \
-        assert(trapped == AL_TRAP_INT_OVERFLOW && at_site == SITE); \
+        if (setjmp(guard) == 0) { *out = zorn_##FN##_##TAG(&ctx, a, b, SITE); return true; } \
+        assert(trapped == ZORN_TRAP_INT_OVERFLOW && at_site == SITE); \
         return false; \
     }
 #define DEF_TRIES(TAG, T) DEF_TRY(mul, TAG, T) DEF_TRY(mul_by_constant, TAG, T)
@@ -47,18 +47,18 @@ DEF_TRIES(usize, size_t)
     static bool NAME(T a, bool literal_first) { \
         trapped = at_site = 0; \
         if (setjmp(guard) == 0) { \
-            T r = literal_first ? al_mul_##TAG(&ctx, LIT, a, SITE) : al_mul_##TAG(&ctx, a, LIT, SITE); \
+            T r = literal_first ? zorn_mul_##TAG(&ctx, LIT, a, SITE) : zorn_mul_##TAG(&ctx, a, LIT, SITE); \
             (void)r; \
             return true; \
         } \
-        assert(trapped == AL_TRAP_INT_OVERFLOW && at_site == SITE); \
+        assert(trapped == ZORN_TRAP_INT_OVERFLOW && at_site == SITE); \
         return false; \
     }
 
 /* Exact product of two u64 as (hi, lo). */
 static void mul_u128(uint64_t a, uint64_t b, uint64_t *hi, uint64_t *lo) {
-    uint64_t al = a & 0xffffffffu, ah = a >> 32, bl = b & 0xffffffffu, bh = b >> 32;
-    uint64_t ll = al * bl, lh = al * bh, hl = ah * bl, hh = ah * bh;
+    uint64_t zorn = a & 0xffffffffu, ah = a >> 32, bl = b & 0xffffffffu, bh = b >> 32;
+    uint64_t ll = zorn * bl, lh = zorn * bh, hl = ah * bl, hh = ah * bh;
     uint64_t mid = (ll >> 32) + (lh & 0xffffffffu) + (hl & 0xffffffffu);
     *lo = (ll & 0xffffffffu) | (mid << 32);
     *hi = hh + (lh >> 32) + (hl >> 32) + (mid >> 32);

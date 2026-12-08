@@ -1,4 +1,4 @@
-// Port of the bounded HTTP parser in stdlib/http/http.al and its loopback example.
+// Port of the bounded HTTP parser in stdlib/http/http.zorn and its loopback example.
 package main
 
 import (

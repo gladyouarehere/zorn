@@ -1,0 +1,39 @@
+extern "C" fn zorn_log_str(in text: str) caps [log] -> void;
+
+struct State { count: i64, step_size: i64 }
+struct Ends { low: i64, high: u64 }
+struct HandleArgs { items: [Option<Handle<i64>>; 1] }
+
+cell unitcounter {
+    state: State;
+    caps: [log];
+    invariant: state.step_size > 0;
+}
+
+fn unitcounter.init() -> State { return State { count: 41, step_size: 1 }; }
+fn unitcounter.step(inout s: State, dt: f64) -> void { s.count += s.step_size; }
+fn unitcounter.destroy(inout s: State) -> void { }
+
+fn checked_count(in s: State) -> i64 {
+    assert s.count == 0;
+    return s.count;
+}
+fn spin(in s: State) -> i64 {
+    while s.count != 0 { }
+    return s.count;
+}
+fn unitcounter.stall(inout s: State) -> void {
+    s.count += 1;
+    while s.count != 0 { }
+}
+fn unitcounter.read(in s: State) -> i64 { return s.count; }
+fn unitcounter.local(in s: State, inout n: i64) -> i64 { n += s.count; return n; }
+fn unitcounter.add(inout s: State, delta: i64) -> i64 { s.count += delta; return s.count; }
+fn unitcounter.logged(in s: State) caps [log] -> i64 { zorn_log_str(in "repl"); return s.count; }
+fn unitcounter.quiet(in s: State) -> void { }
+fn unitcounter.ends(in s: State, low: i64, high: u64) -> Ends { return Ends { low: low, high: high }; }
+fn unitcounter.put(inout s: State, value: Option<Ends>) -> void {
+    if is_some(value) { let ends = unwrap(value); s.count = ends.low; }
+}
+fn unitcounter.handle(in s: State, handles_: HandleArgs) -> bool { return is_none(handles_.items[0usize]); }
+fn unitcounter.helper(n: i64) -> i64 { return n; }

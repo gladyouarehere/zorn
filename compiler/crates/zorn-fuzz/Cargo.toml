@@ -1,0 +1,15 @@
+[package]
+name = "zorn-fuzz"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[[bin]]
+name = "zorn-fuzz"
+path = "src/main.rs"
+
+[dependencies]
+zorn-syntax.workspace = true
+zorn-ir.workspace = true
+zorn-check.workspace = true
+serde_json.workspace = true

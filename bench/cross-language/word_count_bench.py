@@ -76,10 +76,10 @@ def build(out, cli):
     env = {**os.environ, 'CC': 'gcc'}
     runtime = out / 'runtime'
     run_checked('make', '-C', ROOT / 'runtime', f'BUILD={runtime}', 'CC=gcc', 'all', env=env)
-    env.update({'AGENTLANG_HOST': str(runtime / 'agentlang-host'), 'AGENTLANG_RUNTIME_DIR': str(out / 'rt')})
-    bundle = out / 'word-count.albundle'
-    run_checked(cli, '--json', 'build', ROOT / 'examples/word-count/word-count.alproj', '-o', bundle, env=env)
-    commands = {'agentlang': [cli, 'run', bundle, '--', 'input.txt']}
+    env.update({'ZORN_HOST': str(runtime / 'zorn-host'), 'ZORN_RUNTIME_DIR': str(out / 'rt')})
+    bundle = out / 'word-count.zornbundle'
+    run_checked(cli, '--json', 'build', ROOT / 'examples/word-count/word-count.zornproj', '-o', bundle, env=env)
+    commands = {'zorn': [cli, 'run', bundle, '--', 'input.txt']}
     common = ['-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror']
     run_checked('gcc', '-std=c17', *common, SRC / 'count.c', '-o', out / 'c')
     run_checked('g++', '-std=c++17', *common, SRC / 'count.cpp', '-o', out / 'cpp')
@@ -97,7 +97,7 @@ def build(out, cli):
 
 
 def command_for(label, command, work):
-    if label == 'agentlang':
+    if label == 'zorn':
         return command
     if label == 'GNU wc/sort':
         return [*command, work / 'input.txt', work / 'tokens.txt', work / 'token-count.txt']
@@ -105,7 +105,7 @@ def command_for(label, command, work):
 
 
 def sample(label, command, launcher, work, env, expected_hash, tokens=None, timeout=3600):
-    env = {**env, 'AGENTLANG_FILES_ROOT': str(work), 'TMPDIR': str(work)}
+    env = {**env, 'ZORN_FILES_ROOT': str(work), 'TMPDIR': str(work)}
     cmd = [str(x) for x in (launcher, *command_for(label, command, work))]
     stdout, stderr = work / 'output.txt', work / 'stderr.txt'
     with open(stdout, 'wb') as output, open(stderr, 'wb') as errors:
@@ -151,8 +151,8 @@ def main():
     parser.add_argument('--sizes', type=int, nargs='+', choices=tuple(CASES), default=list(CASES), metavar='MIB')
     parser.add_argument('--rounds', type=int, default=9,
                         help='fresh runs per implementation; multiples of 9 balance execution positions')
-    parser.add_argument('--agentlang', type=Path, default=Path(os.environ.get(
-        'AGENTLANG', ROOT / 'compiler/target/release/agentlang')))
+    parser.add_argument('--zorn', type=Path, default=Path(os.environ.get(
+        'ZORN', ROOT / 'compiler/target/release/zorn')))
     args = parser.parse_args()
     if args.rounds < 1 or len(set(args.sizes)) != len(args.sizes):
         parser.error('rounds must be positive and sizes must be distinct')
@@ -163,9 +163,9 @@ def main():
         parser.error('BENCH_IO_DIR is required; run through bench/docker/run.sh --io-dir DIR')
     os.sched_setaffinity(0, {args.cpu})
     sources = sorted(p for p in SRC.iterdir() if p.is_file()) + [
-        Path(__file__), ROOT / 'examples/word-count/word-count.al',
-        ROOT / 'examples/word-count/word-count.alproj', ROOT / 'stdlib/textmap/counts.alproj',
-        ROOT / 'stdlib/textmap/map.al', ROOT / 'bench/docker/Dockerfile', ROOT / 'bench/docker/run.sh']
+        Path(__file__), ROOT / 'examples/word-count/word-count.zorn',
+        ROOT / 'examples/word-count/word-count.zornproj', ROOT / 'stdlib/textmap/counts.zornproj',
+        ROOT / 'stdlib/textmap/map.zorn', ROOT / 'bench/docker/Dockerfile', ROOT / 'bench/docker/run.sh']
     report = {'revision': run_checked('git', '-C', ROOT, 'rev-parse', 'HEAD'),
               'worktree_dirty': bool(run_checked('git', '-C', ROOT, 'status', '--porcelain', '--untracked-files=normal')),
               'started_utc': datetime.now(timezone.utc).isoformat(), 'cpu': args.cpu,
@@ -181,12 +181,12 @@ def main():
                   'sort': ['sort', '--version'], 'wc': ['wc', '--version'],
                   'iconv': ['iconv', '--version'], 'sed': ['sed', '--version'],
                   'uniq': ['uniq', '--version']}.items()}, 'cases': []}
-    with tempfile.TemporaryDirectory(prefix='al-word-build-') as build_dir, \
-         tempfile.TemporaryDirectory(prefix='al-word-io-', dir=io_dir) as io_work:
+    with tempfile.TemporaryDirectory(prefix='zorn-word-build-') as build_dir, \
+         tempfile.TemporaryDirectory(prefix='zorn-word-io-', dir=io_dir) as io_work:
         out, work = Path(build_dir), Path(io_work)
-        commands, launcher, env = build(out, args.agentlang.resolve())
-        report['agentlang_binary_sha256'] = digest(args.agentlang.resolve())
-        report['agentlang_bundle'] = json.loads((out / 'word-count.albundle' / 'manifest.json').read_text())
+        commands, launcher, env = build(out, args.zorn.resolve())
+        report['zorn_binary_sha256'] = digest(args.zorn.resolve())
+        report['zorn_bundle'] = json.loads((out / 'word-count.zornbundle' / 'manifest.json').read_text())
         names = list(commands)
         for size in args.sizes:
             case = fixture(work / 'input.txt', work / 'oracle.txt', size * MIB, CASES[size])

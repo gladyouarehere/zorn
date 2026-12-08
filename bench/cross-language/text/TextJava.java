@@ -186,7 +186,7 @@ public final class TextJava {
         return op==4 ? csv(s) : logparse(s);
     }
     static long allocationCount(byte[] input, int op, boolean utf16, Result expected) throws IOException {
-        Path file=Files.createTempFile("al-text-allocation-", ".jfr");
+        Path file=Files.createTempFile("zorn-text-allocation-", ".jfr");
         if (Boolean.parseBoolean(ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class)
                                  .getVMOption("UseTLAB").getValue()))
             throw new IllegalStateException("allocation profiling requires -XX:-UseTLAB");

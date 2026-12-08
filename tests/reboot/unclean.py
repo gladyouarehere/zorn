@@ -38,10 +38,10 @@ CASES = ("unclean_pending", "unclean_approved", "unclean_lost_reply", "unclean_n
 
 def parse_args(argv):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--cache", help="prepared-image cache (default $XDG_CACHE_HOME/agentlang-reboot)")
+    p.add_argument("--cache", help="prepared-image cache (default $XDG_CACHE_HOME/zorn-reboot)")
     p.add_argument("--repo", default=str(ROOT), help="checkout shared read-only with the guest")
     p.add_argument("--host-bin", default=str(ROOT / "compiler" / "target" / "debug"))
-    p.add_argument("--host", default=str(ROOT / "runtime" / "build" / "agentlang-host"))
+    p.add_argument("--host", default=str(ROOT / "runtime" / "build" / "zorn-host"))
     p.add_argument("--keep", action="store_true", help="keep every case's private run directory")
     p.add_argument("--case", action="append", choices=CASES, help="run only this case (repeatable)")
     return p.parse_args(argv)

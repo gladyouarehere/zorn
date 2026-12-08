@@ -99,8 +99,8 @@
     "bench/cross-language/stream/http.cpp": "4c7e95427e454c5aa475456adad704d58a4d9173319ed6882e61b7d054f62a25",
     "bench/cross-language/stream/main.c": "a2ff0d031923c21120e7562e2b139eee0e618d559220c0559512b622993ddaa4",
     "bench/cross-language/stream/native.h": "d2aa772b27e5874929d7b914624fa6f315bedead9e20cd55e95be532d23d2396",
-    "bench/cross-language/stream/stream.al": "809d469220ec2bea9dda439c8e846a87d1441ab425504603a0fe093880471769",
-    "bench/cross-language/stream/stream.alproj": "a89cb5e0fc3a5947f2fa502b1e9787b84bf7a133a7ab6ce0dd6b4412ecd55ee1",
+    "bench/cross-language/stream/stream.zorn": "809d469220ec2bea9dda439c8e846a87d1441ab425504603a0fe093880471769",
+    "bench/cross-language/stream/stream.zornproj": "a89cb5e0fc3a5947f2fa502b1e9787b84bf7a133a7ab6ce0dd6b4412ecd55ee1",
     "bench/cross-language/stream/stream.go": "74dc9a3a9082a9970aecb80dd8b311d521c419de5b02f242f7c0e457791fef9b",
     "bench/cross-language/stream/stream.js": "dca31fa39db0eb5c8be82baa291f86822aa8f4096e06f594e2812bb90f4156a2",
     "bench/cross-language/stream/stream.lua": "c33fb797eb28b1db6a0ded505e25dee33feb7d8f8c5fe36baac6cbd8e9b982cd",
@@ -113,24 +113,24 @@
     "bench/harness/bench_host.c": "5149e0231ecb1b822093fa0c2c1a4e0808f7114ba084e4ad94dbe33b5da60fd3",
     "bench/docker/Dockerfile": "4d1e766f586d60bc5d1cdc9fe57c2167328af812f21a05531dd4c5b75a21613c",
     "bench/cross-language/word_count/utf8.h": "1aa47707df04be6f3277bed90b4c7e8d1c8b0138d992a6b8ee68d6d2f4aeae9b",
-    "stdlib/http/http.al": "4474e93967c4742848831f86c12e81fadaf64bcbd8fabb8381b0dcce8be912f9",
-    "stdlib/http/http.alproj": "665d0d98504276c138361382a7a22532df2fcc620fd9e55deee6942153da4a3a",
-    "stdlib/textmap/counts.alproj": "e9c71bc278e77412cdb2265bc77ff33b83594e43631dda175450b8963fc7a8e5",
-    "stdlib/textmap/map.al": "78dda72c1491fdc6a899849511f5b38d857b117426f5b47af81c3b06433a899b",
-    "stdlib/textmap/set-storage.alproj": "0775886b1452a34b3dece51011107efe5f574da4282ae76667ffbf48917b94d4",
-    "stdlib/textmap/set.al": "d47d38e6a2af52f3f60ea7c87a049df17ee1a795fc8b56854449ff6f84651245",
-    "stdlib/textmap/set.alproj": "502fb706ffa2a8e2c495a859f5bd97ab88a9c091c5cac7055dfaed525f00d0d6",
-    "stdlib/textmap/strings.alproj": "da4a9271e4689ca2129a74997658acc837ea6ddfa2bdeb95808792556545b324"
+    "stdlib/http/http.zorn": "4474e93967c4742848831f86c12e81fadaf64bcbd8fabb8381b0dcce8be912f9",
+    "stdlib/http/http.zornproj": "665d0d98504276c138361382a7a22532df2fcc620fd9e55deee6942153da4a3a",
+    "stdlib/textmap/counts.zornproj": "e9c71bc278e77412cdb2265bc77ff33b83594e43631dda175450b8963fc7a8e5",
+    "stdlib/textmap/map.zorn": "78dda72c1491fdc6a899849511f5b38d857b117426f5b47af81c3b06433a899b",
+    "stdlib/textmap/set-storage.zornproj": "0775886b1452a34b3dece51011107efe5f574da4282ae76667ffbf48917b94d4",
+    "stdlib/textmap/set.zorn": "d47d38e6a2af52f3f60ea7c87a049df17ee1a795fc8b56854449ff6f84651245",
+    "stdlib/textmap/set.zornproj": "502fb706ffa2a8e2c495a859f5bd97ab88a9c091c5cac7055dfaed525f00d0d6",
+    "stdlib/textmap/strings.zornproj": "da4a9271e4689ca2129a74997658acc837ea6ddfa2bdeb95808792556545b324"
   },
   "build": {
     "build_commands": [
       [
-        "$AGENTLANG",
+        "$ZORN",
         "--json",
         "build",
-        "$REPO/bench/cross-language/stream/stream.alproj",
+        "$REPO/bench/cross-language/stream/stream.zornproj",
         "-o",
-        "$BUILD/stream.albundle"
+        "$BUILD/stream.zornbundle"
       ],
       [
         "gcc",
@@ -278,9 +278,9 @@
       "CGO_ENABLED": "0"
     },
     "run_commands": {
-      "agentlang": [
+      "zorn": [
         "$BUILD/stream-host",
-        "$BUILD/stream.albundle/cell-1660c870c45471e5.so"
+        "$BUILD/stream.zornbundle/cell-1660c870c45471e5.so"
       ],
       "C (gcc)": [
         "$BUILD/c-gcc"
@@ -320,7 +320,7 @@
         "$REPO/bench/cross-language/stream/stream.py"
       ]
     },
-    "agentlang_bundle": {
+    "zorn_bundle": {
       "ir_hash": "f97b3f3d6ad38960839b3536bc5d68567817aeb40e87b0a427c36e3e8a2b27c1",
       "bundle_hash": "1660c870c45471e56f7e9cb9f0b89f8cfe578177d929951a248529fac394749f",
       "compiler_version": "0.6.0",
@@ -432,7 +432,7 @@
       "output_bytes": 5608,
       "cold_order": [
         [
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -455,7 +455,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "C (clang)",
@@ -467,7 +467,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)"
         ],
         [
@@ -479,7 +479,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)"
         ],
@@ -491,7 +491,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++"
@@ -503,7 +503,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -515,7 +515,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -527,7 +527,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -539,7 +539,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -551,7 +551,7 @@
         [
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -563,7 +563,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -586,10 +586,10 @@
         "C++",
         "C (clang)",
         "C (gcc)",
-        "agentlang"
+        "zorn"
       ],
       "implementations": {
-        "agentlang": {
+        "zorn": {
           "cold_cli": {
             "samples": [
               {
@@ -1676,7 +1676,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "C (clang)",
@@ -1688,7 +1688,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)"
         ],
         [
@@ -1700,7 +1700,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)"
         ],
@@ -1712,7 +1712,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++"
@@ -1724,7 +1724,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -1736,7 +1736,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -1748,7 +1748,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -1760,7 +1760,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -1772,7 +1772,7 @@
         [
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -1784,7 +1784,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -1796,7 +1796,7 @@
           "LuaJIT"
         ],
         [
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -1810,7 +1810,7 @@
         ]
       ],
       "warm_order": [
-        "agentlang",
+        "zorn",
         "Python",
         "LuaJIT",
         "Zig",
@@ -1823,7 +1823,7 @@
         "C (gcc)"
       ],
       "implementations": {
-        "agentlang": {
+        "zorn": {
           "cold_cli": {
             "samples": [
               {
@@ -2909,7 +2909,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)"
         ],
         [
@@ -2921,7 +2921,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)"
         ],
@@ -2933,7 +2933,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++"
@@ -2945,7 +2945,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -2957,7 +2957,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -2969,7 +2969,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -2981,7 +2981,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -2993,7 +2993,7 @@
         [
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -3005,7 +3005,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -3017,7 +3017,7 @@
           "LuaJIT"
         ],
         [
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -3040,12 +3040,12 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang"
+          "zorn"
         ]
       ],
       "warm_order": [
         "C (gcc)",
-        "agentlang",
+        "zorn",
         "Python",
         "LuaJIT",
         "Zig",
@@ -3057,7 +3057,7 @@
         "C (clang)"
       ],
       "implementations": {
-        "agentlang": {
+        "zorn": {
           "cold_cli": {
             "samples": [
               {
@@ -4142,7 +4142,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)"
         ],
@@ -4154,7 +4154,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++"
@@ -4166,7 +4166,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -4178,7 +4178,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -4190,7 +4190,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -4202,7 +4202,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -4214,7 +4214,7 @@
         [
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -4226,7 +4226,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -4238,7 +4238,7 @@
           "LuaJIT"
         ],
         [
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -4261,7 +4261,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "C (clang)",
@@ -4273,14 +4273,14 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)"
         ]
       ],
       "warm_order": [
         "C (clang)",
         "C (gcc)",
-        "agentlang",
+        "zorn",
         "Python",
         "LuaJIT",
         "Zig",
@@ -4291,7 +4291,7 @@
         "C++"
       ],
       "implementations": {
-        "agentlang": {
+        "zorn": {
           "cold_cli": {
             "samples": [
               {
@@ -5375,7 +5375,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++"
@@ -5387,7 +5387,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -5399,7 +5399,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -5411,7 +5411,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -5423,7 +5423,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -5435,7 +5435,7 @@
         [
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -5447,7 +5447,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -5459,7 +5459,7 @@
           "LuaJIT"
         ],
         [
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -5482,7 +5482,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "C (clang)",
@@ -5494,7 +5494,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)"
         ],
         [
@@ -5506,7 +5506,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)"
         ]
@@ -5515,7 +5515,7 @@
         "C++",
         "C (clang)",
         "C (gcc)",
-        "agentlang",
+        "zorn",
         "Python",
         "LuaJIT",
         "Zig",
@@ -5525,7 +5525,7 @@
         "Rust"
       ],
       "implementations": {
-        "agentlang": {
+        "zorn": {
           "cold_cli": {
             "samples": [
               {
@@ -6608,7 +6608,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -6620,7 +6620,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -6632,7 +6632,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -6644,7 +6644,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -6656,7 +6656,7 @@
         [
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -6668,7 +6668,7 @@
         ],
         [
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -6680,7 +6680,7 @@
           "LuaJIT"
         ],
         [
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++",
@@ -6703,7 +6703,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang"
+          "zorn"
         ],
         [
           "C (clang)",
@@ -6715,7 +6715,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)"
         ],
         [
@@ -6727,7 +6727,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)"
         ],
@@ -6739,7 +6739,7 @@
           "Zig",
           "LuaJIT",
           "Python",
-          "agentlang",
+          "zorn",
           "C (gcc)",
           "C (clang)",
           "C++"
@@ -6750,7 +6750,7 @@
         "C++",
         "C (clang)",
         "C (gcc)",
-        "agentlang",
+        "zorn",
         "Python",
         "LuaJIT",
         "Zig",
@@ -6759,7 +6759,7 @@
         "Go"
       ],
       "implementations": {
-        "agentlang": {
+        "zorn": {
           "cold_cli": {
             "samples": [
               {

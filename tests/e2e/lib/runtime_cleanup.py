@@ -34,7 +34,7 @@ def owned_host(pid, runtime):
             os.close(fd)
 
 
-def clean(al, runtime):
+def clean(zorn, runtime):
     candidates = {}
     interrupted_launch = False
     for path in runtime.iterdir():
@@ -56,7 +56,7 @@ def clean(al, runtime):
                 continue
             if socket is not None and not socket.is_symlink() and socket.is_socket():
                 try:
-                    subprocess.run([al, 'stop', str(socket)], stdout=subprocess.DEVNULL,
+                    subprocess.run([zorn, 'stop', str(socket)], stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, timeout=12)
                 except subprocess.TimeoutExpired:
                     pass

@@ -1,33 +1,33 @@
 [package]
-name = "al-bench-latency"
+name = "zorn-bench-latency"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Patch latency, pause, eval and checkpoint benchmarks against a real agentlang host (tk-fe5ae0)"
+description = "Patch latency, pause, eval and checkpoint benchmarks against a real zorn host (tk-fe5ae0)"
 
 # A standalone package: not a member of the compiler workspace.
 [workspace]
 
 [[bin]]
-name = "al-bench-latency"
+name = "zorn-bench-latency"
 path = "src/main.rs"
 
 [[bin]]
-name = "al-bench-scaling"
+name = "zorn-bench-scaling"
 path = "src/scaling.rs"
 
 [[bin]]
-name = "al-bench-owned"
+name = "zorn-bench-owned"
 path = "src/owned.rs"
 
 [dependencies]
-al-syntax = { path = "../../compiler/crates/al-syntax" }
-al-ir = { path = "../../compiler/crates/al-ir" }
-al-check = { path = "../../compiler/crates/al-check" }
-al-codegen-c = { path = "../../compiler/crates/al-codegen-c" }
+zorn-syntax = { path = "../../compiler/crates/zorn-syntax" }
+zorn-ir = { path = "../../compiler/crates/zorn-ir" }
+zorn-check = { path = "../../compiler/crates/zorn-check" }
+zorn-codegen-c = { path = "../../compiler/crates/zorn-codegen-c" }
 serde_json = "1"
 libc = "0.2"
 
 [[bin]]
-name = "al-bench-fixture"
+name = "zorn-bench-fixture"
 path = "src/fixture.rs"

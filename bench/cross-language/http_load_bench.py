@@ -26,7 +26,7 @@ SRC = HERE / "http_load"
 LEVELS = (1, 8, 32, 64)
 SIZES = (3, 65536)
 MODES = ("close", "keep-alive")
-IMPLEMENTATIONS = ("agentlang", "C++", "Rust", "Go", "Java JDK", "Java Netty", "Node.js", "Python")
+IMPLEMENTATIONS = ("zorn", "C++", "Rust", "Go", "Java JDK", "Java Netty", "Node.js", "Python")
 
 
 def run(*command, env=None):
@@ -43,13 +43,13 @@ def build(out, cli):
     run("make", "-C", ROOT / "runtime", f"BUILD={host_dir}", "CC=gcc", "all")
     bundles = {}
     for size in SIZES:
-        project = ROOT / "examples/http-server.alproj"
+        project = ROOT / "examples/http-server.zornproj"
         if size == 65536:
             # Keep the shipped example intact. Only its response function changes
             # in this separately identified benchmark-only project.
             project_dir = out / "large"
             project_dir.mkdir()
-            source = (ROOT / "examples/http-server.al").read_text()
+            source = (ROOT / "examples/http-server.zorn").read_text()
             replacement = ('fn ok_response() -> Bytes {\n'
                            '    let mut data = string_to_bytes(in string_from('
                            '"HTTP/1.1 200 OK\\r\\nContent-Length: 65536\\r\\nConnection: close\\r\\n\\r\\n"));\n'
@@ -59,11 +59,11 @@ def build(out, cli):
                                       source, count=1, flags=re.DOTALL)
             if changed != 1:
                 raise RuntimeError("could not derive large-body response from shipped example")
-            (project_dir / "server.al").write_text(source)
-            project = project_dir / "server.alproj"
-            project.write_text(json.dumps({"format": "agentlang.project/v2", "sources": ["server.al"],
-                                           "libraries": [os.path.relpath(ROOT / "stdlib/http/http.alproj", project_dir)]}))
-        bundle = out / f"http-{size}.albundle"
+            (project_dir / "server.zorn").write_text(source)
+            project = project_dir / "server.zornproj"
+            project.write_text(json.dumps({"format": "zorn.project/v2", "sources": ["server.zorn"],
+                                           "libraries": [os.path.relpath(ROOT / "stdlib/http/http.zornproj", project_dir)]}))
+        bundle = out / f"http-{size}.zornbundle"
         run(cli, "--json", "build", project, "-o", bundle, env=env)
         manifest = json.loads((bundle / "manifest.json").read_text())
         bundles[size] = {"binary": bundle / manifest["binary"], "ir_hash": manifest["ir_hash"]}
@@ -80,7 +80,7 @@ def build(out, cli):
                 "Java JDK": ["java", "-Dsun.net.httpserver.maxReqHeaderSize=8192", "-cp", classes, "JdkServer"],
                 "Java Netty": ["java", "-cp", f"{classes}:/opt/netty-all.jar", "NettyServer"],
                 "Node.js": ["node", SRC / "server.js"], "Python": [sys.executable, "-IB", SRC / "server.py"]}
-    return host_dir / "agentlang-host", bundles, commands
+    return host_dir / "zorn-host", bundles, commands
 
 
 def rpc(path, method):
@@ -92,18 +92,18 @@ def rpc(path, method):
         with conn.makefile("rb") as stream:
             reply = json.loads(stream.readline())
     if not reply["ok"]:
-        raise RuntimeError(f"agentlang {method}: {reply}")
+        raise RuntimeError(f"zorn {method}: {reply}")
     return reply["result"]
 
 
 class Server:
     def __init__(self, name, size, workers, host, bundle, commands, out):
         self.name = name
-        self.agent = name == "agentlang"
+        self.agent = name == "zorn"
         self.stderr = tempfile.TemporaryFile(mode="w+t", encoding="utf-8")
         env = os.environ.copy()
         if self.agent:
-            env["AGENTLANG_RUNTIME_DIR"] = str(out / "rt")
+            env["ZORN_RUNTIME_DIR"] = str(out / "rt")
             command = [host, bundle["binary"], "--grant", "poll,tcp"]
         else:
             command = [*commands[name], str(size), str(workers)]
@@ -148,7 +148,7 @@ class Server:
                 if state["active"] == 0 and state["accepted"] == state["completed"]:
                     return state
                 if time.monotonic() >= deadline:
-                    raise TimeoutError(f"agentlang peers did not drain: {state}")
+                    raise TimeoutError(f"zorn peers did not drain: {state}")
                 time.sleep(0.01)
         self.process.stdin.write("stats\n")
         self.process.stdin.flush()
@@ -370,15 +370,15 @@ def machine_conditions(cpu):
 
 def compare(out, cli, cpu, sizes, levels, modes, samples, warmup, selected):
     host, bundles, commands = build(out, cli)
-    report = {"schema": "agentlang.http-load/v1", "cpu": cpu, "platform": platform.platform(),
+    report = {"schema": "zorn.http-load/v1", "cpu": cpu, "platform": platform.platform(),
               "started_utc": datetime.now(timezone.utc).isoformat(), "conditions": machine_conditions(cpu),
               "revision": run("git", "-C", ROOT, "rev-parse", "HEAD"),
               "source_sha256": {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
-                                for path in [Path(__file__), ROOT / "examples/http-server.alproj",
-                                             ROOT / "examples/http-server.al", ROOT / "bench/docker/Dockerfile",
+                                for path in [Path(__file__), ROOT / "examples/http-server.zornproj",
+                                             ROOT / "examples/http-server.zorn", ROOT / "bench/docker/Dockerfile",
                                              *sorted(SRC.iterdir())]
                                 if path.is_file()},
-              "agentlang_ir_hashes": {str(size): bundles[size]["ir_hash"] for size in sizes},
+              "zorn_ir_hashes": {str(size): bundles[size]["ir_hash"] for size in sizes},
               "body_oracle_sha256": {str(size): hashlib.sha256(body_for(size)).hexdigest() for size in sizes},
               "toolchains": {name: run(*command) for name, command in {
                   "gcc": ["gcc", "--version"], "rust": ["rustc", "--version"],
@@ -389,7 +389,7 @@ def compare(out, cli, cpu, sizes, levels, modes, samples, warmup, selected):
               "levels": levels, "sizes": sizes, "connection_modes": modes, "runs": {}}
     for name in selected:
         report["runs"][name] = {}
-        for workers in ((1,) if name == "agentlang" else (1, 4)):
+        for workers in ((1,) if name == "zorn" else (1, 4)):
             key = "single" if workers == 1 else "multi"
             report["runs"][name][key] = {}
             for size in sizes:
@@ -398,7 +398,7 @@ def compare(out, cli, cpu, sizes, levels, modes, samples, warmup, selected):
                     entry = {"rejections": verify_rejections(server), "tiers": {}}
                     report["runs"][name][key][str(size)] = entry
                     for mode in modes:
-                        if name == "agentlang" and mode == "keep-alive":
+                        if name == "zorn" and mode == "keep-alive":
                             entry["tiers"][mode] = {"unsupported": "shipped example closes after one request"}
                             continue
                         entry["tiers"][mode] = {}
@@ -433,7 +433,7 @@ def compare(out, cli, cpu, sizes, levels, modes, samples, warmup, selected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--samples", type=int, default=10000)
     parser.add_argument("--warmup", type=int, default=256)
@@ -449,8 +449,8 @@ def main():
     if args.cpu not in os.sched_getaffinity(0):
         parser.error(f"CPU {args.cpu} is outside the available affinity mask")
     os.sched_setaffinity(0, {args.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-hl-") as temp:
-        report = compare(Path(temp), args.agentlang.resolve(), args.cpu, args.sizes, args.levels,
+    with tempfile.TemporaryDirectory(prefix="zorn-hl-") as temp:
+        report = compare(Path(temp), args.zorn.resolve(), args.cpu, args.sizes, args.levels,
                          args.modes, args.samples, args.warmup, args.implementations)
     print(json.dumps(report, indent=2, sort_keys=True))
 

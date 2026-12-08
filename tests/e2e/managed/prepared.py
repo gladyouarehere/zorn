@@ -2,7 +2,7 @@
 
 The operator bootstraps the frozen v0.3 work queue. The agent keeps its project in a workspace
 only it can read and runs the published runbook blocks of `examples/work-queue/README.md`
-(`prepared-*`) verbatim, as its own UID, with only `agentlang` from its kit on `PATH`. Each block
+(`prepared-*`) verbatim, as its own UID, with only `zorn` from its kit on `PATH`. Each block
 saves one managed `source` reply and pristine project, prepares and verifies the edit, adds a
 nonce to those exact params for submission, or looks up its receipt without dispatching.
 
@@ -50,11 +50,11 @@ FIFO = {'items': [0, 22, 33, 0], 'head': 1, 'len': 2, 'rejected': 0}
 # Declared capability: queue job 404 behind the others while fewer than three wait, and log it.
 # The new extern goes at the end of the last member, where the merge places an added
 # declaration, so the committed program is the edited project (`diff` reports `reordered: false`).
-EXTERN_LOG = '\nextern "C" fn al_log_i64(v: i64) caps [log] -> void;\n'
+EXTERN_LOG = '\nextern "C" fn zorn_log_i64(v: i64) caps [log] -> void;\n'
 STEP_LOG = '''fn work_queue.step(inout s: QueueState, _dt: f64) caps [log] -> void {
     if s.len < 3usize {
         if queue_push(inout s, 404) {
-            al_log_i64(404);
+            zorn_log_i64(404);
         }
     }
 }
@@ -87,7 +87,7 @@ def fifo(value):
 def prepare(g):
     """The operator selects the frozen v0.3 seed; the agent's kit gets a read-only project copy."""
     demo = g.demo
-    seed = Path(demo.op_dir, 'work_queue_prepared.al')
+    seed = Path(demo.op_dir, 'work_queue_prepared.zorn')
     shutil.copyfile(ORACLE, seed)
     os.chown(seed, *demo.operator)
     os.chmod(seed, 0o400)
@@ -153,8 +153,8 @@ def run(g):
         return reply['code'] == 'E_BAD_REQUEST' and reply['details']['reason'] == 'unknown_proposal'
 
     def offline_prepare(work, before, edited, *extra, json_mode=False):
-        """`agentlang prepare` without the delegated stream: it cannot reach the service."""
-        argv = [agent.env['AL'], *(['--json'] if json_mode else []), 'prepare', work + '/reply.json', before, edited, *extra]
+        """`zorn prepare` without the delegated stream: it cannot reach the service."""
+        argv = [agent.env['ZORN'], *(['--json'] if json_mode else []), 'prepare', work + '/reply.json', before, edited, *extra]
         return agent.run(argv)
 
     def commit_row(ref):
@@ -169,7 +169,7 @@ def run(g):
               reply['ok'] is True and reply['command'] == 'managed' and reply['diagnostics'] == []
               and (reply['result']['commit_id'], reply['result']['ir_hash']) == facts[:2]
               and Path(work).parent == Path(g.home) and Path(work).stat().st_mode & 0o077 == 0
-              and Path(work, 'pristine/queue.alproj').stat().st_mode & 0o222 == 0)
+              and Path(work, 'pristine/queue.zornproj').stat().st_mode & 0o222 == 0)
         return work, reply['result']
 
     # --- the frozen v0.3 program runs under the operator's seed ----------------------------------
@@ -178,10 +178,10 @@ def run(g):
            for role in ('operator', 'agent')]
     check(f'operator uid {ids[0]} and agent uid {ids[1]} are distinct and unprivileged',
           ids == [g.demo.operator[0], g.demo.agent[0]] and ids[0] != ids[1] and 0 not in ids)
-    hosts = [pid for pid, (comm, _) in descendants(g.daemon['pid']).items() if comm == 'agentlang-host']
+    hosts = [pid for pid, (comm, _) in descendants(g.daemon['pid']).items() if comm == 'zorn-host']
     check(f'work queue runs on the selected host {g.demo.args.host}', len(hosts) == 1
-          and Path(f'/proc/{hosts[0]}/exe').samefile(Path(g.bin, 'agentlang-host'))
-          and Path(g.bin, 'agentlang-host').read_bytes() == Path(g.demo.args.host).read_bytes())
+          and Path(f'/proc/{hosts[0]}/exe').samefile(Path(g.bin, 'zorn-host'))
+          and Path(g.bin, 'zorn-host').read_bytes() == Path(g.demo.args.host).read_bytes())
     check('frozen v0.3 seed is the bootstrap root without grants',
           g.agent('inspect')['result']['cell'] == CELL and head[1] == SEED_HASH and head[2] == []
           and state() == {'items': [0, 0, 0, 0], 'head': 0, 'len': 0, 'rejected': 0})
@@ -189,7 +189,7 @@ def run(g):
     agent.sh('cp -R "$KIT/$1" "$2" && chmod -R u+w "$2" && chmod 700 "$2"', KIT_DIR, WS)
     probe = 'import json,os,sys; print(json.dumps([os.access(p, os.R_OK) for p in sys.argv[1:]]))'
     rc, seen, _ = agent.run(['/usr/bin/python3', '-I', '-c', probe, g.seed])
-    reader = g.process('operator', ['/usr/bin/python3', '-I', '-c', probe, str(ws / 'queue.alproj'), str(ws / 'cell.al')])
+    reader = g.process('operator', ['/usr/bin/python3', '-I', '-c', probe, str(ws / 'queue.zornproj'), str(ws / 'cell.zorn')])
     check('agent workspace is agent-private; the operator seed is not readable by the agent',
           ws.stat().st_uid == g.demo.agent[0] and ws.stat().st_mode & 0o7777 == 0o700
           and rc == 0 and json.loads(seen) == [False] and g.result(reader, None, 0) == [False, False])
@@ -197,13 +197,13 @@ def run(g):
     # --- 1. a FIFO change through the published save / verify / submit blocks ------------------
     w1, r1 = save('first edit')
     check('first edit: saved source is the frozen v0.3 program', r1['text'] == ORACLE.read_text())
-    agent.edit(WS + '/cell.al', STEP_SEED, STEP_FIFO)
+    agent.edit(WS + '/cell.zorn', STEP_SEED, STEP_FIFO)
     before = snapshot()
     shown = guide('prepared-verify', w1)
     params = load(w1 + '/verify.json')
     verified = load(w1 + '/verified.json')
-    agent.write('base.al', r1['text'])
-    ordinary = agent.diff('base.al', WS + '/queue.alproj')
+    agent.write('base.zorn', r1['text'])
+    ordinary = agent.diff('base.zorn', WS + '/queue.zornproj')
     check('verify params: exactly base_commit, base_ir_hash and source, copied from the saved reply',
           set(params) == VERIFY_KEYS and type(params['base_commit']) is int
           and params['base_commit'] == r1['commit_id'] and params['base_ir_hash'] == r1['ir_hash'] == SEED_HASH)
@@ -217,17 +217,17 @@ def run(g):
     check('verify alone leaves head, grants, state and journals unchanged', snapshot() == before)
 
     # `--json` wraps the same object once; identical inputs give identical bytes.
-    rc_a, text_a, _ = offline_prepare(w1, w1 + '/pristine/queue.alproj', WS + '/queue.alproj')
-    rc_b, text_b, _ = offline_prepare(w1, w1 + '/pristine/queue.alproj', WS + '/queue.alproj')
-    rc_j, wrapped, _ = offline_prepare(w1, w1 + '/pristine/queue.alproj', WS + '/queue.alproj', json_mode=True)
+    rc_a, text_a, _ = offline_prepare(w1, w1 + '/pristine/queue.zornproj', WS + '/queue.zornproj')
+    rc_b, text_b, _ = offline_prepare(w1, w1 + '/pristine/queue.zornproj', WS + '/queue.zornproj')
+    rc_j, wrapped, _ = offline_prepare(w1, w1 + '/pristine/queue.zornproj', WS + '/queue.zornproj', json_mode=True)
     envelope = json.loads(wrapped)
     check('offline prepare is byte-repeatable and --json wraps the same params once',
           rc_a == rc_b == rc_j == 0 and text_a == text_b == read(w1 + '/verify.json')
           and envelope['ok'] is True and envelope['command'] == 'prepare' and envelope['result'] == params)
 
-    agent.edit(WS + '/cell.al', STEP_FIFO, STEP_POP)  # A later edit is not the verified patch.
+    agent.edit(WS + '/cell.zorn', STEP_FIFO, STEP_POP)  # A later edit is not the verified patch.
     guide('prepared-submit', w1)
-    agent.edit(WS + '/cell.al', STEP_POP, STEP_FIFO)
+    agent.edit(WS + '/cell.zorn', STEP_POP, STEP_FIFO)
     submit = load(w1 + '/submit.json')
     receipt = load(w1 + '/receipt.json')['result']
     after = g.facts()
@@ -247,7 +247,7 @@ def run(g):
           load(w1 + '/submit.json') == submit and load(w1 + '/receipt.json')['result'] == receipt
           and g.facts() == after and len(commit_row(ref)) == 1)
     live = g.agent('source')['result']
-    rc, packed, _ = agent.run([agent.env['AL'], 'pack', WS + '/queue.alproj'])
+    rc, packed, _ = agent.run([agent.env['ZORN'], 'pack', WS + '/queue.zornproj'])
     check('live program hash and source are the edited project',
           rc == 0 and live['text'] == packed and (live['commit_id'], live['ir_hash']) == after[:2])
     filled = wait_state('prepared FIFO step is live', lambda v: v['len'] == 2)
@@ -261,11 +261,11 @@ def run(g):
     keep(w1 + '/verify.json', 'old-verify.json')
     keep(w1 + '/reply.json', 'old-reply.json')
     # A fresh reply after the commit, with the pristine copy of the seed still in place.
-    delegated('printf "%s\\n" "{}" | agentlang --json managed --fd "$AGENT_FD" source > "$work/reply.json"',
+    delegated('printf "%s\\n" "{}" | zorn --json managed --fd "$AGENT_FD" source > "$work/reply.json"',
               'fresh source reply', {'work': w1})
     before = snapshot()
-    rc, out, err = offline_prepare(w1, w1 + '/pristine/queue.alproj', WS + '/queue.alproj')
-    rc_j, wrapped, _ = offline_prepare(w1, w1 + '/pristine/queue.alproj', WS + '/queue.alproj', json_mode=True)
+    rc, out, err = offline_prepare(w1, w1 + '/pristine/queue.zornproj', WS + '/queue.zornproj')
+    rc_j, wrapped, _ = offline_prepare(w1, w1 + '/pristine/queue.zornproj', WS + '/queue.zornproj', json_mode=True)
     error = json.loads(wrapped)['error']
     check('stale pristine copy: prepare exits 1 with E_PATCH_STALE_BASE and prints no params',
           rc == rc_j == 1 and out == '' and error['code'] == 'E_PATCH_STALE_BASE'
@@ -277,7 +277,7 @@ def run(g):
     # Reconciled: the live program is the agent's committed project; save again, revert the step.
     w2, r2 = save('reconciled edit')
     check('reconciled edit: saved pair is the committed head', (r2['commit_id'], r2['ir_hash']) == after[:2])
-    agent.edit(WS + '/cell.al', STEP_FIFO, STEP_SEED)
+    agent.edit(WS + '/cell.zorn', STEP_FIFO, STEP_SEED)
     guide('prepared-verify', w2)
     guide('prepared-submit', w2)
     back = load(w2 + '/receipt.json')['result']
@@ -296,7 +296,7 @@ def run(g):
     # Local preparation still succeeds for the old commit; only the service refuses it.
     agent.sh('cp "$1" "$2/reply.json"', 'old-reply.json', w1)
     nonce = secrets.token_hex(16)
-    rc, out, _ = offline_prepare(w1, w1 + '/pristine/queue.alproj', w2 + '/pristine/queue.alproj', '--nonce', nonce)
+    rc, out, _ = offline_prepare(w1, w1 + '/pristine/queue.zornproj', w2 + '/pristine/queue.zornproj', '--nonce', nonce)
     old_submit = json.loads(out)
     reply = g.agent('submit', old_submit, rc=4)
     check('old commit prepared again locally; submit refuses it with E_PATCH_STALE_BASE, no receipt',
@@ -305,12 +305,12 @@ def run(g):
 
     # --- 4. a declared capability stays pending until the operator approves that exact proposal --
     w3, r3 = save('capability edit')
-    agent.edit(WS + '/cell.al', STEP_SEED, STEP_LOG)
-    agent.edit(WS + '/cell.al', '    caps: [];\n', '    caps: [log];\n')
-    agent.write(WS + '/cell.al', read(WS + '/cell.al') + EXTERN_LOG)
-    merged = agent.diff(w3 + '/pristine/queue.alproj', WS + '/queue.alproj')
+    agent.edit(WS + '/cell.zorn', STEP_SEED, STEP_LOG)
+    agent.edit(WS + '/cell.zorn', '    caps: [];\n', '    caps: [log];\n')
+    agent.write(WS + '/cell.zorn', read(WS + '/cell.zorn') + EXTERN_LOG)
+    merged = agent.diff(w3 + '/pristine/queue.zornproj', WS + '/queue.zornproj')
     check('capability edit adds the extern where the merge places it',
-          merged['reordered'] is False and merged['added'] == ['al_log_i64'])
+          merged['reordered'] is False and merged['added'] == ['zorn_log_i64'])
     base = snapshot()
     guide('prepared-verify', w3)
     checked = load(w3 + '/verified.json')['result']
@@ -340,7 +340,7 @@ def run(g):
           approved['status'] == 'committed' and granted == (approved['commit_id'], checked['ir_hash'], ['log'], head[3])
           and g.agent('proposal', ref)['result'] == approved)
     live = g.agent('source')['result']
-    rc, packed, _ = agent.run([agent.env['AL'], 'pack', WS + '/queue.alproj'])
+    rc, packed, _ = agent.run([agent.env['ZORN'], 'pack', WS + '/queue.zornproj'])
     check('the committed program is the edited project, so it can be frozen again',
           rc == 0 and live['text'] == packed and live['ir_hash'] == merged['ir_hash'] == checked['ir_hash'])
     logged = wait_state('approved step is live', lambda v: v['len'] == 3)
@@ -351,13 +351,13 @@ def run(g):
 
     # --- 5. the submit reply is lost; the retained params reconcile across a daemon kill --------
     w4, r4 = save('lost-reply edit')
-    agent.edit(WS + '/cell.al', STEP_LOG, STEP_POP)
-    agent.edit(WS + '/cell.al', EXTERN_LOG, '')
+    agent.edit(WS + '/cell.zorn', STEP_LOG, STEP_POP)
+    agent.edit(WS + '/cell.zorn', EXTERN_LOG, '')
     guide('prepared-verify', w4)
     dequeue = load(w4 + '/verified.json')['result']
     check('verify of the dequeue adds no capability', dequeue['added_caps'] == [])
     nonce = secrets.token_hex(16)
-    rc, out, _ = offline_prepare(w4, w4 + '/pristine/queue.alproj', WS + '/queue.alproj', '--nonce', nonce)
+    rc, out, _ = offline_prepare(w4, w4 + '/pristine/queue.zornproj', WS + '/queue.zornproj', '--nonce', nonce)
     agent.write(w4 + '/submit.json', out)
     lost = json.loads(out)
     ref = {'proposal_id': proposal_id(lost)}
@@ -379,7 +379,7 @@ def run(g):
     guide('prepared-reconcile', w4, proposal_id=ref['proposal_id'])
     settled = load(w4 + '/status.json')['result']
     found = commit_row(ref['proposal_id'])
-    rc, again, _ = offline_prepare(w4, w4 + '/pristine/queue.alproj', WS + '/queue.alproj', '--nonce', nonce)
+    rc, again, _ = offline_prepare(w4, w4 + '/pristine/queue.zornproj', WS + '/queue.zornproj', '--nonce', nonce)
     check('the same inputs and nonce reproduce the retained submit params byte for byte',
           rc == 0 and again == read(w4 + '/submit.json'))
     check('retained params reconcile to a single durable commit after the daemon kill',

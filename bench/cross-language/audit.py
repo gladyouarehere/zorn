@@ -202,14 +202,14 @@ def linkage_check(path, code, internal, expected_exports):
 # Generated source has a site table even for checks the optimizer can prove
 # redundant. Count source sites separately from the native code replay.
 CHECK_HELPERS = {
-    "checked_entry": r"al_stack_check",
-    "safepoints": r"al_safepoint",
-    "overflow": r"al_(?:add|sub|mul|div|rem|neg)_[iu]\w*",
-    "bounds": r"al_(?:index|seq_at|arena_at)",
+    "checked_entry": r"zorn_stack_check",
+    "safepoints": r"zorn_safepoint",
+    "overflow": r"zorn_(?:add|sub|mul|div|rem|neg)_[iu]\w*",
+    "bounds": r"zorn_(?:index|seq_at|arena_at)",
 }
-CELL_HOOKS = {"al_g_init", "al_g_step", "al_g_check_invariants"}
+CELL_HOOKS = {"zorn_g_init", "zorn_g_step", "zorn_g_check_invariants"}
 GENERATED_BODY = re.compile(
-    r"^static [^\n]*\b(al_(?:fn_\w+|fm_\w+|ce_\w+|g_\w+))\(al_ctx_t \*ctx[^\n]*\)\n\{\n(.*?)^\}",
+    r"^static [^\n]*\b(zorn_(?:fn_\w+|fm_\w+|ce_\w+|g_\w+))\(zorn_ctx_t \*ctx[^\n]*\)\n\{\n(.*?)^\}",
     re.M | re.S,
 )
 REQUIRED_CHECKS = {
@@ -226,17 +226,17 @@ def safety_check(workload, label, path, symbols, directory):
     manifest = json.loads((bundle / "manifest.json").read_text())
     source = (bundle / "generated.c").read_bytes()
     source_text = source.decode()
-    header = (bundle / "agentlang_rt.h").read_bytes()
-    if header != (kernels.ROOT / "runtime/include/agentlang_rt.h").read_bytes():
+    header = (bundle / "zorn_rt.h").read_bytes()
+    if header != (kernels.ROOT / "runtime/include/zorn_rt.h").read_bytes():
         raise ValueError("bundled runtime header differs from the checked repository header")
     if manifest["bundle_hash"] != hashlib.sha256(source).hexdigest():
         raise ValueError("generated.c digest differs from the bundle manifest")
-    table = re.search(r"static const al_trap_site_t al_g_sites\[\] = \{\n(.*?)\n\};",
+    table = re.search(r"static const zorn_trap_site_t zorn_g_sites\[\] = \{\n(.*?)\n\};",
                       source_text, re.S)
     count = manifest["trap_site_count"]
     if (not table or len(table[1].splitlines()) != count
             or f".trap_site_count = {count}u," not in source_text
-            or symbols.get("al_g_sites", (0, 0))[1] != count * TRAP_SITE_BYTES):
+            or symbols.get("zorn_g_sites", (0, 0))[1] != count * TRAP_SITE_BYTES):
         raise ValueError("generated, manifest and native trap-site counts disagree")
     sites = {}
     for kind, helper in CHECK_HELPERS.items():
@@ -248,12 +248,12 @@ def safety_check(workload, label, path, symbols, directory):
             or any(not sites[kind] for kind in REQUIRED_CHECKS[workload])):
         raise ValueError(f"required generated check sites are missing or invalid: {sites}")
     functions = {name: body for name, body in GENERATED_BODY.findall(source_text)
-                 if name in CELL_HOOKS or name.startswith(("al_fn_", "al_fm_", "al_ce_"))}
+                 if name in CELL_HOOKS or name.startswith(("zorn_fn_", "zorn_fm_", "zorn_ce_"))}
     if not CELL_HOOKS <= functions.keys() or not CELL_HOOKS <= symbols.keys():
         raise ValueError("checked cell hooks are missing from the source or native symbol table")
     for name, body in functions.items():
-        if not re.search(r"^\s*al_stack_check\(ctx, (\d+)u\);\n"
-                         r"\s*al_safepoint\(ctx, \1u\);", body, re.M):
+        if not re.search(r"^\s*zorn_stack_check\(ctx, (\d+)u\);\n"
+                         r"\s*zorn_safepoint\(ctx, \1u\);", body, re.M):
             raise ValueError(f"{name} has no matching stack check and entry poll")
 
     # Recompile against the trusted header and shipping flags. Compare the exact
@@ -266,12 +266,12 @@ def safety_check(workload, label, path, symbols, directory):
         raise ValueError(f"unexpected cell build configuration: {manifest['build']}")
     directory.mkdir()
     (directory / "generated.c").write_bytes(source)
-    (directory / "agentlang_rt.h").write_bytes(header)
+    (directory / "zorn_rt.h").write_bytes(header)
     capture(cc, *flags, "-I.", "generated.c", "-o", "generated.so", cwd=directory)
     rebuilt = directory / "generated.so"
     matches_rebuild = path.read_bytes() == rebuilt.read_bytes()
     return verdict(matches_rebuild, source_sites=sites, checked_functions=sorted(functions),
-                   trap_site_count=count, trap_table_bytes=symbols["al_g_sites"][1],
+                   trap_site_count=count, trap_table_bytes=symbols["zorn_g_sites"][1],
                    matches_checked_rebuild=matches_rebuild)
 
 
@@ -484,7 +484,7 @@ def implementations(workload, commands, directory, rounds):
     after = kernels.conditions(min(os.sched_getaffinity(0)))
 
     for label, command in commands.items():
-        cell = label.startswith("agentlang ")
+        cell = label.startswith("zorn ")
         result = results[label] = {
             "runtime_parameterization": runtime_check(command, label, size, expected,
                                                       alternate, alternate_expected, directory),
@@ -497,7 +497,7 @@ def implementations(workload, commands, directory, rounds):
         path, code = None, []
         if shared:
             path = Path(command[2])
-            exports = {"al_cell_describe"} if cell else {"bench_ref_describe", "bench_ref_set_size"}
+            exports = {"zorn_cell_describe"} if cell else {"bench_ref_describe", "bench_ref_set_size"}
             try:
                 if "x86-64" not in capture("objdump", "-f", path):
                     raise ValueError("the auditor supports x86-64 ELF shared libraries")
@@ -516,7 +516,7 @@ def implementations(workload, commands, directory, rounds):
             result["safety"] = (checked(safety_check, workload, label, path, symbols, scratch)
                                 if path else verdict(False, reason="missing cell shared library"))
         else:
-            result["safety"] = not_applicable("this check applies to agentlang cells")
+            result["safety"] = not_applicable("this check applies to zorn cells")
         result["output_stores"] = checked(output_check, workload, command, label, path, code,
                                           size, expected, directory)
     return {"rounds": rounds, "machine_conditions": verdict(before == after, before=before, after=after),
@@ -538,8 +538,8 @@ def main(argv=None):
     try:
         parser = AuditParser(description=__doc__)
         parser.add_argument("upstream", type=Path, help="pinned Are We Fast Yet? checkout")
-        parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get(
-            "AGENTLANG", kernels.ROOT / "compiler/target/release/agentlang")))
+        parser.add_argument("--zorn", type=Path, default=Path(os.environ.get(
+            "ZORN", kernels.ROOT / "compiler/target/release/zorn")))
         parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
         parser.add_argument("--workload", action="append", choices=[*kernels.CASES, "storage"],
                             help="audit a named workload (repeatable, defaults to all)")
@@ -568,13 +568,13 @@ def main(argv=None):
         report.update(cpu=args.cpu, upstream=revision,
                       project_revision=capture("git", "-C", kernels.ROOT, "rev-parse", "HEAD").strip())
         os.sched_setaffinity(0, {args.cpu})
-        with tempfile.TemporaryDirectory(prefix="al-awfy-audit-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="zorn-awfy-audit-") as tmp:
             out = Path(tmp)
             if set(workloads) & kernels.CASES.keys():
                 kernel_dir = out / "kernels"
                 kernel_dir.mkdir()
                 try:
-                    commands, _, _ = kernels.build(kernel_dir, upstream, args.agentlang.resolve(),
+                    commands, _, _ = kernels.build(kernel_dir, upstream, args.zorn.resolve(),
                                                    True, kernels.java_tools(), 1000, 100, workloads)
                 except AUDIT_ERRORS as error:
                     for workload in workloads:
@@ -589,7 +589,7 @@ def main(argv=None):
                 storage_dir = out / "storage"
                 storage_dir.mkdir()
                 try:
-                    commands, _, _ = storage.build(storage_dir, upstream, args.agentlang.resolve(), 150, 100)
+                    commands, _, _ = storage.build(storage_dir, upstream, args.zorn.resolve(), 150, 100)
                 except AUDIT_ERRORS as error:
                     report["workloads"]["storage"] = {"status": "fail", "build_error": str(error)}
                 else:

@@ -27,7 +27,7 @@
 e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
+case $ZORN in /*) ;; *) ZORN=$root/$ZORN ;; esac
 
 result() {
     name=$1
@@ -54,20 +54,20 @@ sys.exit(0 if eval(sys.argv[1]) else 1)
 # expect_diag FILE CODE LINE COL: `check FILE` fails (exit 1) and its first error is CODE at LINE:COL
 # (the fragments declare no cell, so E_CELL_COUNT is ignored).
 expect_diag() {
-    al check "$1"
+    zr check "$1"
     assert_exit 1
-    json_eval "$AL_OUT" "[(d['code'], d['span']['line'], d['span']['col']) for d in v['diagnostics'] if d['severity'] == 'error' and d['code'] != 'E_CELL_COUNT'][0] == ('$2', $3, $4)"
+    json_eval "$ZORN_OUT" "[(d['code'], d['span']['line'], d['span']['col']) for d in v['diagnostics'] if d['severity'] == 'error' and d['code'] != 'E_CELL_COUNT'][0] == ('$2', $3, $4)"
 }
 
 state_value() {
-    al state "$E2E_ID" "$@"
+    zr state "$E2E_ID" "$@"
     assert_exit 0
-    json_field "$AL_OUT" result.value
+    json_field "$ZORN_OUT" result.value
 }
 
 # ---- program ------------------------------------------------------------------------------------
-prog=$E2E_TMP/parser.al
-cat >"$prog" <<'AL'
+prog=$E2E_TMP/parser.zorn
+cat >"$prog" <<'ZORN'
 struct ParseError {
     at: usize,
 }
@@ -148,7 +148,7 @@ fn parser.step(inout s: Parser, dt: f64) -> void {
 fn parser.set(inout s: Parser, r: ParseResult) -> void {
     s.last = r;
 }
-AL
+ZORN
 
 # ---- rejects ------------------------------------------------------------------------------------
 bad=$E2E_TMP/bad
@@ -165,30 +165,30 @@ enum Jobs {
 }
 '
 # Line 11 is the first line after the declarations.
-printf '%sfn f(r: R) -> i64 {\n    match r {\n        R::Ok(n) => { return n; }\n        R::Empty => { return 0; }\n    }\n}\n' "$decls" >"$bad/missing_arm.al"
-expect_diag "$bad/missing_arm.al" E_MATCH_NOT_EXHAUSTIVE 12 5
-json_eval "$AL_OUT" "[d['details']['missing'] for d in v['diagnostics'] if d['code'] == 'E_MATCH_NOT_EXHAUSTIVE'] == [['Err']]"
-printf '%sfn f() -> R {\n    return R::Empty(1);\n}\n' "$decls" >"$bad/unit_payload.al"
-expect_diag "$bad/unit_payload.al" E_VARIANT_PAYLOAD 12 12
-json_eval "$AL_OUT" "[d['details'] for d in v['diagnostics'] if d['code'] == 'E_VARIANT_PAYLOAD'][0] == {'enum': 'R', 'variant': 'Empty', 'payload': None}"
-printf '%sfn f() -> R {\n    return R::Ok;\n}\n' "$decls" >"$bad/missing_payload.al"
-expect_diag "$bad/missing_payload.al" E_VARIANT_PAYLOAD 12 12
-json_eval "$AL_OUT" "[d['details'] for d in v['diagnostics'] if d['code'] == 'E_VARIANT_PAYLOAD'][0] == {'enum': 'R', 'variant': 'Ok', 'payload': 'i64'}"
-printf '%sfn f(r: R) -> i64 {\n    match r {\n        R::Ok => { return 1; }\n        _ => { return 0; }\n    }\n}\n' "$decls" >"$bad/pattern_payload.al"
-expect_diag "$bad/pattern_payload.al" E_VARIANT_PAYLOAD 13 9
-printf '%sfn f() -> R {\n    return R::Ok(true);\n}\n' "$decls" >"$bad/wrong_type.al"
-expect_diag "$bad/wrong_type.al" E_TYPE_MISMATCH 12 18
-printf '%sfn f(in j: Jobs) -> usize {\n    match j {\n        Jobs::Queue(q) => { return arena_len(in q); }\n        Jobs::Idle => { return 0usize; }\n    }\n}\n' "$decls" >"$bad/owned_place.al"
-expect_diag "$bad/owned_place.al" E_PARTIAL_MOVE 13 21
-printf '%sfn f(move j: Jobs) -> Jobs {\n    match move j {\n        Jobs::Queue(_) => {}\n        Jobs::Idle => {}\n    }\n    return move j;\n}\n' "$decls" >"$bad/use_after.al"
-expect_diag "$bad/use_after.al" E_USE_AFTER_MOVE 16 17
+printf '%sfn f(r: R) -> i64 {\n    match r {\n        R::Ok(n) => { return n; }\n        R::Empty => { return 0; }\n    }\n}\n' "$decls" >"$bad/missing_arm.zorn"
+expect_diag "$bad/missing_arm.zorn" E_MATCH_NOT_EXHAUSTIVE 12 5
+json_eval "$ZORN_OUT" "[d['details']['missing'] for d in v['diagnostics'] if d['code'] == 'E_MATCH_NOT_EXHAUSTIVE'] == [['Err']]"
+printf '%sfn f() -> R {\n    return R::Empty(1);\n}\n' "$decls" >"$bad/unit_payload.zorn"
+expect_diag "$bad/unit_payload.zorn" E_VARIANT_PAYLOAD 12 12
+json_eval "$ZORN_OUT" "[d['details'] for d in v['diagnostics'] if d['code'] == 'E_VARIANT_PAYLOAD'][0] == {'enum': 'R', 'variant': 'Empty', 'payload': None}"
+printf '%sfn f() -> R {\n    return R::Ok;\n}\n' "$decls" >"$bad/missing_payload.zorn"
+expect_diag "$bad/missing_payload.zorn" E_VARIANT_PAYLOAD 12 12
+json_eval "$ZORN_OUT" "[d['details'] for d in v['diagnostics'] if d['code'] == 'E_VARIANT_PAYLOAD'][0] == {'enum': 'R', 'variant': 'Ok', 'payload': 'i64'}"
+printf '%sfn f(r: R) -> i64 {\n    match r {\n        R::Ok => { return 1; }\n        _ => { return 0; }\n    }\n}\n' "$decls" >"$bad/pattern_payload.zorn"
+expect_diag "$bad/pattern_payload.zorn" E_VARIANT_PAYLOAD 13 9
+printf '%sfn f() -> R {\n    return R::Ok(true);\n}\n' "$decls" >"$bad/wrong_type.zorn"
+expect_diag "$bad/wrong_type.zorn" E_TYPE_MISMATCH 12 18
+printf '%sfn f(in j: Jobs) -> usize {\n    match j {\n        Jobs::Queue(q) => { return arena_len(in q); }\n        Jobs::Idle => { return 0usize; }\n    }\n}\n' "$decls" >"$bad/owned_place.zorn"
+expect_diag "$bad/owned_place.zorn" E_PARTIAL_MOVE 13 21
+printf '%sfn f(move j: Jobs) -> Jobs {\n    match move j {\n        Jobs::Queue(_) => {}\n        Jobs::Idle => {}\n    }\n    return move j;\n}\n' "$decls" >"$bad/use_after.zorn"
+expect_diag "$bad/use_after.zorn" E_USE_AFTER_MOVE 16 17
 e2e_assert_clean
 result rejects missing_arm='"E_MATCH_NOT_EXHAUSTIVE"' payload='"E_VARIANT_PAYLOAD"' type='"E_TYPE_MISMATCH"' owned='["E_PARTIAL_MOVE", "E_USE_AFTER_MOVE"]'
 
 # ---- run_once -----------------------------------------------------------------------------------
 once=$E2E_TMP/once
 mkdir "$once"
-cat >"$once/main.al" <<'AL'
+cat >"$once/main.zorn" <<'ZORN'
 enum ParseResult {
     Ok(i64),
     Err(usize),
@@ -216,74 +216,74 @@ fn report(r: ParseResult) caps [stdout] -> void {
 
 report(parse_digit(55u8));
 report(parse_digit(120u8));
-AL
-(cd "$once" && timeout 60 "$AGENTLANG" run main.al >"$E2E_TMP/once.out" 2>"$E2E_TMP/once.err")
+ZORN
+(cd "$once" && timeout 60 "$ZORN" run main.zorn >"$E2E_TMP/once.out" 2>"$E2E_TMP/once.err")
 rc=$?
-[ "$rc" -eq 0 ] || e2e_fail "run main.al exited $rc: $(cat "$E2E_TMP/once.err")"
+[ "$rc" -eq 0 ] || e2e_fail "run main.zorn exited $rc: $(cat "$E2E_TMP/once.err")"
 printf 'ok\nerror\n' >"$E2E_TMP/once.expected"
 cmp -s "$E2E_TMP/once.out" "$E2E_TMP/once.expected" || e2e_fail "run-once output: $(cat "$E2E_TMP/once.out")"
 e2e_assert_clean
 result run_once output='"ok\nerror\n"' exit=0
 
 # ---- ir_roundtrip -------------------------------------------------------------------------------
-al fmt "$prog" --check
+zr fmt "$prog" --check
 assert_exit 0
-al check "$prog"
+zr check "$prog"
 assert_exit 0
-checked_hash=$(json_field "$AL_OUT" result.ir_hash)
-"$AGENTLANG" ir "$prog" >"$E2E_TMP/ir.json" 2>"$E2E_TMP/ir.err" || e2e_fail "ir: $(cat "$E2E_TMP/ir.err")"
+checked_hash=$(json_field "$ZORN_OUT" result.ir_hash)
+"$ZORN" ir "$prog" >"$E2E_TMP/ir.json" 2>"$E2E_TMP/ir.err" || e2e_fail "ir: $(cat "$E2E_TMP/ir.err")"
 json_eval "$(cat "$E2E_TMP/ir.json")" '[i["kind"]["enum"]["variants"][1]["kind"] for i in v["tree"]["kind"]["program"] if "enum" in i["kind"]][0] == {"name": "Err", "payload": {"kind": {"type_kind": "named", "value": {"name": "ParseError", "hash": None}}}}'
-al build "$prog" -o "$E2E_TMP/parser.albundle"
+zr build "$prog" -o "$E2E_TMP/parser.zornbundle"
 assert_exit 0
-manifest=$(cat "$E2E_TMP/parser.albundle/manifest.json")
+manifest=$(cat "$E2E_TMP/parser.zornbundle/manifest.json")
 json_eval "$manifest" '[t for t in v["types"].values() if t["name"] == "ParseResult"][0]["kind"] == "payload_enum"'
 json_eval "$manifest" '[(t["size"], t["align"], t["payload_offset"], t["variants"], [(f["name"], f["type"], f["offset"]) for f in t["fields"]]) for t in v["types"].values() if t["name"] == "ParseResult"][0] == (16, 8, 8, ["Ok", "Err"], [("Ok", "i64", 8), ("Err", "ParseError", 8)])'
 json_eval "$manifest" '[(t["copy"], t["size"]) for t in v["types"].values() if t["name"] == "Jobs"][0] == (False, 48)'
-grep -q 'offsetof(al_t_ParseResult, payload) == 8' "$E2E_TMP/parser.albundle/generated.c" \
+grep -q 'offsetof(zorn_t_ParseResult, payload) == 8' "$E2E_TMP/parser.zornbundle/generated.c" \
     || e2e_fail "generated code does not assert the payload offset"
 
 e2e_start "$prog" --paused
-al inspect "$E2E_ID" --brief
+zr inspect "$E2E_ID" --brief
 assert_exit 0
-assert_field "$AL_OUT" result.ir_hash "$checked_hash"
-"$AGENTLANG" source "$E2E_ID" >"$E2E_TMP/running.al" || e2e_fail "agentlang source"
-al check "$E2E_TMP/running.al"
+assert_field "$ZORN_OUT" result.ir_hash "$checked_hash"
+"$ZORN" source "$E2E_ID" >"$E2E_TMP/running.zorn" || e2e_fail "zorn source"
+zr check "$E2E_TMP/running.zorn"
 assert_exit 0
-assert_field "$AL_OUT" result.ir_hash "$checked_hash"
+assert_field "$ZORN_OUT" result.ir_hash "$checked_hash"
 result ir_roundtrip ir_hash_stable=true layout='"payload_enum"'
 
 # ---- inspect ------------------------------------------------------------------------------------
 json_eval "$(state_value)" 'v["last"] == {"Err": {"at": 0}} and v["jobs"] == "Idle" and v["parsed"] == 0'
-al tick "$E2E_ID" 1
+zr tick "$E2E_ID" 1
 assert_exit 0
 json_eval "$(state_value)" 'v["last"] == {"Ok": 4207} and v["parsed"] == 1'
 json_eval "$(state_value)" 'v["jobs"] == {"Queue": {"len": 1, "slots": 1, "items": [{"handle": {"index": 0, "gen": 1}, "value": 1}]}}'
-al state "$E2E_ID" --path last.Ok
+zr state "$E2E_ID" --path last.Ok
 assert_exit 0
-assert_field "$AL_OUT" result.value 4207
-al state "$E2E_ID" --path last.Err
-[ "$AL_RC" -ne 0 ] || e2e_fail "state --path last.Err of an Ok value succeeded: $AL_OUT"
-assert_field "$AL_OUT" error.code E_PATH_INVALID
-assert_field "$AL_OUT" error.details.reason "inactive variant"
-al exec "$E2E_ID" 'state.input[1] = 120u8;'
+assert_field "$ZORN_OUT" result.value 4207
+zr state "$E2E_ID" --path last.Err
+[ "$ZORN_RC" -ne 0 ] || e2e_fail "state --path last.Err of an Ok value succeeded: $ZORN_OUT"
+assert_field "$ZORN_OUT" error.code E_PATH_INVALID
+assert_field "$ZORN_OUT" error.details.reason "inactive variant"
+zr exec "$E2E_ID" 'state.input[1] = 120u8;'
 assert_exit 0
-al eval "$E2E_ID" 'parse(in state.input)'
+zr eval "$E2E_ID" 'parse(in state.input)'
 assert_exit 0
-assert_field "$AL_OUT" result.type ParseResult
-json_eval "$AL_OUT" 'v["result"]["value"] == {"Err": {"at": 1}}'
-al eval "$E2E_ID" 'value_or(state.last, -1)'
+assert_field "$ZORN_OUT" result.type ParseResult
+json_eval "$ZORN_OUT" 'v["result"]["value"] == {"Err": {"at": 1}}'
+zr eval "$E2E_ID" 'value_or(state.last, -1)'
 assert_exit 0
-assert_field "$AL_OUT" result.value 4207
-al tick "$E2E_ID" 1
+assert_field "$ZORN_OUT" result.value 4207
+zr tick "$E2E_ID" 1
 assert_exit 0
 json_eval "$(state_value)" 'v["last"] == {"Err": {"at": 1}} and v["parsed"] == 2 and v["jobs"]["Queue"]["len"] == 2'
-al call "$E2E_ID" parser.set '{"Ok": 7}'
+zr call "$E2E_ID" parser.set '{"Ok": 7}'
 assert_exit 0
 json_eval "$(state_value)" 'v["last"] == {"Ok": 7}'
-al call "$E2E_ID" parser.set '{"Ok": 7, "Err": {"at": 0}}'
+zr call "$E2E_ID" parser.set '{"Ok": 7, "Err": {"at": 0}}'
 assert_exit 1
-assert_field "$AL_OUT" error.code E_CALL_ARG
-al exec "$E2E_ID" 'state.last = ParseResult::Err(ParseError { at: 1usize });'
+assert_field "$ZORN_OUT" error.code E_CALL_ARG
+zr exec "$E2E_ID" 'state.last = ParseResult::Err(ParseError { at: 1usize });'
 assert_exit 0
 result inspect ok='{"Ok": 4207}' err='{"Err": {"at": 1}}' queue_len=2 call='{"Ok": 7}'
 
@@ -325,12 +325,12 @@ patch_head='patch parser base #{{ir_hash}} {
         };
     }
 '
-printf '%s}\n' "$patch_head" >"$E2E_TMP/partial.in.al"
-e2e_template "$E2E_TMP/partial.in.al" "$E2E_TMP/partial.al" "$E2E_ID"
+printf '%s}\n' "$patch_head" >"$E2E_TMP/partial.in.zorn"
+e2e_template "$E2E_TMP/partial.in.zorn" "$E2E_TMP/partial.zorn" "$E2E_ID"
 before=$(state_value)
-al patch "$E2E_ID" "$E2E_TMP/partial.al" --probation-ticks 0
+zr patch "$E2E_ID" "$E2E_TMP/partial.zorn" --probation-ticks 0
 assert_exit 1
-json_eval "$AL_OUT" '[(d["code"], d["details"].get("missing"), d["details"].get("inherited"), d["span"]["line"]) for d in v["diagnostics"] if d["severity"] == "error"] == [("E_MATCH_NOT_EXHAUSTIVE", ["Empty"], True, 40)]'
+json_eval "$ZORN_OUT" '[(d["code"], d["details"].get("missing"), d["details"].get("inherited"), d["span"]["line"]) for d in v["diagnostics"] if d["severity"] == "error"] == [("E_MATCH_NOT_EXHAUSTIVE", ["Empty"], True, 40)]'
 [ "$(state_value)" = "$before" ] || e2e_fail "a rejected patch changed the state"
 
 printf '%s
@@ -347,24 +347,24 @@ printf '%s
             }
         }
     }
-}\n' "$patch_head" >"$E2E_TMP/full.in.al"
-e2e_template "$E2E_TMP/full.in.al" "$E2E_TMP/full.al" "$E2E_ID"
-al patch "$E2E_ID" "$E2E_TMP/full.al" --probation-ticks 0
+}\n' "$patch_head" >"$E2E_TMP/full.in.zorn"
+e2e_template "$E2E_TMP/full.in.zorn" "$E2E_TMP/full.zorn" "$E2E_ID"
+zr patch "$E2E_ID" "$E2E_TMP/full.zorn" --probation-ticks 0
 assert_exit 0
-assert_field "$AL_OUT" result.migrated true
+assert_field "$ZORN_OUT" result.migrated true
 after=$(state_value)
 json_eval "$after" 'v["last"] == {"Err": {"at": 1, "byte": 0}} and v["parsed"] == 2 and v["input"] == [52, 120, 48, 55]'
 json_eval "$after" '[i["value"] for i in v["jobs"]["Queue"]["items"]] == [1, 2]'
-al tick "$E2E_ID" 1
+zr tick "$E2E_ID" 1
 assert_exit 0
 json_eval "$(state_value)" 'v["last"] == {"Err": {"at": 1, "byte": 120}} and v["parsed"] == 3 and v["jobs"]["Queue"]["len"] == 3'
-al exec "$E2E_ID" 'state.last = ParseResult::Empty;'
+zr exec "$E2E_ID" 'state.last = ParseResult::Empty;'
 assert_exit 0
 json_eval "$(state_value)" 'v["last"] == "Empty"'
 result migration rejected_inherited='"E_MATCH_NOT_EXHAUSTIVE"' migrated='{"Err": {"at": 1, "byte": 0}}' queue_preserved=true
 
 # ---- underivable --------------------------------------------------------------------------------
-cat >"$E2E_TMP/remove.in.al" <<'AL'
+cat >"$E2E_TMP/remove.in.zorn" <<'ZORN'
 patch parser base #{{ir_hash}} {
     enum Jobs {
         Queue(Arena<u32>),
@@ -378,41 +378,41 @@ patch parser base #{{ir_hash}} {
         s.parsed = s.parsed + 1u32;
     }
 }
-AL
-e2e_template "$E2E_TMP/remove.in.al" "$E2E_TMP/remove.al" "$E2E_ID"
+ZORN
+e2e_template "$E2E_TMP/remove.in.zorn" "$E2E_TMP/remove.zorn" "$E2E_ID"
 before=$(state_value)
-al patch "$E2E_ID" "$E2E_TMP/remove.al" --probation-ticks 0
+zr patch "$E2E_ID" "$E2E_TMP/remove.zorn" --probation-ticks 0
 assert_exit 1
-code=$(json_field "$AL_OUT" error.code)
-case $code in E_PATCH_MISSING_MIGRATE|E_MIGRATE_UNDERIVABLE) ;; *) e2e_fail "removing a variant: $AL_OUT" ;; esac
-json_eval "$AL_OUT" 'any("Idle" in str(d.get("details", {})) for d in v["diagnostics"])'
+code=$(json_field "$ZORN_OUT" error.code)
+case $code in E_PATCH_MISSING_MIGRATE|E_MIGRATE_UNDERIVABLE) ;; *) e2e_fail "removing a variant: $ZORN_OUT" ;; esac
+json_eval "$ZORN_OUT" 'any("Idle" in str(d.get("details", {})) for d in v["diagnostics"])'
 [ "$(state_value)" = "$before" ] || e2e_fail "a rejected patch changed the state"
 e2e_stop "$E2E_ID"
 e2e_assert_clean
 result underivable code="\"$code\"" state_unchanged=true
 
 # ---- checkpoint ---------------------------------------------------------------------------------
-host=$(dirname "$AGENTLANG")/../../../runtime/build/agentlang-host
+host=$(dirname "$ZORN")/../../../runtime/build/zorn-host
 if [ -x "$host" ] && ! "$host" --store=/nonexistent --print-platform >/dev/null 2>&1; then
     e2e_skip "$host does not support --store"
 fi
 store=$E2E_TMP/store
 e2e_start "$prog" --store "$store" --paused
-al tick "$E2E_ID" 2
+zr tick "$E2E_ID" 2
 assert_exit 0
-al exec "$E2E_ID" 'state.input[2] = 33u8;'
+zr exec "$E2E_ID" 'state.input[2] = 33u8;'
 assert_exit 0
-al tick "$E2E_ID" 1
+zr tick "$E2E_ID" 1
 assert_exit 0
 saved=$(state_value)
 json_eval "$saved" 'v["last"] == {"Err": {"at": 2}} and v["jobs"]["Queue"]["len"] == 3'
-al checkpoint "$E2E_ID"
+zr checkpoint "$E2E_ID"
 assert_exit 0
 e2e_stop "$E2E_ID"
 e2e_start parser --store "$store" --restore --paused
 restored=$(state_value)
 [ "$restored" = "$saved" ] || e2e_fail "restored state $restored, expected $saved"
-al tick "$E2E_ID" 1
+zr tick "$E2E_ID" 1
 assert_exit 0
 json_eval "$(state_value)" 'v["jobs"]["Queue"]["len"] == 4 and v["parsed"] == 4'
 e2e_stop "$E2E_ID"

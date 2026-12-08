@@ -40,17 +40,17 @@ class StorageTests(unittest.TestCase):
         allocation = bytearray(64 * 1024 * 1024)
         allocation[::4096] = b"x" * len(allocation[::4096])
         result = subprocess.run([self.launcher, "/bin/true"], capture_output=True, text=True, check=True)
-        peak = int(result.stderr.split("__AL_PEAK_RSS_KIB__=")[-1])
+        peak = int(result.stderr.split("__ZORN_PEAK_RSS_KIB__=")[-1])
         self.assertLess(peak, len(allocation) // 1024)
 
-    @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AL_STORAGE_TEST_BIN"),
-                         "requires AWFY_CHECKOUT, AL_STORAGE_TEST_BIN and all benchmark toolchains")
+    @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("ZORN_STORAGE_TEST_BIN"),
+                         "requires AWFY_CHECKOUT, ZORN_STORAGE_TEST_BIN and all benchmark toolchains")
     def test_all_implementations_report_oracles_and_individual_samples(self):
         command = [sys.executable, "-IB", str(HERE / "storage_bench.py"), os.environ["AWFY_CHECKOUT"],
-                   "--agentlang", os.environ["AL_STORAGE_TEST_BIN"], "--rounds", "1", "--samples", "2", "--warmup", "1"]
+                   "--zorn", os.environ["ZORN_STORAGE_TEST_BIN"], "--rounds", "1", "--samples", "2", "--warmup", "1"]
         report = json.loads(subprocess.check_output(command, text=True))
         self.assertEqual(set(report["implementations"]), {
-            "agentlang (fresh domain)", "C++ (upstream)", "Rust", "Go", "Java (upstream)",
+            "zorn (fresh domain)", "C++ (upstream)", "Rust", "Go", "Java (upstream)",
             "Node.js (upstream)", "Python (upstream)"})
         self.assertGreater(report["go"]["binary_bytes"], 0)
         go = report["implementations"]["Go"]["runs"][0]

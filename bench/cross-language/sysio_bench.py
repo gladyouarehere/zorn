@@ -23,11 +23,11 @@ SRC = HERE / "sysio"
 MIB = 1 << 20
 PERIOD = 251
 PATTERN = bytes((i * 167 + 13) % PERIOD for i in range(PERIOD))
-IMPLEMENTATIONS = ("agentlang", "C", "Rust", "Go", "Java", "Python")
+IMPLEMENTATIONS = ("zorn", "C", "Rust", "Go", "Java", "Python")
 WORKLOADS = ("spawn", "pipe-read", "pipe-write", "fanin", "rpc")
 # Cell resource table: 256 slots per cell, one held by the listener (DESIGN.md §10.6.10).
-AGENTLANG_MAX_STREAMS = 255
-U8_TYPE_HASH = "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"
+ZORN_MAX_STREAMS = 255
+U8_TYPE_HASH = "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"
 # Language runtimes may open these once (Go's netpoller, the JVM's selector wakeup).
 RUNTIME_FD_KINDS = ("anon_inode:[eventpoll]", "anon_inode:[eventfd]")
 TIMEOUT = 600
@@ -73,16 +73,16 @@ def percentiles(values):
 def build(out, cli, selected):
     tools = {}
     run("make", "-C", ROOT / "runtime", f"BUILD={out / 'runtime'}", "CC=gcc", "all")
-    tools["host"] = out / "runtime/agentlang-host"
-    tools["broker"] = out / "runtime/tools/agentlang_process"
+    tools["host"] = out / "runtime/zorn-host"
+    tools["broker"] = out / "runtime/tools/zorn_process"
     flags = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
     for name in ("child", "driver"):
         run("gcc", *flags, SRC / f"{name}.c", "-o", out / name)
         tools[name] = out / name
     commands = {}
-    if "agentlang" in selected:
-        bundle = out / "sysio.albundle"
-        run(cli, "--json", "build", SRC / "sysio.al", "-o", bundle, env={**os.environ, "CC": "gcc"})
+    if "zorn" in selected:
+        bundle = out / "sysio.zornbundle"
+        run(cli, "--json", "build", SRC / "sysio.zorn", "-o", bundle, env={**os.environ, "CC": "gcc"})
         manifest = json.loads((bundle / "manifest.json").read_text())
         tools["bundle"] = bundle / manifest["binary"]
         tools["ir_hash"] = manifest["ir_hash"]
@@ -200,7 +200,7 @@ def rpc_call(path, method, params=None):
         with conn.makefile("rb") as stream:
             reply = json.loads(stream.readline())
     if not reply["ok"]:
-        raise RuntimeError(f"agentlang {method}: {reply}")
+        raise RuntimeError(f"zorn {method}: {reply}")
     return reply["result"]
 
 
@@ -210,13 +210,13 @@ class Implementation:
         self.stderr = tempfile.TemporaryFile(mode="w+t", encoding="utf-8")
         self.watched = []
         self.broker = None
-        env = {k: v for k, v in os.environ.items() if k not in ("AGENTLANG_PROCESS_SOCKET",)}
-        if name == "agentlang":
+        env = {k: v for k, v in os.environ.items() if k not in ("ZORN_PROCESS_SOCKET",)}
+        if name == "zorn":
             rt = Path(tempfile.mkdtemp(prefix="rt-", dir=out))
             rt.chmod(0o700)
-            env["AGENTLANG_RUNTIME_DIR"] = str(rt)
+            env["ZORN_RUNTIME_DIR"] = str(rt)
             if args[0] in ("spawn", "pipe-read", "pipe-write"):
-                env["AGENTLANG_PROCESS_SOCKET"] = str(rt / "process.sock")
+                env["ZORN_PROCESS_SOCKET"] = str(rt / "process.sock")
                 self.broker = subprocess.Popen([str(tools["broker"])], stdin=subprocess.DEVNULL,
                                                stdout=self.stderr, stderr=self.stderr, env=env,
                                                start_new_session=True)
@@ -235,7 +235,7 @@ class Implementation:
                                         stderr=self.stderr, text=True, env=env, start_new_session=True)
         try:
             line = self.read_line()
-            if name == "agentlang":
+            if name == "zorn":
                 self.socket = json.loads(line)["socket"]
                 self.ready = "READY"
                 if args[0] == "fanin":
@@ -270,7 +270,7 @@ class Implementation:
 
     def one_shot(self, rounds):
         """Runs every round and returns the reported round objects."""
-        if self.name != "agentlang":
+        if self.name != "zorn":
             self.command("go")
             return json.loads(self.read_line(TIMEOUT))["rounds"]
         rpc_call(self.socket, "resume")
@@ -278,9 +278,9 @@ class Implementation:
         while not rpc_call(self.socket, "state", {"path": "done"})["value"]:
             status = rpc_call(self.socket, "inspect", {"brief": True})
             if status["status"] == "parked":
-                raise RuntimeError(f"agentlang parked: {status.get('last_fault')}")
+                raise RuntimeError(f"zorn parked: {status.get('last_fault')}")
             if time.monotonic() >= deadline:
-                raise TimeoutError("agentlang rounds did not finish")
+                raise TimeoutError("zorn rounds did not finish")
             time.sleep(0.01)
         value = rpc_call(self.socket, "state", {"path": "results", "limit": 64})["value"]
         self.retries = {k: rpc_call(self.socket, "state", {"path": k})["value"]
@@ -288,7 +288,7 @@ class Implementation:
         return value[:rounds]
 
     def stats(self):
-        if self.name == "agentlang":
+        if self.name == "zorn":
             return {"connections": rpc_call(self.socket, "state", {"path": "accepted"})["value"],
                     "bytes": rpc_call(self.socket, "state", {"path": "echoed"})["value"]}
         self.command("stats")
@@ -300,7 +300,7 @@ class Implementation:
         return {w.name: w.runtime_fds for w in self.watched if w.runtime_fds}
 
     def stop(self):
-        if self.name == "agentlang":
+        if self.name == "zorn":
             rpc_call(self.socket, "shutdown")
         else:
             self.command("exit")
@@ -371,7 +371,7 @@ def run_spawn(name, cfg, tools, commands, out):
                                  lambda m: {"spawns_per_second": cfg.spawn_count * 1e9 / m,
                                             "mean_spawn_wait_ns": m / cfg.spawn_count})
         entry.update(count=cfg.spawn_count, inflight=inflight, exit_sum_oracle=expected, runtime_fds=runtime_fds)
-        if name == "agentlang":
+        if name == "zorn":
             entry["broker_retries"] = impl.retries
         result[str(inflight)] = entry
         print(f"{name} spawn inflight={inflight}: {entry['spawns_per_second']:.0f}/s", file=sys.stderr, flush=True)
@@ -399,7 +399,7 @@ def run_pipe(name, cfg, tools, commands, out, direction):
                 raise ValueError(f"{name}: {direction} round {r} differs from oracle {oracle}")
         entry = summarize_rounds(reported, cfg.warmup_rounds, lambda m: {"mib_per_second": mib * 1e9 / m})
         entry.update(bytes=size, checksum_oracle=oracle, runtime_fds=runtime_fds)
-        if name == "agentlang":
+        if name == "zorn":
             entry["broker_retries"] = impl.retries
         result[str(mib)] = entry
         print(f"{name} {direction} {mib} MiB: {entry['mib_per_second']:.0f} MiB/s", file=sys.stderr, flush=True)
@@ -420,9 +420,9 @@ def run_fanin(name, cfg, tools, commands, out):
     try:
         port = int(impl.ready.split()[1])
         for conns in cfg.fanin_conns:
-            if name == "agentlang" and conns > AGENTLANG_MAX_STREAMS:
+            if name == "zorn" and conns > ZORN_MAX_STREAMS:
                 result[str(conns)] = {"unsupported": f"a cell has 256 resource slots and the listener holds one, "
-                                                     f"so at most {AGENTLANG_MAX_STREAMS} streams (DESIGN.md §10.6.10)"}
+                                                     f"so at most {ZORN_MAX_STREAMS} streams (DESIGN.md §10.6.10)"}
                 continue
             warmup = max(cfg.fanin_warmup, conns)
             before = impl.stats()
@@ -449,16 +449,16 @@ def run_fanin(name, cfg, tools, commands, out):
 def run_rpc(name, cfg, tools, commands, out):
     result = {}
     path = out / f"rpc-{name.lower()}.sock"
-    args = ["rpc"] if name == "agentlang" else ["rpc", str(path)]
+    args = ["rpc"] if name == "zorn" else ["rpc", str(path)]
     impl = Implementation(name, args, tools, commands, out)
     try:
-        if name == "agentlang":
+        if name == "zorn":
             path = Path(impl.socket)
         for method in ("ping", "state"):
             result[method] = {}
             for clients in cfg.rpc_clients:
                 warmup = max(cfg.rpc_warmup, clients)
-                before = None if name == "agentlang" else impl.stats()["requests"]
+                before = None if name == "zorn" else impl.stats()["requests"]
                 measured = driver(tools, "rpc", path, method, clients, warmup, cfg.rpc_requests)
                 if measured["requests"] != cfg.rpc_requests:
                     raise ValueError(f"{name}: driver counted {measured}")
@@ -476,19 +476,19 @@ def run_rpc(name, cfg, tools, commands, out):
     except BaseException:
         impl.kill()
         raise
-    if name != "agentlang" and path.exists():
+    if name != "zorn" and path.exists():
         raise RuntimeError(f"{name} left its socket {path}")
     return result
 
 
 def check_rpc_shapes(tools, commands, out, selected):
-    """Every server answers both methods with the agentlang host's result fields."""
+    """Every server answers both methods with the Zorn host's result fields."""
     shapes = {}
     for name in selected:
         path = out / f"shape-{name.lower()}.sock"
-        impl = Implementation(name, ["rpc"] if name == "agentlang" else ["rpc", str(path)], tools, commands, out)
+        impl = Implementation(name, ["rpc"] if name == "zorn" else ["rpc", str(path)], tools, commands, out)
         try:
-            if name == "agentlang":
+            if name == "zorn":
                 path = impl.socket
             ping = rpc_call(str(path), "ping")
             state = rpc_call(str(path), "state", {"path": "mode"})
@@ -526,16 +526,16 @@ def toolchains(selected):
 
 def compare(out, cli, cfg):
     tools, commands = build(out, cli, cfg.implementations)
-    report = {"schema": "agentlang.sysio/v1", "cpu": cfg.cpu, "platform": platform.platform(),
+    report = {"schema": "zorn.sysio/v1", "cpu": cfg.cpu, "platform": platform.platform(),
               "started_utc": datetime.now(timezone.utc).isoformat(), "conditions": machine_conditions(cfg.cpu),
               "loadavg_start": Path("/proc/loadavg").read_text().split()[:3],
               "revision": run("git", "-C", ROOT, "rev-parse", "HEAD"),
               "source_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
                                 for p in [Path(__file__), ROOT / "bench/docker/Dockerfile",
-                                          ROOT / "runtime/tools/agentlang_process.c", *sorted(SRC.iterdir())]
+                                          ROOT / "runtime/tools/zorn_process.c", *sorted(SRC.iterdir())]
                                 if p.is_file()},
-              "agentlang_ir_hash": tools.get("ir_hash"), "toolchains": toolchains(cfg.implementations),
-              "parameters": {k: v for k, v in vars(cfg).items() if k != "agentlang"},
+              "zorn_ir_hash": tools.get("ir_hash"), "toolchains": toolchains(cfg.implementations),
+              "parameters": {k: v for k, v in vars(cfg).items() if k != "zorn"},
               "rpc_result_shapes": check_rpc_shapes(tools, commands, out, cfg.implementations),
               "runs": {}}
     for name in cfg.implementations:
@@ -559,8 +559,8 @@ def compare(out, cli, cfg):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", type=Path,
-                        default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path,
+                        default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--implementations", nargs="+", choices=IMPLEMENTATIONS, default=list(IMPLEMENTATIONS))
     parser.add_argument("--workloads", nargs="+", choices=WORKLOADS, default=list(WORKLOADS))
@@ -591,8 +591,8 @@ def main():
     if cfg.cpu not in os.sched_getaffinity(0):
         parser.error(f"CPU {cfg.cpu} is outside the available affinity mask")
     os.sched_setaffinity(0, {cfg.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-sysio-") as temp:
-        report = compare(Path(temp), cfg.agentlang.resolve(), cfg)
+    with tempfile.TemporaryDirectory(prefix="zorn-sysio-") as temp:
+        report = compare(Path(temp), cfg.zorn.resolve(), cfg)
     print(json.dumps(report, indent=2, sort_keys=True))
 
 

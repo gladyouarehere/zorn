@@ -1,0 +1,10 @@
+// Separate scoped capability proposal: only `log`, and the marker stays untouched.
+patch marker base #{{ir_hash}} {
+    extern "C" fn zorn_log_i64(v: i64) caps [log] -> void;
+
+    caps: [log];
+
+    fn marker.step(inout s: MarkState, dt: f64) caps [log] -> void {
+        zorn_log_i64(s.marker);
+    }
+}

@@ -34,8 +34,8 @@ class AudioTests(unittest.TestCase):
     def test_all_ports_match_every_measured_sample(self):
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp)
-            ports = audio.build(out, Path(os.environ["AGENTLANG"]))
-            self.assertEqual(set(ports), {"agentlang", "C", "C++", "Rust", "Java G1GC",
+            ports = audio.build(out, Path(os.environ["ZORN"]))
+            self.assertEqual(set(ports), {"zorn", "C", "C++", "Rust", "Java G1GC",
                                           "Java ZGC", "Go", "Zig", "Node.js"})
             for warmup, buffers in ((0, 3), (5, 11)):
                 expected = audio.oracle.pcm_sha256(warmup, buffers)

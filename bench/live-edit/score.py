@@ -9,7 +9,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-SCHEMA = "agentlang.live-edit/v1"
+SCHEMA = "zorn.live-edit/v1"
 EFFECT_BUDGET_NS = 1_000_000_000
 BINDING_BUDGET_NS = 50_000_000
 EDIT_CLASSES = ("state", "code", "schema")
@@ -144,8 +144,8 @@ def validate_pairs(pairs, rows):
     for pair, trials in pairs.items():
         path = f"throughput pair {pair}"
         implementations = [rows[trial["row"]]["implementation"] for trial in trials]
-        require("agentlang" in implementations and len(set(implementations)) >= 2, path,
-                "requires agentlang and at least one native reference")
+        require("zorn" in implementations and len(set(implementations)) >= 2, path,
+                "requires zorn and at least one native reference")
         require(len(implementations) == len(set(implementations)), path, "duplicate implementation")
         first = trials[0]
         for trial in trials[1:]:

@@ -39,9 +39,9 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(rows[0]["status"], "no baseline")
 
     def test_current_scaling_and_swept_awfy(self):
-        doc = {"schema": "agentlang.compiler-scaling/v1", "rounds": 5, "warmup": 1,
+        doc = {"schema": "zorn.compiler-scaling/v1", "rounds": 5, "warmup": 1,
                "cases": [{"loc": 500, "module_count": 3, "source_sha256": "source",
-                          "stages": {"full-build-agentlang": {"median_ms": 100, "p95_ms": 120,
+                          "stages": {"full-build-zorn": {"median_ms": 100, "p95_ms": 120,
                                                              "peak_rss_kib": 700, "lines_per_second": 5000}}}]}
         values = list(history.scaling(doc))
         self.assertEqual([x[1] for x in values], ["ms", "ms", "KiB", "lines/s"])

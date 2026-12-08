@@ -42,11 +42,11 @@ class ByteOracleTests(unittest.TestCase):
         self.assertEqual(data[2048:2112], bytes([19]) * 64)
 
 
-@unittest.skipUnless(os.environ.get('AGENTLANG'), 'requires the shared benchmark container')
+@unittest.skipUnless(os.environ.get('ZORN'), 'requires the shared benchmark container')
 class ByteImplementationsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory(prefix='al-byte-test-')
+        cls.temporary = tempfile.TemporaryDirectory(prefix='zorn-byte-test-')
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.out = Path(cls.temporary.name)
         cls.commands, _ = smoke.build(cls.out)

@@ -26,7 +26,7 @@ import traceback
 
 CELL = "counter"
 TOOLS = ("bwrap", "cc", "nm", "objdump", "newuidmap", "unshare", "setpriv", "mount", "findmnt", "readelf")
-TRUSTED = ("agentlang", "agentlangd", "agentlang-build-job", "agentlang-build-worker")
+TRUSTED = ("zorn", "zornd", "zorn-build-job", "zorn-build-worker")
 MARKER = "boot-marker"
 
 
@@ -216,13 +216,13 @@ class RebootDemo:
         for suffix in ("", ".profile", ".evidence.json"):
             source = args.host + suffix
             if os.path.exists(source):
-                self._install(source, os.path.join(d.bin, "agentlang-host" + suffix),
+                self._install(source, os.path.join(d.bin, "zorn-host" + suffix),
                               0o400 if suffix else 0o500)
-        self._install(os.path.join(d.args.example, "counter.al"),
-                      os.path.join(d.op_dir, "counter.al"), 0o400)
-        for name in ("agent.sh", "patch_migrate.al", "patch_speed.al", "patch_repair.al"):
+        self._install(os.path.join(d.args.example, "counter.zorn"),
+                      os.path.join(d.op_dir, "counter.zorn"), 0o400)
+        for name in ("agent.sh", "patch_migrate.zorn", "patch_speed.zorn", "patch_repair.zorn"):
             self._install(os.path.join(d.args.example, name), os.path.join(d.kit, name), 0o444)
-        self._install(os.path.join(args.bin_dir, "agentlang"), os.path.join(d.kit, "agentlang"), 0o555)
+        self._install(os.path.join(args.bin_dir, "zorn"), os.path.join(d.kit, "zorn"), 0o555)
         for path in (d.op_dir, d.bin, d.store_fs, d.logs, os.path.join(d.op_dir, "tmp")):
             os.chown(path, *self.parse_ids(args.operator))
         for root, dirs, files in os.walk(d.op_dir):
@@ -237,11 +237,11 @@ class RebootDemo:
         d = self.demo
         if role == "agent":
             fd = d.daemon["agent_end"].fileno() if agent_fd is None else agent_fd
-            argv = [os.path.join(d.kit, "agentlang"), "--json", "managed", "--fd", str(fd), method]
+            argv = [os.path.join(d.kit, "zorn"), "--json", "managed", "--fd", str(fd), method]
             env, cwd, pass_fd = dict(d.agent_env()), d.home, fd
             env["AGENT_FD"] = str(fd)
         else:
-            argv = [os.path.join(d.bin, "agentlang"), "--json", "operator", "--socket",
+            argv = [os.path.join(d.bin, "zorn"), "--json", "operator", "--socket",
                     os.path.join(d.runtime, "operator.sock"), method]
             env, cwd, pass_fd = d.operator_env(), d.op_dir, None
         proc = d.spawn(role, argv, pass_fd=pass_fd, env=env, cwd=cwd, stdin=subprocess.PIPE,
@@ -285,9 +285,9 @@ class RebootDemo:
             "uid": {**uids, "process": os.getuid()},
             "store": findmnt(d.store_fs),
             "store_bytes": stat.f_frsize * stat.f_blocks,
-            "host_sha256": sha256_file(os.path.join(d.bin, "agentlang-host")),
-            "profile_sha256": sha256_file(os.path.join(d.bin, "agentlang-host.profile")),
-            "profile": open(os.path.join(d.bin, "agentlang-host.profile")).read().splitlines(),
+            "host_sha256": sha256_file(os.path.join(d.bin, "zorn-host")),
+            "profile_sha256": sha256_file(os.path.join(d.bin, "zorn-host.profile")),
+            "profile": open(os.path.join(d.bin, "zorn-host.profile")).read().splitlines(),
             "loaded": {name: build_id(path) for name, path in (
                 ("ld-linux-x86-64.so.2", "/usr/lib/ld-linux-x86-64.so.2"),
                 ("libc.so.6", "/usr/lib/libc.so.6"), ("libm.so.6", "/usr/lib/libm.so.6"))},
@@ -310,7 +310,7 @@ class RebootDemo:
         head, source = self.facts()
         if head.get("status") != "ready" or head.get("host_status") != "running":
             raise Failure(f"bootstrap did not reach a ready host: {head}")
-        template = open(os.path.join(self.demo.kit, "patch_migrate.al")).read()
+        template = open(os.path.join(self.demo.kit, "patch_migrate.zorn")).read()
         text = template.replace("{{ir_hash}}", source["ir_hash"]) \
                        .replace("{{type_hash:CounterState}}", head["state_type_hash"])
         params = {"base_commit": head["commit_id"], "base_ir_hash": source["ir_hash"], "source": text}
@@ -378,8 +378,8 @@ class RebootDemo:
             uids[who] = int(out.strip())
         return {
             "boot_id": boot, "uids": uids, "store": findmnt(d.store_fs),
-            "host_sha256": sha256_file(os.path.join(d.bin, "agentlang-host")),
-            "profile_sha256": sha256_file(os.path.join(d.bin, "agentlang-host.profile")),
+            "host_sha256": sha256_file(os.path.join(d.bin, "zorn-host")),
+            "profile_sha256": sha256_file(os.path.join(d.bin, "zorn-host.profile")),
             "observations": observations, "journals": journals,
         }
 
@@ -396,7 +396,7 @@ class RebootDemo:
         fd = cli_end.fileno()
         env = dict(d.agent_env())
         env["AGENT_FD"] = str(fd)
-        proc = d.spawn("agent", [os.path.join(d.kit, "agentlang"), "--json", "managed",
+        proc = d.spawn("agent", [os.path.join(d.kit, "zorn"), "--json", "managed",
                                  "--fd", str(fd), "submit"],
                        pass_fd=fd, env=env, cwd=d.home, stdin=subprocess.PIPE,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -605,8 +605,8 @@ class RebootDemo:
         d = self.demo
         d.cell = "marker"
         d.store = os.path.join(d.store_fs, d.cell)
-        d.seed = os.path.join(d.op_dir, "seed.al")
-        self._install(self.fixture_path("seed.al"), d.seed, 0o400)
+        d.seed = os.path.join(d.op_dir, "seed.zorn")
+        self._install(self.fixture_path("seed.zorn"), d.seed, 0o400)
 
     def patch_source(self, name, base_ir, state_hash):
         with open(self.fixture_path(name), encoding="utf-8") as f:
@@ -644,7 +644,7 @@ class RebootDemo:
         if head.get("granted") != doc["seed"]["grants"]:
             raise Failure(f"the seed started with grants {head.get('granted')}")
         repair = {"base_commit": head["commit_id"], "base_ir_hash": source["ir_hash"],
-                  "source": self.patch_source("repair.al", source["ir_hash"], head["state_type_hash"])}
+                  "source": self.patch_source("repair.zorn", source["ir_hash"], head["state_type_hash"])}
         observed.append(self.observed(boot, "verify", self.call("agent", "verify", repair), "repair"))
         receipt = self.call("agent", "submit", dict(repair, nonce=doc["nonces"]["repair"]))
         observed.append(self.observed(boot, "submit", receipt, "repair"))
@@ -653,7 +653,7 @@ class RebootDemo:
         observed += [self.observed(boot, "inspect", repair_head),
                      self.observed(boot, "state", self.call("agent", "state"))]
         capability = {"base_commit": repair_head["commit_id"], "base_ir_hash": repair_source["ir_hash"],
-                      "source": self.patch_source("log.al", repair_source["ir_hash"],
+                      "source": self.patch_source("log.zorn", repair_source["ir_hash"],
                                                   repair_head["state_type_hash"])}
         observed.append(self.observed(boot, "verify", self.call("agent", "verify", capability),
                                       "capability"))
@@ -730,7 +730,7 @@ def inside(argv):
             result = demo.reopen_unclean(expect["case"])
     except Exception as e:
         error = {"ok": False, "error": str(e)}
-        if os.environ.get("AGENTLANG_REBOOT_DEBUG") == "1":
+        if os.environ.get("ZORN_REBOOT_DEBUG") == "1":
             error["trace"] = traceback.format_exc()
         print(json.dumps(error, sort_keys=True), flush=True)
         return 1
@@ -751,8 +751,8 @@ def main(argv=None):
     if argv and argv[0] == "wait":
         p = argparse.ArgumentParser()
         p.add_argument("command", choices=["wait"])
-        p.add_argument("--work", default="/srv/agentlang-store/work")
-        p.add_argument("--src", default="/opt/agentlang-src")
+        p.add_argument("--work", default="/srv/zorn-store/work")
+        p.add_argument("--src", default="/opt/zorn-src")
         p.add_argument("--store-uuid", default="")
         p.add_argument("--timeout", type=float, default=60)
         args = p.parse_args(argv)
@@ -761,7 +761,7 @@ def main(argv=None):
         except Failure as e:
             print(json.dumps({"ok": False, "error": str(e)}, sort_keys=True))
             return 2
-    if os.environ.get("AGENTLANG_REBOOT_INSIDE") == "1":
+    if os.environ.get("ZORN_REBOOT_INSIDE") == "1":
         return inside(argv)
     p = argparse.ArgumentParser()
     p.add_argument("--src", required=True)
@@ -778,7 +778,7 @@ def main(argv=None):
     identity_check(uid, agent_uid, gid, agent_gid)
     maps = [f"--map-users={uid}:{uid}:1", f"--map-users={agent_uid}:{agent_uid}:1",
             f"--map-groups={gid}:{gid}:1", f"--map-groups={agent_gid}:{agent_gid}:1"]
-    env = dict(os.environ, AGENTLANG_REBOOT_INSIDE="1")
+    env = dict(os.environ, ZORN_REBOOT_INSIDE="1")
     argv = ["/usr/bin/unshare", "--user", "--mount", "--keep-caps", *maps, "--",
             sys.executable, "-I", "-B", os.path.abspath(__file__), "--src", args.src,
             "--work", args.work, "--host", args.host, "--bin-dir", args.bin_dir,

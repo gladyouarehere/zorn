@@ -13,9 +13,9 @@ def require(condition, message):
         sys.exit(message)
 
 
-def al(command, *args, status=0):
+def zorn(command, *args, status=0):
     call = subprocess.run(
-        [os.environ["AGENTLANG"], "--json", command, target, *map(str, args)],
+        [os.environ["ZORN"], "--json", command, target, *map(str, args)],
         capture_output=True, text=True, timeout=15,
     )
     allowed = status if isinstance(status, tuple) else (status,)
@@ -46,13 +46,13 @@ def expect_value(actual, expected, path, *, allow_extra_fields=False):
 
 
 def state():
-    result = al("state")["result"]
+    result = zorn("state")["result"]
     require(result["truncated"] is False, f"unexpectedly truncated state: {result}")
     return result["value"]
 
 
 def inspect():
-    return al("inspect", "--brief")["result"]
+    return zorn("inspect", "--brief")["result"]
 
 
 def run_case(fixture):
@@ -63,7 +63,7 @@ def run_case(fixture):
     question = annotations.get("expect")
     if question is not None:
         require(question.startswith("UNSPECIFIED "), f"unknown expectation: {question}")
-    tick = al("tick", ticks, status=4 if trap else (0, 4) if question else 0)
+    tick = zorn("tick", ticks, status=4 if trap else (0, 4) if question else 0)
     live = inspect()
     if tick["ok"]:
         expect_value(tick["result"]["ticks_run"], ticks, "ticks_run")
@@ -93,19 +93,19 @@ def patch_case(fixture):
     expected = json.loads((fixture / "expect.json").read_text(), parse_float=Decimal)
     ticks = expected.get("ticks_before", 0)
     if ticks:
-        expect_value(al("tick", ticks)["result"]["ticks_run"], ticks, "ticks_run")
+        expect_value(zorn("tick", ticks)["result"]["ticks_run"], ticks, "ticks_run")
     request = expected["request"]
     grant = ["--grant", ",".join(request["grant"])] if "grant" in request else []
     flags = {"probation_ticks": "--probation-ticks", "deadline_ms": "--deadline-ms",
              "snapshot": "--snapshot", "note": "--note"}
     require(not request.keys() - flags.keys() - {"grant"}, f"unsupported patch request: {request}")
     options = [arg for key, option in flags.items() if key in request for arg in (option, request[key])]
-    patch = Path(os.environ["E2E_TMP"]) / "patch.al"
+    patch = Path(os.environ["E2E_TMP"]) / "patch.zorn"
     before = inspect()
     expect_value(before["tick"], ticks, "pre-patch tick")
     before_state = state()
     checks = expected["verify"]
-    verify = al("verify", patch, *grant, status=0 if checks == "ok" else 1)
+    verify = zorn("verify", patch, *grant, status=0 if checks == "ok" else 1)
     apply = expected["apply"]
     if checks != "ok":
         errors = [d["code"] for d in verify["diagnostics"] if d["severity"] == "error"]
@@ -113,7 +113,7 @@ def patch_case(fixture):
         require(apply is None, "expected a null apply after verification failure")
     else:
         if apply.get("ok") is True:
-            reply = al("patch", patch, *grant, *options)["result"]
+            reply = zorn("patch", patch, *grant, *options)["result"]
             live = inspect()
             probation = request.get("probation_ticks", 1)
             expect_value(reply["probation_ticks"], probation, "patch probation_ticks")
@@ -123,7 +123,7 @@ def patch_case(fixture):
             expect_value(live["generation"], before["generation"] + 1, "post-patch generation")
             expect_value(state(), apply["state_after"], "state", allow_extra_fields=True)
             return
-        error = al("patch", patch, *grant, *options, status=4)["error"]
+        error = zorn("patch", patch, *grant, *options, status=4)["error"]
         expect_value(error["code"], apply["error"], "patch error.code")
         expect_value(error["details"]["rolled_back"], apply["rolled_back"], "patch rolled_back")
     live = inspect()

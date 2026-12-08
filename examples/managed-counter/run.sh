@@ -10,16 +10,16 @@
 # distribution's newuidmap/newgidmap, which write the namespace's ID map. See README.md.
 #
 # Environment (all optional):
-#   AGENTLANG_BIN_DIR   directory with agentlang, agentlangd, agentlang-build-job and
-#                       agentlang-build-worker (default: compiler/target/debug)
-#   AGENTLANG_HOST      production host binary (default: runtime/build/agentlang-host)
+#   ZORN_BIN_DIR   directory with zorn, zornd, zorn-build-job and
+#                       zorn-build-worker (default: compiler/target/debug)
+#   ZORN_HOST      production host binary (default: runtime/build/zorn-host)
 #   MANAGED_COUNTER_QUOTA  size of the store filesystem (default: 64m)
 set -eu
 
 example=$(cd "$(dirname "$0")" && pwd -P)
 repo=$(cd "$example/../.." && pwd -P)
-bin_dir=${AGENTLANG_BIN_DIR:-$repo/compiler/target/debug}
-host=${AGENTLANG_HOST:-$repo/runtime/build/agentlang-host}
+bin_dir=${ZORN_BIN_DIR:-$repo/compiler/target/debug}
+host=${ZORN_HOST:-$repo/runtime/build/zorn-host}
 quota=${MANAGED_COUNTER_QUOTA:-64m}
 launcher=$example/launcher.py
 case ${1-} in
@@ -79,7 +79,7 @@ case $(stat -c %a "$home") in
         "chmod o-rwx \"$home\"" ;;
 esac
 
-for name in agentlang agentlangd agentlang-build-job agentlang-build-worker; do
+for name in zorn zornd zorn-build-job zorn-build-worker; do
     [ -x "$bin_dir/$name" ] || fail "$bin_dir/$name is not built" "run: make build-compiler"
 done
 [ -x "$host" ] || fail "$host is not built" "run: make build-compiler (it builds the runtime first)"
@@ -100,7 +100,7 @@ fi
 
 # --- run ------------------------------------------------------------------------------
 # A short path keeps operator.sock below UNIX_PATH_MAX (108 bytes).
-work=$(mktemp -d /tmp/al-managed.XXXXXX)
+work=$(mktemp -d /tmp/zorn-managed.XXXXXX)
 printf 'managed-counter: temporary workspace: %s\n' "$work" >&2
 cleanup() {
     # Files of the agent's UID can only be removed from inside such a namespace.

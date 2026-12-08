@@ -142,7 +142,7 @@
             }
           ]
         },
-        "agentlang (clang)": {
+        "zorn (clang)": {
           "median_ns": 6685178,
           "ratio_to_c": 1.1778077678626486,
           "runs": [
@@ -157,7 +157,7 @@
             }
           ]
         },
-        "agentlang (gcc)": {
+        "zorn (gcc)": {
           "median_ns": 6076625,
           "ratio_to_c": 1.0705917071151085,
           "runs": [
@@ -176,8 +176,8 @@
       "input_sha256": "c5566f81a92fe51a77fe2f12745e1b6b1904e3a4cbb762031fa57ea55fc5d35b",
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C",
           "C++",
           "Rust",
@@ -311,7 +311,7 @@
             }
           ]
         },
-        "agentlang (clang)": {
+        "zorn (clang)": {
           "median_ns": 3952135,
           "ratio_to_c": 9.253981745552293,
           "runs": [
@@ -326,7 +326,7 @@
             }
           ]
         },
-        "agentlang (gcc)": {
+        "zorn (gcc)": {
           "median_ns": 2139227,
           "ratio_to_c": 5.00903122175548,
           "runs": [
@@ -345,8 +345,8 @@
       "input_sha256": "7fc7a74c01541d724cd6a8adf8b57fcc29a6c8047ec5ee0fa05d70d1d1bcbec9",
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C",
           "C++",
           "Rust",
@@ -480,7 +480,7 @@
             }
           ]
         },
-        "agentlang (clang)": {
+        "zorn (clang)": {
           "median_ns": 30672516,
           "ratio_to_c": 5.762956193476651,
           "runs": [
@@ -495,7 +495,7 @@
             }
           ]
         },
-        "agentlang (gcc)": {
+        "zorn (gcc)": {
           "median_ns": 19953218,
           "ratio_to_c": 3.7489432315526314,
           "runs": [
@@ -514,8 +514,8 @@
       "input_sha256": "aa4c75ce51294870c8a4421a0f4dd24b3c6ff79fe0a96c7bf687182db5766563",
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C",
           "C++",
           "Rust",
@@ -649,7 +649,7 @@
             }
           ]
         },
-        "agentlang (clang)": {
+        "zorn (clang)": {
           "median_ns": 274696688,
           "ratio_to_c": 7.78543479782708,
           "runs": [
@@ -664,7 +664,7 @@
             }
           ]
         },
-        "agentlang (gcc)": {
+        "zorn (gcc)": {
           "median_ns": 206026324,
           "ratio_to_c": 5.839184024446617,
           "runs": [
@@ -683,8 +683,8 @@
       "input_sha256": "f00671a31069151c88e7a0456ea6f6d2e55ecf1a8b92dc72a8c18eb263ed0cad",
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C",
           "C++",
           "Rust",
@@ -818,7 +818,7 @@
             }
           ]
         },
-        "agentlang (clang)": {
+        "zorn (clang)": {
           "median_ns": 238886,
           "ratio_to_c": 6.3147237642083,
           "runs": [
@@ -833,7 +833,7 @@
             }
           ]
         },
-        "agentlang (gcc)": {
+        "zorn (gcc)": {
           "median_ns": 195823,
           "ratio_to_c": 5.176394395982025,
           "runs": [
@@ -852,8 +852,8 @@
       "input_sha256": "b6771cec7b64fd8afaa4a0774779febbf7fc5a72dfe8c73a3e8e4e7783e38140",
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C",
           "C++",
           "Rust",
@@ -963,7 +963,7 @@
             }
           ]
         },
-        "agentlang (clang)": {
+        "zorn (clang)": {
           "median_ns": 22253304,
           "ratio_to_c": 4.894198519686272,
           "runs": [
@@ -975,7 +975,7 @@
             }
           ]
         },
-        "agentlang (gcc)": {
+        "zorn (gcc)": {
           "median_ns": 15711983,
           "ratio_to_c": 3.455557158610509,
           "runs": [
@@ -991,8 +991,8 @@
       "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C",
           "C++",
           "Rust",
@@ -1102,7 +1102,7 @@
             }
           ]
         },
-        "agentlang (clang)": {
+        "zorn (clang)": {
           "median_ns": 7287109,
           "ratio_to_c": 1.548820813867977,
           "runs": [
@@ -1114,7 +1114,7 @@
             }
           ]
         },
-        "agentlang (gcc)": {
+        "zorn (gcc)": {
           "median_ns": 3770572,
           "ratio_to_c": 0.8014070317581096,
           "runs": [
@@ -1130,8 +1130,8 @@
       "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C",
           "C++",
           "Rust",
@@ -1214,7 +1214,7 @@
     "bench/cross-language/numeric/native.zig": "cd463cd669e3a3827d26f4b464f08339fedcdba7ce8648b8c20d9a6c4665de2c",
     "bench/cross-language/numeric/native_host.c": "e35f28260c94e81948612b4be630067567bda641ee60656eb4df5d00616724ea",
     "bench/cross-language/numeric/oracle.py": "de7edf47b9fe99d41204f8437e41df7a1d775552f8808dc11f055dabf3edde5b",
-    "bench/cross-language/numeric/workload.al": "410e45236b77d01814e6ec10858f4c83c70b35fcdd6c4c4153c0152ddbd2b7d2",
+    "bench/cross-language/numeric/workload.zorn": "410e45236b77d01814e6ec10858f4c83c70b35fcdd6c4c4153c0152ddbd2b7d2",
     "bench/cross-language/run.py": "59758592c52666edf18bc8ee6778ef819f2e3d9fc70271b0dff873faa7f351df",
     "bench/harness/bench_host.c": "a1c9af1c5a423991a41b74e3c4d3228404ed0781a455f0055ede2dcb1badb89d",
     "bench/steady/steady.py": "002aa0152bc2c775e4b481f6f2355d8d14854f8019ed7b11bdbb0e1d785e0ec0"

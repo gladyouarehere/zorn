@@ -3,71 +3,6 @@
 version = 4
 
 [[package]]
-name = "al-check"
-version = "1.0.0"
-dependencies = [
- "al-ir",
- "al-syntax",
- "libc",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "al-cli"
-version = "1.0.0"
-dependencies = [
- "al-check",
- "al-codegen-c",
- "al-ir",
- "al-syntax",
- "libc",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "al-codegen-c"
-version = "1.0.0"
-dependencies = [
- "al-check",
- "al-ir",
- "al-syntax",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "al-fuzz"
-version = "1.0.0"
-dependencies = [
- "al-check",
- "al-ir",
- "al-syntax",
- "serde_json",
-]
-
-[[package]]
-name = "al-ir"
-version = "1.0.0"
-dependencies = [
- "al-syntax",
- "serde",
- "serde_json",
- "serde_stacker",
- "sha2",
-]
-
-[[package]]
-name = "al-syntax"
-version = "1.0.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "ar_archive_writer"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -334,3 +269,68 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zorn-check"
+version = "1.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "zorn-ir",
+ "zorn-syntax",
+]
+
+[[package]]
+name = "zorn-cli"
+version = "1.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "zorn-check",
+ "zorn-codegen-c",
+ "zorn-ir",
+ "zorn-syntax",
+]
+
+[[package]]
+name = "zorn-codegen-c"
+version = "1.0.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "zorn-check",
+ "zorn-ir",
+ "zorn-syntax",
+]
+
+[[package]]
+name = "zorn-fuzz"
+version = "1.0.0"
+dependencies = [
+ "serde_json",
+ "zorn-check",
+ "zorn-ir",
+ "zorn-syntax",
+]
+
+[[package]]
+name = "zorn-ir"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "serde_stacker",
+ "sha2",
+ "zorn-syntax",
+]
+
+[[package]]
+name = "zorn-syntax"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]

@@ -33,7 +33,7 @@ int main(int argc, char **argv)
     pid_t waited;
     do { waited = wait4(pid, &status, 0, &usage); } while (waited < 0 && errno == EINTR);
     if (waited < 0) return 2;
-    fprintf(stderr, "__AL_PEAK_RSS_KIB__=%ld\n", usage.ru_maxrss);
+    fprintf(stderr, "__ZORN_PEAK_RSS_KIB__=%ld\n", usage.ru_maxrss);
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 2;
 }

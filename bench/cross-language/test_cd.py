@@ -1,4 +1,4 @@
-"""Exercise the CD collision detector ports, their red-black trees and the agentlang trigonometry."""
+"""Exercise the CD collision detector ports, their red-black trees and the zorn trigonometry."""
 import json
 import math
 import os
@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import cd_bench
 
-CONTAINER = os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG")
+CONTAINER = os.environ.get("AWFY_CHECKOUT") and os.environ.get("ZORN")
 STEP = "// One invocation is AWFY's inner benchmark loop"
 
 # Replaces cd.step: drive both trees, including removal, which the benchmark never reaches, against
@@ -305,7 +305,7 @@ class CDTests(unittest.TestCase):
         for size, expected in report["expected_collisions"].items():
             implementations = report["sizes"][size]["implementations"]
             self.assertEqual(set(implementations), {
-                "agentlang (arena)", "C++ (upstream)", "Rust", "Go", "Java (upstream)",
+                "zorn (arena)", "C++ (upstream)", "Rust", "Go", "Java (upstream)",
                 "Node.js (upstream)", "Python (upstream)",
             })
             for language, result in implementations.items():
@@ -317,11 +317,11 @@ class CDTests(unittest.TestCase):
                     self.assertGreater(run["peak_rss_kib"], 0)
 
     @unittest.skipUnless(CONTAINER, "requires the shared benchmark container")
-    def test_agentlang_trees_and_trigonometry(self):
-        source = (HERE / "cd.al").read_text()
+    def test_zorn_trees_and_trigonometry(self):
+        source = (HERE / "cd.zorn").read_text()
         self.assertEqual(source.count(STEP), 1)
         inputs = trig_inputs()
-        with tempfile.TemporaryDirectory(prefix="al-cd-check-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="zorn-cd-check-") as temporary:
             out = Path(temporary)
             (out / "StrictTrig.java").write_text(STRICT_TRIG)
             lines = subprocess.check_output(["java", out / "StrictTrig.java", *map(repr, inputs)], text=True).split()
@@ -333,9 +333,9 @@ class CDTests(unittest.TestCase):
                 checks.append(f"    if cosine({literal(x)}) == {literal(cosine)} {{ matches += 1; }}")
             check = (CHECK.replace("@TRIG@", "\n".join(checks)).replace("@OPERATIONS@", f"{OPERATIONS}u32")
                      .replace("@CALL_KEYS@", f"{CALL_KEYS}u32").replace("@VOXEL_KEYS@", f"{VOXEL_KEYS}u32"))
-            program = out / "cd_check.al"
+            program = out / "cd_check.zorn"
             program.write_text(source[:source.index(STEP)] + check)
-            host, manifest = cd_bench.build_cell(out, Path(os.environ["AGENTLANG"]), program)
+            host, manifest = cd_bench.build_cell(out, Path(os.environ["ZORN"]), program)
             output = subprocess.run([host, "step", manifest["path"], "--steps", "1", "--samples", "1",
                                      "--warmup", "0", "--validate", "1"], capture_output=True, text=True)
             self.assertEqual(output.returncode, 0, output.stdout + output.stderr)

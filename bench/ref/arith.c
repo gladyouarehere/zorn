@@ -1,4 +1,4 @@
-/* C reference of bench/programs/arith.al: the same LCG folded into an
+/* C reference of bench/programs/arith.zorn: the same LCG folded into an
  * accumulator, with plain (unchecked) C arithmetic. */
 #include "bench_ref.h"
 

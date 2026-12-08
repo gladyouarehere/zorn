@@ -1,8 +1,8 @@
-/* An image that does not export al_cell_describe. */
-#include "agentlang_rt.h"
+/* An image that does not export zorn_cell_describe. */
+#include "zorn_rt.h"
 
-int al_fixture_hidden(void);
-int al_fixture_hidden(void)
+int zorn_fixture_hidden(void);
+int zorn_fixture_hidden(void)
 {
     return 0;
 }

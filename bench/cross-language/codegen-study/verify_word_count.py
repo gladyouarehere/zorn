@@ -31,7 +31,7 @@ sys.path.insert(0, {str(HERE)!r})
 from attribute import direct_unsigned_sub
 
 if 'generated.c' in sys.argv[1:]:
-    header = Path('agentlang_rt.h')
+    header = Path('zorn_rt.h')
     header.write_text(direct_unsigned_sub(header.read_text()))
     Path({str(receipt)!r}).write_text(hashlib.sha256(header.read_bytes()).hexdigest())
 os.execvp({cc!r}, [{cc!r}, *sys.argv[1:]])
@@ -43,9 +43,9 @@ os.execvp({cc!r}, [{cc!r}, *sys.argv[1:]])
 def measure(out, cli):
     runtime = out / "runtime"
     wc.run_checked("make", "-C", cross.ROOT / "runtime", f"BUILD={runtime}", "CC=gcc", "all")
-    env = {**os.environ, "AGENTLANG_HOST": str(runtime / "agentlang-host"),
-           "AGENTLANG_RUNTIME_DIR": str(out / "rt")}
-    project = cross.ROOT / "examples/word-count/word-count.alproj"
+    env = {**os.environ, "ZORN_HOST": str(runtime / "zorn-host"),
+           "ZORN_RUNTIME_DIR": str(out / "rt")}
+    project = cross.ROOT / "examples/word-count/word-count.zornproj"
     launcher = out / "measure"
     wc.run_checked("gcc", *steady.HOST_FLAGS, wc.SRC / "measure.c", "-pthread", "-o", launcher)
     builds, commands = {}, {}
@@ -53,7 +53,7 @@ def measure(out, cli):
         wrapper, receipt = compiler_wrapper(out, cc)
         for variant, compiler in (("baseline", cc), ("direct_unsigned_sub", wrapper)):
             label = f"{cc}/{variant}"
-            bundle = out / f"{cc}-{variant}.albundle"
+            bundle = out / f"{cc}-{variant}.zornbundle"
             wc.run_checked(cli, "--json", "build", project, "-o", bundle, env={**env, "CC": str(compiler)})
             manifest = json.loads((bundle / "manifest.json").read_text())
             builds[label] = {key: manifest[key] for key in ("ir_hash", "bundle_hash", "build")}
@@ -70,13 +70,13 @@ def measure(out, cli):
         labels = balanced_order(list(commands), i)
         order.append(labels)
         for label in labels:
-            samples[label].append(wc.sample("agentlang", commands[label], launcher, work, env, valid["output_sha256"]))
+            samples[label].append(wc.sample("zorn", commands[label], launcher, work, env, valid["output_sha256"]))
 
     # A truncated multibyte word exercises the application's failure path.
     (work / "input.txt").write_bytes(b"valid \xe2\x82")
     errors = {}
     for label, command in commands.items():
-        proc = subprocess.run(command, env={**env, "AGENTLANG_FILES_ROOT": str(work)}, capture_output=True, timeout=30)
+        proc = subprocess.run(command, env={**env, "ZORN_FILES_ROOT": str(work)}, capture_output=True, timeout=30)
         if proc.returncode != 1 or proc.stdout or b"input is not valid UTF-8" not in proc.stderr:
             raise ValueError(f"{label}: invalid UTF-8 produced {proc.returncode}, {proc.stdout!r}, {proc.stderr!r}")
         errors[label] = {"exit": proc.returncode, "stderr": proc.stderr.decode().strip()}
@@ -92,7 +92,7 @@ def main():
     cpu = steady.pick_cpu()
     os.sched_setaffinity(0, {cpu})
     with tempfile.TemporaryDirectory(prefix="word-count-ablation-") as temp:
-        report = measure(Path(temp), steady.find_agentlang(None))
+        report = measure(Path(temp), steady.find_zorn(None))
     report["conditions"] = cross.conditions(cpu)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
 

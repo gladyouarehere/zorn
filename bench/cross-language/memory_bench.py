@@ -23,7 +23,7 @@ import run as common
 
 MIB = 1024 * 1024
 BLOCK = 4096
-RSS_MARKER = "__AL_PEAK_RSS_KIB__="
+RSS_MARKER = "__ZORN_PEAK_RSS_KIB__="
 GC_PAUSE = re.compile(r"\bPause\b.*?([0-9]+(?:\.[0-9]+)?)ms\s*$")
 GO_GC = re.compile(r"^gc \d+ @.*?:\s*([0-9.]+)\+[0-9.]+\+([0-9.]+) ms clock,")
 
@@ -57,8 +57,8 @@ def build(out, cli):
     providers = [ROOT / "providers" / name for name in steady.PROVIDER_SOURCES]
     run("gcc", *steady.HOST_FLAGS, "-I", ROOT / "runtime/include", "-I", ROOT / "bench/ref",
         SRC / "agent_host.c", *sources, *providers, "-o", host, "-pthread", "-ldl", "-lm")
-    bundle = out / "memory.albundle"
-    run(cli, "--json", "build", SRC / "workload.al", "-o", bundle, env={**os.environ, "CC": "gcc"})
+    bundle = out / "memory.zornbundle"
+    run(cli, "--json", "build", SRC / "workload.zorn", "-o", bundle, env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     watch = out / "watch"
     run("gcc", *steady.HOST_FLAGS, SRC / "watch.c", "-o", watch)
@@ -84,7 +84,7 @@ def build(out, cli):
     classes = out / "java"
     classes.mkdir()
     run("javac", "-d", classes, SRC / "MemoryJava.java")
-    commands = {"agentlang": [host, bundle / manifest["binary"]], "C++": [cpp], "Rust": [rust],
+    commands = {"zorn": [host, bundle / manifest["binary"]], "C++": [cpp], "Rust": [rust],
                 "Zig": [zig], "Go": [go], "Node.js": ["node", SRC / "memory.js"],
                 "Python": [sys.executable, "-IB", SRC / "memory.py"]}
     for collector in ("G1GC", "ZGC", "SerialGC"):
@@ -158,7 +158,7 @@ def sample(watch, command, count, warmup, samples, label):
     result["cycle_latency_ns"] = stats(result["cycle_ns"])
     if "release_ns" in result:
         result["release_latency_ns"] = stats(result["release_ns"])
-    if label == "agentlang":
+    if label == "zorn":
         for phase in checkpoints:
             domain_bytes = checkpoints[phase].get("domain_bytes")
             if not isinstance(domain_bytes, int) or domain_bytes < count * BLOCK:
@@ -183,7 +183,7 @@ def sample(watch, command, count, warmup, samples, label):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--sizes", nargs="+", type=int, default=[1, 16, 128], metavar="MIB")
     parser.add_argument("--samples", type=int, default=1000)
@@ -213,8 +213,8 @@ def main():
               "rounds": args.rounds, "tools": tools,
               "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files if f.is_file()},
               "runs": {}, "order": {}}
-    with tempfile.TemporaryDirectory(prefix="al-memory-") as temporary:
-        watch, commands, report["bundle"] = build(Path(temporary), args.agentlang.resolve())
+    with tempfile.TemporaryDirectory(prefix="zorn-memory-") as temporary:
+        watch, commands, report["bundle"] = build(Path(temporary), args.zorn.resolve())
         report["conditions_before"] = common.conditions(args.cpu)
         for size in args.sizes:
             key = str(size)

@@ -1,0 +1,28 @@
+//! expect: E_CAP_MISSING @ 10:5
+
+extern "C" fn zorn_log_i64(x: i64) caps [log] -> void;
+
+fn log_value(x: i64) caps [log] -> void {
+    zorn_log_i64(x);
+}
+
+fn wrapper(x: i64) -> void {
+    log_value(x);
+}
+
+struct State {
+    n: i64,
+}
+
+cell c {
+    state: State;
+    caps: [];
+}
+
+fn c.init() -> State {
+    return State { n: 0 };
+}
+
+fn c.step(inout s: State, dt: f64) -> void {
+    s.n = cast<i64>(dt);
+}

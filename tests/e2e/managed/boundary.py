@@ -12,7 +12,7 @@ from launcher import descendants
 
 
 def proposal(params):
-    body = dict(params, agentlang='proposal/v1', cell='counter')
+    body = dict(params, zorn='proposal/v1', cell='counter')
     data = json.dumps(body, separators=(',', ':'), sort_keys=True, ensure_ascii=False).encode()
     return {'proposal_id': hashlib.sha256(data).hexdigest()}
 
@@ -33,7 +33,7 @@ def observed_build(g, params):
                 p = Path('/proc', str(pid))
                 try:
                     root = p / 'root'
-                    if (p / 'cmdline').read_bytes().split(b'\0')[0] != b'/run/agentlang/worker':
+                    if (p / 'cmdline').read_bytes().split(b'\0')[0] != b'/run/zorn/worker':
                         continue
                     fds = [os.readlink(fd) for fd in (p / 'fd').iterdir()]
                     separate = all(not (p / 'ns' / ns).samefile(daemon / 'ns' / ns) for ns in ('pid', 'net', 'mnt', 'user'))
@@ -68,12 +68,12 @@ def run(g):
         return [p.read_bytes() for p in files]
 
     def template(name):
-        return Path(g.args.example, 'patch_' + name + '.al').read_text()
+        return Path(g.args.example, 'patch_' + name + '.zorn').read_text()
 
     sock = Path(g.runtime, 'operator.sock')
     g.check('private operator socket, runtime and store', stat.S_ISSOCK(sock.stat().st_mode) and
             [stat.S_IMODE(p.stat().st_mode) for p in [sock, sock.parent, Path(g.store)]] == [0o600, 0o700, 0o700])
-    host, = [pid for pid, (name, _) in descendants(g.daemon['pid']).items() if name == 'agentlang-host']
+    host, = [pid for pid, (name, _) in descendants(g.daemon['pid']).items() if name == 'zorn-host']
     cmd = Path('/proc', str(host), 'cmdline').read_bytes().split(b'\0')
     private = Path('/proc', str(host), 'fd', cmd[cmd.index(b'--control-fd') + 1].decode())
     listeners = [line.split()[-1] for line in Path('/proc/net/unix').read_text().splitlines() if g.work + '/' in line]

@@ -1,0 +1,22 @@
+//! expect: ok
+extern "C" fn zorn_stdin_read(inout buffer: Bytes, start: usize, count: usize) caps [stdin] -> i64;
+extern "C" fn zorn_stdout_write(in buffer: Bytes, start: usize, count: usize) caps [stdout] -> i64;
+
+let mut buffer = bytes_new();
+for _i in 0..4096usize {
+    bytes_push(inout buffer, 0);
+}
+while true {
+    let received = zorn_stdin_read(inout buffer, 0, bytes_len(in buffer));
+    assert received >= 0;
+    if received == 0 {
+        break;
+    }
+    let end = cast<usize>(received);
+    let mut at = 0usize;
+    while at < end {
+        let written = zorn_stdout_write(in buffer, at, end - at);
+        assert written > 0;
+        at += cast<usize>(written);
+    }
+}

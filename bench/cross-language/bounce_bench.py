@@ -54,13 +54,13 @@ def build(out, upstream, cli, warmup, samples):
     launcher = out / "storage_rss"
     common.output("gcc", *common.steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", launcher)
 
-    bundle = out / "bounce.albundle"
-    common.output(cli, "--json", "build", HERE / "bounce.al", "-o", bundle, env={**os.environ, "CC": "gcc"})
+    bundle = out / "bounce.zornbundle"
+    common.output(cli, "--json", "build", HERE / "bounce.zorn", "-o", bundle, env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     # The host's numeric comparator is exact here: the integer count is at most 5,000.
     native_args = ["--steps", "1", "--samples", str(samples), "--warmup", str(warmup),
                    "--validate", "1", "--expect-f64", str(EXPECTED), "0"]
-    commands = {"agentlang": [host, "step", bundle / manifest["binary"], *native_args]}
+    commands = {"zorn": [host, "step", bundle / manifest["binary"], *native_args]}
 
     rust = out / "libbounce.a"
     common.output("rustc", *common.RUST_FLAGS, HERE / "bounce.rs", "-o", rust)
@@ -96,8 +96,8 @@ def build(out, upstream, cli, warmup, samples):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path, help="pinned Are We Fast Yet? checkout")
-    parser.add_argument("--agentlang", type=Path,
-                        default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path,
+                        default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--rounds", type=int, default=8)
     parser.add_argument("--samples", type=int, default=100)
@@ -121,7 +121,7 @@ def main():
     tools.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                   for name in ("java", "javac")})
     tools["python"] = platform.python_implementation() + " " + platform.python_version()
-    files = [HERE / name for name in ("bounce.al", "bounce.rs", "bounce.hpp", "bounce.js",
+    files = [HERE / name for name in ("bounce.zorn", "bounce.rs", "bounce.hpp", "bounce.js",
                                       "bounce_bench.py", "reference.cpp", "CrossLanguageJava.java",
                                       "storage_bench.py", "storage_rss.c", "run.py", "go_bench.py",
                                       *go_bench.SOURCES)]
@@ -131,9 +131,9 @@ def main():
               "balls": BALLS, "ticks": TICKS, "expected": EXPECTED, "tools": tools,
               "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
     os.sched_setaffinity(0, {args.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-bounce-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zorn-bounce-") as temporary:
         commands, launcher, report["bundle"], report["go"] = build(
-            Path(temporary), upstream, args.agentlang.resolve(), args.warmup, args.samples)
+            Path(temporary), upstream, args.zorn.resolve(), args.warmup, args.samples)
         tools["go"] = report["go"]["version"]
         report["conditions_before"] = common.conditions(args.cpu)
         languages = list(commands)

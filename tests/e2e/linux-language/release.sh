@@ -33,21 +33,21 @@
 #   clean_after        `git status --porcelain` is still empty
 #
 # Output: one JSON record on stdout (revision, tools, gates, failed criteria, decision); progress on
-# stderr; per-gate logs and the record under AGENTLANG_RELEASE_OUT (default build/release-linux-1.0).
+# stderr; per-gate logs and the record under ZORN_RELEASE_OUT (default build/release-linux-1.0).
 # Exit 0 only when every gate passed. A skip is a failed criterion here, not a pass.
 #
 # tests/e2e/linux-language/run.sh does not run this script: it runs make test itself.
 set -u
-if [ -n "${AGENTLANG_RELEASE_ACTIVE:-}" ]; then
+if [ -n "${ZORN_RELEASE_ACTIVE:-}" ]; then
     echo 'skipped: release qualification runs only as its own top-level command' >&2
     exit 77
 fi
-AGENTLANG_RELEASE_ACTIVE=1
-export AGENTLANG_RELEASE_ACTIVE
+ZORN_RELEASE_ACTIVE=1
+export ZORN_RELEASE_ACTIVE
 
 root=$(cd "$(dirname "$0")/../../.." && pwd -P)
 cd "$root" || exit 1
-out=${AGENTLANG_RELEASE_OUT:-$root/build/release-linux-1.0}
+out=${ZORN_RELEASE_OUT:-$root/build/release-linux-1.0}
 mkdir -p -- "$out" || exit 1
 exec 9<"$out" || exit 1
 flock -n 9 || { echo "release: cannot lock output directory $out" >&2; exit 1; }
@@ -57,12 +57,12 @@ mkdir -p "$out/logs" || exit 1
 # unrelated files, earlier logs or results from other tools.
 rm -f -- "$out/record.json" "$out/tools.json" "$out/perf.json" "$out/gates.jsonl" || exit 1
 : >"$out/gates.jsonl" || exit 1
-tmp=$(mktemp -d /tmp/al-release.XXXXXX) || exit 1
+tmp=$(mktemp -d /tmp/zorn-release.XXXXXX) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 130' INT TERM
 prefix=$tmp/prefix
-unset AGENTLANG AGENTLANG_HOST AGENTLANG_RUNTIME_DIR AGENTLANG_WINDOW_SOCKET AGENTLANG_SOUND_SOCKET \
-    AGENTLANG_FILES_ROOT E2E_LIB E2E_TMP
+unset ZORN ZORN_HOST ZORN_RUNTIME_DIR ZORN_WINDOW_SOCKET ZORN_SOUND_SOCKET \
+    ZORN_FILES_ROOT E2E_LIB E2E_TMP
 
 # gate NAME COMMAND...: runs COMMAND with its output in logs/NAME.log and records the outcome.
 gate() {
@@ -116,20 +116,20 @@ clean_tree() {
 
 install_candidate() {
     make -C "$root" install PREFIX="$prefix" || return 1
-    for file in bin/agentlang bin/agentlang-host; do
+    for file in bin/zorn bin/zorn-host; do
         [ -x "$prefix/$file" ] || { echo "not installed: $file"; return 1; }
     done
-    sha256sum "$prefix/bin/agentlang" "$prefix/bin/agentlang-host"
+    sha256sum "$prefix/bin/zorn" "$prefix/bin/zorn-host"
 }
 
 first_program() {
-    [ -x "$prefix/bin/agentlang" ] || { echo 'install gate did not complete'; return 1; }
+    [ -x "$prefix/bin/zorn" ] || { echo 'install gate did not complete'; return 1; }
     dir=$tmp/fresh
     mkdir -p "$dir/home" "$dir/project" "$dir/rt" && chmod 700 "$dir/rt" || return 1
-    printf 'println("Hello, world!");\n' >"$dir/project/hello.al"
+    printf 'println("Hello, world!");\n' >"$dir/project/hello.zorn"
     outside() {
         set -- env -i HOME="$dir/home" PATH="$prefix/bin:/usr/bin:/bin" TMPDIR="$dir" \
-            AGENTLANG_RUNTIME_DIR="$dir/rt" agentlang "$@"
+            ZORN_RUNTIME_DIR="$dir/rt" zorn "$@"
         if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-net true 2>/dev/null; then
             bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net --tmpfs "$root" \
                 --bind "$dir" "$dir" --chdir "$dir/project" "$@"
@@ -137,11 +137,11 @@ first_program() {
             (cd "$dir/project" && "$@")
         fi
     }
-    outside run hello.al >"$dir/text.out" 2>"$dir/text.err" || { cat "$dir/text.err"; return 1; }
+    outside run hello.zorn >"$dir/text.out" 2>"$dir/text.err" || { cat "$dir/text.err"; return 1; }
     printf 'Hello, world!\n' | cmp - "$dir/text.out" || return 1
-    outside --json run hello.al >"$dir/json.out" 2>"$dir/json.err" || { cat "$dir/json.out"; return 1; }
+    outside --json run hello.zorn >"$dir/json.out" 2>"$dir/json.err" || { cat "$dir/json.out"; return 1; }
     printf 'Hello, world!\n' | cmp - "$dir/json.err" || return 1
-    python3 -IB - "$dir/json.out" "$prefix/bin/agentlang-host" <<'PY' || return 1
+    python3 -IB - "$dir/json.out" "$prefix/bin/zorn-host" <<'PY' || return 1
 import json, sys
 text = open(sys.argv[1]).read()
 assert text.count("\n") == 1 and text.endswith("\n"), text
@@ -154,16 +154,16 @@ PY
 
 # installed SCRIPT: an E2E script run with the installed CLI and host.
 installed() {
-    [ -x "$prefix/bin/agentlang" ] || { echo 'install gate did not complete'; return 1; }
-    AGENTLANG=$prefix/bin/agentlang AGENTLANG_HOST=$prefix/bin/agentlang-host \
+    [ -x "$prefix/bin/zorn" ] || { echo 'install gate did not complete'; return 1; }
+    ZORN=$prefix/bin/zorn ZORN_HOST=$prefix/bin/zorn-host \
         sh "$root/tests/e2e/linux-language/$1"
 }
 
 # installed_cli SCRIPT: with the installed CLI only. package.sh installs its own recipient prefix
 # from the built runtime directory, which carries the host's qualification evidence.
 installed_cli() {
-    [ -x "$prefix/bin/agentlang" ] || { echo 'install gate did not complete'; return 1; }
-    AGENTLANG=$prefix/bin/agentlang sh "$root/tests/e2e/linux-language/$1"
+    [ -x "$prefix/bin/zorn" ] || { echo 'install gate did not complete'; return 1; }
+    ZORN=$prefix/bin/zorn sh "$root/tests/e2e/linux-language/$1"
 }
 
 budgets() {

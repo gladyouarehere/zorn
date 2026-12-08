@@ -1,16 +1,16 @@
-# `agentlang`
+# `zorn`
 
 **A statically verified, zero-GC, agent-native systems language for living software.**
 
-Each agentlang program carries its verified code and state layout. You can connect to a running process, inspect its state, evaluate an expression, replace a function and migrate live data. The verifier checks each change before it runs.
+Each Zorn program carries its verified code and state layout. You can connect to a running process, inspect its state, evaluate an expression, replace a function and migrate live data. The verifier checks each change before it runs.
 
-The 1.0 target is a general-purpose Linux language. Write a command-line tool, a server and a playable game in agentlang, then change the running server or game while its state survives. [Acceptance criteria](DESIGN.md#106-linux-language-10-acceptance).
+The 1.0 target is a general-purpose Linux language. Write a command-line tool, a server and a playable game in Zorn, then change the running server or game while its state survives. [Acceptance criteria](DESIGN.md#106-linux-language-10-acceptance).
 
 > **Status:** v0.2.0 was qualified for **one supervised cell** on the [recorded x86-64 Linux/glibc revision and profile](tests/verification/README.md). A separate agent UID can read and submit source; only the operator can grant capabilities. Start with the [managed counter](examples/managed-counter/).
 > The standalone interface still accepts **trusted native clients**. It is not a fallback for a managed agent.
 > **v0.3.0** adds [multi-file projects](examples/work-queue/) for one cell: `pack` reproduces the single-file program and `diff` derives an ordinary source patch offline, qualified on the [same profile](tests/verification/README.md#v030-release--qualified). The [v0.3 post-release audit](tests/verification/README.md#v03-post-release-audit) is separate from that release decision.
 > **v0.4.0** makes an array declaration its [only capacity literal](examples/work-queue/README.md#one-capacity-literal-with-extents): `p.len` reads a fixed-array place and `[e; _]` takes its count from the expected type, so the live FIFO grows from four to eight slots by editing one line plus its migration. [Qualified on the same profile](tests/verification/README.md#v040-release--qualified).
-> **v0.5.0** adds offline [`agentlang prepare`](examples/work-queue/README.md#prepared-handoff-agentlang-prepare): from one saved `source` reply and the unedited project copy it refuses a stale workspace and prints the exact managed `verify` or `submit` params, commit number included. [Qualified revision and platform](tests/verification/README.md#v050-release--qualified); [post-release fixes](tests/verification/README.md#v05-post-release-audit).
+> **v0.5.0** adds offline [`zorn prepare`](examples/work-queue/README.md#prepared-handoff-zorn-prepare): from one saved `source` reply and the unedited project copy it refuses a stale workspace and prints the exact managed `verify` or `submit` params, commit number included. [Qualified revision and platform](tests/verification/README.md#v050-release--qualified); [post-release fixes](tests/verification/README.md#v05-post-release-audit).
 > **v0.6.0** reopens the managed store on its original ext4 disk after an orderly guest shutdown and after an external stop of the whole Linux guest: acknowledged commits, operator approvals and checkpoints survive, a pending proposal grants nothing, and a repair whose reply was lost appears once. No new language feature, wire method or disk format. [Qualified for one recorded QEMU guest, ext4 and virtual-disk combination](tests/verification/README.md#v060-release--qualified), not physical power loss. Linux language 1.0 followed.
 > **Linux language 1.0** is a general-purpose, live-editable Linux language: a one-line program, a packaged command-line tool, an HTTP server whose handler and state change under traffic, and a playable game whose rules change with its window and score intact. An ill-typed edit is refused while the running program keeps answering. [Qualified on one recorded x86-64 Linux/glibc workstation](tests/verification/README.md#linux-language-10-release--qualified) with the published application budgets; the record lists two earlier runs that missed a budget and the limits. The product version is 1.0.0 ([what the number changes](tests/verification/README.md#product-version-100)).
 
@@ -21,7 +21,7 @@ The 1.0 target is a general-purpose Linux language. Write a command-line tool, a
 1. **Cells with no state spill (*Theseus OS*).** Every `cell` owns its entire persistent state in one root `state` type and declares its capability ceiling (`caps: [clock, log]`). No hidden globals, no pointers or code addresses in state — so state can always be cloned, serialized, migrated, and checkpointed.
 2. **Zero-GC safety without lifetime annotations (*second-class values*, *Hylo*).** Single ownership, borrows (`in` / `inout`) that exist only for the duration of a call, and generational `Arena<T>` / `Handle<T>` for graphs. Code is swapped only between entry invocations, when no cell code is on the stack, so no borrow and no old stack frame can survive a patch.
 3. **No undefined behavior.** Every operation yields a value or a **trap** — overflow, division by zero, out-of-bounds, stale handle. A trap is contained: during a patch's probation it rolls the patch back; in steady state it **parks** the cell with its state intact for inspection and repair.
-4. **The process is its own source of truth.** A running cell carries its canonical IR, its source (comments included), and a **Live Schema IDL** with content hashes, sizes, and offsets of every type. `agentlang source <cell>` returns the code that is actually running.
+4. **The process is its own source of truth.** A running cell carries its canonical IR, its source (comments included), and a **Live Schema IDL** with content hashes, sizes, and offsets of every type. `zorn source <cell>` returns the code that is actually running.
 5. **Typed live evaluation.** `eval` runs a type-checked, pure expression against live state; `exec` runs a verified one-shot transaction that is undone if it traps or breaks an invariant.
 6. **Typed, non-destructive state migration.** Changing a live type requires a `migrate` that is checked against the exact running `type_hash`. It reads the old state and builds the new one; the untouched old state is the rollback snapshot. Unchanged fields are derived (`..old`), including the elements of arenas, with handles preserved.
 7. **Patches name their base.** Standalone checks the current program's `ir_hash`; a same-IR state repair cannot be distinguished by that hash alone. Managed updates also bind the store commit and return a durable receipt. With a store configured, the host journals committed generations and can restore checkpointed state on restart.
@@ -44,10 +44,10 @@ prefix=${PREFIX:-"$HOME/.local"}
 make install PREFIX="$prefix"
 PATH="$prefix/bin:$PATH"
 export PATH
-work=$(mktemp -d /tmp/al-guide.XXXXXX)
-AGENTLANG_RUNTIME_DIR="$work/rt"
-export AGENTLANG_RUNTIME_DIR
-mkdir -m 700 "$AGENTLANG_RUNTIME_DIR"
+work=$(mktemp -d /tmp/zorn-guide.XXXXXX)
+ZORN_RUNTIME_DIR="$work/rt"
+export ZORN_RUNTIME_DIR
+mkdir -m 700 "$ZORN_RUNTIME_DIR"
 mkdir "$work/project"
 cd "$work/project"
 field() {
@@ -55,30 +55,30 @@ field() {
 }
 ```
 
-`make install` also installs the [agent skill](skill/agentlang/SKILL.md) for this CLI at `$prefix/share/agentlang/skill/agentlang/SKILL.md`. Registering it with an agent is explicit: `make install PREFIX="$prefix" SKILLS_DIR="$HOME/.claude/skills"` adds the single link `agentlang` there for Claude Code, or for another agent that loads `SKILL.md` directories from a folder. An existing `agentlang` skill in that folder is refused before anything is written, and `make uninstall` removes the link only while it still points at this prefix. The skill tells an operator to address a process by the `socket` from its own launch reply, so a second process with the same cell name, or a shell without `AGENTLANG_RUNTIME_DIR`, cannot redirect an edit.
+`make install` also installs the [agent skill](skill/zorn/SKILL.md) for this CLI at `$prefix/share/zorn/skill/zorn/SKILL.md`. Registering it with an agent is explicit: `make install PREFIX="$prefix" SKILLS_DIR="$HOME/.claude/skills"` adds the single link `zorn` there for Claude Code, or for another agent that loads `SKILL.md` directories from a folder. An existing `zorn` skill in that folder is refused before anything is written, and `make uninstall` removes the link only while it still points at this prefix. The skill tells an operator to address a process by the `socket` from its own launch reply, so a second process with the same cell name, or a shell without `ZORN_RUNTIME_DIR`, cannot redirect an edit.
 
 ### Diagnose and run a first program
 
-`printn` is deliberately misspelled. The error identifies `E_UNKNOWN_NAME` at `hello.al:1:1`; replacing it with `println` prints exactly `Hello, world!`. With `--json`, the CLI reserves stdout for its envelope and sends the program's output to stderr.
+`printn` is deliberately misspelled. The error identifies `E_UNKNOWN_NAME` at `hello.zorn:1:1`; replacing it with `println` prints exactly `Hello, world!`. With `--json`, the CLI reserves stdout for its envelope and sends the program's output to stderr.
 
 <!-- guide: linux-error -->
 ```sh
-printf 'printn("Hello, world!");\n' > hello.al
+printf 'printn("Hello, world!");\n' > hello.zorn
 error_status=0
-if agentlang run hello.al >"$work/broken.out" 2>"$work/error.txt"; then
+if zorn run hello.zorn >"$work/broken.out" 2>"$work/error.txt"; then
     echo 'Expected a source error' >&2
 else
     error_status=$?
     cat "$work/error.txt"
 fi
-printf 'println("Hello, world!");\n' > hello.al
-agentlang run hello.al >"$work/hello.out"
+printf 'println("Hello, world!");\n' > hello.zorn
+zorn run hello.zorn >"$work/hello.out"
 cat "$work/hello.out"
 ```
 
 ### Build a command-line tool
 
-The [word counter](examples/word-count/) is written in agentlang. Package and install it beside the toolchain, then use it from the fresh directory. Both inputs produce `apple<TAB>1` and `café<TAB>2`. The missing file exits 1 with an error.
+The [word counter](examples/word-count/) is written in Zorn. Package and install it beside the toolchain, then use it from the fresh directory. Both inputs produce `apple<TAB>1` and `café<TAB>2`. The missing file exits 1 with an error.
 
 <!-- guide: linux-count -->
 ```sh
@@ -89,10 +89,10 @@ printf 'café apple café\n' | word-count >"$work/stdin-count.txt"
 cat "$work/stdin-count.txt"
 mkdir notes
 printf 'café apple café\n' > notes/input.txt
-AGENTLANG_FILES_ROOT="$PWD" word-count notes/input.txt >"$work/file-count.txt"
+ZORN_FILES_ROOT="$PWD" word-count notes/input.txt >"$work/file-count.txt"
 cat "$work/file-count.txt"
 missing_status=0
-if AGENTLANG_FILES_ROOT="$PWD" word-count notes/missing.txt >"$work/missing.out" 2>"$work/missing.err"; then
+if ZORN_FILES_ROOT="$PWD" word-count notes/missing.txt >"$work/missing.out" 2>"$work/missing.err"; then
     echo 'Expected a missing-file error' >&2
 else
     missing_status=$?
@@ -100,18 +100,18 @@ else
 fi
 ```
 
-Input is case-sensitive UTF-8, split on Unicode whitespace and sorted by UTF-8 bytes; invalid UTF-8 is an error. File paths are relative to the explicit `AGENTLANG_FILES_ROOT`; symlinks, `.` and `..` are refused. This root is a capability grant, not an OS sandbox: hard links and concurrent directory moves still matter. The installed package runs without the checkout.
+Input is case-sensitive UTF-8, split on Unicode whitespace and sorted by UTF-8 bytes; invalid UTF-8 is an error. File paths are relative to the explicit `ZORN_FILES_ROOT`; symlinks, `.` and `..` are refused. This root is a capability grant, not an OS sandbox: hard links and concurrent directory moves still matter. The installed package runs without the checkout.
 
 ### Connect to a live HTTP server
 
-The [server](examples/http-server.al) selects an ephemeral IPv4 loopback port. Read the port from its live state and send a request; the response is `200` and `ok`. The detached process remains alive until stopped.
+The [server](examples/http-server.zorn) selects an ephemeral IPv4 loopback port. Read the port from its live state and send a request; the response is `200` and `ok`. The detached process remains alive until stopped.
 
 <!-- guide: linux-server -->
 ```sh
 cd "$root"
-agentlang --json run examples/http-server.alproj --grant tcp,poll --detach >"$work/server.json"
+zorn --json run examples/http-server.zornproj --grant tcp,poll --detach >"$work/server.json"
 server_id=$(field id <"$work/server.json")
-port=$(agentlang --json state "$server_id" --path port | field value)
+port=$(zorn --json state "$server_id" --path port | field value)
 python3 - "$port" <<'PY' >"$work/http.txt"
 import http.client, sys
 connection = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=5)
@@ -122,14 +122,14 @@ print(response.read().decode("ascii"), end="")
 connection.close()
 PY
 cat "$work/http.txt"
-agentlang --json state "$server_id" --path requests >"$work/server-requests.json"
+zorn --json state "$server_id" --path requests >"$work/server-requests.json"
 ```
 
 It accepts at most two simultaneous connections and one request per connection. Headers are limited to 8192 bytes; request bodies are not supported. It is a loopback example, not a public HTTP server. The [server test](tests/e2e/linux-language/server.sh) also changes its handler and migrates its counter while clients are connected.
 
 <!-- guide: linux-server-stop -->
 ```sh
-agentlang --json stop "$server_id" >"$work/server-stopped.json"
+zorn --json stop "$server_id" >"$work/server-stopped.json"
 ```
 
 ### Play and change a game
@@ -141,19 +141,19 @@ The [grid runner](examples/grid-runner/) keeps its player, score and window acro
 cd "$root"
 make -C providers/window
 make -C providers/sound
-AGENTLANG_WINDOW_SOCKET="$work/window.sock"
-AGENTLANG_SOUND_SOCKET="$work/sound.sock"
-export AGENTLANG_WINDOW_SOCKET AGENTLANG_SOUND_SOCKET
-providers/window/build/agentlang-window >"$work/window.log" 2>&1 & window_pid=$!
-providers/sound/build/agentlang-sound --capture "$work/score.pcm" >"$work/sound.log" 2>&1 & sound_pid=$!
+ZORN_WINDOW_SOCKET="$work/window.sock"
+ZORN_SOUND_SOCKET="$work/sound.sock"
+export ZORN_WINDOW_SOCKET ZORN_SOUND_SOCKET
+providers/window/build/zorn-window >"$work/window.log" 2>&1 & window_pid=$!
+providers/sound/build/zorn-sound --capture "$work/score.pcm" >"$work/sound.log" 2>&1 & sound_pid=$!
 i=0
-while [ ! -S "$AGENTLANG_WINDOW_SOCKET" ] || [ ! -S "$AGENTLANG_SOUND_SOCKET" ]; do
+while [ ! -S "$ZORN_WINDOW_SOCKET" ] || [ ! -S "$ZORN_SOUND_SOCKET" ]; do
     i=$((i + 1))
     [ "$i" -lt 100 ] || break
     sleep .05
 done
-if [ -S "$AGENTLANG_WINDOW_SOCKET" ] && [ -S "$AGENTLANG_SOUND_SOCKET" ]; then
-    agentlang --json run examples/grid-runner/game.al --tick-ms 100 --grant window,sound --detach >"$work/game.json"
+if [ -S "$ZORN_WINDOW_SOCKET" ] && [ -S "$ZORN_SOUND_SOCKET" ]; then
+    zorn --json run examples/grid-runner/game.zorn --tick-ms 100 --grant window,sound --detach >"$work/game.json"
     game_id=$(field id <"$work/game.json")
     printf 'Game: %s\n' "$game_id"
 else
@@ -165,32 +165,32 @@ In the window, press Right three times: the green player reaches the yellow squa
 
 <!-- guide: linux-game-edit -->
 ```sh
-agentlang --json pause "$game_id" >"$work/game-paused.json"
-agentlang --json state "$game_id" >"$work/game-before.json"
-agentlang --json inspect "$game_id" --brief >"$work/game-inspect.json"
+zorn --json pause "$game_id" >"$work/game-paused.json"
+zorn --json state "$game_id" >"$work/game-before.json"
+zorn --json inspect "$game_id" --brief >"$work/game-inspect.json"
 base=$(field ir_hash <"$work/game-inspect.json")
-sed "s/{{ir_hash}}/$base/g" "$root/examples/grid-runner/speed.al" >"$work/speed.al"
-agentlang --json patch "$game_id" "$work/speed.al" --probation-ticks 0 >"$work/patch.json"
-agentlang --json state "$game_id" >"$work/game-after.json"
+sed "s/{{ir_hash}}/$base/g" "$root/examples/grid-runner/speed.zorn" >"$work/speed.zorn"
+zorn --json patch "$game_id" "$work/speed.zorn" --probation-ticks 0 >"$work/patch.json"
+zorn --json state "$game_id" >"$work/game-after.json"
 python3 - "$work/game-before.json" "$work/game-after.json" <<'PY'
 import json, sys
 for path in sys.argv[1:]:
     state = json.load(open(path))["result"]["value"]
     print("player:", state["player"], "score:", state["score"])
 PY
-agentlang --json resume "$game_id" >"$work/game-resumed.json"
+zorn --json resume "$game_id" >"$work/game-resumed.json"
 ```
 
 Closing the window releases its resources but does not stop the cell. Stop the game and providers when finished. A memory rollback cannot retract displayed frames, sent bytes or played sound.
 
 <!-- guide: linux-cleanup -->
 ```sh
-agentlang --json stop "$game_id"
+zorn --json stop "$game_id"
 kill "$window_pid" "$sound_pid" 2>/dev/null || :
 wait "$window_pid" "$sound_pid" 2>/dev/null || :
 cd "$root"
 rm -rf "$work"
-unset AGENTLANG_RUNTIME_DIR AGENTLANG_WINDOW_SOCKET AGENTLANG_SOUND_SOCKET
+unset ZORN_RUNTIME_DIR ZORN_WINDOW_SOCKET ZORN_SOUND_SOCKET
 ```
 
 `sh tests/e2e/linux-language/guide.sh` executes these blocks with a fresh home and prefix, a private Xvfb display and a silent PCM capture, then follows the installed skill's state-edit and redraw example on the running game. It requires Xvfb and X11/XTest development files in addition to the dependencies above; without them, or under root, it prints a `skipped:` line and exits 77, which `make test` reports as a skip. `sh tests/e2e/linux-language/install.sh` covers the skill's installation, registration and an operator following it with the checkout hidden. The toolchain's `make uninstall PREFIX="$prefix"` removes only its unchanged installed files; the separately installed `word-count` package and launcher are not part of that uninstall.
@@ -203,16 +203,16 @@ Start the [example counter](examples/counter/) paused at 41. While paused, only 
 
 <!-- guide: launch -->
 ```sh
-al=${AGENTLANG:-./compiler/target/debug/agentlang}
+zorn=${ZORN:-./compiler/target/debug/zorn}
 work=$(mktemp -d)
-export AGENTLANG_RUNTIME_DIR="$work/rt"
-mkdir -m 700 "$AGENTLANG_RUNTIME_DIR"
+export ZORN_RUNTIME_DIR="$work/rt"
+mkdir -m 700 "$ZORN_RUNTIME_DIR"
 
 field() {
     python3 -c 'import json, sys; print(json.load(sys.stdin)["result"][sys.argv[1]])' "$1"
 }
 
-started=$("$al" run examples/counter/counter.al --paused --detach --store "$work/store" --json)
+started=$("$zorn" run examples/counter/counter.zorn --paused --detach --store "$work/store" --json)
 printf '%s\n' "$started"
 ```
 
@@ -220,40 +220,40 @@ printf '%s\n' "$started"
 
 <!-- guide: apply -->
 ```sh
-query=$("$al" eval counter 'state.count * 2' --json)
+query=$("$zorn" eval counter 'state.count * 2' --json)
 printf '%s\n' "$query"                 # value: 82
-"$al" exec counter 'state.step_size = 3;' --json
-"$al" source counter --json > "$work/base.json"
+"$zorn" exec counter 'state.step_size = 3;' --json
+"$zorn" source counter --json > "$work/base.json"
 base=$(field ir_hash < "$work/base.json")
-field text < "$work/base.json" | sed 's/s\.count + s\.step_size/s.count + 2 * s.step_size/' > "$work/edited.al"
-"$al" apply counter "$work/edited.al" --base "$base" --dry-run --json
-"$al" apply counter "$work/edited.al" --base "$base" --probation-ticks 0 --json
-"$al" tick counter 1 --json
-"$al" state counter --path count --json # value: 47
+field text < "$work/base.json" | sed 's/s\.count + s\.step_size/s.count + 2 * s.step_size/' > "$work/edited.zorn"
+"$zorn" apply counter "$work/edited.zorn" --base "$base" --dry-run --json
+"$zorn" apply counter "$work/edited.zorn" --base "$base" --probation-ticks 0 --json
+"$zorn" tick counter 1 --json
+"$zorn" state counter --path count --json # value: 47
 ```
 
 Default rollback mode restores earlier **code**, keeping `count` at 47 and `step_size` at 3. The original step adds 3 again, not 6.
 
 <!-- guide: code-rollback -->
 ```sh
-"$al" rollback counter --probation-ticks 0 --json
-"$al" tick counter 1 --json
-"$al" state counter --path count --json # value: 50
+"$zorn" rollback counter --probation-ticks 0 --json
+"$zorn" tick counter 1 --json
+"$zorn" state counter --path count --json # value: 50
 ```
 
 For a schema change, take the base program hash and the old layout hash from the same inspection. The patch template's `..old` keeps the existing fields; the migration adds `multiplier`.
 
 <!-- guide: migrate -->
 ```sh
-"$al" inspect counter --brief --json > "$work/live.json"
+"$zorn" inspect counter --brief --json > "$work/live.json"
 base=$(field ir_hash < "$work/live.json")
 old=$(field state_type_hash < "$work/live.json")
 sed -e "s/{{ir_hash}}/$base/g" -e "s/{{type_hash:CounterState}}/$old/g" \
-    examples/counter/patch_v2_migrate.al > "$work/migrate.al"
-"$al" verify counter "$work/migrate.al" --json
-"$al" patch counter "$work/migrate.al" --probation-ticks 0 --json
-"$al" tick counter 1 --json
-"$al" state counter --json             # count: 56, step_size: 3, multiplier: 2
+    examples/counter/patch_v2_migrate.zorn > "$work/migrate.zorn"
+"$zorn" verify counter "$work/migrate.zorn" --json
+"$zorn" patch counter "$work/migrate.zorn" --probation-ticks 0 --json
+"$zorn" tick counter 1 --json
+"$zorn" state counter --json             # count: 56, step_size: 3, multiplier: 2
 ```
 
 Code-mode rollback now refuses with `E_ROLLBACK_NEEDS_MIGRATION` because the earlier code expects a different layout. Snapshot mode explicitly discards newer state: with no probation steps it restores `count` to 50 and reports one discarded tick. Use a forward migration instead if you need to keep changes made under the new schema.
@@ -261,40 +261,40 @@ Code-mode rollback now refuses with `E_ROLLBACK_NEEDS_MIGRATION` because the ear
 <!-- guide: snapshot-rollback -->
 ```sh
 rc=0
-"$al" rollback counter --json > "$work/refused.json" || rc=$?
+"$zorn" rollback counter --json > "$work/refused.json" || rc=$?
 test "$rc" -eq 4
 cat "$work/refused.json"
-snapshot=$("$al" rollback counter --mode snapshot --probation-ticks 0 --json)
+snapshot=$("$zorn" rollback counter --mode snapshot --probation-ticks 0 --json)
 printf '%s\n' "$snapshot"
-"$al" state counter --path count --json # value: 50
+"$zorn" state counter --path count --json # value: 50
 ```
 
 Checkpoint, stop, and restart by cell name from the store, not from a source file. `--restore` keeps checkpointed state; without it the stored code runs its initializer again.
 
 <!-- guide: restart -->
 ```sh
-"$al" checkpoint counter --json
-stopped=$("$al" stop counter --json)
+"$zorn" checkpoint counter --json
+stopped=$("$zorn" stop counter --json)
 printf '%s\n' "$stopped"
-restored=$("$al" run counter --store "$work/store" --restore --paused --detach --json)
+restored=$("$zorn" run counter --store "$work/store" --restore --paused --detach --json)
 printf '%s\n' "$restored"
-"$al" state counter --path count --json # value: 50
+"$zorn" state counter --path count --json # value: 50
 ```
 
-When finished (or leaving the exercise early), stop the demo and remove its temporary files. See the [agent skill](skill/agentlang/SKILL.md) for the live editing and parked-fault workflow.
+When finished (or leaving the exercise early), stop the demo and remove its temporary files. See the [agent skill](skill/zorn/SKILL.md) for the live editing and parked-fault workflow.
 
 <!-- guide: cleanup -->
 ```sh
-stopped=$("$al" stop counter --json)
+stopped=$("$zorn" stop counter --json)
 printf '%s\n' "$stopped"
 test "$(printf '%s\n' "$stopped" | field stopped)" = True &&
     rm -rf "$work" &&
-    unset AGENTLANG_RUNTIME_DIR
+    unset ZORN_RUNTIME_DIR
 ```
 
 ## Managed Quickstart (v0.2: two principals)
 
-The standalone commands above trust their caller with native code. To delegate a live cell to an **agent under a different Unix UID**, the operator runs the `agentlangd` supervisor and hands the agent only one connected stream ([DESIGN.md §8.5.1](DESIGN.md#851-managed-single-cell-updates-v02-release-contract)). The agent submits `.al` source; the supervisor verifies and builds it in a bubblewrap sandbox; capability requests wait for the operator.
+The standalone commands above trust their caller with native code. To delegate a live cell to an **agent under a different Unix UID**, the operator runs the `zornd` supervisor and hands the agent only one connected stream ([DESIGN.md §8.5.1](DESIGN.md#851-managed-single-cell-updates-v02-release-contract)). The agent submits `.zorn` source; the supervisor verifies and builds it in a bubblewrap sandbox; capability requests wait for the operator.
 
 Prerequisites: x86-64 Linux/glibc, a subordinate UID/GID range for your account, `newuidmap`/`newgidmap`, unprivileged user namespaces, util-linux ≥ 2.39, bubblewrap, `cc`, Python 3.9+ and a home directory closed to other users. Run as the unprivileged operator; see the [preflight and setup](examples/managed-counter/README.md#prerequisites).
 
@@ -306,20 +306,20 @@ examples/managed-counter/run.sh
 The demo gives the supervisor one end of a socket pair and the agent the other. The agent live-migrates a counter; the operator denies one capability request and approves another. The demo then recovers a checkpoint and looks up a receipt after a lost reply. For example, with the agent's stream on fd 3:
 
 ```sh
-printf '{}' | agentlang --json managed --fd 3 inspect          # commit_id, ir_hash, state_type_hash, granted
-printf '{}' | agentlang --json managed --fd 3 source           # canonical text of that generation
-agentlang --json managed --fd 3 verify < verify.json           # {"base_commit","base_ir_hash","source"}
-agentlang --json managed --fd 3 submit < submit.json           # + "nonce": committed, or pending for the operator
-printf '{"proposal_id":"%s"}' "$id" | agentlang --json managed --fd 3 proposal
+printf '{}' | zorn --json managed --fd 3 inspect          # commit_id, ir_hash, state_type_hash, granted
+printf '{}' | zorn --json managed --fd 3 source           # canonical text of that generation
+zorn --json managed --fd 3 verify < verify.json           # {"base_commit","base_ir_hash","source"}
+zorn --json managed --fd 3 submit < submit.json           # + "nonce": committed, or pending for the operator
+printf '{"proposal_id":"%s"}' "$id" | zorn --json managed --fd 3 proposal
 ```
 
-and the operator's is `agentlang --json operator --socket "$RUNTIME/operator.sock" review|approve|deny` with `{"proposal_id": …}` on stdin. The [managed counter runbook](examples/managed-counter/README.md) documents the setup, receipts after an uncertain result, restart and parked-fault recovery, limits and unsupported surfaces; the [agent skill](skill/agentlang/SKILL.md) covers both modes.
+and the operator's is `zorn --json operator --socket "$RUNTIME/operator.sock" review|approve|deny` with `{"proposal_id": …}` on stdin. The [managed counter runbook](examples/managed-counter/README.md) documents the setup, receipts after an uncertain result, restart and parked-fault recovery, limits and unsupported surfaces; the [agent skill](skill/zorn/SKILL.md) covers both modes.
 
 ---
 
 ## Architecture & Implementation Stack (v0.1)
 
-- **Compiler, verifier & CLI (`compiler/`):** Rust workspace (`al-syntax`, `al-ir`, `al-check`, `al-codegen-c`, `al-cli`).
+- **Compiler, verifier & CLI (`compiler/`):** Rust workspace (`zorn-syntax`, `zorn-ir`, `zorn-check`, `zorn-codegen-c`, `zorn-cli`).
 - **Runtime (`runtime/`):** pure C17, zero dependencies: allocation domains, generational arenas, the trap guard with safepoints and a deadline watchdog, a reflective state walker (JSON, paths, clone, checkpoints), the swap state machine with probation and parking, a Unix-socket control plane, and a durable generation store.
 - **Code generation:** deterministic, UB-free C17 compiled by the system `cc` into a content-addressed Cell Bundle; every layout is proven with `_Static_assert`. C17 remains the v0.3 backend. [Admission criteria for an alternative](DESIGN.md#102-choosing-what-follows).
 
@@ -328,7 +328,7 @@ and the operator's is `agentlang --json operator --socket "$RUNTIME/operator.soc
 ## Repository Guide
 
 - **[DESIGN.md](DESIGN.md)** — the authoritative architecture and language canon. Read this first. Section 11 lists what revision 2 changed and why.
-- **[AGENTS.md](AGENTS.md)** — hard invariants and the `agenticket` workflow for agents building `agentlang`.
+- **[AGENTS.md](AGENTS.md)** — hard invariants and the `agenticket` workflow for agents building `zorn`.
 - **[research/](research/README.md)** — local copies of the foundational papers, with an adoption/rejection map.
 - **[.tickets/](.tickets/)** — the backlog, managed with `agenticket`.
 
@@ -453,22 +453,22 @@ The following phases record the historical implementation sequence for v0.1.
 | Phase | Ticket | Scope |
 |---|---|---|
 | **P0** | `tk-c9575b` | Workspace, build system, the complete ABI header, shared diagnostic type |
-| **P1** | `tk-8db467` | `al-syntax`: lexer, parser, AST with comments, canonical formatter |
+| **P1** | `tk-8db467` | `zorn-syntax`: lexer, parser, AST with comments, canonical formatter |
 | | `tk-2c263f` | Runtime: allocation domains and generational arena |
 | | `tk-5deedf` | Runtime: trap guard, safepoints, deadline watchdog, signal backstop |
 | | `tk-6e139b` | Runtime: base platform providers, import resolver, platform manifest |
 | | `tk-1f0411` | Conformance corpus — the executable language specification |
-| **P2** | `tk-032412` | `al-ir`: typed IR, canonical hashing, layouts, manifest, source rendering |
+| **P2** | `tk-032412` | `zorn-ir`: typed IR, canonical hashing, layouts, manifest, source rendering |
 | | `tk-22f831` | Runtime: JSON and the reflective state walker |
-| **P3** | `tk-ef54da` | `al-check`: types, ownership, borrows, capabilities, platform check |
+| **P3** | `tk-ef54da` | `zorn-check`: types, ownership, borrows, capabilities, platform check |
 | | `tk-9d3982` | Runtime: host core — swap state machine, parking, history, rollback |
 | **P4** | `tk-2192cf` | Patch verifier: merge, base anchor, grants, migration planning |
 | | `tk-b077e4` | Code generator core: UB-free C17, layout proofs, reflection tables, bundles |
-| | `tk-8274c3` | Runtime: NDJSON socket server and the `agentlang-host` binary |
+| | `tk-8274c3` | Runtime: NDJSON socket server and the `zorn-host` binary |
 | **P5** | `tk-c935fa` | Migration lowering and patch bundles |
-| **P6** | `tk-be4cdb` | The `agentlang` CLI and the E2E test runner |
+| **P6** | `tk-be4cdb` | The `zorn` CLI and the E2E test runner |
 | **P7** | `tk-3398c4` | Typed live REPL: `eval`, `exec`, `call` |
 | | `tk-9abf8f` | Durable generation store, checkpoints, lineage replay |
-| | `tk-f05768` | `agentlang apply`: derive the patch from an edited full source |
+| | `tk-f05768` | `zorn apply`: derive the patch from an edited full source |
 | **P8** | `tk-a42307` | End-to-end proofs, living demos, agent skill |
 | | `tk-fe5ae0` | Benchmarks: steady-state overhead, patch latency, snapshot cost |

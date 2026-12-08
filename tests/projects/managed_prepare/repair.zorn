@@ -1,0 +1,6 @@
+patch work_queue base #bfc6b79cbaa5002c8b8fc14c992e168c9faa31851dc46da6e0e22c4f490b82ef {
+    /// Same-schema repair of the live program: clears the refusal counter, keeps every queued job.
+    migrate QueueState#8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9 -> QueueState (old) {
+        return QueueState { rejected: 0u64, ..old };
+    }
+}

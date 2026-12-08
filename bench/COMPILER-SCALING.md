@@ -1,7 +1,7 @@
 # Compiler and patch scaling
 
 `check_scaling.py` generates four deterministic projects of exactly 500, 2,500,
-10,000 and 50,000 physical agentlang source lines. The line count includes unique
+10,000 and 50,000 physical Zorn source lines. The line count includes unique
 source files, not project manifests or a second copy of the shared specialization
 source. Projects use 4, 8, 16 or 32 named modules in an import chain, plus two
 named instances of the same `Element`-specialized library. Each module has many
@@ -28,22 +28,22 @@ after their input has been prepared. Full builds and reference compilers rotate
 their order each round. Temporary files, including builds, are on the wrapper's
 `/tmp` tmpfs. The report contains raw samples, median and p95 wall milliseconds,
 lines per second using the median, and peak RSS in KiB. Stage throughput uses the
-agentlang source line count; reference throughput uses that language's own source
+Zorn source line count; reference throughput uses that language's own source
 line count, which is reported alongside it.
 
 | Report row | Timed work |
 |---|---|
-| `al-syntax` | Parse and compose the module graph from already-read member bytes. |
-| `al-ir-lower` | Lower the composed syntax tree and calculate initial layouts. |
-| `al-check` | Check the lowered program. |
-| `al-ir-finalize` | Serialize canonical IR, calculate hashes, source and manifest. |
-| `al-ir` | Sum the two IR timings from the same round; its RSS is their maximum. |
-| `al-patch` | Merge and verify the parsed, single-function patch against the prepared base IR. |
-| `al-codegen-c` | Generate the full C translation unit and manifest, including the generator's canonical recheck. |
+| `zorn-syntax` | Parse and compose the module graph from already-read member bytes. |
+| `zorn-ir-lower` | Lower the composed syntax tree and calculate initial layouts. |
+| `zorn-check` | Check the lowered program. |
+| `zorn-ir-finalize` | Serialize canonical IR, calculate hashes, source and manifest. |
+| `zorn-ir` | Sum the two IR timings from the same round; its RSS is their maximum. |
+| `zorn-patch` | Merge and verify the parsed, single-function patch against the prepared base IR. |
+| `zorn-codegen-c` | Generate the full C translation unit and manifest, including the generator's canonical recheck. |
 | `patch-codegen` | Prepare the verified patch build and generate its C. |
 | `c-backend` | Compile the generated C with the production C17, `-O2`, warning and stack-usage flags. This isolated compiler invocation excludes stack/symbol qualification. |
 | `patch-check-codegen-compile` | Verify the patch, generate and build its bundle, including compiler profile detection, stack/symbol qualification and bundle writes. |
-| `full-build-agentlang` | Spawn the CLI and build the complete project, including reading/composing the project, verification, C compilation and qualification. |
+| `full-build-zorn` | Spawn the CLI and build the complete project, including reading/composing the project, verification, C compilation and qualification. |
 | `full-build-*` | Compile and link the comparable C, Rust, Go or Java project. |
 
 The patch measurement starts with the base IR in memory and excludes patch parsing,
@@ -56,7 +56,7 @@ checks the complete merged program, and specialization has no cache (DESIGN.md
 The Rust helper uses the same module-composition and compiler library APIs as the
 CLI. It checks the CLI's base and edited IR hashes, the single-function derived
 patch, the patch bundle's lineage and resulting hash. Every reference executable
-must produce the independent numeric oracle, and the actual agentlang bundle must
+must produce the independent numeric oracle, and the actual Zorn bundle must
 execute one step and expose the expected value and nested payload state. Failed
 compiles, diagnostics, missing tools and wrong results fail the run.
 

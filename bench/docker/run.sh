@@ -4,7 +4,7 @@ set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 hash=$(sha256sum "$here/Dockerfile")
-image="agentlang-bench:${hash%% *}"
+image="zorn-bench:${hash%% *}"
 usage() { echo 'usage: run.sh [--portable] build | [test|shell] [--cpu N] [--pmu] [--io-dir DIR] [-- COMMAND ARG...]' >&2; exit 2; }
 
 portable=
@@ -67,8 +67,8 @@ if [ -n "$portable" ]; then
         for tool in gcc g++ clang rustc zig java javac go node tsc python3; do
             command -v "$tool" >/dev/null || { echo "missing benchmark tool: $tool" >&2; exit 1; }
         done
-        cargo build --manifest-path bench/latency/Cargo.toml --release --locked --bin al-bench-fixture
-        export BENCH_FIXTURE_CODEGEN="$CARGO_TARGET_DIR/release/al-bench-fixture"
+        cargo build --manifest-path bench/latency/Cargo.toml --release --locked --bin zorn-bench-fixture
+        export BENCH_FIXTURE_CODEGEN="$CARGO_TARGET_DIR/release/zorn-bench-fixture"
         exec "$@"' sh "$@"
 else
     set -- "$image" sh -ec '
@@ -77,7 +77,7 @@ else
         command -v "$tool" >/dev/null || { echo "missing benchmark tool: $tool" >&2; exit 1; }
     done
     [ -x "$GRAALVM_HOME/bin/native-image" ] || { echo "missing GraalVM native-image" >&2; exit 1; }
-    cargo build --manifest-path compiler/Cargo.toml --release --locked -p al-cli --bin agentlang
+    cargo build --manifest-path compiler/Cargo.toml --release --locked -p zorn-cli --bin zorn
     exec "$@"' sh "$@"
 fi
 [ "$mode" != shell ] || set -- -it "$@"
@@ -87,6 +87,6 @@ fi
 common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)
 [ "$common" = "$repo/.git" ] || set -- -v "$common:$common:ro" "$@"
 exec docker run --rm --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,exec,nosuid,nodev \
-    -v "$repo:$repo:ro" -w "$repo" -v "agentlang-bench-cargo-$cache_suffix$(id -u):/cache/cargo" \
-    -v "agentlang-bench-target-$cache_suffix$(id -u):/cache/target" -e CARGO_TARGET_DIR="$target" \
-    -e AGENTLANG="$target/release/agentlang" -e AL_STORAGE_TEST_BIN="$target/release/agentlang" "$@"
+    -v "$repo:$repo:ro" -w "$repo" -v "zorn-bench-cargo-$cache_suffix$(id -u):/cache/cargo" \
+    -v "zorn-bench-target-$cache_suffix$(id -u):/cache/target" -e CARGO_TARGET_DIR="$target" \
+    -e ZORN="$target/release/zorn" -e ZORN_STORAGE_TEST_BIN="$target/release/zorn" "$@"

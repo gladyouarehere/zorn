@@ -34,8 +34,8 @@ int main(int argc, char **argv)
         perror("wait4");
         return 2;
     }
-    if (report_signal && WIFSIGNALED(status)) fprintf(stderr, "\n__AL_CHILD_SIGNAL__=%d", WTERMSIG(status));
-    fprintf(stderr, "\n__AL_PEAK_RSS_KIB__=%ld\n", usage.ru_maxrss);
+    if (report_signal && WIFSIGNALED(status)) fprintf(stderr, "\n__ZORN_CHILD_SIGNAL__=%d", WTERMSIG(status));
+    fprintf(stderr, "\n__ZORN_PEAK_RSS_KIB__=%ld\n", usage.ru_maxrss);
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : 2;
 }

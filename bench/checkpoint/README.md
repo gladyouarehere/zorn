@@ -1,14 +1,14 @@
 # Durable checkpoint write/restore and journal replay (`bench/checkpoint/`)
 
-Ticket tk-41ac12. Measures `runtime/src/alstate.c` (the `ALSTATE1` codec) and
+Ticket tk-41ac12. Measures `runtime/src/zornstate.c` (the `ZRSTATE1` codec) and
 `runtime/src/store.c` (the durable store, DESIGN.md §7.8) on Linux 1.0 state schemas:
 serialization throughput, file size overhead, `fsync` cost, crash-recovery journal replay, and
 cold restore latency with peak RSS. Every case checks that the reflected state digest after
 restore equals the digest taken before checkpointing, on a tmpfs and on a real filesystem.
 
 ```sh
-make -C runtime all                                   # libagentlang_rt.a + qualification/services.o
-cargo build --manifest-path compiler/Cargo.toml --release --locked -p al-cli --bin agentlang
+make -C runtime all                                   # libzorn_rt.a + qualification/services.o
+cargo build --manifest-path compiler/Cargo.toml --release --locked -p zorn-cli --bin zorn
 python3 -I bench/checkpoint/checkpoint_bench.py --quick          # 1 KiB and 1 MiB, table
 python3 -I bench/checkpoint/checkpoint_bench.py --out run.json   # all sizes (needs ~0.5 GiB free per mount)
 python3 -B -m unittest discover -s bench/checkpoint -p 'test_*.py'
@@ -18,7 +18,7 @@ Options: `--sizes 1KiB,1MiB,16MiB,100MiB`, `--schemas string,bytes,seq,payload_e
 `--tmpfs-dir DIR` (default `$XDG_RUNTIME_DIR`, `/dev/shm` or `/tmp` when on tmpfs),
 `--disk-dir DIR` (default `<repo>/build`; refused when on tmpfs/ramfs), `--reps K` (default 3),
 `--checkpoints C` (store checkpoints per case, default 3), `--cpu N` (pin the harness and its
-children to one CPU), `--agentlang PATH`, `--json`, `--out FILE`. The report records the load
+children to one CPU), `--zorn PATH`, `--json`, `--out FILE`. The report records the load
 average before and after the run: on a shared host, pin to an idle CPU and check it.
 
 The run fails on a build error, a failed checkpoint or restore, a directory on the wrong kind of
@@ -32,7 +32,7 @@ not run: it is listed under `skipped` with the reason, and the report has `compl
 ## Schemas
 
 `checkpoint_bench.py` generates one cell per schema and size and compiles it with
-`agentlang build`; its `init` builds the state. The element count makes the `ALSTATE1` payload
+`zorn build`; its `init` builds the state. The element count makes the `ZRSTATE1` payload
 about the nominal size (1 KiB, 1 MiB, 16 MiB, 100 MiB).
 
 | Schema | State (dominant part) | Exercises |
@@ -45,8 +45,8 @@ about the nominal size (1 KiB, 1 MiB, 16 MiB, 100 MiB).
 
 ## What one case measures
 
-`checkpoint_bench.c` embeds the runtime the way `agentlang-host` does (`al_store_open`,
-`al_host_create`, `al_store_attach`), links the production compiler services
+`checkpoint_bench.c` embeds the runtime the way `zorn-host` does (`zorn_store_open`,
+`zorn_host_create`, `zorn_store_attach`), links the production compiler services
 (`runtime/qualification/services.c`, the host's own `memcpy`/`memset`) and exports them to the
 cell with the host's dynamic list. In a fresh directory on the mount:
 
@@ -55,8 +55,8 @@ cell with the host's dynamic list. In a fresh directory on the mount:
    value (scalars, lengths, live contents, slot generations and free links; never pointers,
    capacities, padding or inactive payloads) with SHA-256. It shares no code with the codec.
    Up to 4 MiB of native state, the SHA-256 of the runtime's unpaged reflection JSON
-   (`al_reflect_write`, the `state` method's encoding) is recorded too.
-3. **Serialize**: `al_alstate_encode` into a counting sink: encoder and CRC, no I/O.
+   (`zorn_reflect_write`, the `state` method's encoding) is recorded too.
+3. **Serialize**: `zorn_zornstate_encode` into a counting sink: encoder and CRC, no I/O.
 4. **Durable write**, exactly as `checkpoint_file` in `store.c`: temporary file, encode through the
    store's unbuffered fd sink, `fsync`, close, `rename`, directory `fsync`. Each step is timed
    alone (`write`, `fsync`, `rename_dirsync`) and together (`durable_write`).
@@ -65,19 +65,19 @@ cell with the host's dynamic list. In a fresh directory on the mount:
 6. **Crash**: the session is closed and the journal truncated to what was durable before shutdown
    began (as after `kill -9`, like `crash_session` in `runtime/tests/test_store.c`). The live
    state is gone from here on.
-7. **Warm decode**: `al_alstate_decode` of the benchmark's file from the page cache, in process,
+7. **Warm decode**: `zorn_zornstate_decode` of the benchmark's file from the page cache, in process,
    with the type table of a private load of the cell; the first result's digest must match.
 8. **Torn tail and cache drop**: a torn, unterminated journal line is appended. The page cache of every store file and of the
    benchmark's checkpoint is dropped (`fdatasync` + `posix_fadvise(DONTNEED)`); the resident
    fraction is measured with `mincore` and reported.
-9. **Cold restore** (`restore` child, a fresh process): `al_store_open` with `--restore` (journal
-   load, torn-tail repair = **journal replay**), `al_host_create` (recovery: newest checkpoint on
-   the commit chain, decode, validation), `al_store_attach`. Peak RSS is `VmHWM`, reset with
+9. **Cold restore** (`restore` child, a fresh process): `zorn_store_open` with `--restore` (journal
+   load, torn-tail repair = **journal replay**), `zorn_host_create` (recovery: newest checkpoint on
+   the commit chain, decode, validation), `zorn_store_attach`. Peak RSS is `VmHWM`, reset with
    `clear_refs` before the restore and read after it, plus `ru_maxrss`. Then the digest of the
    recovered state.
-10. **Cold decode** (`decode` child, a fresh process): `al_alstate_decode` of the benchmark's
+10. **Cold decode** (`decode` child, a fresh process): `zorn_zornstate_decode` of the benchmark's
    checkpoint file with the cache dropped: cold read throughput and its peak RSS, then the
-   digest and `al_reflect_validate`.
+   digest and `zorn_reflect_validate`.
 
 Verification, all required for `digest_verified`:
 

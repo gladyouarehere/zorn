@@ -1,5 +1,5 @@
-//! `al-bench-latency`: patch latency by phase, pause time across a patch, `eval` round trips and
-//! checkpoint write/restore time, measured against real `agentlang-host` processes (ticket
+//! `zorn-bench-latency`: patch latency by phase, pause time across a patch, `eval` round trips and
+//! checkpoint write/restore time, measured against real `zorn-host` processes (ticket
 //! tk-fe5ae0, items 4, 5 and the eval/checkpoint half of 6). Prints exactly one JSON object on
 //! stdout; progress goes to stderr. Any wrong result (a patch that does not commit as expected, a
 //! tick count that does not continue, state values that change, a restore at the wrong tick) is an
@@ -19,8 +19,8 @@ use serde_json::{Value, json};
 use host::{Env, Host};
 use pipeline::{Built, Prog, ms_since};
 
-const USAGE: &str = "usage: al-bench-latency [--quick] [--runs N] [--agentlang PATH] [--host PATH] [--store-dir DIR]";
-const TEMPLATE: &str = include_str!("../../programs/state.al.tmpl");
+const USAGE: &str = "usage: zorn-bench-latency [--quick] [--runs N] [--zorn PATH] [--host PATH] [--store-dir DIR]";
+const TEMPLATE: &str = include_str!("../../programs/state.zorn.tmpl");
 const GRANTED: &[&str] = &["clock"];
 const TICK_MS: u64 = 16;
 /// Generous patch and probation deadlines, so that a 100 MiB migration is measured, not refused.
@@ -61,7 +61,7 @@ impl Kind {
 struct Opts {
     quick: bool,
     runs: usize,
-    agentlang: PathBuf,
+    zorn: PathBuf,
     host: PathBuf,
     store_base: PathBuf,
 }
@@ -71,14 +71,14 @@ fn repo() -> PathBuf { Path::new(env!("CARGO_MANIFEST_DIR")).join("../..") }
 fn parse_args() -> Result<Opts, String> {
     let mut quick = false;
     let mut runs = None;
-    let (mut agentlang, mut host, mut store_base) = (None, None, None);
+    let (mut zorn, mut host, mut store_base) = (None, None, None);
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().ok_or_else(|| format!("{name} needs a value\n{USAGE}"));
         match a.as_str() {
             "--quick" => quick = true,
             "--runs" => runs = Some(value("--runs")?.parse::<usize>().map_err(|e| format!("--runs: {e}"))?),
-            "--agentlang" => agentlang = Some(PathBuf::from(value("--agentlang")?)),
+            "--zorn" => zorn = Some(PathBuf::from(value("--zorn")?)),
             "--host" => host = Some(PathBuf::from(value("--host")?)),
             "--store-dir" => store_base = Some(PathBuf::from(value("--store-dir")?)),
             "-h" | "--help" => { eprintln!("{USAGE}"); std::process::exit(0); }
@@ -88,27 +88,27 @@ fn parse_args() -> Result<Opts, String> {
     let runs = runs.unwrap_or(if quick { 5 } else { 30 });
     if runs == 0 { return Err("--runs must be at least 1".into()); }
     let env_path = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let agentlang = agentlang.or_else(|| env_path("AGENTLANG")).or_else(|| {
-        ["release", "debug"].iter().map(|p| repo().join("compiler/target").join(p).join("agentlang")).find(|p| p.is_file())
-    }).ok_or("no agentlang CLI: pass --agentlang or set AGENTLANG")?;
-    let host = host.or_else(|| env_path("AGENTLANG_HOST")).unwrap_or_else(|| repo().join("runtime/build/agentlang-host"));
-    for (what, p) in [("agentlang", &agentlang), ("agentlang-host", &host)] {
+    let zorn = zorn.or_else(|| env_path("ZORN")).or_else(|| {
+        ["release", "debug"].iter().map(|p| repo().join("compiler/target").join(p).join("zorn")).find(|p| p.is_file())
+    }).ok_or("no zorn CLI: pass --zorn or set ZORN")?;
+    let host = host.or_else(|| env_path("ZORN_HOST")).unwrap_or_else(|| repo().join("runtime/build/zorn-host"));
+    for (what, p) in [("zorn", &zorn), ("zorn-host", &host)] {
         if !p.is_file() { return Err(format!("{what} not found at {}", p.display())); }
     }
-    let agentlang = std::fs::canonicalize(&agentlang).map_err(|e| e.to_string())?;
+    let zorn = std::fs::canonicalize(&zorn).map_err(|e| e.to_string())?;
     let host = std::fs::canonicalize(&host).map_err(|e| e.to_string())?;
     let store_base = store_base.unwrap_or_else(|| PathBuf::from("/var/tmp"));
-    Ok(Opts { quick, runs, agentlang, host, store_base })
+    Ok(Opts { quick, runs, zorn, host, store_base })
 }
 
 fn main() {
     let opts = match parse_args() {
         Ok(o) => o,
-        Err(e) => { eprintln!("al-bench-latency: {e}"); std::process::exit(2); }
+        Err(e) => { eprintln!("zorn-bench-latency: {e}"); std::process::exit(2); }
     };
-    let env = match Env::new(opts.agentlang.clone(), opts.host.clone(), &opts.store_base) {
+    let env = match Env::new(opts.zorn.clone(), opts.host.clone(), &opts.store_base) {
         Ok(e) => e,
-        Err(e) => { eprintln!("al-bench-latency: {e}"); std::process::exit(1); }
+        Err(e) => { eprintln!("zorn-bench-latency: {e}"); std::process::exit(1); }
     };
     stop_on_signal(env.clone());
     let t = Instant::now();
@@ -116,11 +116,11 @@ fn main() {
     env.cleanup();
     match result {
         Ok(Ok(v)) => {
-            eprintln!("al-bench-latency: done in {:.1} s", t.elapsed().as_secs_f64());
+            eprintln!("zorn-bench-latency: done in {:.1} s", t.elapsed().as_secs_f64());
             println!("{v}");
         }
-        Ok(Err(e)) => { eprintln!("al-bench-latency: error: {e}"); std::process::exit(1); }
-        Err(_) => { eprintln!("al-bench-latency: internal error (panic)"); std::process::exit(1); }
+        Ok(Err(e)) => { eprintln!("zorn-bench-latency: error: {e}"); std::process::exit(1); }
+        Err(_) => { eprintln!("zorn-bench-latency: internal error (panic)"); std::process::exit(1); }
     }
 }
 
@@ -139,7 +139,7 @@ fn stop_on_signal(env: Env) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(50));
         if SIGNALLED.load(Ordering::SeqCst) {
-            eprintln!("al-bench-latency: interrupted; stopping hosts");
+            eprintln!("zorn-bench-latency: interrupted; stopping hosts");
             env.cleanup();
             std::process::exit(130);
         }
@@ -182,7 +182,7 @@ struct Program {
 
 fn program(env: &Env, size: Size) -> Result<Program, String> {
     let source = TEMPLATE.replace("{{N}}", &size.n.to_string());
-    let (initial, checked) = pipeline::program(&source, &format!("state-{}.al", size.label))?;
+    let (initial, checked) = pipeline::program(&source, &format!("state-{}.zorn", size.label))?;
     let bundle = pipeline::program_bundle(&checked, &env.new_dir("bundle-")?)?;
     Ok(Program { size, bundle, initial })
 }
@@ -211,7 +211,7 @@ impl Live {
                 let tick = if self.alt_step { "s.tick + 1" } else { "1 + s.tick" };
                 format!("patch bstate base #{base} {{
     fn bstate.step(inout s: S, dt: f64) caps [clock] -> void {{
-        let now: u64 = al_clock_now_ns();
+        let now: u64 = zorn_clock_now_ns();
         if s.last_ns != 0 && now > s.last_ns {{
             let gap: u64 = now - s.last_ns;
             if gap > s.max_gap_ns {{
@@ -280,7 +280,7 @@ fn build(env: &Env, live: &Live, kind: Kind, triple: &str) -> Result<Built, Stri
 fn submit(host: &mut Host, live: &mut Live, b: &Built, kind: Kind, probation: u64, snapshot: &str) -> Result<f64, String> {
     if b.base_ir_hash != live.prog.ir_hash() { return Err("internal: patch built against another base".into()); }
     let params = json!({"so_path": b.so, "ir_hash": b.ir_hash, "base_ir_hash": b.base_ir_hash,
-        "probation_ticks": probation, "deadline_ms": DEADLINE_MS, "snapshot": snapshot, "grant": [], "note": "al-bench-latency"});
+        "probation_ticks": probation, "deadline_ms": DEADLINE_MS, "snapshot": snapshot, "grant": [], "note": "zorn-bench-latency"});
     let t = Instant::now();
     let reply = host.request("patch", params, Some(REQUEST_TIMEOUT_MS))?;
     let ms = ms_since(t);
@@ -359,23 +359,23 @@ fn patch_latency(env: &Env, host: &mut Host, live: &mut Live, size: Size, kind: 
         Kind::CodeOnly => snapshot_sizes(host, live)?,
         Kind::Migrating => Value::Null,
     };
-    // End-to-end `agentlang patch` (fetch the live IR, verify, build, submit) for reference.
+    // End-to-end `zorn patch` (fetch the live IR, verify, build, submit) for reference.
     let mut cli = vec![];
     let socket = host.socket.to_string_lossy().into_owned();
     for _ in 0..cli_runs {
         let text = live.patch_text(kind)?;
         let dir = env.new_dir("cli-")?;
-        let file = dir.join("patch.al");
+        let file = dir.join("patch.zorn");
         std::fs::write(&file, &text).map_err(|e| e.to_string())?;
         let merged = pipeline::verify_only(&live.prog, &granted(), &text)?;
         let t0 = host.tick()?;
         let (v, ms) = env.cli(&["patch", &socket, &file.to_string_lossy()])?;
         let r = &v["result"];
         if r["new_gen"] != json!(live.generation + 1) || r["migrated"] != json!(kind == Kind::Migrating) || r["ir_hash"].as_str() != Some(merged.ir_hash()) {
-            return Err(format!("agentlang patch: unexpected result {r}"));
+            return Err(format!("zorn patch: unexpected result {r}"));
         }
         live.advance(kind, merged);
-        if host.tick()? != t0 + 1 { return Err("agentlang patch: the tick did not advance by the probation tick".into()); }
+        if host.tick()? != t0 + 1 { return Err("zorn patch: the tick did not advance by the probation tick".into()); }
         check_values(host, live)?;
         let _ = std::fs::remove_dir_all(&dir);
         cli.push(ms);
@@ -402,7 +402,7 @@ fn patch_latency(env: &Env, host: &mut Host, live: &mut Live, size: Size, kind: 
 fn snapshot_sizes(host: &mut Host, live: &Live) -> Result<Value, String> {
     let (root, _) = live.prog.layout("S")?;
     let (elem, align) = live.prog.layout("P")?;
-    // Slot layout of `al_arena_init_in`: at least 4 bytes, aligned to at least 4.
+    // Slot layout of `zorn_arena_init_in`: at least 4 bytes, aligned to at least 4.
     let align = align.max(4);
     let stride = elem.max(4).div_ceil(align) * align;
     let r = host.call("state", json!({"path": "ps", "limit": 1}))?;
@@ -522,7 +522,7 @@ fn eval(env: &Env, host: &mut Host, live: &Live, runs: usize) -> Result<Value, S
     let mut cli_ms = vec![];
     for _ in 0..runs {
         let (v, ms) = env.cli(&["eval", &socket, "state.tick"])?;
-        if v["result"]["value"] != json!(tick) { return Err(format!("agentlang eval state.tick = {}, expected {tick}", v["result"]["value"])); }
+        if v["result"]["value"] != json!(tick) { return Err(format!("zorn eval state.tick = {}, expected {tick}", v["result"]["value"])); }
         cli_ms.push(ms);
     }
     eprintln!("  eval: CLI {:.1} ms, host {:.3} ms (medians)", median(&cli_ms), median(&host_ms));
@@ -579,8 +579,8 @@ fn run_all(env: &Env, opts: &Opts) -> Result<Value, String> {
     let runs = opts.runs;
     let cli_runs = if opts.quick { 1 } else { runs.min(5) };
     let pause_repeats = if opts.quick { 2 } else { 5 };
-    eprintln!("al-bench-latency: {} runs, sizes {:?}; agentlang {}; host {}", runs,
-        sizes.iter().map(|s| s.label).collect::<Vec<_>>(), opts.agentlang.display(), opts.host.display());
+    eprintln!("zorn-bench-latency: {} runs, sizes {:?}; zorn {}; host {}", runs,
+        sizes.iter().map(|s| s.label).collect::<Vec<_>>(), opts.zorn.display(), opts.host.display());
     let triple = pipeline::triple()?;
     let mut programs = vec![];
     for &size in &sizes {

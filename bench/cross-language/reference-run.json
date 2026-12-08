@@ -108,8 +108,8 @@
   ],
   "kernel": "7.3.6-11-omarchy",
   "languages": [
-    "agentlang (gcc)",
-    "agentlang (clang)",
+    "zorn (gcc)",
+    "zorn (clang)",
     "C++ (upstream)",
     "C++ (matched)",
     "Rust",
@@ -119,13 +119,13 @@
   "python": "CPython 3.14.10",
   "rounds": 12,
   "sha256": {
-    "mandelbrot.al": "beaca96895c5b73e8930435e54e9304b999dbe1a8990340d0aaa578a2c98561b",
+    "mandelbrot.zorn": "beaca96895c5b73e8930435e54e9304b999dbe1a8990340d0aaa578a2c98561b",
     "mandelbrot.rs": "90ebfae81b4bd1679657d2ae1fc904ed79ad2e9276316257e25d746ce3f374e2",
-    "queens.al": "60dbe989f393116403b30e36cbe8cf9a0f370567c7f997d045c50eed9352a1c9",
+    "queens.zorn": "60dbe989f393116403b30e36cbe8cf9a0f370567c7f997d045c50eed9352a1c9",
     "queens.rs": "1e8b53484041051e31dbbef6e8042c139ef2893c9df7b43bdb64ce6a44a4db50",
     "reference.cpp": "32b6a146ba6e5cc54dea90d2c85101dd16693612e1127435f635cd182672b480",
     "run.py": "9fe5d076c26a6311834c81e2cc15d8ebc5acf74a3e1a5786ac413d25280981ce",
-    "sieve.al": "f3b777a4ba060eb2b5c041fcb51fe7d340e3e4c5d73f28e0c7041cff3c2592ac",
+    "sieve.zorn": "f3b777a4ba060eb2b5c041fcb51fe7d340e3e4c5d73f28e0c7041cff3c2592ac",
     "sieve.rs": "407e6f4f5972aa7bc2c46aeb5f94e0fee5214246bbd317cd151047ba3685a216"
   },
   "started_utc": "2026-12-06T18:26:33.661250+00:00",
@@ -145,8 +145,8 @@
         "C++ (upstream)": 1677759.0625,
         "Python": 45702534.125,
         "Rust": 1672015.6875,
-        "agentlang (clang)": 2035224.0,
-        "agentlang (gcc)": 1691791.5625
+        "zorn (clang)": 2035224.0,
+        "zorn (gcc)": 1691791.5625
       },
       "ns_per_invocation": {
         "C++ (matched)": [
@@ -205,7 +205,7 @@
           1699398.375,
           1712342.125
         ],
-        "agentlang (clang)": [
+        "zorn (clang)": [
           1965141.875,
           2084279.75,
           2057884.0,
@@ -219,7 +219,7 @@
           2012420.875,
           2007152.25
         ],
-        "agentlang (gcc)": [
+        "zorn (gcc)": [
           1652433.75,
           1722241.25,
           1723576.125,
@@ -236,49 +236,49 @@
       },
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)",
           "Rust",
           "Python"
         ],
         [
-          "agentlang (clang)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang (gcc)"
+          "zorn (gcc)"
         ],
         [
           "C++ (upstream)",
           "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)"
+          "zorn (gcc)",
+          "zorn (clang)"
         ],
         [
           "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)"
         ],
         [
           "Rust",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)"
         ],
         [
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)",
           "Rust"
@@ -288,48 +288,48 @@
           "Rust",
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)"
+          "zorn (clang)",
+          "zorn (gcc)"
         ],
         [
           "Rust",
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python"
         ],
         [
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Rust"
         ],
         [
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Rust",
           "C++ (matched)"
         ],
         [
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Rust",
           "C++ (matched)",
           "C++ (upstream)"
         ],
         [
-          "agentlang (gcc)",
+          "zorn (gcc)",
           "Python",
           "Rust",
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)"
+          "zorn (clang)"
         ]
       ],
       "size": 130,
@@ -349,8 +349,8 @@
         "C++ (upstream)": 6888.330566500001,
         "Python": 517895.53125,
         "Rust": 6803.267578,
-        "agentlang (clang)": 8259.1762695,
-        "agentlang (gcc)": 9290.849609500001
+        "zorn (clang)": 8259.1762695,
+        "zorn (gcc)": 9290.849609500001
       },
       "ns_per_invocation": {
         "C++ (matched)": [
@@ -409,7 +409,7 @@
           6836.078125,
           6820.875
         ],
-        "agentlang (clang)": [
+        "zorn (clang)": [
           8124.716797,
           7928.256836,
           8262.871094,
@@ -423,7 +423,7 @@
           8732.713867,
           8636.114258
         ],
-        "agentlang (gcc)": [
+        "zorn (gcc)": [
           9156.075195,
           9174.30957,
           9337.539062,
@@ -440,49 +440,49 @@
       },
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)",
           "Rust",
           "Python"
         ],
         [
-          "agentlang (clang)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang (gcc)"
+          "zorn (gcc)"
         ],
         [
           "C++ (upstream)",
           "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)"
+          "zorn (gcc)",
+          "zorn (clang)"
         ],
         [
           "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)"
         ],
         [
           "Rust",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)"
         ],
         [
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)",
           "Rust"
@@ -492,48 +492,48 @@
           "Rust",
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)"
+          "zorn (clang)",
+          "zorn (gcc)"
         ],
         [
           "Rust",
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python"
         ],
         [
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Rust"
         ],
         [
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Rust",
           "C++ (matched)"
         ],
         [
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Rust",
           "C++ (matched)",
           "C++ (upstream)"
         ],
         [
-          "agentlang (gcc)",
+          "zorn (gcc)",
           "Python",
           "Rust",
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)"
+          "zorn (clang)"
         ]
       ],
       "size": 8,
@@ -553,8 +553,8 @@
         "C++ (upstream)": 4532.385742,
         "Python": 419447.3125,
         "Rust": 5762.587891,
-        "agentlang (clang)": 7538.348633,
-        "agentlang (gcc)": 6552.8986815
+        "zorn (clang)": 7538.348633,
+        "zorn (gcc)": 6552.8986815
       },
       "ns_per_invocation": {
         "C++ (matched)": [
@@ -613,7 +613,7 @@
           5882.702637,
           5901.180664
         ],
-        "agentlang (clang)": [
+        "zorn (clang)": [
           6434.222168,
           6658.258789,
           7083.492676,
@@ -627,7 +627,7 @@
           7746.412598,
           7725.57959
         ],
-        "agentlang (gcc)": [
+        "zorn (gcc)": [
           5554.589844,
           6023.821289,
           6088.799316,
@@ -644,49 +644,49 @@
       },
       "order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)",
           "Rust",
           "Python"
         ],
         [
-          "agentlang (clang)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang (gcc)"
+          "zorn (gcc)"
         ],
         [
           "C++ (upstream)",
           "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)"
+          "zorn (gcc)",
+          "zorn (clang)"
         ],
         [
           "C++ (matched)",
           "Rust",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)"
         ],
         [
           "Rust",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)"
         ],
         [
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
+          "zorn (gcc)",
+          "zorn (clang)",
           "C++ (upstream)",
           "C++ (matched)",
           "Rust"
@@ -696,48 +696,48 @@
           "Rust",
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)"
+          "zorn (clang)",
+          "zorn (gcc)"
         ],
         [
           "Rust",
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python"
         ],
         [
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Rust"
         ],
         [
           "C++ (upstream)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Rust",
           "C++ (matched)"
         ],
         [
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Rust",
           "C++ (matched)",
           "C++ (upstream)"
         ],
         [
-          "agentlang (gcc)",
+          "zorn (gcc)",
           "Python",
           "Rust",
           "C++ (matched)",
           "C++ (upstream)",
-          "agentlang (clang)"
+          "zorn (clang)"
         ]
       ],
       "size": 5000,

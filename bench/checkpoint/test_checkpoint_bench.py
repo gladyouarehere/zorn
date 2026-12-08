@@ -4,7 +4,7 @@
     python3 -B -m unittest discover -s bench/checkpoint -p 'test_*.py'
 
 The end-to-end case builds the five schemas at 1 KiB and runs them on a tmpfs and a real
-filesystem; it needs a built compiler (AGENTLANG or compiler/target/{release,debug}/agentlang)
+filesystem; it needs a built compiler (ZORN or compiler/target/{release,debug}/zorn)
 and runtime (`make -C runtime all`) and fails, not skips, without them unless
 CHECKPOINT_BENCH_UNIT_ONLY=1 is set.
 """
@@ -185,7 +185,7 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(r["decode"]["reflect_json_sha256"], r["reflect_json_sha256"])
             self.assertEqual(r["decode"]["reencode_sha256"], r["file_sha256"])
             self.assertTrue(r["decode"]["valid"])
-            # ALSTATE1 framing: 8 magic + 2 + target + 24 + 128 + 8 + payload + 4 CRC.
+            # ZRSTATE1 framing: 8 magic + 2 + target + 24 + 128 + 8 + payload + 4 CRC.
             target = len("x86_64-unknown-linux-gnu")
             self.assertEqual(r["file_bytes"], r["payload_bytes"] + 8 + 2 + target + 24 + 128 + 8 + 4)
             self.assertEqual(r["store_checkpoint_bytes"], r["file_bytes"])

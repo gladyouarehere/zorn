@@ -134,7 +134,7 @@ static int serve_stream(int fd, const char *capture, stream_clock_t *timing)
     } else {
         const pa_sample_spec spec = { PA_SAMPLE_S16LE, 48000, 2 };
         const pa_buffer_attr attr = { 16384, 8192, (uint32_t)-1, (uint32_t)-1, (uint32_t)-1 };
-        audio = pa_simple_new(NULL, "agentlang", PA_STREAM_PLAYBACK, NULL, "effects", &spec,
+        audio = pa_simple_new(NULL, "zorn", PA_STREAM_PLAYBACK, NULL, "effects", &spec,
                               NULL, &attr, &error);
         if (!audio) return 1;
     }
@@ -173,11 +173,11 @@ static int serve(int fd, const char *capture)
 
 static bool socket_address(struct sockaddr_un *addr, socklen_t *len)
 {
-    const char *path = getenv("AGENTLANG_SOUND_SOCKET");
+    const char *path = getenv("ZORN_SOUND_SOCKET");
     const char *dir = getenv("XDG_RUNTIME_DIR");
     int n;
     if (path && *path) n = snprintf(addr->sun_path, sizeof addr->sun_path, "%s", path);
-    else if (dir && *dir) n = snprintf(addr->sun_path, sizeof addr->sun_path, "%s/agentlang-sound.sock", dir);
+    else if (dir && *dir) n = snprintf(addr->sun_path, sizeof addr->sun_path, "%s/zorn-sound.sock", dir);
     else return false;
     if (n <= 0 || (size_t)n >= sizeof addr->sun_path || addr->sun_path[0] != '/') return false;
     char parent[sizeof addr->sun_path];
@@ -210,7 +210,7 @@ int main(int argc, char **argv)
         const char **option = strcmp(argv[i], "--capture") == 0 ? &capture
                             : strcmp(argv[i], "--trace") == 0 ? &trace : NULL;
         if (!option || *option || i + 1 >= argc) {
-            fprintf(stderr, "usage: agentlang-sound [--capture PCM_FILE] [--trace TRACE_FILE]\n");
+            fprintf(stderr, "usage: zorn-sound [--capture PCM_FILE] [--trace TRACE_FILE]\n");
             return 2;
         }
         *option = argv[i + 1];

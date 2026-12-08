@@ -15,7 +15,7 @@
 
 typedef struct unit_state {
     int64_t amount;
-    al_arena_t items;
+    zorn_arena_t items;
 } unit_state_t;
 
 #define UNIT_SCALARS(X) \
@@ -44,7 +44,7 @@ typedef struct unit_result {
     uint32_t choice;
     uint8_t a[UNIT_COUNT], b[UNIT_COUNT];
     unit_option_t some, none;
-    al_handle_t handle;
+    zorn_handle_t handle;
 } unit_result_t;
 
 #endif

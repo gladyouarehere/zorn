@@ -1,7 +1,0 @@
-//! expect: E_EXTERN_RUN_ONCE @ 2:15
-extern "C" fn al_stdin_read(inout buffer: Bytes, start: usize, count: usize) caps [stdin] -> i64;
-
-struct State { alive: bool }
-cell live { state: State; caps: []; }
-fn live.init() -> State { return State { alive: true }; }
-fn live.step(inout _s: State, _dt: f64) -> void {}

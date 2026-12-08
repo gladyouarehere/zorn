@@ -7,8 +7,8 @@
 #   --quick   small run (under 60 s once built) used by `make test`; fails only on errors
 #   --json    print one JSON document instead of the table
 #
-#   AGENTLANG       override the agentlang binary (profile is then reported as unknown)
-#   AGENTLANG_HOST  the host binary (default: runtime/build/agentlang-host)
+#   ZORN       override the zorn binary (profile is then reported as unknown)
+#   ZORN_HOST  the host binary (default: runtime/build/zorn-host)
 #   BENCH_BUILD     private build directory (default: build/bench, gitignored)
 #   CARGO           cargo (default: cargo)
 #
@@ -36,31 +36,31 @@ if [ "$quick" -eq 0 ]; then
 fi
 cli_profile=unknown
 build_cli=0
-if [ -z "${AGENTLANG:-}" ]; then
-    AGENTLANG=$root/compiler/target/$profile/agentlang
+if [ -z "${ZORN:-}" ]; then
+    ZORN=$root/compiler/target/$profile/zorn
     cli_profile=$profile
     [ "$quick" -eq 0 ] && build_cli=1
 fi
-: "${AGENTLANG_HOST:=$root/runtime/build/agentlang-host}"
+: "${ZORN_HOST:=$root/runtime/build/zorn-host}"
 : "${BENCH_BUILD:=$root/build/bench}"
 : "${CARGO:=cargo}"
-case $AGENTLANG in /*) ;; *) AGENTLANG=$(pwd)/$AGENTLANG ;; esac
-case $AGENTLANG_HOST in /*) ;; *) AGENTLANG_HOST=$(pwd)/$AGENTLANG_HOST ;; esac
+case $ZORN in /*) ;; *) ZORN=$(pwd)/$ZORN ;; esac
+case $ZORN_HOST in /*) ;; *) ZORN_HOST=$(pwd)/$ZORN_HOST ;; esac
 case $BENCH_BUILD in /*) ;; *) BENCH_BUILD=$(pwd)/$BENCH_BUILD ;; esac
-export AGENTLANG AGENTLANG_HOST BENCH_BUILD
+export ZORN ZORN_HOST BENCH_BUILD
 
 command -v python3 >/dev/null || { echo "bench: python3 is required" >&2; exit 1; }
-if [ ! -x "$AGENTLANG_HOST" ]; then
-    echo "bench: $AGENTLANG_HOST is not built (run make all)" >&2
+if [ ! -x "$ZORN_HOST" ]; then
+    echo "bench: $ZORN_HOST is not built (run make all)" >&2
     exit 1
 fi
 if [ "$build_cli" -eq 1 ]; then
-    echo "bench: building the agentlang CLI ($profile)" >&2
+    echo "bench: building the zorn CLI ($profile)" >&2
     CARGO_TARGET_DIR=$root/compiler/target "$CARGO" build --offline --locked --quiet --release \
-        --manifest-path "$root/compiler/Cargo.toml" -p al-cli --bin agentlang >&2
+        --manifest-path "$root/compiler/Cargo.toml" -p zorn-cli --bin zorn >&2
 fi
-if [ ! -x "$AGENTLANG" ]; then
-    echo "bench: $AGENTLANG is not built (run make all)" >&2
+if [ ! -x "$ZORN" ]; then
+    echo "bench: $ZORN is not built (run make all)" >&2
     exit 1
 fi
 
@@ -76,13 +76,13 @@ mode_flag=
 echo "bench: building the latency tool ($profile)" >&2
 CARGO_TARGET_DIR=$root/compiler/target "$CARGO" build --offline --locked --quiet $cargo_profile \
     --manifest-path "$here/latency/Cargo.toml" >&2
-latency=$root/compiler/target/$profile/al-bench-latency
+latency=$root/compiler/target/$profile/zorn-bench-latency
 
 started=$(date +%s)
 echo "bench: steady-state, guard and clone" >&2
-python3 -I "$here/steady/steady.py" $mode_flag --agentlang "$AGENTLANG" >"$out/steady.json"
+python3 -I "$here/steady/steady.py" $mode_flag --zorn "$ZORN" >"$out/steady.json"
 echo "bench: patch latency, pause, eval and checkpoint" >&2
-"$latency" $mode_flag --agentlang "$AGENTLANG" --host "$AGENTLANG_HOST" >"$out/latency.json"
+"$latency" $mode_flag --zorn "$ZORN" --host "$ZORN_HOST" >"$out/latency.json"
 elapsed=$(( $(date +%s) - started ))
 
 format=table

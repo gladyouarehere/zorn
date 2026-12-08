@@ -1,6 +1,6 @@
-# Shared cross-language benchmark and verification image for agentlang.
+# Shared cross-language benchmark and verification image for zorn.
 #
-# All comparison languages AND agentlang itself are built and run inside this
+# All comparison languages AND zorn itself are built and run inside this
 # same container so compiler versions, libc, and OS environment match fairly
 # without polluting the host machine with extra language toolchains.
 #
@@ -56,11 +56,11 @@ COPY --from=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772
 ENV AWFY_CHECKOUT=/opt/awfy \
     CARGO_HOME=/cache/cargo \
     RUSTUP_HOME=/usr/local/rustup \
-    HOME=/tmp/al-home \
-    XDG_CACHE_HOME=/tmp/al-cache \
-    GOCACHE=/tmp/al-go-cache \
-    GOPATH=/tmp/al-gopath \
-    ZIG_GLOBAL_CACHE_DIR=/tmp/al-zig-cache \
+    HOME=/tmp/zorn-home \
+    XDG_CACHE_HOME=/tmp/zorn-cache \
+    GOCACHE=/tmp/zorn-go-cache \
+    GOPATH=/tmp/zorn-gopath \
+    ZIG_GLOBAL_CACHE_DIR=/tmp/zorn-zig-cache \
     PYTHONUNBUFFERED=1
 
 # Full adapter verification environment (x86-64).
@@ -68,7 +68,7 @@ FROM archlinux:base-devel@sha256:25f10772416c8021a1a6bbdc2598c76b71645cc405335b5
 
 ARG AWFY_COMMIT=715573ac44d59a449eea593ceb3709fcb6b0cbf1
 
-# Core compilers, agentlang build dependencies, and cross-language runtimes.
+# Core compilers, zorn build dependencies, and cross-language runtimes.
 RUN printf 'Server = https://archive.archlinux.org/repos/2026/12/06/$repo/os/$arch\n' > /etc/pacman.d/mirrorlist && \
     pacman-key --init && \
     pacman -Syu --noconfirm --needed \
@@ -108,11 +108,11 @@ RUN git config --system --add safe.directory /opt/awfy && \
 ENV AWFY_CHECKOUT=/opt/awfy \
     CARGO_HOME=/cache/cargo \
     CARGO_TARGET_DIR=/cache/target \
-    HOME=/tmp/al-home \
-    XDG_CACHE_HOME=/tmp/al-cache \
-    GOCACHE=/tmp/al-go-cache \
-    GOPATH=/tmp/al-gopath \
-    ZIG_GLOBAL_CACHE_DIR=/tmp/al-zig-cache \
+    HOME=/tmp/zorn-home \
+    XDG_CACHE_HOME=/tmp/zorn-cache \
+    GOCACHE=/tmp/zorn-go-cache \
+    GOPATH=/tmp/zorn-gopath \
+    ZIG_GLOBAL_CACHE_DIR=/tmp/zorn-zig-cache \
     PYTHONUNBUFFERED=1
 
 # Netty's last single-jar distribution, pinned and verified for HTTP comparisons.

@@ -8,7 +8,7 @@ python3 bench/live-edit/corpus.py --tier 100k --output /tmp/game-corpus
 
 Use `--seed` to generate different rooms and move both edit tasks. The output directory contains the game source, ordered project manifests, a source-reference index, and `workload.json` with the room numbers, player inputs and requested changes. Give the editing agent that directory and the relevant task. Keep the seed recipes, verifier and verification report in the operator workspace.
 
-Build the CLI and host with `make build-compiler`. Use `--play` to run a terminal session or `--verify` to replay the workloads and apply both oracle edits to a paused native cell. Both modes use the full selected project. `AGENTLANG` and `AGENTLANG_HOST` can select an existing toolchain. Generated files are temporary unless `--output` is set.
+Build the CLI and host with `make build-compiler`. Use `--play` to run a terminal session or `--verify` to replay the workloads and apply both oracle edits to a paused native cell. Both modes use the full selected project. `ZORN` and `ZORN_HOST` can select an existing toolchain. Generated files are temporary unless `--output` is set.
 
 ```sh
 python3 bench/live-edit/corpus.py --tier small --play --output /tmp/game-play

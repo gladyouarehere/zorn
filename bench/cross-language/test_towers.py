@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 
 
 class TowersTests(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG"),
+    @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("ZORN"),
                          "requires the shared benchmark container")
     def test_all_implementations_report_oracles_and_individual_samples(self):
         command = [sys.executable, "-IB", str(HERE / "towers_bench.py"), os.environ["AWFY_CHECKOUT"],
@@ -19,7 +19,7 @@ class TowersTests(unittest.TestCase):
         self.assertEqual((report["disks_moved"], report["expected"]), (13, 8191))
         self.assertGreater(report["go"]["binary_bytes"], 0)
         self.assertEqual(set(report["implementations"]), {
-            "agentlang (arena)", "C++ (heap)", "C++ (arena)", "Rust (heap)", "Rust (arena)",
+            "zorn (arena)", "C++ (heap)", "C++ (arena)", "Rust (heap)", "Rust (arena)",
             "Go", "Java (upstream)", "Node.js (upstream)", "Python (upstream)",
         })
         for language, result in report["implementations"].items():

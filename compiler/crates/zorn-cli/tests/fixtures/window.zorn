@@ -1,0 +1,22 @@
+struct Window {
+    values: [i64; 4],
+}
+
+extern "C" fn zorn_clock_now_ns() caps [clock] -> u64;
+
+cell window {
+    state: Window;
+    caps: [clock];
+}
+
+fn window.init() -> Window {
+    return Window { values: [11, 22, 33, 44] };
+}
+
+fn window.step(inout s: Window, dt: f64) caps [clock] -> void {
+    // Longer than the default 200 ms probation deadline.
+    let start = zorn_clock_now_ns();
+    while zorn_clock_now_ns() - start < 450000000u64 {
+    }
+    s.values[0] += 1;
+}

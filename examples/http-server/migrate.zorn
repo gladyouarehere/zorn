@@ -1,0 +1,36 @@
+patch http_server base #{{ir_hash}} {
+    struct Server {
+        port: i64,
+        listener: Handle<TcpListener>,
+        accept_armed: bool,
+        active: usize,
+        accepted: u64,
+        completed: u64,
+        requests: u64,
+        requests_at_upgrade: u64,
+        peers: [Peer; 2],
+    }
+
+    fn http_server.init() caps [tcp, poll] -> Server {
+        let listener = zorn_tcp_listen(0);
+        let port = zorn_tcp_port(listener);
+        assert port > 0;
+        assert zorn_poll_watch_tcp_listener(listener, 3) == 0;
+        zorn_poll_wait(60000);
+        return Server {
+            port: port,
+            listener: listener,
+            accept_armed: true,
+            active: 0,
+            accepted: 0,
+            completed: 0,
+            requests: 0,
+            requests_at_upgrade: 0,
+            peers: [empty_peer(), empty_peer()],
+        };
+    }
+
+    migrate Server#{{type_hash:Server}} -> Server (old) {
+        return Server { requests_at_upgrade: old.requests, ..old };
+    }
+}

@@ -1,5 +1,5 @@
 {
-  "schema": "agentlang.live-edit/v1",
+  "schema": "zorn.live-edit/v1",
   "clock": {
     "source": "CLOCK_MONOTONIC",
     "domain": "synthetic-boot"
@@ -23,7 +23,7 @@
       "id": "structured-warm",
       "mode": "structured",
       "index": "warm",
-      "implementation": "agentlang",
+      "implementation": "zorn",
       "revision": "9d3f64d6e53ca8817c0948a2f289a1a9e892044b",
       "workload_sha256": "3fd744937a0f5ceb1d5df8279b133172dc8e134871a9afaf48a3e46ae78ae10c",
       "settings": {
@@ -40,7 +40,7 @@
       "id": "agent-cold",
       "mode": "agent",
       "index": "cold",
-      "implementation": "agentlang",
+      "implementation": "zorn",
       "revision": "9d3f64d6e53ca8817c0948a2f289a1a9e892044b",
       "workload_sha256": "3fd744937a0f5ceb1d5df8279b133172dc8e134871a9afaf48a3e46ae78ae10c",
       "settings": {
@@ -59,14 +59,14 @@
       ]
     },
     {
-      "id": "game-al",
+      "id": "game-zorn",
       "mode": "throughput",
       "index": "none",
-      "implementation": "agentlang",
+      "implementation": "zorn",
       "revision": "9d3f64d6e53ca8817c0948a2f289a1a9e892044b",
       "workload_sha256": "84dbd9ff35bf8efdbb5883028d17273d405c83d1b643904e5ed1887395d70231",
       "settings": {
-        "build": "fixture-al@1 -O2",
+        "build": "fixture-zorn@1 -O2",
         "tick_hz": 60
       },
       "permissions": [
@@ -183,8 +183,8 @@
       "scheduled_ns": 250000000
     },
     {
-      "id": "ticks-al",
-      "row": "game-al",
+      "id": "ticks-zorn",
+      "row": "game-zorn",
       "seed": 71,
       "timeout_ns": 1000000000,
       "pair": "matched-ticks-71",

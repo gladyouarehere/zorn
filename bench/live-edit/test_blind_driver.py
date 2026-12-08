@@ -29,7 +29,7 @@ from grid_cases.grader import SCANS, TONE, half_volume  # noqa: E402
 
 DEV_SEEDS = (1, 2, 3, 4, 5, 6, 7, 8)
 HELD_OUT = random.SystemRandom().randrange(1000, 2**31)
-HOST = gb.ROOT / "runtime/build/agentlang-host"
+HOST = gb.ROOT / "runtime/build/zorn-host"
 
 
 def strings(value):
@@ -71,7 +71,7 @@ class SceneTests(unittest.TestCase):
                 text = json.dumps(request)
                 for value in strings(request):
                     self.assertNotIn(value, names, f"seed {seed} {case} leaks {value}")
-                for forbidden in (".al", "fn ", "patch", "state.", "examples/"):
+                for forbidden in (".zorn", "fn ", "patch", "state.", "examples/"):
                     self.assertNotIn(forbidden, text, f"seed {seed} {case}")
                 self.assertFalse(set(strings(request)) & set(scenes.CASES), f"seed {seed} {case}")
                 scope = gold["cases"][case]["scope"]
@@ -243,12 +243,12 @@ class ClientTests(unittest.TestCase):
     """The real client, CLI and host; the frame entries come from the scene model."""
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="al-blind-test-", dir="/tmp"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="zorn-blind-test-", dir="/tmp"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         (self.tmp / "rt").mkdir(mode=0o700)
-        self.env = dict(os.environ, AGENTLANG_RUNTIME_DIR=str(self.tmp / "rt"), AGENTLANG_HOST=str(HOST))
-        self.env.pop("AGENTLANG_WINDOW_SOCKET", None)
-        self.env.pop("AGENTLANG_SOUND_SOCKET", None)
+        self.env = dict(os.environ, ZORN_RUNTIME_DIR=str(self.tmp / "rt"), ZORN_HOST=str(HOST))
+        self.env.pop("ZORN_WINDOW_SOCKET", None)
+        self.env.pop("ZORN_SOUND_SOCKET", None)
         self.sandbox = driver.sandbox
         driver.sandbox = lambda: [sys.executable, "-IB", str(driver.CLIENT)]
         self.addCleanup(setattr, driver, "sandbox", self.sandbox)
@@ -258,7 +258,7 @@ class ClientTests(unittest.TestCase):
         return json.loads(result.stdout)
 
     def start(self, variant, name):
-        file = self.tmp / f"{name}.al"
+        file = self.tmp / f"{name}.zorn"
         file.write_text(variant.source)
         started = self.cli("run", file, "--detach", "--paused", "--grant", "window,sound")
         self.assertTrue(started["ok"], started)
@@ -271,7 +271,7 @@ class ClientTests(unittest.TestCase):
         gold = scenes.gold(variant)["cases"][case]
         request = scenes.requests(variant, {"generation": 1, "ir_hash": ir_hash})[case]
         if gold.get("prepatch"):
-            patch = self.tmp / f"{case}-{row}-pre.al"
+            patch = self.tmp / f"{case}-{row}-pre.zorn"
             patch.write_text(scenes.prepatch(variant, ir_hash))
             self.assertTrue(self.cli("patch", socket, patch, "--probation-ticks", "0")["ok"])
         index_dir = None

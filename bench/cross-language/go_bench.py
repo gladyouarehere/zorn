@@ -9,7 +9,7 @@ import time
 HERE = Path(__file__).resolve().parent
 SOURCES = ("runner.go", "kernels.go", "nbody.go", "storage.go", "towers.go", "list.go", "word_count.go", "http.go", "bounce.go")
 FLAGS = ["-trimpath", "-buildvcs=false"]
-RSS_MARKER = "__AL_PEAK_RSS_KIB__="
+RSS_MARKER = "__ZORN_PEAK_RSS_KIB__="
 
 
 def build(out):

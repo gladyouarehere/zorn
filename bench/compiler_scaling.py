@@ -25,7 +25,7 @@ def put(path, lines):
 
 
 def project_shape(target):
-    """Return module counts and extra executable lines for exactly target physical AL lines."""
+    """Return module counts and extra executable lines for exactly target physical Zorn lines."""
     module_count = {500: 4, 2500: 8, 10000: 16, 50000: 32}[target]
     # Each function contributes eleven declaration lines and one call in its module runner.
     # Account for the root and module runners with a trial rendering, then fill the remainder
@@ -33,7 +33,7 @@ def project_shape(target):
     count = max(module_count, target // 12)
     while True:
         counts = [count // module_count + (i < count % module_count) for i in range(module_count)]
-        lines = sum(len(v) for v in al_sources(counts, 0).values())
+        lines = sum(len(v) for v in zorn_sources(counts, 0).values())
         if lines <= target:
             return counts, target - lines
         count -= 1
@@ -41,7 +41,7 @@ def project_shape(target):
             raise ValueError("size is too small for the module graph")
 
 
-def function_al(i, extra=0, edited=False):
+def function_zorn(i, extra=0, edited=False):
     add, factor, mask, yes, no = parameters(i)
     if edited:
         add += 1
@@ -56,7 +56,7 @@ def parameters(index):
     return 1 + index % 7, 3 + 2 * (index % 5), 1 << (index % 3), 2 + index % 5, 1 + index % 7
 
 
-def al_sources(counts, extra, edited=False):
+def zorn_sources(counts, extra, edited=False):
     root = [*(f"import m{i};" for i in range(len(counts))), "import small;", "import signed;",
             "enum Mode { Idle, Ready(u64), Failed(u64) }",
             "enum Status { Cold, Active(u64), Rejected(u64) }",
@@ -78,50 +78,50 @@ def al_sources(counts, extra, edited=False):
     root += ["    s.value = v;", "    s.mode = Mode::Ready(v);",
              "    s.metrics.events = wrapping_add(s.metrics.events, 1u64);",
              "    s.metrics.status = Status::Active(v);", "}"]
-    result = {"root.al": root, "box.al": ["pub struct Box { value: Element }",
+    result = {"root.zorn": root, "box.zorn": ["pub struct Box { value: Element }",
                                            "pub fn get(in b: Box) -> Element { return b.value; }"]}
     for module, count in enumerate(counts):
         lines = [f"import m{module - 1};"] if module else []
         for i in range(count):
-            lines += function_al(i, extra if (module, i) == (0, 0) else 0,
+            lines += function_zorn(i, extra if (module, i) == (0, 0) else 0,
                                  edited and (module, i) == (0, 0))
         lines += ["pub fn run(x: u64) -> u64 {", "    let mut v = x;"]
         if module:
             lines.append(f"    v = m{module - 1}::work_0(v);")
         lines += [f"    v = work_{i}(v);" for i in range(count)]
         lines += ["    return v;", "}"]
-        result[f"m{module}.al"] = lines
+        result[f"m{module}.zorn"] = lines
     return result
 
 
-def write_al(directory, counts, extra, edited=False):
+def write_zorn(directory, counts, extra, edited=False):
     directory.mkdir(parents=True)
-    sources = al_sources(counts, extra, edited)
+    sources = zorn_sources(counts, extra, edited)
     for name, lines in sources.items():
         put(directory / name, lines)
     manifests = []
-    units = [{"name": None, "members": [str(directory / "root.al")], "libraries": [], "element_type": None}]
+    units = [{"name": None, "members": [str(directory / "root.zorn")], "libraries": [], "element_type": None}]
     for i in range(len(counts)):
         name = f"m{i}"
-        manifest = {"format": "agentlang.project/v2", "name": name, "sources": [f"{name}.al"]}
+        manifest = {"format": "zorn.project/v2", "name": name, "sources": [f"{name}.zorn"]}
         if i:
-            manifest["libraries"] = [f"m{i - 1}.alproj"]
-        (directory / f"{name}.alproj").write_text(json.dumps(manifest), encoding="utf-8")
-        manifests.append(f"{name}.alproj")
-        units.append({"name": name, "members": [str(directory / f"{name}.al")],
+            manifest["libraries"] = [f"m{i - 1}.zornproj"]
+        (directory / f"{name}.zornproj").write_text(json.dumps(manifest), encoding="utf-8")
+        manifests.append(f"{name}.zornproj")
+        units.append({"name": name, "members": [str(directory / f"{name}.zorn")],
                       "libraries": [i] if i else [], "element_type": None})
     for name, element in (("small", "u64"), ("signed", "i64")):
-        manifest = {"format": "agentlang.project/v2", "name": name, "element_type": element,
-                    "sources": ["box.al"]}
-        (directory / f"{name}.alproj").write_text(json.dumps(manifest), encoding="utf-8")
-        manifests.append(f"{name}.alproj")
-        units.append({"name": name, "members": [str(directory / "box.al")],
+        manifest = {"format": "zorn.project/v2", "name": name, "element_type": element,
+                    "sources": ["box.zorn"]}
+        (directory / f"{name}.zornproj").write_text(json.dumps(manifest), encoding="utf-8")
+        manifests.append(f"{name}.zornproj")
+        units.append({"name": name, "members": [str(directory / "box.zorn")],
                       "libraries": [], "element_type": element})
     units[0]["libraries"] = list(range(1, len(units)))
-    project = directory / "project.alproj"
-    project.write_text(json.dumps({"format": "agentlang.project/v2", "sources": ["root.al"],
+    project = directory / "project.zornproj"
+    project.write_text(json.dumps({"format": "zorn.project/v2", "sources": ["root.zorn"],
                                    "libraries": manifests}), encoding="utf-8")
-    patch_function = function_al(0, extra, edited=True)
+    patch_function = function_zorn(0, extra, edited=True)
     patch_function[0] = patch_function[0].replace("work_0(", "m0::work_0(")
     patch = "patch workload base ##BASE# {\n" + "\n".join(patch_function) + "\n}\n"
     config = directory / "scaling.json"
@@ -260,42 +260,42 @@ def cli_json(cli, *args, env=None):
     output = run_checked([cli, "--json", *args], env=env)
     result = json.loads(output)
     if not result.get("ok"):
-        raise ValueError(f"agentlang failed: {result}")
+        raise ValueError(f"zorn failed: {result}")
     return result["result"]
 
 
 def ensure_helper():
     run_checked(["cargo", "build", "--release", "--locked", "--offline", "--manifest-path",
-                 ROOT / "bench/latency/Cargo.toml", "--bin", "al-bench-scaling"])
+                 ROOT / "bench/latency/Cargo.toml", "--bin", "zorn-bench-scaling"])
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "compiler/target"))
-    return (target / "release/al-bench-scaling").resolve()
+    return (target / "release/zorn-bench-scaling").resolve()
 
 
 def build_host(scratch):
     build = scratch / "runtime"
     run_checked(["make", "-C", ROOT / "runtime", f"BUILD={build}", "all"])
-    return build / "agentlang-host"
+    return build / "zorn-host"
 
 
 def validate_agent(cli, host, bundle, expected, scratch):
     runtime = scratch / "rt"
     runtime.mkdir(exist_ok=True, mode=0o700)
-    env = dict(os.environ, AGENTLANG_HOST=str(host), AGENTLANG_RUNTIME_DIR=str(runtime))
+    env = dict(os.environ, ZORN_HOST=str(host), ZORN_RUNTIME_DIR=str(runtime))
     result = cli_json(cli, "run", bundle, "--detach", "--paused", "--step-deadline-ms", "60000", env=env)
     target = result["id"]
     try:
         tick = cli_json(cli, "tick", target, "1", env=env)
         if tick["ticks_run"] != 1:
-            raise ValueError(f"agentlang did not finish one step: {tick}")
+            raise ValueError(f"zorn did not finish one step: {tick}")
         state = cli_json(cli, "state", target, "--path", "value", env=env)
         if state["value"] != expected:
-            raise ValueError(f"agentlang result {state['value']} != {expected}")
+            raise ValueError(f"zorn result {state['value']} != {expected}")
         mode = cli_json(cli, "state", target, "--path", "mode", env=env)
         if mode["value"] != {"Ready": expected}:
-            raise ValueError(f"agentlang payload enum mismatch: {mode}")
+            raise ValueError(f"zorn payload enum mismatch: {mode}")
         metrics = cli_json(cli, "state", target, "--path", "metrics", env=env)
         if metrics["value"] != {"events": 1, "status": {"Active": expected}}:
-            raise ValueError(f"agentlang nested state mismatch: {metrics}")
+            raise ValueError(f"zorn nested state mismatch: {metrics}")
     finally:
         cli_json(cli, "stop", target, env=env)
 
@@ -354,8 +354,8 @@ def cpu_model(cpu):
 def run_size(target, args, cli, helper, host, scratch):
     counts, extra = project_shape(target)
     area = scratch / f"s{target}"
-    base = write_al(area / "base", counts, extra)
-    edited = write_al(area / "edited", counts, extra, edited=True)
+    base = write_zorn(area / "base", counts, extra)
+    edited = write_zorn(area / "edited", counts, extra, edited=True)
     assert base["loc"] == edited["loc"] == target
     references(area / "references", counts, extra)
     base_check = cli_json(cli, "check", base["project"])
@@ -395,19 +395,19 @@ def run_size(target, args, cli, helper, host, scratch):
                       "child_peak_rss_kib": record["child_peak_rss_kib"]}
             if collect:
                 samples.setdefault(record["stage"], []).append(sample)
-                if record["stage"] in ("al-ir-lower", "al-ir-finalize"):
+                if record["stage"] in ("zorn-ir-lower", "zorn-ir-finalize"):
                     ir_parts[record["stage"]] = sample
         if collect:
             if len(ir_parts) != 2:
                 raise ValueError("missing IR stage")
-            samples.setdefault("al-ir", []).append({
+            samples.setdefault("zorn-ir", []).append({
                 "elapsed_ns": sum(s["elapsed_ns"] for s in ir_parts.values()),
                 "peak_rss_kib": max(s["peak_rss_kib"] for s in ir_parts.values())})
-        order = ["agentlang", *LANGUAGES]
+        order = ["zorn", *LANGUAGES]
         pivot = iteration % len(order)
         for language in order[pivot:] + order[:pivot]:
-            if language == "agentlang":
-                bundle = area / f"build-{iteration}.albundle"
+            if language == "zorn":
+                bundle = area / f"build-{iteration}.zornbundle"
                 sample, output = timed([cli, "--json", "build", base["project"], "-o", bundle])
                 result = json.loads(output)
                 if not result.get("ok") or result["result"]["ir_hash"] != base_hash:
@@ -433,7 +433,7 @@ def run_size(target, args, cli, helper, host, scratch):
             "expected_state_value": expected, "source_lines_by_language": loc_by_language,
             "generated_c_bytes": stage_meta["generated_c_bytes"], "stages": results,
             "patch_to_full_build_median": results["patch-check-codegen-compile"]["median_ms"] /
-                results["full-build-agentlang"]["median_ms"]}
+                results["full-build-zorn"]["median_ms"]}
 
 
 def main(argv=None):
@@ -446,26 +446,26 @@ def main(argv=None):
     if args.rounds < 1 or args.warmup < 0 or len(set(args.sizes)) != len(args.sizes):
         parser.error("rounds must be positive, warmup nonnegative, and sizes distinct")
     os.sched_setaffinity(0, {args.cpu})
-    cli = Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")).resolve()
+    cli = Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")).resolve()
     if not cli.is_file():
-        raise FileNotFoundError(f"agentlang binary missing: {cli}")
+        raise FileNotFoundError(f"zorn binary missing: {cli}")
     helper = ensure_helper()
     versions = {}
     for tool, flag in (("gcc", "--version"), ("clang", "--version"), ("rustc", "--version"),
                        ("go", "version"), ("javac", "-version")):
         versions[tool] = run_checked([tool, flag]).splitlines()[0]
-    with tempfile.TemporaryDirectory(prefix="al-scale-", dir="/tmp") as temp:
+    with tempfile.TemporaryDirectory(prefix="zorn-scale-", dir="/tmp") as temp:
         scratch = Path(temp)
         host = build_host(scratch)
         host_sha256 = hashlib.sha256(host.read_bytes()).hexdigest()
         cases = [run_size(size, args, cli, helper, host, scratch) for size in args.sizes]
     uname = os.uname()
-    report = {"schema": "agentlang.compiler-scaling/v1", "cpu": args.cpu, "cpu_model": cpu_model(args.cpu),
+    report = {"schema": "zorn.compiler-scaling/v1", "cpu": args.cpu, "cpu_model": cpu_model(args.cpu),
               "kernel": uname.release, "machine": uname.machine,
               "git_revision": run_checked(["git", "-C", ROOT, "rev-parse", "HEAD"]).strip(),
               "rounds": args.rounds,
               "warmup": args.warmup, "versions": versions,
-              "agentlang_sha256": hashlib.sha256(cli.read_bytes()).hexdigest(),
+              "zorn_sha256": hashlib.sha256(cli.read_bytes()).hexdigest(),
               "host_sha256": host_sha256, "helper_sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
               "benchmark_source_sha256": {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
                   for path in (ROOT / "bench/check_scaling.py", ROOT / "bench/compiler_scaling.py",

@@ -1,14 +1,14 @@
 /* Hand-written cells following the generated-code contract (DESIGN.md §6, §7.1):
- * only agentlang_rt.h, mangled names, checked helpers for every integer operation,
+ * only zorn_rt.h, mangled names, checked helpers for every integer operation,
  * a stack check and safepoint at every function entry, safepoints at loop
- * back-edges, trap-site and type tables, and al_cell_describe as the only export.
+ * back-edges, trap-site and type tables, and zorn_cell_describe as the only export.
  *
  * Each fixture defines FIXTURE_COUNTER or FIXTURE_FLOCK plus its parameters and
  * includes this file once. test_host.c includes it for the hashes only. */
 #ifndef CELL_FIXTURE_H
 #define CELL_FIXTURE_H
 
-#include "agentlang_rt.h"
+#include "zorn_rt.h"
 
 #define H64(x) x x x x x x x x
 
@@ -68,7 +68,7 @@
 #define HASH_F64 H64("1b1b1b1b")
 #define HASH_U32 H64("1c1c1c1c")
 
-#define AL_ENTER(ctx, site) do { al_stack_check((ctx), (site)); al_safepoint((ctx), (site)); } while (0)
+#define ZORN_ENTER(ctx, site) do { zorn_stack_check((ctx), (site)); zorn_safepoint((ctx), (site)); } while (0)
 
 #endif
 
@@ -96,10 +96,10 @@
 #define COUNTER_BASE NULL
 #endif
 #ifndef COUNTER_ABI
-#define COUNTER_ABI AL_RT_ABI_VERSION
+#define COUNTER_ABI ZORN_RT_ABI_VERSION
 #endif
 #ifndef COUNTER_DESC_SIZE
-#define COUNTER_DESC_SIZE ((uint32_t)sizeof(al_cell_descriptor_t))
+#define COUNTER_DESC_SIZE ((uint32_t)sizeof(zorn_cell_descriptor_t))
 #endif
 #ifndef COUNTER_MULT
 #define COUNTER_MULT 1
@@ -141,7 +141,7 @@
 #endif
 /* COUNTER_EXTRA_TYPE: an initializer for one more type table entry, T_EXTRA. */
 
-typedef struct al_t_CounterState {
+typedef struct zorn_t_CounterState {
     int64_t f_count;
     int64_t f_step_size;
     double f_last_dt;
@@ -149,13 +149,13 @@ typedef struct al_t_CounterState {
 #if COUNTER_WIDE
     int64_t f_extra;
 #endif
-} al_t_CounterState;
+} zorn_t_CounterState;
 
-_Static_assert(sizeof(al_t_CounterState) == 32 + 8 * COUNTER_WIDE, "IDL sizeof mismatch: CounterState");
-_Static_assert(_Alignof(al_t_CounterState) == 8, "IDL alignof mismatch: CounterState");
-_Static_assert(offsetof(al_t_CounterState, f_step_size) == 8, "IDL offsetof mismatch: CounterState.step_size");
-_Static_assert(offsetof(al_t_CounterState, f_last_dt) == 16, "IDL offsetof mismatch: CounterState.last_dt");
-_Static_assert(offsetof(al_t_CounterState, f_ticks) == 24, "IDL offsetof mismatch: CounterState.ticks");
+_Static_assert(sizeof(zorn_t_CounterState) == 32 + 8 * COUNTER_WIDE, "IDL sizeof mismatch: CounterState");
+_Static_assert(_Alignof(zorn_t_CounterState) == 8, "IDL alignof mismatch: CounterState");
+_Static_assert(offsetof(zorn_t_CounterState, f_step_size) == 8, "IDL offsetof mismatch: CounterState.step_size");
+_Static_assert(offsetof(zorn_t_CounterState, f_last_dt) == 16, "IDL offsetof mismatch: CounterState.last_dt");
+_Static_assert(offsetof(zorn_t_CounterState, f_ticks) == 24, "IDL offsetof mismatch: CounterState.ticks");
 
 enum {
     T_I64, T_F64, T_STATE,
@@ -164,19 +164,19 @@ enum {
 #endif
     T_COUNT
 };
-static const al_field_desc_t counter_fields[] = {
-    {"count", T_I64, offsetof(al_t_CounterState, f_count)},
-    {"step_size", T_I64, offsetof(al_t_CounterState, f_step_size)},
-    {"last_dt", T_F64, offsetof(al_t_CounterState, f_last_dt)},
-    {"ticks", T_I64, offsetof(al_t_CounterState, f_ticks)},
+static const zorn_field_desc_t counter_fields[] = {
+    {"count", T_I64, offsetof(zorn_t_CounterState, f_count)},
+    {"step_size", T_I64, offsetof(zorn_t_CounterState, f_step_size)},
+    {"last_dt", T_F64, offsetof(zorn_t_CounterState, f_last_dt)},
+    {"ticks", T_I64, offsetof(zorn_t_CounterState, f_ticks)},
 #if COUNTER_WIDE
-    {"extra", T_I64, offsetof(al_t_CounterState, f_extra)},
+    {"extra", T_I64, offsetof(zorn_t_CounterState, f_extra)},
 #endif
 };
-static const al_type_desc_t counter_types[T_COUNT] = {
-    [T_I64] = {AL_K_I64, 8, 8, 1, "i64", HASH_I64, 0, 0, 0, NULL, NULL},
-    [T_F64] = {AL_K_F64, 8, 8, 1, "f64", HASH_F64, 0, 0, 0, NULL, NULL},
-    [T_STATE] = {AL_K_STRUCT, sizeof(al_t_CounterState), 8, 1, "CounterState", COUNTER_STATE_HASH,
+static const zorn_type_desc_t counter_types[T_COUNT] = {
+    [T_I64] = {ZORN_K_I64, 8, 8, 1, "i64", HASH_I64, 0, 0, 0, NULL, NULL},
+    [T_F64] = {ZORN_K_F64, 8, 8, 1, "f64", HASH_F64, 0, 0, 0, NULL, NULL},
+    [T_STATE] = {ZORN_K_STRUCT, sizeof(zorn_t_CounterState), 8, 1, "CounterState", COUNTER_STATE_HASH,
                  0, 4 + COUNTER_WIDE, 0, counter_fields, NULL},
 #ifdef COUNTER_EXTRA_TYPE
     [T_EXTRA] = COUNTER_EXTRA_TYPE,
@@ -187,7 +187,7 @@ enum {
     S_INIT, S_INIT_ASSERT, S_STEP, S_STEP_MUL, S_STEP_ADD, S_STEP_TICKS, S_STEP_ASSERT,
     S_INV, S_INV_SUB, S_INV_DIV, S_MIG, S_MIG_ADD, S_MIG_ASSERT, S_DESTROY, S_SITES
 };
-static const al_trap_site_t counter_sites[S_SITES] = {
+static const zorn_trap_site_t counter_sites[S_SITES] = {
     [S_INIT] = {"counter.init", 6, 1, "fn counter.init"},
     [S_INIT_ASSERT] = {"counter.init", 7, 5, "assert false"},
     [S_STEP] = {"counter.step", 10, 1, "fn counter.step"},
@@ -227,15 +227,15 @@ static const char *const counter_invariants[] = {"state.step_size > 0"};
 #endif
 
 #if COUNTER_IMPORT == IMPORT_LOG
-static const al_import_t counter_imports[] = {{"al_log_str", "fn al_log_str(in str) caps [log] -> void", "log"}};
-static void al_fn_log(al_ctx_t *ctx, const char *text, size_t len)
+static const zorn_import_t counter_imports[] = {{"zorn_log_str", "fn zorn_log_str(in str) caps [log] -> void", "log"}};
+static void zorn_fn_log(zorn_ctx_t *ctx, const char *text, size_t len)
 {
-    ((void (*)(al_ctx_t *, al_str_t))ctx->imports[0])(ctx, (al_str_t){text, len});
+    ((void (*)(zorn_ctx_t *, zorn_str_t))ctx->imports[0])(ctx, (zorn_str_t){text, len});
 }
 #elif COUNTER_IMPORT == IMPORT_CLOCK
-static const al_import_t counter_imports[] = {{"al_clock_now_ns", "fn al_clock_now_ns() caps [clock] -> u64", "clock"}};
+static const zorn_import_t counter_imports[] = {{"zorn_clock_now_ns", "fn zorn_clock_now_ns() caps [clock] -> u64", "clock"}};
 #elif COUNTER_IMPORT == IMPORT_SIN
-static const al_import_t counter_imports[] = {{"al_sin_f64", "fn al_sin_f64(f64) -> f64", NULL}};
+static const zorn_import_t counter_imports[] = {{"zorn_sin_f64", "fn zorn_sin_f64(f64) -> f64", NULL}};
 #endif
 
 #if defined(COUNTER_CAP_NAME)
@@ -245,36 +245,36 @@ static const char *const counter_caps[] = {COUNTER_CAP_NAME};
 #if COUNTER_STEP == STEP_NULL
 /* A code-generator bug: let the CPU fault instead of the sanitizers reporting it. */
 static __attribute__((noinline, no_sanitize("address", "undefined"))) int64_t
-al_fn_read(const volatile int64_t *p)
+zorn_fn_read(const volatile int64_t *p)
 {
     return *p;
 }
 #endif
 
-static void al_ce_7_counter_init(al_ctx_t *ctx, void *out)
+static void zorn_ce_7_counter_init(zorn_ctx_t *ctx, void *out)
 {
-    AL_ENTER(ctx, S_INIT);
-    al_t_CounterState v_s = {0};
+    ZORN_ENTER(ctx, S_INIT);
+    zorn_t_CounterState v_s = {0};
     v_s.f_step_size = 1;
 #if COUNTER_INIT == 1
-    al_trap(ctx, AL_TRAP_ASSERT, S_INIT_ASSERT);
+    zorn_trap(ctx, ZORN_TRAP_ASSERT, S_INIT_ASSERT);
 #elif COUNTER_INIT == 2
     v_s.f_step_size = 0;
 #elif COUNTER_INIT == 3
     v_s.f_count = 2;
 #endif
-    *(al_t_CounterState *)out = v_s;
+    *(zorn_t_CounterState *)out = v_s;
 }
 
-static void al_ce_7_counter_step(al_ctx_t *ctx, void *state, double v_dt)
+static void zorn_ce_7_counter_step(zorn_ctx_t *ctx, void *state, double v_dt)
 {
-    AL_ENTER(ctx, S_STEP);
-    al_t_CounterState *v_s = state;
+    ZORN_ENTER(ctx, S_STEP);
+    zorn_t_CounterState *v_s = state;
 #if COUNTER_STEP == STEP_LOG_TRAP
-    al_fn_log(ctx, "probation-log", 13);
+    zorn_fn_log(ctx, "probation-log", 13);
 #elif COUNTER_STEP == STEP_LOG_SPIN
-    al_fn_log(ctx, "spin-log", 8);
-    for (;;) al_safepoint(ctx, S_STEP);
+    zorn_fn_log(ctx, "spin-log", 8);
+    for (;;) zorn_safepoint(ctx, S_STEP);
 #elif COUNTER_STEP == STEP_LOG_BURST || COUNTER_STEP == STEP_LOG_BURST_TRAP
     /* 15 records of 5 + 4096 bytes fit in 64 KiB; the 16th is the first loss,
      * and the short tail is lost after it although it would fit. */
@@ -282,39 +282,39 @@ static void al_ce_7_counter_step(al_ctx_t *ctx, void *state, double v_dt)
     __builtin_memset(line, 'z', sizeof line);
     __builtin_memcpy(line, "burst-", 6);
     for (int i = 0; i < 20; ++i) {
-        al_safepoint(ctx, S_STEP);
+        zorn_safepoint(ctx, S_STEP);
         line[6] = (char)('0' + i / 10);
         line[7] = (char)('0' + i % 10);
-        al_fn_log(ctx, line, sizeof line);
+        zorn_fn_log(ctx, line, sizeof line);
     }
-    al_fn_log(ctx, "burst-tail", 10);
+    zorn_fn_log(ctx, "burst-tail", 10);
 #endif
-    int64_t t1_ = al_mul_i64(ctx, v_s->f_step_size, COUNTER_MULT, S_STEP_MUL);
-    int64_t t2_ = al_add_i64(ctx, v_s->f_count, t1_, S_STEP_ADD);
+    int64_t t1_ = zorn_mul_i64(ctx, v_s->f_step_size, COUNTER_MULT, S_STEP_MUL);
+    int64_t t2_ = zorn_add_i64(ctx, v_s->f_count, t1_, S_STEP_ADD);
     v_s->f_count = t2_;
 #if COUNTER_STEP == STEP_BARRIER
-    al_fn_log(ctx, "barrier-step", sizeof("barrier-step") - 1);
+    zorn_fn_log(ctx, "barrier-step", sizeof("barrier-step") - 1);
     if (!v_s->f_ticks) step_barrier(ctx, S_STEP_ASSERT);
 #endif
-    v_s->f_ticks = al_add_i64(ctx, v_s->f_ticks, 1, S_STEP_TICKS);
+    v_s->f_ticks = zorn_add_i64(ctx, v_s->f_ticks, 1, S_STEP_TICKS);
     v_s->f_last_dt = v_dt;
 #if COUNTER_STEP == STEP_LOG_TRAP || COUNTER_STEP == STEP_LOG_BURST_TRAP
-    al_trap(ctx, AL_TRAP_ASSERT, S_STEP_ASSERT);
+    zorn_trap(ctx, ZORN_TRAP_ASSERT, S_STEP_ASSERT);
 #elif COUNTER_STEP == STEP_NULL
     volatile uintptr_t t3_ = 0;
-    v_s->f_count = al_fn_read((const volatile int64_t *)t3_);
+    v_s->f_count = zorn_fn_read((const volatile int64_t *)t3_);
 #elif COUNTER_STEP == STEP_SPIN
     for (;;) {} /* no safepoint: only the forced backstop can stop this */
 #endif
 }
 
-static int32_t al_ce_7_counter_invariants(al_ctx_t *ctx, const void *state)
+static int32_t zorn_ce_7_counter_invariants(zorn_ctx_t *ctx, const void *state)
 {
-    AL_ENTER(ctx, S_INV);
-    const al_t_CounterState *v_state = state;
+    ZORN_ENTER(ctx, S_INV);
+    const zorn_t_CounterState *v_state = state;
 #if COUNTER_INV == 1
-    int64_t t1_ = al_sub_i64(ctx, v_state->f_step_size, 1, S_INV_SUB);
-    int64_t t2_ = al_div_i64(ctx, 100, t1_, S_INV_DIV);
+    int64_t t1_ = zorn_sub_i64(ctx, v_state->f_step_size, 1, S_INV_SUB);
+    int64_t t2_ = zorn_div_i64(ctx, 100, t1_, S_INV_DIV);
     if (!(t2_ > 0)) return 0;
 #else
     if (!(v_state->f_step_size > 0)) return 0;
@@ -323,39 +323,39 @@ static int32_t al_ce_7_counter_invariants(al_ctx_t *ctx, const void *state)
 }
 
 #if COUNTER_MIGRATE
-static void al_mg_counter(al_ctx_t *ctx, const void *old_state, void *new_state)
+static void zorn_mg_counter(zorn_ctx_t *ctx, const void *old_state, void *new_state)
 {
-    AL_ENTER(ctx, S_MIG);
-    const al_t_CounterState *v_old = old_state;
-    al_t_CounterState *v_new = new_state;
+    ZORN_ENTER(ctx, S_MIG);
+    const zorn_t_CounterState *v_old = old_state;
+    zorn_t_CounterState *v_new = new_state;
 #if COUNTER_MIGRATE == 2
-    al_trap(ctx, AL_TRAP_ASSERT, S_MIG_ASSERT);
+    zorn_trap(ctx, ZORN_TRAP_ASSERT, S_MIG_ASSERT);
 #endif
     *v_new = *v_old;
 #if COUNTER_MIGRATE == 3
-    v_new->f_count = al_add_i64(ctx, v_old->f_count, 1, S_MIG_ADD);
+    v_new->f_count = zorn_add_i64(ctx, v_old->f_count, 1, S_MIG_ADD);
 #elif COUNTER_MIGRATE == 4
-    v_new->f_count = al_mul_i64(ctx, v_old->f_count, 2, S_MIG_ADD);
+    v_new->f_count = zorn_mul_i64(ctx, v_old->f_count, 2, S_MIG_ADD);
 #else
-    v_new->f_count = al_add_i64(ctx, v_old->f_count, 100, S_MIG_ADD);
+    v_new->f_count = zorn_add_i64(ctx, v_old->f_count, 100, S_MIG_ADD);
 #endif
 }
 #endif
 
 #if COUNTER_DESTROY
-static void al_ce_7_counter_destroy(al_ctx_t *ctx, void *state)
+static void zorn_ce_7_counter_destroy(zorn_ctx_t *ctx, void *state)
 {
-    AL_ENTER(ctx, S_DESTROY);
+    ZORN_ENTER(ctx, S_DESTROY);
 #if COUNTER_STEP == STEP_BARRIER
-    ((al_t_CounterState *)state)->f_count = -1;
+    ((zorn_t_CounterState *)state)->f_count = -1;
 #else
     (void)state;
 #endif
-    al_fn_log(ctx, "destroy", 7);
+    zorn_fn_log(ctx, "destroy", 7);
 }
 #endif
 
-static const al_cell_descriptor_t counter_descriptor = {
+static const zorn_cell_descriptor_t counter_descriptor = {
     .abi_version = COUNTER_ABI,
     .descriptor_size = COUNTER_DESC_SIZE,
     .cell_name = COUNTER_NAME,
@@ -364,7 +364,7 @@ static const al_cell_descriptor_t counter_descriptor = {
     .state_type_hash = COUNTER_STATE_HASH,
     .manifest_json = counter_manifest,
     .ir_json = counter_ir,
-    .source_al = counter_source,
+    .source_zorn = counter_source,
     .types = counter_types,
     .type_count = T_COUNT,
     .state_type = T_STATE,
@@ -380,19 +380,19 @@ static const al_cell_descriptor_t counter_descriptor = {
 #endif
     .invariants = counter_invariants,
     .invariant_count = 1,
-    .init = al_ce_7_counter_init,
-    .step = al_ce_7_counter_step,
+    .init = zorn_ce_7_counter_init,
+    .step = zorn_ce_7_counter_step,
 #if COUNTER_DESTROY
-    .destroy = al_ce_7_counter_destroy,
+    .destroy = zorn_ce_7_counter_destroy,
 #endif
-    .check_invariants = al_ce_7_counter_invariants,
+    .check_invariants = zorn_ce_7_counter_invariants,
     .migrate_from_hash = COUNTER_MIGRATE_FROM,
 #if COUNTER_MIGRATE
-    .migrate = al_mg_counter,
+    .migrate = zorn_mg_counter,
 #endif
 };
 
-const al_cell_descriptor_t *al_cell_describe(void)
+const zorn_cell_descriptor_t *zorn_cell_describe(void)
 {
     return &counter_descriptor;
 }
@@ -430,69 +430,69 @@ const al_cell_descriptor_t *al_cell_describe(void)
 #define FLOCK_MIGRATE FMIG_NONE
 #endif
 
-typedef struct al_t_P1 { int64_t f_x; } al_t_P1;
-typedef struct al_t_State1 {
-    al_arena_t f_items;
-    al_handle_t f_focus;
+typedef struct zorn_t_P1 { int64_t f_x; } zorn_t_P1;
+typedef struct zorn_t_State1 {
+    zorn_arena_t f_items;
+    zorn_handle_t f_focus;
     int64_t f_count;
-} al_t_State1;
-_Static_assert(sizeof(al_t_P1) == 8, "IDL sizeof mismatch: Point");
-_Static_assert(sizeof(al_t_State1) == 56 && _Alignof(al_t_State1) == 8, "IDL layout mismatch: FlockState");
-_Static_assert(offsetof(al_t_State1, f_focus) == 40 && offsetof(al_t_State1, f_count) == 48,
+} zorn_t_State1;
+_Static_assert(sizeof(zorn_t_P1) == 8, "IDL sizeof mismatch: Point");
+_Static_assert(sizeof(zorn_t_State1) == 56 && _Alignof(zorn_t_State1) == 8, "IDL layout mismatch: FlockState");
+_Static_assert(offsetof(zorn_t_State1, f_focus) == 40 && offsetof(zorn_t_State1, f_count) == 48,
                "IDL offsetof mismatch: FlockState");
 
 #if FLOCK_STATE == 2 || FLOCK_MIGRATE
-typedef struct al_t_P2 { int64_t f_x, f_y; } al_t_P2;
-typedef struct al_t_State2 {
-    al_arena_t f_items;
-    al_handle_t f_focus;
+typedef struct zorn_t_P2 { int64_t f_x, f_y; } zorn_t_P2;
+typedef struct zorn_t_State2 {
+    zorn_arena_t f_items;
+    zorn_handle_t f_focus;
     int64_t f_count;
     int64_t f_total;
-} al_t_State2;
-_Static_assert(sizeof(al_t_P2) == 16, "IDL sizeof mismatch: Point");
-_Static_assert(sizeof(al_t_State2) == 64 && offsetof(al_t_State2, f_total) == 56,
+} zorn_t_State2;
+_Static_assert(sizeof(zorn_t_P2) == 16, "IDL sizeof mismatch: Point");
+_Static_assert(sizeof(zorn_t_State2) == 64 && offsetof(zorn_t_State2, f_total) == 56,
                "IDL layout mismatch: FlockState");
 #endif
 
 #if FLOCK_STATE == 1
-typedef al_t_P1 al_t_Point;
-typedef al_t_State1 al_t_FlockState;
+typedef zorn_t_P1 zorn_t_Point;
+typedef zorn_t_State1 zorn_t_FlockState;
 #define FLOCK_STATE_HASH HS_FLOCK1
 #define FLOCK_POINT_HASH H64("e1e1e1e1")
-static const al_field_desc_t flock_point_fields[] = {{"x", 0, offsetof(al_t_P1, f_x)}};
+static const zorn_field_desc_t flock_point_fields[] = {{"x", 0, offsetof(zorn_t_P1, f_x)}};
 #define FLOCK_POINT_FIELDS 1
 #define FLOCK_STATE_FIELDS 3
 static const char *const flock_invariants[] = {"state.count >= 0"};
 #else
-typedef al_t_P2 al_t_Point;
-typedef al_t_State2 al_t_FlockState;
+typedef zorn_t_P2 zorn_t_Point;
+typedef zorn_t_State2 zorn_t_FlockState;
 #define FLOCK_STATE_HASH HS_FLOCK2
 #define FLOCK_POINT_HASH H64("e2e2e2e2")
-static const al_field_desc_t flock_point_fields[] = {
-    {"x", 0, offsetof(al_t_P2, f_x)}, {"y", 0, offsetof(al_t_P2, f_y)}};
+static const zorn_field_desc_t flock_point_fields[] = {
+    {"x", 0, offsetof(zorn_t_P2, f_x)}, {"y", 0, offsetof(zorn_t_P2, f_y)}};
 #define FLOCK_POINT_FIELDS 2
 #define FLOCK_STATE_FIELDS 4
 static const char *const flock_invariants[] = {"state.count >= 0", "state.total >= 0"};
 #endif
 
 enum { FT_I64, FT_U32, FT_POINT, FT_HANDLE, FT_ARENA, FT_STATE, FT_COUNT };
-static const al_field_desc_t flock_state_fields[] = {
-    {"items", FT_ARENA, offsetof(al_t_FlockState, f_items)},
-    {"focus", FT_HANDLE, offsetof(al_t_FlockState, f_focus)},
-    {"count", FT_I64, offsetof(al_t_FlockState, f_count)},
+static const zorn_field_desc_t flock_state_fields[] = {
+    {"items", FT_ARENA, offsetof(zorn_t_FlockState, f_items)},
+    {"focus", FT_HANDLE, offsetof(zorn_t_FlockState, f_focus)},
+    {"count", FT_I64, offsetof(zorn_t_FlockState, f_count)},
 #if FLOCK_STATE == 2
-    {"total", FT_I64, offsetof(al_t_FlockState, f_total)},
+    {"total", FT_I64, offsetof(zorn_t_FlockState, f_total)},
 #endif
 };
-static const al_type_desc_t flock_types[FT_COUNT] = {
-    [FT_I64] = {AL_K_I64, 8, 8, 1, "i64", HASH_I64, 0, 0, 0, NULL, NULL},
-    [FT_U32] = {AL_K_U32, 4, 4, 1, "u32", HASH_U32, 0, 0, 0, NULL, NULL},
-    [FT_POINT] = {AL_K_STRUCT, sizeof(al_t_Point), 8, 1, "Point", FLOCK_POINT_HASH, 0,
+static const zorn_type_desc_t flock_types[FT_COUNT] = {
+    [FT_I64] = {ZORN_K_I64, 8, 8, 1, "i64", HASH_I64, 0, 0, 0, NULL, NULL},
+    [FT_U32] = {ZORN_K_U32, 4, 4, 1, "u32", HASH_U32, 0, 0, 0, NULL, NULL},
+    [FT_POINT] = {ZORN_K_STRUCT, sizeof(zorn_t_Point), 8, 1, "Point", FLOCK_POINT_HASH, 0,
                   FLOCK_POINT_FIELDS, 0, flock_point_fields, NULL},
-    [FT_HANDLE] = {AL_K_HANDLE, 8, 4, 1, "Handle<Point>", H64("e3e3e3e3"), FT_POINT, 0, 0, NULL, NULL},
-    [FT_ARENA] = {AL_K_ARENA, sizeof(al_arena_t), 8, 0, "Arena<Point>", H64("e4e4e4e4"), FT_POINT, 0, 0,
+    [FT_HANDLE] = {ZORN_K_HANDLE, 8, 4, 1, "Handle<Point>", H64("e3e3e3e3"), FT_POINT, 0, 0, NULL, NULL},
+    [FT_ARENA] = {ZORN_K_ARENA, sizeof(zorn_arena_t), 8, 0, "Arena<Point>", H64("e4e4e4e4"), FT_POINT, 0, 0,
                   NULL, NULL},
-    [FT_STATE] = {AL_K_STRUCT, sizeof(al_t_FlockState), 8, 0, "FlockState", FLOCK_STATE_HASH, 0,
+    [FT_STATE] = {ZORN_K_STRUCT, sizeof(zorn_t_FlockState), 8, 0, "FlockState", FLOCK_STATE_HASH, 0,
                   FLOCK_STATE_FIELDS, 0, flock_state_fields, NULL},
 };
 
@@ -501,7 +501,7 @@ enum {
     FS_STEP_Y, FS_STEP_COUNT, FS_STEP_LOCAL, FS_STEP_OOB, FS_STEP_ASSERT, FS_INV, FS_MIG, FS_MIG_SHAPE,
     FS_MIG_LOOP, FS_MIG_IDX, FS_MIG_MUL, FS_MIG_SUM, FS_MIG_UNWRAP, FS_MIG_ALLOC, FS_DESTROY, FS_SITES
 };
-static const al_trap_site_t flock_sites[FS_SITES] = {
+static const zorn_trap_site_t flock_sites[FS_SITES] = {
     [FS_INIT] = {"flock.init", 8, 1, "fn flock.init"},
     [FS_INIT_LOOP] = {"flock.init", 10, 5, "for i in 0..6"},
     [FS_INIT_ADD] = {"flock.init", 11, 37, "i + 1"},
@@ -535,19 +535,19 @@ static const char flock_manifest[] =
     "{\"abi_version\":1,\"cell_name\":\"flock\",\"ir_hash\":\"" FLOCK_IR "\",\"state_type\":\"FlockState\"}";
 static const char flock_ir[] = "{\"cell\":\"flock\",\"ir_hash\":\"" FLOCK_IR "\"}";
 
-static void al_ce_5_flock_init(al_ctx_t *ctx, void *out)
+static void zorn_ce_5_flock_init(zorn_ctx_t *ctx, void *out)
 {
-    AL_ENTER(ctx, FS_INIT);
-    al_t_FlockState *v_s = out;
-    ctx->api->arena_init(ctx, &v_s->f_items, sizeof(al_t_Point), _Alignof(al_t_Point));
+    ZORN_ENTER(ctx, FS_INIT);
+    zorn_t_FlockState *v_s = out;
+    ctx->api->arena_init(ctx, &v_s->f_items, sizeof(zorn_t_Point), _Alignof(zorn_t_Point));
 #ifndef FLOCK_INIT_EMPTY
-    al_handle_t v_handles[6];
-    for (int64_t v_i = 0; v_i < 6; v_i = al_add_i64(ctx, v_i, 1, FS_INIT_ADD)) {
-        al_safepoint(ctx, FS_INIT_LOOP);
-        al_t_Point t1_ = {0};
-        t1_.f_x = al_add_i64(ctx, v_i, 1, FS_INIT_ADD);
-        al_handle_t t2_ = ctx->api->arena_alloc(ctx, &v_s->f_items, &t1_, sizeof(t1_), FS_INIT_ALLOC);
-        v_handles[al_index(ctx, (size_t)v_i, 6, FS_INIT_LOOP)] = t2_;
+    zorn_handle_t v_handles[6];
+    for (int64_t v_i = 0; v_i < 6; v_i = zorn_add_i64(ctx, v_i, 1, FS_INIT_ADD)) {
+        zorn_safepoint(ctx, FS_INIT_LOOP);
+        zorn_t_Point t1_ = {0};
+        t1_.f_x = zorn_add_i64(ctx, v_i, 1, FS_INIT_ADD);
+        zorn_handle_t t2_ = ctx->api->arena_alloc(ctx, &v_s->f_items, &t1_, sizeof(t1_), FS_INIT_ALLOC);
+        v_handles[zorn_index(ctx, (size_t)v_i, 6, FS_INIT_LOOP)] = t2_;
     }
     (void)ctx->api->arena_free(ctx, &v_s->f_items, v_handles[1]);
     v_s->f_focus = v_handles[2];
@@ -557,61 +557,61 @@ static void al_ce_5_flock_init(al_ctx_t *ctx, void *out)
 
 #if FLOCK_STEP == FSTEP_GROW
 /* for h in handles(in s.items): the slot bound is fixed when the loop starts. */
-static void al_fn_grow(al_ctx_t *ctx, al_t_FlockState *v_s)
+static void zorn_fn_grow(zorn_ctx_t *ctx, zorn_t_FlockState *v_s)
 {
     uint32_t t1_ = v_s->f_items.high;
-    for (uint32_t v_i = 0; v_i < t1_; v_i = al_add_u32(ctx, v_i, 1, FS_STEP_LOOP)) {
-        al_safepoint(ctx, FS_STEP_LOOP);
-        uint32_t t2_ = v_s->f_items.gens[al_index(ctx, v_i, v_s->f_items.high, FS_STEP_IDX)];
-        if (al_and_u32(t2_, 1) == 0) continue;
-        al_t_Point *t3_ = al_arena_at(ctx, &v_s->f_items, (al_handle_t){v_i, t2_}, FS_STEP_X);
-        t3_->f_x = al_add_i64(ctx, t3_->f_x, 1, FS_STEP_X);
+    for (uint32_t v_i = 0; v_i < t1_; v_i = zorn_add_u32(ctx, v_i, 1, FS_STEP_LOOP)) {
+        zorn_safepoint(ctx, FS_STEP_LOOP);
+        uint32_t t2_ = v_s->f_items.gens[zorn_index(ctx, v_i, v_s->f_items.high, FS_STEP_IDX)];
+        if (zorn_and_u32(t2_, 1) == 0) continue;
+        zorn_t_Point *t3_ = zorn_arena_at(ctx, &v_s->f_items, (zorn_handle_t){v_i, t2_}, FS_STEP_X);
+        t3_->f_x = zorn_add_i64(ctx, t3_->f_x, 1, FS_STEP_X);
 #if FLOCK_STATE == 2
-        t3_->f_y = al_add_i64(ctx, t3_->f_y, 1, FS_STEP_Y);
+        t3_->f_y = zorn_add_i64(ctx, t3_->f_y, 1, FS_STEP_Y);
 #endif
     }
 }
 #endif
 
-static void al_ce_5_flock_step(al_ctx_t *ctx, void *state, double v_dt)
+static void zorn_ce_5_flock_step(zorn_ctx_t *ctx, void *state, double v_dt)
 {
-    AL_ENTER(ctx, FS_STEP);
-    al_t_FlockState *v_s = state;
+    ZORN_ENTER(ctx, FS_STEP);
+    zorn_t_FlockState *v_s = state;
     (void)v_dt;
 #if FLOCK_STEP == FSTEP_GROW
-    al_fn_grow(ctx, v_s);
-    v_s->f_count = al_add_i64(ctx, v_s->f_count, 1, FS_STEP_COUNT);
+    zorn_fn_grow(ctx, v_s);
+    v_s->f_count = zorn_add_i64(ctx, v_s->f_count, 1, FS_STEP_COUNT);
 #elif FLOCK_STEP == FSTEP_LEAK
-    al_arena_t v_scratch;
+    zorn_arena_t v_scratch;
     ctx->api->arena_init(ctx, &v_scratch, sizeof(int64_t), _Alignof(int64_t));
-    for (int64_t v_i = 0; v_i < 16; v_i = al_add_i64(ctx, v_i, 1, FS_STEP_LOOP)) {
-        al_safepoint(ctx, FS_STEP_LOOP);
+    for (int64_t v_i = 0; v_i < 16; v_i = zorn_add_i64(ctx, v_i, 1, FS_STEP_LOOP)) {
+        zorn_safepoint(ctx, FS_STEP_LOOP);
         (void)ctx->api->arena_alloc(ctx, &v_scratch, &v_i, sizeof(v_i), FS_STEP_LOCAL);
     }
-    v_s->f_count = al_add_i64(ctx, v_s->f_count, 1, FS_STEP_COUNT);
+    v_s->f_count = zorn_add_i64(ctx, v_s->f_count, 1, FS_STEP_COUNT);
     int64_t v_probe[4] = {0};
-    int64_t t1_ = v_probe[al_index(ctx, 9, 4, FS_STEP_OOB)];
-    v_s->f_count = al_add_i64(ctx, v_s->f_count, t1_, FS_STEP_COUNT);
+    int64_t t1_ = v_probe[zorn_index(ctx, 9, 4, FS_STEP_OOB)];
+    v_s->f_count = zorn_add_i64(ctx, v_s->f_count, t1_, FS_STEP_COUNT);
 #elif FLOCK_STEP == FSTEP_NEG
     v_s->f_count = -1;
 #elif FLOCK_STEP == FSTEP_TRAP
-    v_s->f_count = al_add_i64(ctx, v_s->f_count, 1, FS_STEP_COUNT);
-    al_trap(ctx, AL_TRAP_ASSERT, FS_STEP_ASSERT);
+    v_s->f_count = zorn_add_i64(ctx, v_s->f_count, 1, FS_STEP_COUNT);
+    zorn_trap(ctx, ZORN_TRAP_ASSERT, FS_STEP_ASSERT);
 #elif FLOCK_STEP == FSTEP_SPIN
     (void)v_s;
-    for (;;) al_safepoint(ctx, FS_STEP_LOOP);
+    for (;;) zorn_safepoint(ctx, FS_STEP_LOOP);
 #elif FLOCK_STEP == FSTEP_INVALID
     v_s->f_items.len = UINT32_MAX;
     raise(SIGABRT);
 #elif FLOCK_STEP == FSTEP_PLUS10
-    v_s->f_count = al_add_i64(ctx, v_s->f_count, 10, FS_STEP_COUNT);
+    v_s->f_count = zorn_add_i64(ctx, v_s->f_count, 10, FS_STEP_COUNT);
 #endif
 }
 
-static int32_t al_ce_5_flock_invariants(al_ctx_t *ctx, const void *state)
+static int32_t zorn_ce_5_flock_invariants(zorn_ctx_t *ctx, const void *state)
 {
-    AL_ENTER(ctx, FS_INV);
-    const al_t_FlockState *v_state = state;
+    ZORN_ENTER(ctx, FS_INV);
+    const zorn_t_FlockState *v_state = state;
     if (!(v_state->f_count >= 0)) return 0;
 #if FLOCK_STATE == 2
     if (!(v_state->f_total >= 0)) return 1;
@@ -619,44 +619,44 @@ static int32_t al_ce_5_flock_invariants(al_ctx_t *ctx, const void *state)
     return -1;
 }
 
-static void al_ce_5_flock_destroy(al_ctx_t *ctx, void *state)
+static void zorn_ce_5_flock_destroy(zorn_ctx_t *ctx, void *state)
 {
-    AL_ENTER(ctx, FS_DESTROY);
-    al_t_FlockState *v_s = state;
+    ZORN_ENTER(ctx, FS_DESTROY);
+    zorn_t_FlockState *v_s = state;
     ctx->api->arena_destroy(ctx, &v_s->f_items);
 }
 
 #if FLOCK_MIGRATE
 /* Arena<P1> -> Arena<P2> keeps slot indices, generations and the free list (§4.9). */
-static void al_mg_flock(al_ctx_t *ctx, const void *old_state, void *new_state)
+static void zorn_mg_flock(zorn_ctx_t *ctx, const void *old_state, void *new_state)
 {
 #if FLOCK_MIGRATE == FMIG_FORCED
-    al_stack_check(ctx, FS_MIG);
+    zorn_stack_check(ctx, FS_MIG);
 #else
-    AL_ENTER(ctx, FS_MIG);
+    ZORN_ENTER(ctx, FS_MIG);
 #endif
-    const al_t_State1 *v_old = old_state;
-    al_t_State2 *v_new = new_state;
-    ctx->api->arena_clone_shape(ctx, &v_old->f_items, &v_new->f_items, sizeof(al_t_P2),
-                                _Alignof(al_t_P2), FS_MIG_SHAPE);
+    const zorn_t_State1 *v_old = old_state;
+    zorn_t_State2 *v_new = new_state;
+    ctx->api->arena_clone_shape(ctx, &v_old->f_items, &v_new->f_items, sizeof(zorn_t_P2),
+                                _Alignof(zorn_t_P2), FS_MIG_SHAPE);
 #if FLOCK_MIGRATE == FMIG_TRAP
-    al_trap(ctx, AL_TRAP_UNWRAP_NONE, FS_MIG_UNWRAP);
+    zorn_trap(ctx, ZORN_TRAP_UNWRAP_NONE, FS_MIG_UNWRAP);
 #elif FLOCK_MIGRATE == FMIG_SLOW
-    for (;;) al_safepoint(ctx, FS_MIG_LOOP);
+    for (;;) zorn_safepoint(ctx, FS_MIG_LOOP);
 #elif FLOCK_MIGRATE == FMIG_FORCED
     v_new->f_items.len = UINT32_MAX;
     for (;;) {} /* no safepoint: only the forced backstop can stop this */
 #endif
     int64_t v_total = 0;
-    for (uint32_t v_i = 0; v_i < v_old->f_items.high; v_i = al_add_u32(ctx, v_i, 1, FS_MIG_LOOP)) {
-        al_safepoint(ctx, FS_MIG_LOOP);
-        uint32_t t1_ = v_old->f_items.gens[al_index(ctx, v_i, v_old->f_items.high, FS_MIG_IDX)];
-        if (al_and_u32(t1_, 1) == 0) continue;
-        const al_t_P1 *t2_ = al_arena_slot(&v_old->f_items, v_i);
-        al_t_P2 *t3_ = al_arena_slot(&v_new->f_items, v_i);
+    for (uint32_t v_i = 0; v_i < v_old->f_items.high; v_i = zorn_add_u32(ctx, v_i, 1, FS_MIG_LOOP)) {
+        zorn_safepoint(ctx, FS_MIG_LOOP);
+        uint32_t t1_ = v_old->f_items.gens[zorn_index(ctx, v_i, v_old->f_items.high, FS_MIG_IDX)];
+        if (zorn_and_u32(t1_, 1) == 0) continue;
+        const zorn_t_P1 *t2_ = zorn_arena_slot(&v_old->f_items, v_i);
+        zorn_t_P2 *t3_ = zorn_arena_slot(&v_new->f_items, v_i);
         t3_->f_x = t2_->f_x;
-        t3_->f_y = al_mul_i64(ctx, t2_->f_x, 10, FS_MIG_MUL);
-        v_total = al_add_i64(ctx, v_total, t2_->f_x, FS_MIG_SUM);
+        t3_->f_y = zorn_mul_i64(ctx, t2_->f_x, 10, FS_MIG_MUL);
+        v_total = zorn_add_i64(ctx, v_total, t2_->f_x, FS_MIG_SUM);
     }
     v_new->f_focus = v_old->f_focus;
     v_new->f_count = v_old->f_count;
@@ -664,25 +664,25 @@ static void al_mg_flock(al_ctx_t *ctx, const void *old_state, void *new_state)
 #if FLOCK_MIGRATE == FMIG_NEG
     v_new->f_total = -1;
 #elif FLOCK_MIGRATE == FMIG_BIG
-    for (int64_t v_i = 0; v_i < 2000; v_i = al_add_i64(ctx, v_i, 1, FS_MIG_LOOP)) {
-        al_safepoint(ctx, FS_MIG_LOOP);
-        al_t_P2 t4_ = {0};
+    for (int64_t v_i = 0; v_i < 2000; v_i = zorn_add_i64(ctx, v_i, 1, FS_MIG_LOOP)) {
+        zorn_safepoint(ctx, FS_MIG_LOOP);
+        zorn_t_P2 t4_ = {0};
         (void)ctx->api->arena_alloc(ctx, &v_new->f_items, &t4_, sizeof(t4_), FS_MIG_ALLOC);
     }
 #endif
 }
 #endif
 
-static const al_cell_descriptor_t flock_descriptor = {
-    .abi_version = AL_RT_ABI_VERSION,
-    .descriptor_size = sizeof(al_cell_descriptor_t),
+static const zorn_cell_descriptor_t flock_descriptor = {
+    .abi_version = ZORN_RT_ABI_VERSION,
+    .descriptor_size = sizeof(zorn_cell_descriptor_t),
     .cell_name = "flock",
     .ir_hash = FLOCK_IR,
     .base_ir_hash = FLOCK_BASE,
     .state_type_hash = FLOCK_STATE_HASH,
     .manifest_json = flock_manifest,
     .ir_json = flock_ir,
-    .source_al = flock_source,
+    .source_zorn = flock_source,
     .types = flock_types,
     .type_count = FT_COUNT,
     .state_type = FT_STATE,
@@ -690,17 +690,17 @@ static const al_cell_descriptor_t flock_descriptor = {
     .trap_site_count = FS_SITES,
     .invariants = flock_invariants,
     .invariant_count = FLOCK_STATE,
-    .init = al_ce_5_flock_init,
-    .step = al_ce_5_flock_step,
-    .destroy = al_ce_5_flock_destroy,
-    .check_invariants = al_ce_5_flock_invariants,
+    .init = zorn_ce_5_flock_init,
+    .step = zorn_ce_5_flock_step,
+    .destroy = zorn_ce_5_flock_destroy,
+    .check_invariants = zorn_ce_5_flock_invariants,
 #if FLOCK_MIGRATE
     .migrate_from_hash = HS_FLOCK1,
-    .migrate = al_mg_flock,
+    .migrate = zorn_mg_flock,
 #endif
 };
 
-const al_cell_descriptor_t *al_cell_describe(void)
+const zorn_cell_descriptor_t *zorn_cell_describe(void)
 {
     return &flock_descriptor;
 }

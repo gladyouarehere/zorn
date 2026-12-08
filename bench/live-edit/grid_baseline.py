@@ -26,9 +26,9 @@ from grid_cases.grader import EDITED, ORIGINAL, PARTIAL, PROTECTED, WRONG, Grade
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CASES = HERE / "grid_cases"
-CLI = ROOT / "compiler/target/debug/agentlang"
-GAME = "examples/grid-runner/game.al"
-BASE_REVISION = "db3556ce9523feb2d5a1c68c4c148b4f996e7134"
+CLI = ROOT / "compiler/target/debug/zorn"
+# Grid Runner as of revision db3556c, before the semantic scene example changed the workload.
+BASE_GAME = CASES / "base-game.zorn"
 X11 = ROOT / "tests/e2e/linux-language/game-x11.c"
 MS = 1_000_000
 MATCHED_TICK_PERCENT = 90
@@ -115,10 +115,10 @@ class Game:
     def __init__(self, stack, directory, helper, settings, game_file):
         directory.mkdir(mode=0o700)
         self.env = dict(os.environ, SDL_VIDEODRIVER="x11", SDL_RENDER_DRIVER="software",
-                        AGENTLANG_RUNTIME_DIR=str(directory / "rt"), XAUTHORITY=str(directory / "auth"),
-                        AGENTLANG_HOST=str(ROOT / "runtime/build/agentlang-host"),
-                        AGENTLANG_WINDOW_SOCKET=str(directory / "w.sock"),
-                        AGENTLANG_SOUND_SOCKET=str(directory / "s.sock"))
+                        ZORN_RUNTIME_DIR=str(directory / "rt"), XAUTHORITY=str(directory / "auth"),
+                        ZORN_HOST=str(ROOT / "runtime/build/zorn-host"),
+                        ZORN_WINDOW_SOCKET=str(directory / "w.sock"),
+                        ZORN_SOUND_SOCKET=str(directory / "s.sock"))
         (directory / "rt").mkdir(mode=0o700)
         self.pcm = directory / "capture.pcm"
         self.pcm.touch(mode=0o600)
@@ -140,12 +140,12 @@ wait "$xvfb_pid"
         self.helper = [str(helper), self.env["DISPLAY"], xid_pid]
         self.providers = []
         for name, args in (("window", []), ("sound", ["--capture", str(self.pcm)])):
-            binary = ROOT / f"providers/{name}/build/agentlang-{name}"
+            binary = ROOT / f"providers/{name}/build/zorn-{name}"
             log = stack.enter_context((directory / f"{name}.log").open("wb"))
             service = sp.Popen([binary, *args], env=self.env, stdout=log, stderr=sp.STDOUT)
             stack.callback(stop, service)
             self.providers.append(service.pid)
-            address = Path(self.env[f"AGENTLANG_{name.upper()}_SOCKET"])
+            address = Path(self.env[f"ZORN_{name.upper()}_SOCKET"])
             ready = now() + 3000 * MS
             while not address.is_socket():
                 if service.poll() is not None or now() >= ready:
@@ -399,7 +399,7 @@ class Editor:
                 self.stages["patch_ready"] = at
                 scope = patch_scope(text) if tool == "patch" else state_scope(text)
                 self.binding = dict(at_ns=at, scope=scope)
-                file = self.directory / "submitted.al"
+                file = self.directory / "submitted.zorn"
                 file.write_text(text)
                 if tool == "patch":
                     verified = self.cli("verify", file)
@@ -451,8 +451,8 @@ def prepare(work, output, cases, requests):
     for command in (["make", "build-compiler"], ["make", "-C", "providers/window"],
                     ["make", "-C", "providers/sound"]):
         sp.run(command, cwd=ROOT, check=True, stdout=sys.stderr)
-    game_file = work / "game.al"
-    game_file.write_bytes(checked(["git", "show", f"{BASE_REVISION}:{GAME}"]))
+    game_file = work / "game.zorn"
+    game_file.write_bytes(BASE_GAME.read_bytes())
     helper = work / "game-x11"
     cc = shlex.split(os.environ.get("CC", "cc"))
     flags = shlex.split(checked(["pkg-config", "--cflags", "--libs", "x11", "xtst"]).decode())
@@ -461,22 +461,22 @@ def prepare(work, output, cases, requests):
     checked([*sandbox()[:-1], "-c", "pass"])
     settings = {key: value for key, value in cases.items() if key.endswith("_ms")}
     settings.update(probation_ticks=0, snapshot="full", dt="nominal", capture="Xvfb 640x480x24; S16LE stereo",
-                    peak_rss_scope="original host VmHWM", base_revision=BASE_REVISION,
+                    peak_rss_scope="original host VmHWM", base_source=str(BASE_GAME.relative_to(ROOT)),
                     matched_tick_percent=MATCHED_TICK_PERCENT,
                     base_sha256=digest(game_file.read_bytes()),
                     compiler_version=checked([*cc, "--version"]).decode().splitlines()[0],
                     binaries={path.name: digest(path.read_bytes()) for path in
-                              (CLI, ROOT / "runtime/build/agentlang-host", helper,
-                               ROOT / "providers/window/build/agentlang-window",
-                               ROOT / "providers/sound/build/agentlang-sound")})
+                              (CLI, ROOT / "runtime/build/zorn-host", helper,
+                               ROOT / "providers/window/build/zorn-window",
+                               ROOT / "providers/sound/build/zorn-sound")})
     files = [Path(__file__), X11, X11.with_name("xvfb-window.h"), ROOT / "tests/e2e/lib/xvfb.sh",
              ROOT / "tests/e2e/lib/runtime_cleanup.py",
              HERE / "score.py", CASES / "editor.py", CASES / "grader.py",
              CASES / "oracle.json", CASES / "requests.json"]
     components = {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in files}
     write(output / "inputs.json", {"components": components, "oracle": cases, "requests": requests,
-                                     "game_revision": BASE_REVISION, "game_sha256": settings["base_sha256"]})
-    row = dict(id="grid-smoke", mode="structured", index="none", implementation="agentlang",
+                                     "game_source": str(BASE_GAME.relative_to(ROOT)), "game_sha256": settings["base_sha256"]})
+    row = dict(id="grid-smoke", mode="structured", index="none", implementation="zorn",
                revision=checked(["git", "rev-parse", "HEAD"]).decode().strip(),
                workload_sha256=digest((output / "inputs.json").read_bytes()),
                settings=settings, permissions=["canonical live source", "one verified patch or exec",
@@ -670,11 +670,11 @@ def main():
     if args.self_test:
         suite = unittest.defaultTestLoader.discover(str(CASES), pattern="test_grid.py")
         return 0 if unittest.TextTestRunner().run(suite).wasSuccessful() else 1
-    output = args.output.resolve() if args.output else Path(tempfile.mkdtemp(prefix="al-grid-evidence-"))
+    output = args.output.resolve() if args.output else Path(tempfile.mkdtemp(prefix="zorn-grid-evidence-"))
     if args.output:
         output.mkdir(mode=0o700)
     try:
-        with tempfile.TemporaryDirectory(prefix="al-grid-", dir="/tmp") as work:
+        with tempfile.TemporaryDirectory(prefix="zorn-grid-", dir="/tmp") as work:
             ok, results = smoke(Path(work), output)
         print(json.dumps(dict(ok=ok, evidence=str(output), trials={
             key: {field: value[field] for field in ("success", "outcome", "latency_ns", "reasons")}

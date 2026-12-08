@@ -5,9 +5,9 @@
 # operator-owned 0700 runtime directory; the daemon also checks the peer UID.
 #
 # Usage: operator.sh STEP [PROPOSAL_ID]
-#   AL the release client, OPERATOR_SOCKET the daemon's operator.sock.
+#   ZORN the release client, OPERATOR_SOCKET the daemon's operator.sock.
 set -eu
-al=${AL:?AL names the agentlang client}
+zorn=${ZORN:?ZORN names the zorn client}
 sock=${OPERATOR_SOCKET:?OPERATOR_SOCKET names the daemon operator socket}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -25,9 +25,9 @@ print(v if isinstance(v, str) else json.dumps(v, sort_keys=True))
 # op METHOD [PROPOSAL_ID]: one request; prints the envelope (the reviewed source in full).
 op() {
     if [ -n "${2-}" ]; then printf '{"proposal_id":"%s"}' "$2"; else printf '{}'; fi > "$tmp/params"
-    printf 'operator$ agentlang --json operator --socket "$OPERATOR_SOCKET" %s < %s\n' "$1" "$(cat "$tmp/params")"
+    printf 'operator$ zorn --json operator --socket "$OPERATOR_SOCKET" %s < %s\n' "$1" "$(cat "$tmp/params")"
     rc=0
-    "$al" --json operator --socket "$sock" "$1" < "$tmp/params" > "$tmp/out" || rc=$?
+    "$zorn" --json operator --socket "$sock" "$1" < "$tmp/params" > "$tmp/out" || rc=$?
     python3 -I -c '
 import json, sys
 env = json.load(open(sys.argv[1]))

@@ -1,18 +1,18 @@
 #define _XOPEN_SOURCE 700
 /* Native fixture: synchronize halfway through step one over the test socket on stdin. */
-#include "agentlang_rt.h"
+#include "zorn_rt.h"
 
 #include <errno.h>
 #include <unistd.h>
 
-static void step_barrier(al_ctx_t *ctx, uint32_t site)
+static void step_barrier(zorn_ctx_t *ctx, uint32_t site)
 {
     char byte;
     ssize_t n;
     do n = write(STDIN_FILENO, "?", 1); while (n < 0 && errno == EINTR);
-    if (n != 1) al_trap(ctx, AL_TRAP_ASSERT, site);
+    if (n != 1) zorn_trap(ctx, ZORN_TRAP_ASSERT, site);
     do n = read(STDIN_FILENO, &byte, 1); while (n < 0 && errno == EINTR);
-    if (n != 1) al_trap(ctx, AL_TRAP_ASSERT, site);
+    if (n != 1) zorn_trap(ctx, ZORN_TRAP_ASSERT, site);
 }
 
 #define FIXTURE_COUNTER

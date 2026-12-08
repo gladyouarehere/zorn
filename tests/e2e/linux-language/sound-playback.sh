@@ -6,8 +6,8 @@ for tool in dbus-run-session pipewire pipewire-pulse wireplumber pactl parec pyt
     command -v "$tool" >/dev/null || e2e_skip "sound playback requires $tool"
 done
 pkg-config --exists libpulse-simple || e2e_skip 'libpulse-simple development files required'
-if [ "${AL_SOUND_PRIVATE_SESSION:-}" != 1 ]; then
-    export AL_SOUND_PRIVATE_SESSION=1
+if [ "${ZORN_SOUND_PRIVATE_SESSION:-}" != 1 ]; then
+    export ZORN_SOUND_PRIVATE_SESSION=1
     exec dbus-run-session -- sh "$0"
 fi
 
@@ -45,9 +45,9 @@ XDG_CACHE_HOME=$E2E_TMP/cache
 PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR
 PIPEWIRE_REMOTE=pipewire-0
 PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native
-AGENTLANG_SOUND_SOCKET=$E2E_TMP/sound.sock
+ZORN_SOUND_SOCKET=$E2E_TMP/sound.sock
 export XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME
-export PIPEWIRE_RUNTIME_DIR PIPEWIRE_REMOTE PULSE_SERVER AGENTLANG_SOUND_SOCKET
+export PIPEWIRE_RUNTIME_DIR PIPEWIRE_REMOTE PULSE_SERVER ZORN_SOUND_SOCKET
 mkdir -m 700 "$XDG_RUNTIME_DIR" || e2e_fail 'create private audio runtime'
 
 pipewire >"$E2E_TMP/pipewire.log" 2>&1 &
@@ -59,13 +59,13 @@ wireplumber_pid=$!
 pipewire-pulse >"$E2E_TMP/pulse.log" 2>&1 &
 pulse_pid=$!
 wait_for "$pulse_pid" test -S "$XDG_RUNTIME_DIR/pulse/native" || e2e_fail "Pulse server did not start: $(cat "$E2E_TMP/pulse.log")"
-pactl load-module module-null-sink sink_name=agentlang_test >"$E2E_TMP/sink.id" || e2e_fail 'create private audio sink'
-pactl set-default-sink agentlang_test || e2e_fail 'select private audio sink'
+pactl load-module module-null-sink sink_name=zorn_test >"$E2E_TMP/sink.id" || e2e_fail 'create private audio sink'
+pactl set-default-sink zorn_test || e2e_fail 'select private audio sink'
 "$sound_provider" >"$E2E_TMP/sound.log" 2>&1 &
 sound_pid=$!
-wait_for "$sound_pid" test -S "$AGENTLANG_SOUND_SOCKET" || e2e_fail "sound provider did not start: $(cat "$E2E_TMP/sound.log")"
+wait_for "$sound_pid" test -S "$ZORN_SOUND_SOCKET" || e2e_fail "sound provider did not start: $(cat "$E2E_TMP/sound.log")"
 
-python3 - "$AGENTLANG_SOUND_SOCKET" <<'PY' || e2e_fail 'sound was not played after an idle period'
+python3 - "$ZORN_SOUND_SOCKET" <<'PY' || e2e_fail 'sound was not played after an idle period'
 import array
 import os
 import select
@@ -75,7 +75,7 @@ import sys
 import time
 
 monitor = subprocess.Popen(
-    ['parec', '--device=agentlang_test.monitor', '--raw', '--format=s16le',
+    ['parec', '--device=zorn_test.monitor', '--raw', '--format=s16le',
      '--rate=48000', '--channels=2', '--latency-msec=30'],
     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
 )

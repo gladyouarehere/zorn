@@ -84,7 +84,7 @@
   "samples_per_round": 3,
   "sha256": {
     "bench/cross-language/CDJava.java": "0292e62f127cb50f82df6d9805e1e5f44e3125e605ed4c9d95ab652c4e29f926",
-    "bench/cross-language/cd.al": "b8a02ab2c64d71c0761151454e103bb3df9fa4eff5a71bd5feb04729aade6d13",
+    "bench/cross-language/cd.zorn": "b8a02ab2c64d71c0761151454e103bb3df9fa4eff5a71bd5feb04729aade6d13",
     "bench/cross-language/cd.go": "a5a1c73099cfa7faa039e7c66642a3951be4d9de14e0a7d25e9be4eaa3eedfe9",
     "bench/cross-language/cd.js": "9969869674142aa9e9b7b02991bc497966464c91c6aa1c784af99f93135172e7",
     "bench/cross-language/cd.rs": "d1afcab61fe42a626a672f741068c9bb65b0a68fa53aa5deefba3a136a53433f",
@@ -696,7 +696,7 @@
             }
           ]
         },
-        "agentlang (arena)": {
+        "zorn (arena)": {
           "latency_ns": {
             "max": 761572934.0,
             "median": 598913922.0,
@@ -817,7 +817,7 @@
       },
       "order": [
         [
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust",
           "Go",
@@ -832,7 +832,7 @@
           "Java (upstream)",
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)"
+          "zorn (arena)"
         ],
         [
           "Rust",
@@ -840,7 +840,7 @@
           "Java (upstream)",
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)"
         ],
         [
@@ -848,7 +848,7 @@
           "Java (upstream)",
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust"
         ],
@@ -856,7 +856,7 @@
           "Java (upstream)",
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust",
           "Go"
@@ -864,7 +864,7 @@
         [
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust",
           "Go",
@@ -872,7 +872,7 @@
         ],
         [
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust",
           "Go",
@@ -1479,7 +1479,7 @@
             }
           ]
         },
-        "agentlang (arena)": {
+        "zorn (arena)": {
           "latency_ns": {
             "max": 3423369394.0,
             "median": 1784142832.0,
@@ -1600,7 +1600,7 @@
       },
       "order": [
         [
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust",
           "Go",
@@ -1615,7 +1615,7 @@
           "Java (upstream)",
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)"
+          "zorn (arena)"
         ],
         [
           "Rust",
@@ -1623,7 +1623,7 @@
           "Java (upstream)",
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)"
         ],
         [
@@ -1631,7 +1631,7 @@
           "Java (upstream)",
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust"
         ],
@@ -1639,7 +1639,7 @@
           "Java (upstream)",
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust",
           "Go"
@@ -1647,7 +1647,7 @@
         [
           "Node.js (upstream)",
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust",
           "Go",
@@ -1655,7 +1655,7 @@
         ],
         [
           "Python (upstream)",
-          "agentlang (arena)",
+          "zorn (arena)",
           "C++ (upstream)",
           "Rust",
           "Go",

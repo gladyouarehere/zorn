@@ -229,7 +229,7 @@ class Expectations:
     def proposal_id(self, role, base_commit, base_ir_hash, state_type_hash):
         """DESIGN.md §8.5.1: SHA-256 over the exact canonical proposal preimage."""
         preimage = {
-            "agentlang": "proposal/v1",
+            "zorn": "proposal/v1",
             "base_commit": base_commit,
             "base_ir_hash": base_ir_hash,
             "cell": self.cell,
@@ -652,7 +652,7 @@ def _match_checkpoint(observation, views, boot_ids, used, expectations):
         if (
             row["bytes"] == reply["bytes"]
             and row["tick"] == reply["tick"]
-            and name == f"{row['seq']}.alstate"
+            and name == f"{row['seq']}.zornstate"
         ):
             need(
                 row["tick"] >= journal.commits[row["commit"]]["tick"],
@@ -1122,7 +1122,7 @@ def verify(transcript, expectations=None):
                         )
                     if commit is capability:
                         need(
-                            "al_log_i64" in text,
+                            "zorn_log_i64" in text,
                             f"{where}: the recovered capability source lacks its declaration",
                         )
         elif op == "state":
@@ -1514,7 +1514,7 @@ def _synthetic(case_name):
     seed_boot, reopen_boot = "boot-seed", "boot-reopen"
     store_uuid = "11111111-2222-3333-4444-555555555555"
     disk = "ext4-image:" + sha256_hex(b"disk-image")
-    host = "x86_64-unknown-linux-gnu/glibc/agentlang-host.profile"
+    host = "x86_64-unknown-linux-gnu/glibc/zorn-host.profile"
     uids = {"operator": 1000, "agent": 100001}
     root_seq, repair_seq, cap_seq = 2, 4, 7
     repair_id = exp.proposal_id("repair", root_seq, h_root, h_state)
@@ -1766,7 +1766,7 @@ def _synthetic(case_name):
                     "boot": seed_boot,
                     "op": "checkpoint",
                     "reply": {
-                        "path": "/store/cell/checkpoints/8.alstate",
+                        "path": "/store/cell/checkpoints/8.zornstate",
                         "bytes": 233,
                         "tick": 7,
                     },
@@ -1783,7 +1783,7 @@ def _synthetic(case_name):
                     "boot": seed_boot,
                     "op": "checkpoint",
                     "reply": {
-                        "path": "/store/cell/checkpoints/5.alstate",
+                        "path": "/store/cell/checkpoints/5.zornstate",
                         "bytes": 211,
                         "tick": 5,
                     },
@@ -1799,7 +1799,7 @@ def _synthetic(case_name):
         head_source = seed_source
     elif head is capability:
         head_source = (
-            seed_source + '\nextern "C" fn al_log_i64(v: i64) caps [log] -> void;\n'
+            seed_source + '\nextern "C" fn zorn_log_i64(v: i64) caps [log] -> void;\n'
         )
     else:
         head_source = seed_source + "\n// state repair applied\n"

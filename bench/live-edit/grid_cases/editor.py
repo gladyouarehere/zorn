@@ -88,7 +88,7 @@ def pcm_edit(source, change):
     # The sound platform import consumes signed 16-bit little-endian stereo.
     # Derive the live buffer from the sink call, then scale each channel sample
     # in place through a verified transaction.
-    field = one(sorted(set(re.findall(r"al_sound_write\([^,]+, in \w+\.(\w+),", source))))
+    field = one(sorted(set(re.findall(r"zorn_sound_write\([^,]+, in \w+\.(\w+),", source))))
     place = f"state.{field}"
     divisor = int(change["amplitude_divisor"])
     return f"""assert bytes_len(in {place}) % 2usize == 0usize;

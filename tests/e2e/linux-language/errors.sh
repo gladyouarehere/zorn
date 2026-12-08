@@ -25,7 +25,7 @@
 e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
+case $ZORN in /*) ;; *) ZORN=$root/$ZORN ;; esac
 
 result() {
     name=$1
@@ -40,21 +40,21 @@ print(json.dumps(out, sort_keys=True))
 ' "$name" "$@"
 }
 
-# run_text DIR ARGS...: `agentlang ARGS` in DIR without --json; stdout and stderr in files, exit
+# run_text DIR ARGS...: `zorn ARGS` in DIR without --json; stdout and stderr in files, exit
 # code in TEXT_RC.
 run_text() {
     dir=$1
     shift
-    (cd "$dir" && timeout 60 "$AGENTLANG" "$@" >"$E2E_TMP/text.out" 2>"$E2E_TMP/text.err")
+    (cd "$dir" && timeout 60 "$ZORN" "$@" >"$E2E_TMP/text.out" 2>"$E2E_TMP/text.err")
     TEXT_RC=$?
 }
 
-# run_json DIR ARGS...: `agentlang --json ARGS` in DIR; the single envelope in ENV, exit code in
+# run_json DIR ARGS...: `zorn --json ARGS` in DIR; the single envelope in ENV, exit code in
 # JSON_RC. Fails unless stdout is exactly one line.
 run_json() {
     dir=$1
     shift
-    (cd "$dir" && timeout 60 "$AGENTLANG" --json "$@" >"$E2E_TMP/json.out" 2>"$E2E_TMP/json.err")
+    (cd "$dir" && timeout 60 "$ZORN" --json "$@" >"$E2E_TMP/json.out" 2>"$E2E_TMP/json.err")
     JSON_RC=$?
     [ "$(wc -l <"$E2E_TMP/json.out")" -eq 1 ] || e2e_fail "stdout is not one envelope: $(cat "$E2E_TMP/json.out")"
     ENV=$(cat "$E2E_TMP/json.out")
@@ -93,60 +93,60 @@ one=$E2E_TMP/one
 mkdir "$one"
 
 # ---- call_text ---------------------------------------------------------------------------------
-printf 'printn("Hello, world!");\n' >"$one/hello.al"
-run_text "$one" run hello.al
+printf 'printn("Hello, world!");\n' >"$one/hello.zorn"
+run_text "$one" run hello.zorn
 [ "$TEXT_RC" -eq 1 ] || e2e_fail "a broken call exited $TEXT_RC, expected 1: $(cat "$E2E_TMP/text.err")"
 [ ! -s "$E2E_TMP/text.out" ] || e2e_fail "a broken program printed on stdout: $(cat "$E2E_TMP/text.out")"
 exact "$E2E_TMP/text.err" 'error[E_UNKNOWN_NAME]: Unknown function printn
-  --> hello.al:1:1
+  --> hello.zorn:1:1
   |
 1 | printn("Hello, world!");
   | ^^^^^^
 error: 1 error reported
 '
 e2e_assert_clean
-result call_text code='"E_UNKNOWN_NAME"' at='"hello.al:1:1"' exit=1 diagnostics=1
+result call_text code='"E_UNKNOWN_NAME"' at='"hello.zorn:1:1"' exit=1 diagnostics=1
 
 # ---- call_json ---------------------------------------------------------------------------------
-run_json "$one" run hello.al
+run_json "$one" run hello.zorn
 [ "$JSON_RC" -eq 1 ] || e2e_fail "--json broken call exited $JSON_RC"
 [ ! -s "$E2E_TMP/json.err" ] || e2e_fail "a refused program wrote to stderr: $(cat "$E2E_TMP/json.err")"
 json_eval "$ENV" 'v["ok"] is False and v["command"] == "run" and v["error"]["code"] == "E_UNKNOWN_NAME"'
-[ "$(spans "$ENV")" = 'E_UNKNOWN_NAME hello.al 1 1 1 7' ] || e2e_fail "spans: $(spans "$ENV")"
+[ "$(spans "$ENV")" = 'E_UNKNOWN_NAME hello.zorn 1 1 1 7' ] || e2e_fail "spans: $(spans "$ENV")"
 json_eval "$ENV" 'v["diagnostics"][0]["details"] == {"name": "printn"} and v["diagnostics"][0]["severity"] == "error"'
 json_eval "$ENV" '(v["diagnostics"][0]["span"]["start"], v["diagnostics"][0]["span"]["end"]) == (0, 6)'
 run_diags=$(printf '%s' "$ENV" | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["diagnostics"]))')
-run_json "$one" check hello.al
+run_json "$one" check hello.zorn
 [ "$JSON_RC" -eq 1 ] || e2e_fail "check exited $JSON_RC"
 json_eval "$ENV" "v['diagnostics'] == $run_diags"
 e2e_assert_clean
 result call_json code='"E_UNKNOWN_NAME"' span='[1, 1, 1, 7]' envelopes=1 same_as_check=true
 
 # ---- argument ----------------------------------------------------------------------------------
-printf 'println(42);\n' >"$one/hello.al"
-run_text "$one" run hello.al
+printf 'println(42);\n' >"$one/hello.zorn"
+run_text "$one" run hello.zorn
 [ "$TEXT_RC" -eq 1 ] || e2e_fail "a wrong argument exited $TEXT_RC, expected 1"
 [ ! -s "$E2E_TMP/text.out" ] || e2e_fail "a broken program printed on stdout: $(cat "$E2E_TMP/text.out")"
 exact "$E2E_TMP/text.err" 'error[E_TYPE_MISMATCH]: Expected str, found i64
-  --> hello.al:1:9
+  --> hello.zorn:1:9
   |
 1 | println(42);
   |         ^^
 error: 1 error reported
 '
-run_json "$one" run hello.al
-[ "$(spans "$ENV")" = 'E_TYPE_MISMATCH hello.al 1 9 1 11' ] || e2e_fail "spans: $(spans "$ENV")"
+run_json "$one" run hello.zorn
+[ "$(spans "$ENV")" = 'E_TYPE_MISMATCH hello.zorn 1 9 1 11' ] || e2e_fail "spans: $(spans "$ENV")"
 json_eval "$ENV" 'v["diagnostics"][0]["details"] == {"expected": "str", "found": "i64"}'
-printf 'println("Hello,", "world!");\n' >"$one/hello.al"
-run_json "$one" run hello.al
-[ "$(spans "$ENV")" = 'E_ARG_COUNT hello.al 1 1 1 28' ] || e2e_fail "argument count spans: $(spans "$ENV")"
+printf 'println("Hello,", "world!");\n' >"$one/hello.zorn"
+run_json "$one" run hello.zorn
+[ "$(spans "$ENV")" = 'E_ARG_COUNT hello.zorn 1 1 1 28' ] || e2e_fail "argument count spans: $(spans "$ENV")"
 json_eval "$ENV" 'v["diagnostics"][0]["message"] == "println takes 1 argument, found 2"'
 e2e_assert_clean
-result argument code='"E_TYPE_MISMATCH"' at='"hello.al:1:9"' count='"E_ARG_COUNT"'
+result argument code='"E_TYPE_MISMATCH"' at='"hello.zorn:1:9"' count='"E_ARG_COUNT"'
 
 # ---- call_corrected ----------------------------------------------------------------------------
-printf 'println("Hello, world!");\n' >"$one/hello.al"
-run_text "$one" run hello.al
+printf 'println("Hello, world!");\n' >"$one/hello.zorn"
+run_text "$one" run hello.zorn
 [ "$TEXT_RC" -eq 0 ] || e2e_fail "the corrected program exited $TEXT_RC: $(cat "$E2E_TMP/text.err")"
 exact "$E2E_TMP/text.out" 'Hello, world!\n'
 [ ! -s "$E2E_TMP/text.err" ] || e2e_fail "unexpected stderr: $(cat "$E2E_TMP/text.err")"
@@ -157,12 +157,12 @@ result call_corrected stdout='"Hello, world!\n"' exit=0
 # A three-member project, run from the directory above the manifest.
 work=$E2E_TMP/work
 mkdir -p "$work/app/lib"
-cat >"$work/app/types.al" <<'AL'
+cat >"$work/app/types.zorn" <<'ZORN'
 struct Greeting {
     count: i64,
 }
-AL
-cat >"$work/app/lib/greet.al" <<'AL'
+ZORN
+cat >"$work/app/lib/greet.zorn" <<'ZORN'
 // Greets when there is someone to greet.
 fn greet(in g: Greeting) caps [stdout] -> void {
     if g.cout > 0 {
@@ -170,23 +170,23 @@ fn greet(in g: Greeting) caps [stdout] -> void {
     }
     return;
 }
-AL
-cat >"$work/app/main.al" <<'AL'
+ZORN
+cat >"$work/app/main.zorn" <<'ZORN'
 let g = Greeting { count: 2 };
 greet(g);
 println("done");
-AL
-printf '{"format":"agentlang.project/v1","sources":["types.al","lib/greet.al","main.al"]}\n' >"$work/app/app.alproj"
-run_text "$work" run app/app.alproj
+ZORN
+printf '{"format":"zorn.project/v1","sources":["types.zorn","lib/greet.zorn","main.zorn"]}\n' >"$work/app/app.zornproj"
+run_text "$work" run app/app.zornproj
 [ "$TEXT_RC" -eq 1 ] || e2e_fail "a broken project exited $TEXT_RC, expected 1: $(cat "$E2E_TMP/text.err")"
 [ ! -s "$E2E_TMP/text.out" ] || e2e_fail "a broken project printed on stdout: $(cat "$E2E_TMP/text.out")"
 exact "$E2E_TMP/text.err" 'error[E_UNKNOWN_FIELD]: Greeting has no field cout
-  --> app/lib/greet.al:3:10
+  --> app/lib/greet.zorn:3:10
   |
 3 |     if g.cout > 0 {
   |          ^^^^
 error[E_ARG_MODE_MISMATCH]: Argument 1 of greet is passed by-value, but the parameter is in
-  --> app/main.al:2:7
+  --> app/main.zorn:2:7
   |
 2 | greet(g);
   |       ^
@@ -194,17 +194,17 @@ error[E_ARG_MODE_MISMATCH]: Argument 1 of greet is passed by-value, but the para
 error: 2 errors reported
 '
 e2e_assert_clean
-result member_text codes='["E_UNKNOWN_FIELD", "E_ARG_MODE_MISMATCH"]' files='["app/lib/greet.al", "app/main.al"]' exit=1
+result member_text codes='["E_UNKNOWN_FIELD", "E_ARG_MODE_MISMATCH"]' files='["app/lib/greet.zorn", "app/main.zorn"]' exit=1
 
 # ---- member_json -------------------------------------------------------------------------------
-run_json "$work" run app/app.alproj
+run_json "$work" run app/app.zornproj
 [ "$JSON_RC" -eq 1 ] || e2e_fail "--json broken project exited $JSON_RC"
-expected_spans='E_UNKNOWN_FIELD app/lib/greet.al 3 10 3 14
-E_ARG_MODE_MISMATCH app/main.al 2 7 2 8'
+expected_spans='E_UNKNOWN_FIELD app/lib/greet.zorn 3 10 3 14
+E_ARG_MODE_MISMATCH app/main.zorn 2 7 2 8'
 [ "$(spans "$ENV")" = "$expected_spans" ] || e2e_fail "spans: $(spans "$ENV")"
 json_eval "$ENV" 'v["error"]["code"] == "E_UNKNOWN_FIELD" and v["error"]["details"] == {"errors": 2}'
 json_eval "$ENV" 'v["diagnostics"][0]["details"] == {"type": "Greeting", "field": "cout", "fields": ["count"]}'
-json_eval "$ENV" '[(f["replacement"], f["span"]["file"], f["span"]["line"], f["span"]["col"]) for f in v["diagnostics"][1]["fixes"]] == [("in ", "app/main.al", 2, 7)]'
+json_eval "$ENV" '[(f["replacement"], f["span"]["file"], f["span"]["line"], f["span"]["col"]) for f in v["diagnostics"][1]["fixes"]] == [("in ", "app/main.zorn", 2, 7)]'
 # Byte offsets are the member's own: they select the reported text in that file.
 printf '%s' "$ENV" | python3 -c '
 import json, os, sys
@@ -217,16 +217,16 @@ for d in json.load(sys.stdin)["diagnostics"]:
 printf '%s' "$ENV" >"$E2E_TMP/member.json"
 run_diags=$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))["diagnostics"]))' "$E2E_TMP/member.json")
 for cmd in check build; do
-    run_json "$work" "$cmd" app/app.alproj
+    run_json "$work" "$cmd" app/app.zornproj
     [ "$JSON_RC" -eq 1 ] || e2e_fail "$cmd exited $JSON_RC"
     json_eval "$ENV" "v['diagnostics'] == $run_diags"
 done
-[ ! -e "$work/app/app.albundle" ] || e2e_fail "a failed build wrote a bundle"
+[ ! -e "$work/app/app.zornbundle" ] || e2e_fail "a failed build wrote a bundle"
 e2e_assert_clean
 result member_json spans_select_member_text=true fix='"in "' same_as='["check", "build"]'
 
 # ---- member_corrected --------------------------------------------------------------------------
-sed 's/g\.cout/g.count/' "$work/app/lib/greet.al" >"$E2E_TMP/greet.al" && cat "$E2E_TMP/greet.al" >"$work/app/lib/greet.al"
+sed 's/g\.cout/g.count/' "$work/app/lib/greet.zorn" >"$E2E_TMP/greet.zorn" && cat "$E2E_TMP/greet.zorn" >"$work/app/lib/greet.zorn"
 # Apply the reported fix exactly as an agent would: by file and byte span.
 python3 -c '
 import json, os, sys
@@ -237,11 +237,11 @@ data = open(path, "rb").read()
 s = fix["span"]
 open(path, "wb").write(data[:s["start"]] + fix["replacement"].encode() + data[s["end"]:])
 ' "$E2E_TMP/member.json" "$work" || e2e_fail "cannot apply the fix"
-grep -qx 'greet(in g);' "$work/app/main.al" || e2e_fail "the fix produced: $(cat "$work/app/main.al")"
-al check "$work/app/app.alproj"
+grep -qx 'greet(in g);' "$work/app/main.zorn" || e2e_fail "the fix produced: $(cat "$work/app/main.zorn")"
+zr check "$work/app/app.zornproj"
 assert_exit 0
-json_eval "$AL_OUT" 'v["diagnostics"] == [] and v["result"]["caps"] == ["stdout"]'
-run_text "$work" run app/app.alproj
+json_eval "$ZORN_OUT" 'v["diagnostics"] == [] and v["result"]["caps"] == ["stdout"]'
+run_text "$work" run app/app.zornproj
 [ "$TEXT_RC" -eq 0 ] || e2e_fail "the corrected project exited $TEXT_RC: $(cat "$E2E_TMP/text.err")"
 exact "$E2E_TMP/text.out" 'Hello from a library\ndone\n'
 [ ! -s "$E2E_TMP/text.err" ] || e2e_fail "unexpected stderr: $(cat "$E2E_TMP/text.err")"

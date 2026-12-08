@@ -1,16 +1,16 @@
 #define _XOPEN_SOURCE 700
 /* Deterministic generator of the binary seed corpora (make fuzz-corpus):
  *
- *   OUT/alstate/  checkpoints of the states of tests/test_alstate.c, written by
- *                 the real encoder al_alstate_encode, in each fuzz_alstate mode;
+ *   OUT/zornstate/  checkpoints of the states of tests/test_zornstate.c, written by
+ *                 the real encoder zorn_zornstate_encode, in each fuzz_zornstate mode;
  *   OUT/reflect/  type tables in fuzz_reflect's RAW encoding (the tables of
- *                 tests/test_alstate.c and tests/test_reflect.c, and rejected
+ *                 tests/test_zornstate.c and tests/test_reflect.c, and rejected
  *                 variants), each followed by value bytes, and BUILT-mode inputs.
  *
  * The output depends only on this program: make fuzz-replay checks that the
  * checked-in corpus equals it. */
-#include "agentlang_reflect.h"
-#include "agentlang_store.h"
+#include "zorn_reflect.h"
+#include "zorn_store.h"
 #include "fuzz_tables.h"
 
 #include <errno.h>
@@ -84,30 +84,30 @@ static void put_lcg(buf_t *b, uint32_t seed, size_t n)
     }
 }
 
-/* ---- alstate ------------------------------------------------------------------ */
+/* ---- zornstate ------------------------------------------------------------------ */
 
-static void build_golden(al_domain_t *d, fz_golden_t *g)
+static void build_golden(zorn_domain_t *d, fz_golden_t *g)
 {
     memset(g, 0, sizeof(*g));
     g->z = -0.0f;
     g->matrix[0][0] = 1; g->matrix[0][1] = 2; g->matrix[1][0] = 3; g->matrix[1][1] = 4;
-    al_arena_init_in(&g->empty, 1, 1);
-    al_arena_init_in(&g->slots, 2, 2);
-    al_arena_t *a = &g->slots;
+    zorn_arena_init_in(&g->empty, 1, 1);
+    zorn_arena_init_in(&g->slots, 2, 2);
+    zorn_arena_t *a = &g->slots;
     a->cap = 8;
-    a->slots = al_domain_alloc(d, (size_t)a->cap * a->stride, a->align);
-    a->gens = al_domain_alloc(d, (size_t)a->cap * sizeof(uint32_t), _Alignof(uint32_t));
+    a->slots = zorn_domain_alloc(d, (size_t)a->cap * a->stride, a->align);
+    a->gens = zorn_domain_alloc(d, (size_t)a->cap * sizeof(uint32_t), _Alignof(uint32_t));
     if (!a->slots || !a->gens) die("out of memory");
     a->high = 4;
     a->len = 1;
     a->free_head = 2;
-    const uint32_t gens[8] = {2, 3, 4, AL_ARENA_NIL - 1, 0, 0, 0, 0};
+    const uint32_t gens[8] = {2, 3, 4, ZORN_ARENA_NIL - 1, 0, 0, 0, 0};
     memcpy(a->gens, gens, sizeof(gens));
-    uint32_t nil = AL_ARENA_NIL, zero = 0;
+    uint32_t nil = ZORN_ARENA_NIL, zero = 0;
     uint16_t value = 0x1234;
-    memcpy(al_arena_slot(a, 0), &nil, 4);
-    memcpy(al_arena_slot(a, 1), &value, 2);
-    memcpy(al_arena_slot(a, 2), &zero, 4);
+    memcpy(zorn_arena_slot(a, 0), &nil, 4);
+    memcpy(zorn_arena_slot(a, 1), &value, 2);
+    memcpy(zorn_arena_slot(a, 2), &zero, 4);
 }
 
 static void alloc_ok(bool ok)
@@ -115,7 +115,7 @@ static void alloc_ok(bool ok)
     if (!ok) die("arena allocation failed");
 }
 
-static void build_rich(al_domain_t *d, fz_rich_t *s)
+static void build_rich(zorn_domain_t *d, fz_rich_t *s)
 {
     memset(s, 0, sizeof(*s));
     s->on = true;
@@ -131,27 +131,27 @@ static void build_rich(al_domain_t *d, fz_rich_t *s)
     uint64_t dbits = 0x7ff80000000abcdeull;
     memcpy(&s->real.value, &dbits, 8);
     s->color = 1;
-    al_arena_init_in(&s->numbers, sizeof(uint64_t), _Alignof(uint64_t));
-    al_handle_t h[10];
+    zorn_arena_init_in(&s->numbers, sizeof(uint64_t), _Alignof(uint64_t));
+    zorn_handle_t h[10];
     for (uint64_t i = 0; i < 10; i++) {
         uint64_t v = i * 0x0101010101010101ull;
-        alloc_ok(al_arena_alloc_in(d, &s->numbers, &v, sizeof(v), &h[i]));
+        alloc_ok(zorn_arena_alloc_in(d, &s->numbers, &v, sizeof(v), &h[i]));
     }
-    s->numbers.gens[5] = AL_ARENA_NIL - 2;
-    alloc_ok(al_arena_free_in(&s->numbers, (al_handle_t){5, AL_ARENA_NIL - 2}));
-    alloc_ok(al_arena_free_in(&s->numbers, h[1]));
-    alloc_ok(al_arena_free_in(&s->numbers, h[7]));
-    alloc_ok(al_arena_free_in(&s->numbers, h[3]));
-    al_arena_init_in(&s->things, sizeof(fz_item_t), _Alignof(fz_item_t));
+    s->numbers.gens[5] = ZORN_ARENA_NIL - 2;
+    alloc_ok(zorn_arena_free_in(&s->numbers, (zorn_handle_t){5, ZORN_ARENA_NIL - 2}));
+    alloc_ok(zorn_arena_free_in(&s->numbers, h[1]));
+    alloc_ok(zorn_arena_free_in(&s->numbers, h[7]));
+    alloc_ok(zorn_arena_free_in(&s->numbers, h[3]));
+    zorn_arena_init_in(&s->things, sizeof(fz_item_t), _Alignof(fz_item_t));
     for (uint32_t i = 0; i < 6; i++) {
         fz_item_t it = {i & 1, i % 3, {i, i + 1}};
-        alloc_ok(al_arena_alloc_in(d, &s->things, &it, sizeof(it), &h[i]));
+        alloc_ok(zorn_arena_alloc_in(d, &s->things, &it, sizeof(it), &h[i]));
     }
-    alloc_ok(al_arena_free_in(&s->things, h[0]));
-    alloc_ok(al_arena_free_in(&s->things, h[4]));
+    alloc_ok(zorn_arena_free_in(&s->things, h[0]));
+    alloc_ok(zorn_arena_free_in(&s->things, h[4]));
 }
 
-static void build_pe(al_domain_t *d, fz_pe_root_t *s, bool queue)
+static void build_pe(zorn_domain_t *d, fz_pe_root_t *s, bool queue)
 {
     memset(s, 0, sizeof(*s));
     s->r.tag = 0;
@@ -162,27 +162,27 @@ static void build_pe(al_domain_t *d, fz_pe_root_t *s, bool queue)
     s->f.tag = queue;
     if (!queue) return;
     s->f.payload.v1 = 1;
-    al_arena_t *a = &s->q.payload.v1;
-    al_arena_init_in(a, 4, 4);
-    al_handle_t h[3];
+    zorn_arena_t *a = &s->q.payload.v1;
+    zorn_arena_init_in(a, 4, 4);
+    zorn_handle_t h[3];
     for (uint32_t i = 0; i < 3; i++) {
         uint32_t v = 10 * (i + 1);
-        alloc_ok(al_arena_alloc_in(d, a, &v, sizeof(v), &h[i]));
+        alloc_ok(zorn_arena_alloc_in(d, a, &v, sizeof(v), &h[i]));
     }
-    alloc_ok(al_arena_free_in(a, h[1]));
+    alloc_ok(zorn_arena_free_in(a, h[1]));
 }
 
 static void encode(const fuzz_table_t *t, const void *state, buf_t *file)
 {
-    al_alstate_anchor_t a = {FUZZ_TARGET, FUZZ_COMMIT, FUZZ_GEN, FUZZ_TICK, FUZZ_HASH1, FUZZ_HASH2};
-    al_alstate_error_t err;
+    zorn_zornstate_anchor_t a = {FUZZ_TARGET, FUZZ_COMMIT, FUZZ_GEN, FUZZ_TICK, FUZZ_HASH1, FUZZ_HASH2};
+    zorn_zornstate_error_t err;
     file->len = 0;
-    if (!al_alstate_encode(t->types, t->root, state, &a, sink, file, NULL, &err)) die(err.reason);
+    if (!zorn_zornstate_encode(t->types, t->root, state, &a, sink, file, NULL, &err)) die(err.reason);
 }
 
-enum { PAYLOAD_OFF = AL_ALSTATE_MAGIC_LEN + 2 + sizeof(FUZZ_TARGET) - 1 + 24 + 128 + 8 };
+enum { PAYLOAD_OFF = ZORN_ZORNSTATE_MAGIC_LEN + 2 + sizeof(FUZZ_TARGET) - 1 + 24 + 128 + 8 };
 
-/* One checkpoint in every mode of fuzz_alstate. */
+/* One checkpoint in every mode of fuzz_zornstate. */
 static void emit_checkpoint(uint32_t table, const char *label, const buf_t *file)
 {
     static const struct { const char *suffix; unsigned mode, options; } modes[] = {
@@ -201,15 +201,15 @@ static void emit_checkpoint(uint32_t table, const char *label, const buf_t *file
         else put(&b, file->data + PAYLOAD_OFF, file->len - PAYLOAD_OFF - 4);
         char name[128];
         snprintf(name, sizeof(name), "%s-%s", label, modes[i].suffix);
-        emit("alstate", name, &b);
+        emit("zornstate", name, &b);
         free(b.data);
     }
 }
 
-static void gen_alstate(void)
+static void gen_zornstate(void)
 {
-    make_dir("alstate");
-    al_domain_t *d = al_domain_create(0);
+    make_dir("zornstate");
+    zorn_domain_t *d = zorn_domain_create(0);
     if (!d) die("out of memory");
     buf_t file = {0};
 
@@ -236,14 +236,14 @@ static void gen_alstate(void)
         {.id = UINT64_C(0x1122334455667788), .valid = true, .items = {(uint8_t *)&item, 1, 1}},
         {.id = 7},
     };
-    al_seq_t outer = {(uint8_t *)rows, 2, 2};
+    zorn_seq_t outer = {(uint8_t *)rows, 2, 2};
     encode(&fuzz_tables[3], &outer, &file);
     emit_checkpoint(3, "seq", &file);
 
     static uint8_t raw[] = {0x00, 0xff, 0x80, 0x7f};
     static uint8_t name[] = "h\xc3\xa9llo \xe2\x82\xac";
     static uint8_t tag0[] = "a", tag1[] = "\xf0\x9f\x98\x80";
-    al_bytes_t tags[] = {{tag0, 1, 1}, {tag1, 4, 4}};
+    zorn_bytes_t tags[] = {{tag0, 1, 1}, {tag1, 4, 4}};
     fz_text_t text = {
         .raw = {raw, sizeof(raw), sizeof(raw)},
         .name = {name, sizeof(name) - 1, sizeof(name) - 1},
@@ -257,7 +257,7 @@ static void gen_alstate(void)
     emit_checkpoint(4, "text-empty", &file);
 
     free(file.data);
-    al_domain_destroy(d);
+    zorn_domain_destroy(d);
 }
 
 /* ---- reflect (RAW encoding of fuzz_reflect.c) --------------------------------- */
@@ -287,13 +287,13 @@ static void put_name(buf_t *b, const char *name)
 }
 
 /* byte 0 even (RAW), n - 1, descriptors, root. */
-static void put_table(buf_t *b, const al_type_desc_t *types, uint32_t n, uint32_t root)
+static void put_table(buf_t *b, const zorn_type_desc_t *types, uint32_t n, uint32_t root)
 {
     if (n < 1 || n > 32) die("table size");
     put_u8(b, 0);
     put_u8(b, n - 1);
     for (uint32_t i = 0; i < n; i++) {
-        const al_type_desc_t *t = &types[i];
+        const zorn_type_desc_t *t = &types[i];
         put_small32(b, t->kind);
         put_small32(b, t->size);
         put_small32(b, t->align);
@@ -315,11 +315,11 @@ static void put_table(buf_t *b, const al_type_desc_t *types, uint32_t n, uint32_
 
 /* The table alone (an all-zero value), then with value bytes of 0x01 and of a
  * fixed sequence. */
-static void emit_table(const char *label, const al_type_desc_t *types, uint32_t n, uint32_t root,
+static void emit_table(const char *label, const zorn_type_desc_t *types, uint32_t n, uint32_t root,
                        bool accepted)
 {
     uint32_t index;
-    if ((al_reflect_types_problem(types, n, &index) == NULL) != accepted) die(label);
+    if ((zorn_reflect_types_problem(types, n, &index) == NULL) != accepted) die(label);
     buf_t b = {0};
     put_table(&b, types, n, root);
     char name[128];
@@ -339,31 +339,31 @@ static void emit_table(const char *label, const al_type_desc_t *types, uint32_t 
 }
 
 /* tests/test_reflect.c's state, with the alignments its table leaves implicit. */
-typedef struct { uint8_t tag; al_handle_t value; } fz_option_handle;
+typedef struct { uint8_t tag; zorn_handle_t value; } fz_option_handle;
 typedef struct { uint32_t mode; uint8_t visible; } fz_point;
-typedef struct { al_arena_t arenas[2]; fz_option_handle focus; fz_point grid[2][2]; } fz_state;
+typedef struct { zorn_arena_t arenas[2]; fz_option_handle focus; fz_point grid[2][2]; } fz_state;
 enum { V_U32, V_BOOL, V_MODE, V_POINT, V_HANDLE, V_OPTION, V_ARENA, V_ARENAS, V_ROW, V_GRID, V_STATE, V_N };
-static const al_field_desc_t fz_point_fields[] = {
+static const zorn_field_desc_t fz_point_fields[] = {
     FUZZ_FIELD(fz_point, mode, V_MODE), FUZZ_FIELD(fz_point, visible, V_BOOL),
 };
-static const al_field_desc_t fz_state_fields[] = {
+static const zorn_field_desc_t fz_state_fields[] = {
     FUZZ_FIELD(fz_state, arenas, V_ARENAS), FUZZ_FIELD(fz_state, focus, V_OPTION),
     FUZZ_FIELD(fz_state, grid, V_GRID),
 };
 static const char *const fz_modes[] = {"idle", "busy"};
-static const al_type_desc_t fz_view_types[V_N] = {
-    [V_U32] = FUZZ_SCALAR(AL_K_U32, uint32_t),
-    [V_BOOL] = FUZZ_SCALAR(AL_K_BOOL, bool),
-    [V_MODE] = {.kind = AL_K_ENUM, .size = 4, .align = 4, .count = 2, .variants = fz_modes, .is_copy = 1},
+static const zorn_type_desc_t fz_view_types[V_N] = {
+    [V_U32] = FUZZ_SCALAR(ZORN_K_U32, uint32_t),
+    [V_BOOL] = FUZZ_SCALAR(ZORN_K_BOOL, bool),
+    [V_MODE] = {.kind = ZORN_K_ENUM, .size = 4, .align = 4, .count = 2, .variants = fz_modes, .is_copy = 1},
     [V_POINT] = FUZZ_STRUCT(fz_point, fz_point_fields, 1),
-    [V_HANDLE] = {.kind = AL_K_HANDLE, .size = 8, .align = 4, .elem = V_POINT, .is_copy = 1},
-    [V_OPTION] = {.kind = AL_K_OPTION, .size = sizeof(fz_option_handle), .align = 4, .elem = V_HANDLE,
+    [V_HANDLE] = {.kind = ZORN_K_HANDLE, .size = 8, .align = 4, .elem = V_POINT, .is_copy = 1},
+    [V_OPTION] = {.kind = ZORN_K_OPTION, .size = sizeof(fz_option_handle), .align = 4, .elem = V_HANDLE,
                   .is_copy = 1, .payload_offset = offsetof(fz_option_handle, value)},
-    [V_ARENA] = {.kind = AL_K_ARENA, .size = sizeof(al_arena_t), .align = 8, .elem = V_POINT},
-    [V_ARENAS] = {.kind = AL_K_ARRAY, .size = sizeof(al_arena_t[2]), .align = 8, .elem = V_ARENA, .count = 2},
-    [V_ROW] = {.kind = AL_K_ARRAY, .size = sizeof(fz_point[2]), .align = 4, .elem = V_POINT, .count = 2,
+    [V_ARENA] = {.kind = ZORN_K_ARENA, .size = sizeof(zorn_arena_t), .align = 8, .elem = V_POINT},
+    [V_ARENAS] = {.kind = ZORN_K_ARRAY, .size = sizeof(zorn_arena_t[2]), .align = 8, .elem = V_ARENA, .count = 2},
+    [V_ROW] = {.kind = ZORN_K_ARRAY, .size = sizeof(fz_point[2]), .align = 4, .elem = V_POINT, .count = 2,
                .is_copy = 1},
-    [V_GRID] = {.kind = AL_K_ARRAY, .size = sizeof(fz_point[2][2]), .align = 4, .elem = V_ROW, .count = 2,
+    [V_GRID] = {.kind = ZORN_K_ARRAY, .size = sizeof(fz_point[2][2]), .align = 4, .elem = V_ROW, .count = 2,
                 .is_copy = 1},
     [V_STATE] = FUZZ_STRUCT(fz_state, fz_state_fields, 0),
 };
@@ -381,9 +381,9 @@ static void gen_reflect(void)
         emit_table(label, fz_rich_types, R_N, r, true);
     }
 
-    /* Rejected tables (al_reflect_types_problem names a type). */
-    al_type_desc_t bad[E_N];
-    al_field_desc_t variants[2];
+    /* Rejected tables (zorn_reflect_types_problem names a type). */
+    zorn_type_desc_t bad[E_N];
+    zorn_field_desc_t variants[2];
     memcpy(bad, fz_pe_types, sizeof(bad));
     memcpy(variants, fz_pe_jobs_variants, sizeof(variants));
     bad[E_JOBS].fields = variants;
@@ -395,16 +395,16 @@ static void gen_reflect(void)
     memcpy(bad, fz_pe_types, sizeof(bad));
     bad[E_FLAG].size = 12;
     emit_table("bad-enum-size", bad, E_N, E_ROOT, false);
-    al_type_desc_t seq[Q_N];
+    zorn_type_desc_t seq[Q_N];
     memcpy(seq, fz_seq_types, sizeof(seq));
     seq[Q_ITEMS].elem = Q_ROWS; /* a sequence of itself through the row */
     seq[Q_ROW].size = 32;
     emit_table("bad-seq-cycle", seq, Q_N, Q_ROWS, false);
-    al_type_desc_t text[T_N];
+    zorn_type_desc_t text[T_N];
     memcpy(text, fz_text_types, sizeof(text));
     text[T_STRING].is_copy = 1;
     emit_table("bad-string-copy", text, T_N, T_ROOT, false);
-    al_type_desc_t cyc[V_N];
+    zorn_type_desc_t cyc[V_N];
     memcpy(cyc, fz_view_types, sizeof(cyc));
     cyc[V_ROW].elem = V_GRID;
     emit_table("bad-array-cycle", cyc, V_N, V_STATE, false);
@@ -434,7 +434,7 @@ int main(int argc, char **argv)
         return 2;
     }
     out_dir = argv[1];
-    gen_alstate();
+    gen_zornstate();
     gen_reflect();
     return 0;
 }

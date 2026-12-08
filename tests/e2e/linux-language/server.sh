@@ -6,10 +6,10 @@
 e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
+case $ZORN in /*) ;; *) ZORN=$root/$ZORN ;; esac
 e2e_build_toolchain
-e2e_start "$root/examples/http-server.alproj" --grant poll,tcp
-timeout 180 python3 - "$AGENTLANG" "$E2E_ID" "$E2E_PID" "$root/examples/http-server" "$E2E_TMP" <<'PY' || e2e_fail 'live HTTP server workload'
+e2e_start "$root/examples/http-server.zornproj" --grant poll,tcp
+timeout 180 python3 - "$ZORN" "$E2E_ID" "$E2E_PID" "$root/examples/http-server" "$E2E_TMP" <<'PY' || e2e_fail 'live HTTP server workload'
 import json
 import os
 import pathlib
@@ -140,7 +140,7 @@ with socket.create_connection(address, timeout=5) as held:
             return value
 
         before = progress()
-        result = patch('handler.al')['result']
+        result = patch('handler.zorn')['result']
         assert not result['migrated'], result
         assert progress() > before, 'no request completed during the handler update'
         wait_for(lambda: live_response in replies[before:] and progress(), 'the new response')
@@ -148,7 +148,7 @@ with socket.create_connection(address, timeout=5) as held:
 
         before_count = progress()
         before_state = same_service()
-        result = patch('migrate.al')['result']
+        result = patch('migrate.zorn')['result']
         assert result['migrated'], result
         after_count = progress()
         assert after_count > before_count, 'no request completed during migration'
@@ -160,7 +160,7 @@ with socket.create_connection(address, timeout=5) as held:
 
         before = progress()
         generation = command('inspect', target, '--brief')['result']
-        rejected = patch('bad-migration.al', expected=4)['error']
+        rejected = patch('bad-migration.zorn', expected=4)['error']
         assert rejected['code'] == 'E_MIGRATION_TRAP', rejected
         assert rejected['details']['rolled_back'] is False, rejected
         assert rejected['details']['fault']['trap'] == 'TRAP_ASSERT', rejected

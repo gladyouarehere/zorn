@@ -1,5 +1,5 @@
 {
-  "schema": "agentlang.startup-size-compile/v1",
+  "schema": "zorn.startup-size-compile/v1",
   "git_revision": "c82304435323ce8e5da11818b700a1f4cd10ca10",
   "worktree_dirty": false,
   "started_utc": "2026-12-07T13:05:03.807282+00:00",
@@ -16,7 +16,7 @@
   "native_image_rounds": 1,
   "startup_samples": 20,
   "seed": 42,
-  "agentlang_cli_sha256": "d24f0df67abb5e1edff8038e4eeb01b511bf59ef876178a983cf3be70d02add9",
+  "zorn_cli_sha256": "d24f0df67abb5e1edff8038e4eeb01b511bf59ef876178a983cf3be70d02add9",
   "benchmark_source_sha256": {
     "bench/cross-language/startup_size_compile_bench.py": "e8acde4199ff72ea7c7c8cddb73745a7009dcc0ace98577a5eaa14b4f69c09df",
     "bench/cross-language/startup_size_compile/measure.c": "a81af734264d4344f46be976b3f202005437bfd80347c1fb1bf0a8672e2af45c",
@@ -55,9 +55,9 @@
       "expected_edited": 168083,
       "startup_order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -70,8 +70,8 @@
           "Python"
         ],
         [
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -82,10 +82,10 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)"
+          "zorn (gcc)"
         ],
         [
-          "agentlang-host (gcc)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -96,8 +96,8 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)"
+          "zorn (gcc)",
+          "zorn (clang)"
         ],
         [
           "C (GCC)",
@@ -110,9 +110,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)"
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)"
         ],
         [
           "C (Clang)",
@@ -124,9 +124,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)"
         ],
         [
@@ -138,9 +138,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)"
         ],
@@ -152,9 +152,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)"
@@ -166,9 +166,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -180,9 +180,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -194,9 +194,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -208,9 +208,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -222,9 +222,9 @@
         [
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -236,9 +236,9 @@
         ],
         [
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -260,12 +260,12 @@
           "C++ (G++)",
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)"
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)"
         ],
         [
-          "agentlang (gcc)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -276,12 +276,12 @@
           "C++ (G++)",
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)"
+          "zorn-host (gcc)",
+          "zorn (clang)"
         ],
         [
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -292,12 +292,12 @@
           "C++ (G++)",
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)"
+          "zorn-host (gcc)"
         ],
         [
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -311,9 +311,9 @@
         ],
         [
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -327,9 +327,9 @@
         [
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -343,9 +343,9 @@
           "C++ (G++)",
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -356,12 +356,12 @@
         ]
       ],
       "implementations": {
-        "agentlang (gcc)": {
+        "zorn (gcc)": {
           "source_loc": 50,
           "source_bytes": 1782,
           "source_files": 1,
           "source_sha256": "d780792a27b1180ca92adc163434154008de47d41e047bc24ff247e869cf39e0",
-          "edited_file": "main.al",
+          "edited_file": "main.zorn",
           "clean_compile": {
             "rounds": 3,
             "samples_ms": [
@@ -397,12 +397,12 @@
             "so_stripped_bytes": 47088,
             "strip_method": "strip --strip-unneeded (on cell .so)",
             "breakdown": {
-              "agentlang_rt.h": 42569,
+              "zorn_rt.h": 42569,
               "cell-8266974c2bda5528.so": 48896,
               "generated.c": 46964,
               "ir.json": 18328,
               "manifest.json": 4819,
-              "source.al": 1974
+              "source.zorn": 1974
             }
           },
           "cold_startup": {
@@ -465,12 +465,12 @@
             }
           }
         },
-        "agentlang (clang)": {
+        "zorn (clang)": {
           "source_loc": 50,
           "source_bytes": 1782,
           "source_files": 1,
           "source_sha256": "d780792a27b1180ca92adc163434154008de47d41e047bc24ff247e869cf39e0",
-          "edited_file": "main.al",
+          "edited_file": "main.zorn",
           "clean_compile": {
             "rounds": 3,
             "samples_ms": [
@@ -506,12 +506,12 @@
             "so_stripped_bytes": 42936,
             "strip_method": "strip --strip-unneeded (on cell .so)",
             "breakdown": {
-              "agentlang_rt.h": 42569,
+              "zorn_rt.h": 42569,
               "cell-8266974c2bda5528.so": 44624,
               "generated.c": 46964,
               "ir.json": 18328,
               "manifest.json": 4821,
-              "source.al": 1974
+              "source.zorn": 1974
             }
           },
           "cold_startup": {
@@ -574,13 +574,13 @@
             }
           }
         },
-        "agentlang-host (gcc)": {
+        "zorn-host (gcc)": {
           "source_loc": 50,
           "source_bytes": 1782,
           "source_files": 1,
           "source_sha256": "d780792a27b1180ca92adc163434154008de47d41e047bc24ff247e869cf39e0",
-          "edited_file": "main.al",
-          "shared_build_from": "agentlang (gcc)",
+          "edited_file": "main.zorn",
+          "shared_build_from": "zorn (gcc)",
           "clean_compile": null,
           "incremental_rebuild": null,
           "artifact_size": {
@@ -1602,9 +1602,9 @@
       "expected_edited": 1089505515637883466,
       "startup_order": [
         [
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -1617,8 +1617,8 @@
           "Python"
         ],
         [
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -1629,10 +1629,10 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)"
+          "zorn (gcc)"
         ],
         [
-          "agentlang-host (gcc)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -1643,8 +1643,8 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)"
+          "zorn (gcc)",
+          "zorn (clang)"
         ],
         [
           "C (GCC)",
@@ -1657,9 +1657,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)"
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)"
         ],
         [
           "C (Clang)",
@@ -1671,9 +1671,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)"
         ],
         [
@@ -1685,9 +1685,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)"
         ],
@@ -1699,9 +1699,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)"
@@ -1713,9 +1713,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -1727,9 +1727,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -1741,9 +1741,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -1755,9 +1755,9 @@
           "Zig",
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -1769,9 +1769,9 @@
         [
           "Node.js",
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -1783,9 +1783,9 @@
         ],
         [
           "Python",
-          "agentlang (gcc)",
-          "agentlang (clang)",
-          "agentlang-host (gcc)",
+          "zorn (gcc)",
+          "zorn (clang)",
+          "zorn-host (gcc)",
           "C (GCC)",
           "C (Clang)",
           "C++ (G++)",
@@ -1807,12 +1807,12 @@
           "C++ (G++)",
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)"
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)"
         ],
         [
-          "agentlang (gcc)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -1823,12 +1823,12 @@
           "C++ (G++)",
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)"
+          "zorn-host (gcc)",
+          "zorn (clang)"
         ],
         [
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -1839,12 +1839,12 @@
           "C++ (G++)",
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)"
+          "zorn-host (gcc)"
         ],
         [
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -1858,9 +1858,9 @@
         ],
         [
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -1874,9 +1874,9 @@
         [
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -1890,9 +1890,9 @@
           "C++ (G++)",
           "C (Clang)",
           "C (GCC)",
-          "agentlang-host (gcc)",
-          "agentlang (clang)",
-          "agentlang (gcc)",
+          "zorn-host (gcc)",
+          "zorn (clang)",
+          "zorn (gcc)",
           "Python",
           "Node.js",
           "Zig",
@@ -1903,12 +1903,12 @@
         ]
       ],
       "implementations": {
-        "agentlang (gcc)": {
+        "zorn (gcc)": {
           "source_loc": 2000,
           "source_bytes": 42585,
           "source_files": 9,
           "source_sha256": "efaf0e4d73cbadcdf23f23d178825cddc1e09d8613b2375d838e02aa6113c84f",
-          "edited_file": "m7.al",
+          "edited_file": "m7.zorn",
           "clean_compile": {
             "rounds": 3,
             "samples_ms": [
@@ -1944,12 +1944,12 @@
             "so_stripped_bytes": 563184,
             "strip_method": "strip --strip-unneeded (on cell .so)",
             "breakdown": {
-              "agentlang_rt.h": 42569,
+              "zorn_rt.h": 42569,
               "cell-c3bf857a63bd0812.so": 565328,
               "generated.c": 840257,
               "ir.json": 429541,
               "manifest.json": 39952,
-              "source.al": 43590
+              "source.zorn": 43590
             }
           },
           "cold_startup": {
@@ -2012,12 +2012,12 @@
             }
           }
         },
-        "agentlang (clang)": {
+        "zorn (clang)": {
           "source_loc": 2000,
           "source_bytes": 42585,
           "source_files": 9,
           "source_sha256": "efaf0e4d73cbadcdf23f23d178825cddc1e09d8613b2375d838e02aa6113c84f",
-          "edited_file": "m7.al",
+          "edited_file": "m7.zorn",
           "clean_compile": {
             "rounds": 3,
             "samples_ms": [
@@ -2053,12 +2053,12 @@
             "so_stripped_bytes": 559032,
             "strip_method": "strip --strip-unneeded (on cell .so)",
             "breakdown": {
-              "agentlang_rt.h": 42569,
+              "zorn_rt.h": 42569,
               "cell-c3bf857a63bd0812.so": 560760,
               "generated.c": 840257,
               "ir.json": 429541,
               "manifest.json": 39954,
-              "source.al": 43590
+              "source.zorn": 43590
             }
           },
           "cold_startup": {
@@ -2121,13 +2121,13 @@
             }
           }
         },
-        "agentlang-host (gcc)": {
+        "zorn-host (gcc)": {
           "source_loc": 2000,
           "source_bytes": 42585,
           "source_files": 9,
           "source_sha256": "efaf0e4d73cbadcdf23f23d178825cddc1e09d8613b2375d838e02aa6113c84f",
-          "edited_file": "m7.al",
-          "shared_build_from": "agentlang (gcc)",
+          "edited_file": "m7.zorn",
+          "shared_build_from": "zorn (gcc)",
           "clean_compile": null,
           "incremental_rebuild": null,
           "artifact_size": {
@@ -3142,9 +3142,9 @@
     }
   },
   "runtime_sizes": {
-    "agentlang_cli_bytes": 9713480,
-    "agentlang_host_unstripped_bytes": 336616,
-    "agentlang_host_stripped_bytes": 305376
+    "zorn_cli_bytes": 9713480,
+    "zorn_host_unstripped_bytes": 336616,
+    "zorn_host_stripped_bytes": 305376
   },
-  "agentlang_host_sha256": "c2a3baae6f28d7dfe5ecf6570db0ff981f0402d195e7265e7edf737de8a19709"
+  "zorn_host_sha256": "c2a3baae6f28d7dfe5ecf6570db0ff981f0402d195e7265e7edf737de8a19709"
 }

@@ -185,7 +185,7 @@ def ok(flag):
 def table(doc):
     out = []
     m = doc["machine"]
-    out.append("agentlang benchmarks (%s mode, CLI %s, %s s) on %s, %s cores; %s; %s" % (
+    out.append("zorn benchmarks (%s mode, CLI %s, %s s) on %s, %s cores; %s; %s" % (
         doc["mode"], doc["cli_build_profile"], doc["elapsed_s"], m["cpu"], m["cores"], m["gcc"], m["clang"]))
     out.append("")
     out.append("Steady state: ns per step (median); share of the overhead over C per check")

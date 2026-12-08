@@ -1,4 +1,4 @@
-/* C reference of bench/programs/particles.al: the same particle update over a
+/* C reference of bench/programs/particles.zorn: the same particle update over a
  * plain array (an index instead of a generation-checked handle; -1 would mean
  * "no partner", like None), in the same order and with the same operations. */
 #include "bench_ref.h"

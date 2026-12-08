@@ -1,8 +1,8 @@
 #define _XOPEN_SOURCE 700
 #ifdef __linux__
-#include "agentlang_host_base.h"
-#include "agentlang_platform.h"
-#include "agentlang_resource.h"
+#include "zorn_host_base.h"
+#include "zorn_platform.h"
+#include "zorn_resource.h"
 #include <assert.h>
 #include <errno.h>
 #include <signal.h>
@@ -14,11 +14,11 @@
 #include <time.h>
 #include <unistd.h>
 
-typedef al_handle_t (*start_fn)(al_ctx_t *, const al_bytes_t *, const al_bytes_t *);
-typedef int64_t (*status_fn)(al_ctx_t *, al_handle_t);
-typedef int64_t (*read_fn)(al_ctx_t *, al_handle_t, al_bytes_t *, size_t, size_t);
-typedef int64_t (*write_fn)(al_ctx_t *, al_handle_t, const al_bytes_t *, size_t, size_t);
-typedef bool (*close_fn)(al_ctx_t *, al_handle_t);
+typedef zorn_handle_t (*start_fn)(zorn_ctx_t *, const zorn_bytes_t *, const zorn_bytes_t *);
+typedef int64_t (*status_fn)(zorn_ctx_t *, zorn_handle_t);
+typedef int64_t (*read_fn)(zorn_ctx_t *, zorn_handle_t, zorn_bytes_t *, size_t, size_t);
+typedef int64_t (*write_fn)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *, size_t, size_t);
+typedef bool (*close_fn)(zorn_ctx_t *, zorn_handle_t);
 typedef struct { start_fn start; status_fn status, close_stdin; read_fn out, err; write_fn write; close_fn close; } process_t;
 static pid_t broker;
 static char dir[108], socket_path[128], executable[128];
@@ -28,32 +28,32 @@ static void cleanup(void) {
 }
 static void die(int sig) { cleanup(); _Exit(128 + sig); }
 static void pause_short(void) { struct timespec t = {0, 10000000}; nanosleep(&t, NULL); }
-static al_fnptr_t resolve(const char *name, const char *sig) {
+static zorn_fnptr_t resolve(const char *name, const char *sig) {
     const char *cap = "process", *other = "poll";
-    al_import_t import = {name, sig, cap}; al_fnptr_t fn = NULL; al_platform_error_t error = {0};
-    assert(!al_platform_resolve(&import, 1, &other, 1, false, &fn, &error));
+    zorn_import_t import = {name, sig, cap}; zorn_fnptr_t fn = NULL; zorn_platform_error_t error = {0};
+    assert(!zorn_platform_resolve(&import, 1, &other, 1, false, &fn, &error));
     assert(error.code && strcmp(error.code, "E_CAP_NOT_GRANTED") == 0);
-    assert(al_platform_resolve(&import, 1, &cap, 1, false, &fn, &error));
+    assert(zorn_platform_resolve(&import, 1, &cap, 1, false, &fn, &error));
     return fn;
 }
 #define H "Handle<Child>"
 #define IMPORT(name, args, ret) resolve(#name, "fn " #name "(" args ") caps [process] -> " ret)
 static process_t imports(void) {
     return (process_t){
-        (start_fn)IMPORT(al_process_start, "in Bytes, in Bytes", H),
-        (status_fn)IMPORT(al_process_status, H, "i64"),
-        (status_fn)IMPORT(al_process_close_stdin, H, "i64"),
-        (read_fn)IMPORT(al_process_stdout, H ", inout Bytes, usize, usize", "i64"),
-        (read_fn)IMPORT(al_process_stderr, H ", inout Bytes, usize, usize", "i64"),
-        (write_fn)IMPORT(al_process_write, H ", in Bytes, usize, usize", "i64"),
-        (close_fn)IMPORT(al_process_close, H, "bool")};
+        (start_fn)IMPORT(zorn_process_start, "in Bytes, in Bytes", H),
+        (status_fn)IMPORT(zorn_process_status, H, "i64"),
+        (status_fn)IMPORT(zorn_process_close_stdin, H, "i64"),
+        (read_fn)IMPORT(zorn_process_stdout, H ", inout Bytes, usize, usize", "i64"),
+        (read_fn)IMPORT(zorn_process_stderr, H ", inout Bytes, usize, usize", "i64"),
+        (write_fn)IMPORT(zorn_process_write, H ", in Bytes, usize, usize", "i64"),
+        (close_fn)IMPORT(zorn_process_close, H, "bool")};
 }
-static al_bytes_t bytes(const void *p, size_t n) { return (al_bytes_t){(uint8_t *)p, n, n}; }
-static al_handle_t start(const process_t *p, al_ctx_t *ctx, const char *path, const void *args, size_t n) {
-    al_bytes_t a = bytes(path, strlen(path)), b = bytes(args, n);
-    al_handle_t h = p->start(ctx, &a, &b); assert(al_resource_token(h)); return h;
+static zorn_bytes_t bytes(const void *p, size_t n) { return (zorn_bytes_t){(uint8_t *)p, n, n}; }
+static zorn_handle_t start(const process_t *p, zorn_ctx_t *ctx, const char *path, const void *args, size_t n) {
+    zorn_bytes_t a = bytes(path, strlen(path)), b = bytes(args, n);
+    zorn_handle_t h = p->start(ctx, &a, &b); assert(zorn_resource_token(h)); return h;
 }
-static int64_t await_status(const process_t *p, al_ctx_t *ctx, al_handle_t h, bool exited) {
+static int64_t await_status(const process_t *p, zorn_ctx_t *ctx, zorn_handle_t h, bool exited) {
     for (int i = 0; i < 500; ++i) {
         int64_t n = p->status(ctx, h);
         if (n != -EINPROGRESS && (!exited || n != 0)) return n;
@@ -61,8 +61,8 @@ static int64_t await_status(const process_t *p, al_ctx_t *ctx, al_handle_t h, bo
     }
     assert(!"process status timed out"); return 0;
 }
-static void collect(read_fn read_pipe, al_ctx_t *ctx, al_handle_t h, const uint8_t *expected, size_t len) {
-    uint8_t data[128] = {0}; al_bytes_t b = bytes(data, sizeof data); size_t used = 0;
+static void collect(read_fn read_pipe, zorn_ctx_t *ctx, zorn_handle_t h, const uint8_t *expected, size_t len) {
+    uint8_t data[128] = {0}; zorn_bytes_t b = bytes(data, sizeof data); size_t used = 0;
     for (int i = 0; i < 500; ++i) {
         int64_t n = read_pipe(ctx, h, &b, used, sizeof data - used);
         if (n == -EAGAIN || n == -EINPROGRESS) { pause_short(); continue; }
@@ -71,8 +71,8 @@ static void collect(read_fn read_pipe, al_ctx_t *ctx, al_handle_t h, const uint8
     }
     assert(!"pipe drain timed out");
 }
-static void stale(const process_t *p, al_ctx_t *ctx, al_handle_t h) {
-    uint8_t x = 0; al_bytes_t b = bytes(&x, 1);
+static void stale(const process_t *p, zorn_ctx_t *ctx, zorn_handle_t h) {
+    uint8_t x = 0; zorn_bytes_t b = bytes(&x, 1);
     assert(p->status(ctx, h) == -EBADF && p->close_stdin(ctx, h) == -EBADF);
     assert(p->out(ctx, h, &b, 0, 1) == -EBADF && p->err(ctx, h, &b, 0, 1) == -EBADF);
     assert(p->write(ctx, h, &b, 0, 1) == -EBADF && !p->close(ctx, h));
@@ -88,17 +88,17 @@ int main(int argc, char **argv) {
     if (argc == 1) {
         signal(SIGABRT, die); signal(SIGALRM, die); alarm(30); atexit(cleanup);
         const char *tmp = getenv("TMPDIR");
-        if (!tmp || snprintf(dir, sizeof dir, "%s/al-p.XXXXXX", tmp) >= 80)
-            snprintf(dir, sizeof dir, "/tmp/al-p.XXXXXX");
+        if (!tmp || snprintf(dir, sizeof dir, "%s/zorn-p.XXXXXX", tmp) >= 80)
+            snprintf(dir, sizeof dir, "/tmp/zorn-p.XXXXXX");
         assert(mkdtemp(dir)); snprintf(socket_path, sizeof socket_path, "%s/sock", dir);
         snprintf(executable, sizeof executable, "%s/named executable", dir);
         char self[4096]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); assert(n > 0); self[n] = 0;
-        assert(symlink(self, executable) == 0 && setenv("AGENTLANG_PROCESS_SOCKET", socket_path, 1) == 0);
+        assert(symlink(self, executable) == 0 && setenv("ZORN_PROCESS_SOCKET", socket_path, 1) == 0);
         char server_path[4096];
-        const char *server = getenv("AGENTLANG_PROCESS_BROKER");
-        const char *build = getenv("AGENTLANG_BUILD_DIR");
+        const char *server = getenv("ZORN_PROCESS_BROKER");
+        const char *build = getenv("ZORN_BUILD_DIR");
         if (!server) {
-            assert(snprintf(server_path, sizeof server_path, "%s/tools/agentlang_process", build ? build : "build") > 0);
+            assert(snprintf(server_path, sizeof server_path, "%s/tools/zorn_process", build ? build : "build") > 0);
             server = server_path;
         }
         broker = fork(); assert(broker >= 0); if (!broker) { execl(server, server, (char *)NULL); _Exit(127); }
@@ -114,24 +114,24 @@ int main(int argc, char **argv) {
     assert(snprintf(executable, sizeof executable, "%s", argv[2]) > 0);
     alarm(25);
     int i;
-    process_t p = imports(); al_resources_t table = {0}; al_ctx_host_t host = {.resources = &table}; al_ctx_t ctx = {.host = &host};
-    al_bytes_t blocked_path = bytes(executable, strlen(executable)), blocked_args = bytes("", 0);
+    process_t p = imports(); zorn_resources_t table = {0}; zorn_ctx_host_t host = {.resources = &table}; zorn_ctx_t ctx = {.host = &host};
+    zorn_bytes_t blocked_path = bytes(executable, strlen(executable)), blocked_args = bytes("", 0);
     table.process_forbidden = true;
-    al_handle_t blocked = p.start(&ctx, &blocked_path, &blocked_args);
+    zorn_handle_t blocked = p.start(&ctx, &blocked_path, &blocked_args);
     assert(!blocked.index && !blocked.gen);
     table.process_forbidden = false;
     static const char args[] = "child\0white space\0\0";
-    al_handle_t h = start(&p, &ctx, executable, args, sizeof args - 1);
+    zorn_handle_t h = start(&p, &ctx, executable, args, sizeof args - 1);
     assert(await_status(&p, &ctx, h, true) == 24 && p.status(&ctx, h) == 24);
     const uint8_t out[] = {'o', 0, 'x'}, err[] = {'e', 0, 'y'};
     collect(p.out, &ctx, h, out, sizeof out); collect(p.err, &ctx, h, err, sizeof err);
-    al_bytes_t relative = bytes("relative", 8), empty = bytes("", 0), bad_args = bytes("unterminated", 12);
-    al_handle_t invalid = p.start(&ctx, &relative, &empty);
+    zorn_bytes_t relative = bytes("relative", 8), empty = bytes("", 0), bad_args = bytes("unterminated", 12);
+    zorn_handle_t invalid = p.start(&ctx, &relative, &empty);
     assert(!invalid.index && !invalid.gen);
-    al_bytes_t valid_path = bytes(executable, strlen(executable));
+    zorn_bytes_t valid_path = bytes(executable, strlen(executable));
     invalid = p.start(&ctx, &valid_path, &bad_args);
     assert(!invalid.index && !invalid.gen);
-    uint8_t data[4] = {0}; al_bytes_t b = bytes(data, sizeof data);
+    uint8_t data[4] = {0}; zorn_bytes_t b = bytes(data, sizeof data);
     const size_t bad[][2] = {{4, 1}, {5, 0}, {1, SIZE_MAX}, {SIZE_MAX, 1}};
     for (i = 0; i < 4; ++i) {
         assert(p.out(&ctx, h, &b, bad[i][0], bad[i][1]) == -EINVAL);
@@ -139,21 +139,21 @@ int main(int argc, char **argv) {
         assert(p.write(&ctx, h, &b, bad[i][0], bad[i][1]) == -EINVAL);
     }
     assert(p.close(&ctx, h)); stale(&p, &ctx, h);
-    h = start(&p, &ctx, "/no/such/agentlang-process", "", 0);
+    h = start(&p, &ctx, "/no/such/zorn-process", "", 0);
     assert(await_status(&p, &ctx, h, true) == -ENOENT && p.status(&ctx, h) == -ENOENT); assert(p.close(&ctx, h));
     static const char closed[] = "close-input\0";
     h = start(&p, &ctx, executable, closed, sizeof closed - 1); assert(await_status(&p, &ctx, h, false) == 0);
     int64_t result = 0; for (i = 0; i < 200; ++i) { result = p.write(&ctx, h, &b, 0, 1); if (result == -EPIPE) break; assert(result == 1 || result == -EAGAIN); pause_short(); }
     assert(result == -EPIPE); assert(p.close(&ctx, h));
     h = start(&p, &ctx, "/usr/bin/cat", "", 0); assert(await_status(&p, &ctx, h, false) == 0);
-    al_resources_begin(&table);
+    zorn_resources_begin(&table);
     assert(p.close_stdin(&ctx, h) == 0 && p.close_stdin(&ctx, h) == -EPIPE);
     assert(p.write(&ctx, h, &b, 0, 1) == -EPIPE);
-    al_resources_finish(&table, false);
+    zorn_resources_finish(&table, false);
     assert(p.write(&ctx, h, &b, 0, 1) == 1);
-    al_resources_begin(&table);
+    zorn_resources_begin(&table);
     assert(p.close_stdin(&ctx, h) == 0);
-    al_resources_finish(&table, true);
+    zorn_resources_finish(&table, true);
     assert(p.write(&ctx, h, &b, 0, 1) == -EPIPE);
     assert(await_status(&p, &ctx, h, true) == 1); assert(p.close(&ctx, h));
     h = start(&p, &ctx, "/usr/bin/cat", "", 0); assert(await_status(&p, &ctx, h, false) == 0);
@@ -161,12 +161,12 @@ int main(int argc, char **argv) {
     assert(p.write(&ctx, h, &b, 0, 1) == -EPIPE);
     assert(await_status(&p, &ctx, h, true) == 1); assert(p.close(&ctx, h));
     h = start(&p, &ctx, "/usr/bin/sleep", "30\0", 3); assert(await_status(&p, &ctx, h, false) == 0);
-    al_resources_begin(&table); assert(p.close(&ctx, h)); stale(&p, &ctx, h);
-    al_handle_t trial = start(&p, &ctx, "/usr/bin/sleep", "30\0", 3);
-    assert(await_status(&p, &ctx, trial, false) == 0); al_resources_finish(&table, false);
+    zorn_resources_begin(&table); assert(p.close(&ctx, h)); stale(&p, &ctx, h);
+    zorn_handle_t trial = start(&p, &ctx, "/usr/bin/sleep", "30\0", 3);
+    assert(await_status(&p, &ctx, trial, false) == 0); zorn_resources_finish(&table, false);
     stale(&p, &ctx, trial); assert(p.status(&ctx, h) == 0); assert(p.close(&ctx, h));
     h = start(&p, &ctx, "/usr/bin/sleep", "30\0", 3); assert(await_status(&p, &ctx, h, false) == 0);
-    al_resources_destroy(&table); alarm(0); return 0;
+    zorn_resources_destroy(&table); alarm(0); return 0;
 }
 #else
 int main(void) { return 0; }

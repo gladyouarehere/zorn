@@ -10,9 +10,9 @@
  * service this host offers, and gives each a bound within its limit. A rebuilt
  * host, an upgraded shared object, a new service or an over-budget profile is
  * refused before any cell is loaded. */
-#include "agentlang_host.h"
-#include "agentlang_platform.h"
-#include "agentlang_profile.h"
+#include "zorn_host.h"
+#include "zorn_platform.h"
+#include "zorn_profile.h"
 
 #include <dlfcn.h>
 #include <elf.h>
@@ -22,7 +22,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#define RECORD_FORMAT "agentlang-host-profile 1"
+#define RECORD_FORMAT "zorn-host-profile 1"
 #define MAX_OBJECTS 32
 #define ID_CHARS 129 /* up to 64 bytes of build ID in hex */
 #define NAME_CHARS 256
@@ -112,10 +112,10 @@ static int collect(struct dl_phdr_info *info, size_t size, void *arg)
     return 0;
 }
 
-static bool refuse(al_host_error_t *err, const char *reason, const char *what)
+static bool refuse(zorn_host_error_t *err, const char *reason, const char *what)
 {
-    al_host_error_set(err, "E_TARGET_UNSUPPORTED", "native-service profile refused: %s", what);
-    al_host_error_str(err, "reason", reason);
+    zorn_host_error_set(err, "E_TARGET_UNSUPPORTED", "native-service profile refused: %s", what);
+    zorn_host_error_str(err, "reason", reason);
     return false;
 }
 
@@ -132,7 +132,7 @@ static bool listed(const char *const *list, size_t n, const char *name)
 static bool required(const char *name)
 {
     size_t n;
-    const al_platform_import_t *imports = al_platform_imports(&n);
+    const zorn_platform_import_t *imports = zorn_platform_imports(&n);
     for (size_t i = 0; i < n; i++)
         if (strcmp(imports[i].name, name) == 0) return true;
     return LISTED(api_services, name) || LISTED(native_services, name) || LISTED(dispatch_services, name);
@@ -141,21 +141,21 @@ static bool required(const char *name)
 static size_t required_count(void)
 {
     size_t n;
-    al_platform_imports(&n);
+    zorn_platform_imports(&n);
     return n + COUNT(api_services) + COUNT(native_services) + COUNT(dispatch_services);
 }
 
 /* Bundles must bind the allow-listed compiler services to this executable's
  * qualified definitions, which come first in the global lookup scope. */
-static bool bound_here(const char *name, al_fnptr_t mine)
+static bool bound_here(const char *name, zorn_fnptr_t mine)
 {
     void *sym = dlsym(RTLD_DEFAULT, name);
-    al_fnptr_t found;
+    zorn_fnptr_t found;
     memcpy(&found, &sym, sizeof found);
     return sym && found == mine;
 }
 
-bool al_native_profile_admit(al_host_error_t *err)
+bool zorn_native_profile_admit(zorn_host_error_t *err)
 {
     static char exe[4096], path[4200], detail[4400];
     ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
@@ -166,8 +166,8 @@ bool al_native_profile_admit(al_host_error_t *err)
     FILE *f = fopen(path, "r");
     if (!f) {
         snprintf(detail, sizeof detail, "native services of this host have no qualified stack bound (no %s)", path);
-        al_host_error_set(err, "E_TARGET_UNSUPPORTED", "%s", detail);
-        al_host_error_str(err, "reason", "native_stack_unqualified");
+        zorn_host_error_set(err, "E_TARGET_UNSUPPORTED", "%s", detail);
+        zorn_host_error_str(err, "reason", "native_stack_unqualified");
         return false;
     }
 
@@ -203,13 +203,13 @@ bool al_native_profile_admit(al_host_error_t *err)
                 seen[i] = true;
             }
         } else if (fields == 2 && strcmp(key, "limit") == 0 && !limit_ok) {
-            limit_ok = strcmp(a, "262144") == 0 && AL_STACK_HOST_MAX == 262144u;
+            limit_ok = strcmp(a, "262144") == 0 && ZORN_STACK_HOST_MAX == 262144u;
             if (!limit_ok)
                 reason = "profile_over_budget", snprintf(detail, sizeof detail, "checked against another limit %s", a);
         } else if (fields == 3 && strcmp(key, "service") == 0) {
             char *end;
             unsigned long long bytes = strtoull(b, &end, 10);
-            unsigned long long cap = strcmp(a, "dispatch") == 0 ? AL_STACK_FRAME_MAX : AL_STACK_HOST_MAX;
+            unsigned long long cap = strcmp(a, "dispatch") == 0 ? ZORN_STACK_FRAME_MAX : ZORN_STACK_HOST_MAX;
             bool dup = false;
             for (size_t i = 0; i < service_count; i++) dup |= strcmp(services[i], a) == 0;
             if (*end || end == b || b[0] == '-' || !required(a) || dup || service_count == max_services) {
@@ -239,9 +239,9 @@ bool al_native_profile_admit(al_host_error_t *err)
     }
     if (service_count != max_services)
         return refuse(err, "profile_incomplete", "a service of this host has no bound");
-    if (!bound_here("memcpy", (al_fnptr_t)memcpy) || !bound_here("memmove", (al_fnptr_t)memmove) ||
-        !bound_here("memset", (al_fnptr_t)memset) || !bound_here("memcmp", (al_fnptr_t)memcmp) ||
-        !bound_here("__stack_chk_fail", (al_fnptr_t)__stack_chk_fail))
+    if (!bound_here("memcpy", (zorn_fnptr_t)memcpy) || !bound_here("memmove", (zorn_fnptr_t)memmove) ||
+        !bound_here("memset", (zorn_fnptr_t)memset) || !bound_here("memcmp", (zorn_fnptr_t)memcmp) ||
+        !bound_here("__stack_chk_fail", (zorn_fnptr_t)__stack_chk_fail))
         return refuse(err, "profile_binding", "compiler services do not bind to the qualified host code");
     return true;
 }

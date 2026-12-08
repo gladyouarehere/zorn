@@ -17,11 +17,11 @@ MIGRATION = """    migrate CounterState#{{type_hash:CounterState}} -> CounterSta
     }
 """
 REPAIR = HEADER + MIGRATION + "}\n"
-GRANT = HEADER + """    extern "C" fn al_log_i64(v: i64) caps [log] -> void;
+GRANT = HEADER + """    extern "C" fn zorn_log_i64(v: i64) caps [log] -> void;
     caps: [log];
     fn counter.step(inout s: CounterState, dt: f64) caps [log] -> void {
         s.count = s.count + s.step_size;
-        if s.count % 100 == 0 { al_log_i64(s.count); }
+        if s.count % 100 == 0 { zorn_log_i64(s.count); }
     }
 """ + MIGRATION + "}\n"
 
@@ -31,7 +31,7 @@ def proposal(g, template):
 
 
 def query(params):
-    identity = {"agentlang": "proposal/v1", "cell": "counter", **params}
+    identity = {"zorn": "proposal/v1", "cell": "counter", **params}
     encoded = json.dumps(identity, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return {"proposal_id": hashlib.sha256(encoded.encode()).hexdigest()}
 
@@ -240,7 +240,7 @@ def native_child(g):
     daemon = proc.pid
     for child in Path(f"/proc/{daemon}/task/{daemon}/children").read_text().split():
         try:
-            if Path(f"/proc/{child}/comm").read_text().strip() == "agentlang-host":
+            if Path(f"/proc/{child}/comm").read_text().strip() == "zorn-host":
                 return int(child)
         except FileNotFoundError:
             pass
@@ -300,13 +300,13 @@ def crash_loop(g):
 
 def cut_fixture(g):
     repo = Path(__file__).resolve().parents[3]
-    hook = repo / "compiler/crates/al-cli/tests/support/managed_cut.c"
+    hook = repo / "compiler/crates/zorn-cli/tests/support/managed_cut.c"
     work = Path(g.demo.op_dir) / "sync-cut"
     work.mkdir(mode=0o700)
     shim, obj, marker = (work / name for name in ("cut.so", "cut.o", "armed"))
-    host = work / "agentlang-host"
+    host = work / "zorn-host"
     profile = host.with_suffix(".profile")
-    selected = (Path(g.demo.bin) / "agentlang-host.profile").read_text()
+    selected = (Path(g.demo.bin) / "zorn-host.profile").read_text()
     sanitizer = ("-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1"
                  if "object libasan.so" in selected else "")
     cc = ["/usr/bin/cc", "-std=c17", "-Wall", "-Wextra", "-Werror"]
@@ -319,7 +319,7 @@ def cut_fixture(g):
         if result.returncode:
             raise RuntimeError(f"building managed sync fixture: {result.stdout}{result.stderr}")
     g.check("relinked sync injector host qualified", profile.is_file())
-    return marker, {"LD_PRELOAD": str(shim), "AL_TEST_SYNC_MARKER": str(marker), "AGENTLANG_HOST": str(host)}
+    return marker, {"LD_PRELOAD": str(shim), "ZORN_TEST_SYNC_MARKER": str(marker), "ZORN_HOST": str(host)}
 
 
 def retain(path, data):
@@ -389,7 +389,7 @@ def live_cuts(g):
         proposal_id = query(params)["proposal_id"]
         host_cut = event == "host"
         if host_cut and action == "before":
-            checkpoint = journal.parent / "checkpoints" / f"{base[0]}.alstate"
+            checkpoint = journal.parent / "checkpoints" / f"{base[0]}.zornstate"
             parent_state = checkpoint.read_bytes()
         target, tag = (journal, f"managed:{proposal_id}") if host_cut else (ledger, f'"op":"{event}"')
         arm(marker, target, tag, action)

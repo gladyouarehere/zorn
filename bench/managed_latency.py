@@ -174,10 +174,10 @@ def values_ok(rpc, kind):
 class Benchmark(Demo):
     def cli(self, args):
         env = self.operator_env()
-        env.update(AGENTLANG_HOST=os.path.join(self.bin, 'agentlang-host'),
-                   AGENTLANG_RUNTIME_DIR=os.path.join(self.op_dir, 'standalone-run'))
+        env.update(ZORN_HOST=os.path.join(self.bin, 'zorn-host'),
+                   ZORN_RUNTIME_DIR=os.path.join(self.op_dir, 'standalone-run'))
         start = monotonic_ns()
-        proc = self.spawn('operator', [os.path.join(self.bin, 'agentlang'), '--json', *map(str, args)],
+        proc = self.spawn('operator', [os.path.join(self.bin, 'zorn'), '--json', *map(str, args)],
                           env=env, cwd=self.op_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         out, err = Client.communicate(proc, timeout=300)
         elapsed = monotonic_ns() - start
@@ -228,7 +228,7 @@ class Benchmark(Demo):
 
     def host_pid(self):
         hosts = [pid for pid, (comm, state) in descendants(self.daemon['pid']).items()
-                 if comm == 'agentlang-host' and state != 'Z']
+                 if comm == 'zorn-host' and state != 'Z']
         require(len(hosts) == 1, f'expected one managed host, found {hosts}')
         return hosts[0]
 
@@ -304,7 +304,7 @@ class Benchmark(Demo):
                 f.seek(offset)
                 phases = [line.split() for line in f if line.startswith(b'bench ')]
             require([p[1] for p in phases] == [b'build_ns', b'host_ns'],
-                    'expected one build and one host patch; use --features al-cli/bench-managed')
+                    'expected one build and one host patch; use --features zorn-cli/bench-managed')
             phase = {p[1].decode(): int(p[2]) for p in phases}
             require(0 < phase['build_ns'] and 0 < phase['host_ns'] and sum(phase.values()) <= submit_ns,
                     'inconsistent managed clocks')
@@ -321,7 +321,7 @@ class Benchmark(Demo):
             require(patched['old_gen'] == 1 and patched['new_gen'] == 2
                     and patched['migrated'] == (kind == 'migrating') and patched['probation_ticks'] == 1,
                     f'standalone artifact commit mismatch: {patched}')
-            patch_file = Path(self.op_dir, 'benchmark-patch.al')
+            patch_file = Path(self.op_dir, 'benchmark-patch.zorn')
             patch_file.write_text(params['source'])
             cli_ns, cli_patch = self.cli(['patch', baseline['socket'], patch_file, '--probation-ticks', '1',
                                           '--deadline-ms', '200', '--snapshot', 'full'])
@@ -398,7 +398,7 @@ class Benchmark(Demo):
             self.check_namespace()
             self.provision()
             self.probe_sandbox()
-            seed = Path(self.op_dir, 'counter.al')
+            seed = Path(self.op_dir, 'counter.zorn')
             seed.unlink()
             seed.write_text(SEED)
             seed.chmod(0o400)
@@ -416,10 +416,10 @@ class Benchmark(Demo):
                 for marker in ('ERROR: AddressSanitizer', 'ERROR: LeakSanitizer', 'runtime error:'):
                     require(marker not in contents, f'{path.name}: {marker}')
         # The launcher measures private read-only copies; the original build may change mid-run.
-        report = make_report(rows, Path(self.bin, 'agentlang-host'), self.operator[0], self.agent[0])
+        report = make_report(rows, Path(self.bin, 'zorn-host'), self.operator[0], self.agent[0])
         report['host']['path'] = str(Path(self.args.host).resolve())
         report['binaries'] = {name: hashlib.sha256(Path(self.bin, name).read_bytes()).hexdigest()
-                              for name in ('agentlang', 'agentlangd', 'agentlang-build-job', 'agentlang-build-worker')}
+                              for name in ('zorn', 'zornd', 'zorn-build-job', 'zorn-build-worker')}
         print(json.dumps(report, sort_keys=True), flush=True)
 
 
@@ -428,7 +428,7 @@ def make_report(rows, host, operator_uid, agent_uid):
     evidence = json.loads(evidence_path.read_text()) if evidence_path.exists() else None
     cpu = next((line.split(':', 1)[1].strip() for line in Path('/proc/cpuinfo').read_text().splitlines()
                 if line.startswith('model name') and ':' in line), None)
-    report = {'schema': 'agentlang.managed-boundary-benchmark/v1',
+    report = {'schema': 'zorn.managed-boundary-benchmark/v1',
               'host': {'path': str(Path(host).resolve()), 'sha256': hashlib.sha256(Path(host).read_bytes()).hexdigest(),
                        'qualification_libraries': evidence.get('loaded_build_ids') if evidence else None},
               'machine': {'system': platform.system(), 'release': platform.release(),

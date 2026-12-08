@@ -74,7 +74,7 @@ def expected_value(spec: ProgramSpec, seed: int = DEFAULT_SEED, edited: bool = F
     return (v + spec.step_count) & MASK64
 
 
-def _al_small_sources(counts: tuple[int, ...], edited: bool) -> dict[str, list[str]]:
+def _zorn_small_sources(counts: tuple[int, ...], edited: bool) -> dict[str, list[str]]:
     lines = [
         "struct State { value: u64, steps: u64 }",
         "fn parse_u64(in raw: Bytes) -> u64 {",
@@ -120,10 +120,10 @@ def _al_small_sources(counts: tuple[int, ...], edited: bool) -> dict[str, list[s
         "let out = format_u64(wrapping_add(st.value, st.steps));",
         "println(in out);",
     ]
-    return {"main.al": lines}
+    return {"main.zorn": lines}
 
 
-def _al_medium_sources(counts: tuple[int, ...], extra: int, edited: bool) -> dict[str, list[str]]:
+def _zorn_medium_sources(counts: tuple[int, ...], extra: int, edited: bool) -> dict[str, list[str]]:
     edited_mod = len(counts) - 1
     total_steps = sum(counts) + len(counts) - 1
     root = [*(f"import m{i};" for i in range(len(counts)))]
@@ -169,7 +169,7 @@ def _al_medium_sources(counts: tuple[int, ...], extra: int, edited: bool) -> dic
         "let out = format_u64(wrapping_add(st.value, st.steps));",
         "println(in out);",
     ]
-    files: dict[str, list[str]] = {"root.al": root}
+    files: dict[str, list[str]] = {"root.zorn": root}
     for i, count in enumerate(counts):
         lines = [f"import m{i - 1};"] if i > 0 else []
         for j in range(count):
@@ -196,7 +196,7 @@ def _al_medium_sources(counts: tuple[int, ...], extra: int, edited: bool) -> dic
             lines.append(f"    v = m{i - 1}::work_0(v);")
         lines += [f"    v = work_{j}(v);" for j in range(count)]
         lines += ["    return v;", "}"]
-        files[f"m{i}.al"] = lines
+        files[f"m{i}.zorn"] = lines
     return files
 
 
@@ -204,7 +204,7 @@ def _build_medium_spec(target_loc: int = 2000, module_count: int = 8) -> Program
     total_fns = max(module_count, target_loc // 10)
     while True:
         counts = tuple(total_fns // module_count + (1 if i < total_fns % module_count else 0) for i in range(module_count))
-        lines = sum(len(v) for v in _al_medium_sources(counts, 0, False).values())
+        lines = sum(len(v) for v in _zorn_medium_sources(counts, 0, False).values())
         if lines <= target_loc:
             return ProgramSpec(
                 name="medium",
@@ -231,10 +231,10 @@ MEDIUM_SPEC = _build_medium_spec(2000, 8)
 SPECS = {"small": SMALL_SPEC, "medium": MEDIUM_SPEC}
 
 
-def al_sources(spec: ProgramSpec, edited: bool = False) -> dict[str, list[str]]:
+def zorn_sources(spec: ProgramSpec, edited: bool = False) -> dict[str, list[str]]:
     if not spec.multi_module:
-        return _al_small_sources(spec.counts, edited)
-    return _al_medium_sources(spec.counts, spec.extra, edited)
+        return _zorn_small_sources(spec.counts, edited)
+    return _zorn_medium_sources(spec.counts, spec.extra, edited)
 
 
 def c_sources(spec: ProgramSpec, edited: bool = False) -> dict[str, list[str]]:
@@ -928,7 +928,7 @@ def write_files(directory: Path, files: dict[str, list[str]]) -> dict:
         raw = text.encode("utf-8")
         path.write_bytes(raw)
         digest.update(rel.encode("utf-8") + b"\0" + raw)
-        if not rel.endswith((".alproj", "go.mod")):
+        if not rel.endswith((".zornproj", "go.mod")):
             total_loc += len(files[rel])
             total_bytes += len(raw)
             code_files += 1
@@ -940,21 +940,21 @@ def write_files(directory: Path, files: dict[str, list[str]]) -> dict:
     }
 
 
-def write_agentlang(directory: Path, spec: ProgramSpec, edited: bool = False) -> tuple[Path, dict]:
-    sources = al_sources(spec, edited=edited)
+def write_zorn(directory: Path, spec: ProgramSpec, edited: bool = False) -> tuple[Path, dict]:
+    sources = zorn_sources(spec, edited=edited)
     meta = write_files(directory, sources)
     if not spec.multi_module:
-        return directory / "main.al", meta
+        return directory / "main.zorn", meta
     manifests = []
     for i in range(len(spec.counts)):
-        manifest: dict = {"format": "agentlang.project/v2", "name": f"m{i}", "sources": [f"m{i}.al"]}
+        manifest: dict = {"format": "zorn.project/v2", "name": f"m{i}", "sources": [f"m{i}.zorn"]}
         if i > 0:
-            manifest["libraries"] = [f"m{i - 1}.alproj"]
-        (directory / f"m{i}.alproj").write_text(json.dumps(manifest) + "\n", encoding="utf-8")
-        manifests.append(f"m{i}.alproj")
-    project = directory / "project.alproj"
+            manifest["libraries"] = [f"m{i - 1}.zornproj"]
+        (directory / f"m{i}.zornproj").write_text(json.dumps(manifest) + "\n", encoding="utf-8")
+        manifests.append(f"m{i}.zornproj")
+    project = directory / "project.zornproj"
     project.write_text(
-        json.dumps({"format": "agentlang.project/v2", "sources": ["root.al"], "libraries": manifests}) + "\n",
+        json.dumps({"format": "zorn.project/v2", "sources": ["root.zorn"], "libraries": manifests}) + "\n",
         encoding="utf-8",
     )
     return project, meta
@@ -964,7 +964,7 @@ def edited_relpath(family: str, spec: ProgramSpec) -> str:
     m = spec.edited_module
     if not spec.multi_module:
         return {
-            "agentlang": "main.al",
+            "zorn": "main.zorn",
             "c": "main.c",
             "cpp": "main.cpp",
             "rust": "main.rs",
@@ -975,7 +975,7 @@ def edited_relpath(family: str, spec: ProgramSpec) -> str:
             "python": "main.py",
         }[family]
     return {
-        "agentlang": f"m{m}.al",
+        "zorn": f"m{m}.zorn",
         "c": f"m{m}.c",
         "cpp": f"m{m}.cpp",
         "rust": f"m{m}.rs",

@@ -4,7 +4,7 @@
 . "$E2E_LIB/common.sh"
 e2e_init
 
-cat >"$E2E_TMP/words.al" <<'AL'
+cat >"$E2E_TMP/words.zorn" <<'ZORN'
 struct Words {
     names: Seq<String>,
     ticks: u64,
@@ -28,29 +28,29 @@ fn words.step(inout s: Words, dt: f64) -> void {
     }
     s.ticks += 1;
 }
-AL
+ZORN
 
 expect_initial() {
-    al state words --limit 100
+    zr state words --limit 100
     assert_exit 0
-    printf '%s' "$AL_OUT" | python3 -c '
+    printf '%s' "$ZORN_OUT" | python3 -c '
 import json, sys
 value = json.load(sys.stdin)["result"]["value"]
 assert value == {"names": [{"chars": 3, "text": "é\0🙂"}, {"chars": 0, "text": ""}], "ticks": 1}, value
-' || e2e_fail "nested text changed: $AL_OUT"
+' || e2e_fail "nested text changed: $ZORN_OUT"
 }
 
-e2e_start "$E2E_TMP/words.al" --paused --store "$E2E_TMP/store" --snapshots 2
-al tick words 1
+e2e_start "$E2E_TMP/words.zorn" --paused --store "$E2E_TMP/store" --snapshots 2
+zr tick words 1
 assert_exit 0
 expect_initial
-al checkpoint words
+zr checkpoint words
 assert_exit 0
 e2e_stop words
 e2e_start words --store "$E2E_TMP/store" --restore --paused --snapshots 2
 expect_initial
 
-cat >"$E2E_TMP/patch.tmpl.al" <<'AL'
+cat >"$E2E_TMP/patch.tmpl.zorn" <<'ZORN'
 patch words base #{{ir_hash}} {
     struct Words {
         names: Seq<String>,
@@ -71,42 +71,42 @@ patch words base #{{ir_hash}} {
         s.ticks += 1;
     }
 }
-AL
-e2e_template "$E2E_TMP/patch.tmpl.al" "$E2E_TMP/patch.al" words
-al patch words "$E2E_TMP/patch.al" --probation-ticks 0
+ZORN
+e2e_template "$E2E_TMP/patch.tmpl.zorn" "$E2E_TMP/patch.zorn" words
+zr patch words "$E2E_TMP/patch.zorn" --probation-ticks 0
 assert_exit 0
-al tick words 1
+zr tick words 1
 assert_exit 0
-al state words --limit 100
+zr state words --limit 100
 assert_exit 0
-printf '%s' "$AL_OUT" | python3 -c '
+printf '%s' "$ZORN_OUT" | python3 -c '
 import json, sys
 value = json.load(sys.stdin)["result"]["value"]
 assert value == {"names": [{"chars": 4, "text": "é\0🙂?"}, {"chars": 0, "text": ""}], "ticks": 2, "version": 7}, value
-' || e2e_fail "nested text migration failed: $AL_OUT"
-al rollback words --mode snapshot --probation-ticks 0
+' || e2e_fail "nested text migration failed: $ZORN_OUT"
+zr rollback words --mode snapshot --probation-ticks 0
 assert_exit 0
 expect_initial
 e2e_stop words
 
 generic=$E2E_TMP/generic
 mkdir "$generic"
-cat >"$generic/bag.al" <<'AL'
+cat >"$generic/bag.zorn" <<'ZORN'
 pub struct Bag { values: Seq<Element> }
-AL
-cat >"$generic/texts.alproj" <<'JSON'
-{"format":"agentlang.project/v3","name":"texts","element_type":"String","sources":["bag.al"]}
+ZORN
+cat >"$generic/texts.zornproj" <<'JSON'
+{"format":"zorn.project/v3","name":"texts","element_type":"String","sources":["bag.zorn"]}
 JSON
-cat >"$generic/app.alproj" <<'JSON'
-{"format":"agentlang.project/v2","sources":["app.al"],"libraries":["texts.alproj"]}
+cat >"$generic/app.zornproj" <<'JSON'
+{"format":"zorn.project/v2","sources":["app.zorn"],"libraries":["texts.zornproj"]}
 JSON
-cat >"$generic/app.al" <<'AL'
+cat >"$generic/app.zorn" <<'ZORN'
 import texts;
 let mut bag = texts::Bag { values: seq_new() };
 seq_push(inout bag.values, string_from("é"));
 println(in bag.values[0]);
-AL
-"$AGENTLANG" run "$generic/app.alproj" >"$E2E_TMP/generic.out" 2>"$E2E_TMP/generic.err" ||
+ZORN
+"$ZORN" run "$generic/app.zornproj" >"$E2E_TMP/generic.out" 2>"$E2E_TMP/generic.err" ||
     e2e_fail "generic String program failed: $(cat "$E2E_TMP/generic.err")"
 printf 'é\n' >"$E2E_TMP/generic.expected"
 cmp "$E2E_TMP/generic.expected" "$E2E_TMP/generic.out" ||

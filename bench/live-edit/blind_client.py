@@ -415,13 +415,13 @@ class Resolver:
         divisor = op["divisor"]
         if not isinstance(divisor, int) or divisor < 1 or divisor > 32767:
             raise unsupported("divisor")
-        writers = [name for name in self.code.callers("al_sound_write")]
+        writers = [name for name in self.code.callers("zorn_sound_write")]
         places = set()
         for name in writers:
             text = self.code.function(name)
             _, params, _ = signature(text)
             types = dict(params)
-            for param, field in re.findall(r"al_sound_write\([^,]+, in (\w+)\.(\w+),", text):
+            for param, field in re.findall(r"zorn_sound_write\([^,]+, in (\w+)\.(\w+),", text):
                 places.add((types.get(param), field))
         _, state = self.state_type()
         if len(places) != 1 or next(iter(places))[0] != state:
@@ -447,7 +447,7 @@ for i in 0usize..(bytes_len(in {place}) / 2usize) {{
         tiles = op["tiles"]
         if not isinstance(tiles, int) or not 1 <= tiles <= 16 or op.get("stop_at_walls") is not True:
             raise unsupported("only whole tiles with the existing per-tile checks")
-        handlers = self.code.callers("al_window_next")
+        handlers = self.code.callers("zorn_window_next")
         bounds = set()
         for handler in handlers:
             for callee in self.code.callees(handler):

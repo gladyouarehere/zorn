@@ -7,28 +7,28 @@
 typedef struct {
     bench_t bench;
     char **args;
-    al_guard_t *guard;
+    zorn_guard_t *guard;
     const int16_t *pcm;
     int status;
 } audio_host_t;
 
 static const int16_t *find_pcm(const bench_t *b)
 {
-    const al_type_desc_t *state = &b->d->types[b->d->state_type];
-    if (state->kind != AL_K_STRUCT) return NULL;
+    const zorn_type_desc_t *state = &b->d->types[b->d->state_type];
+    if (state->kind != ZORN_K_STRUCT) return NULL;
     for (uint32_t i = 0; i < state->count; ++i) {
-        const al_field_desc_t *field = &state->fields[i];
+        const zorn_field_desc_t *field = &state->fields[i];
         if (strcmp(field->name, "pcm")) continue;
-        const al_type_desc_t *array = &b->d->types[field->type];
-        if (array->kind == AL_K_ARRAY && array->count == AUDIO_SAMPLES &&
-            b->d->types[array->elem].kind == AL_K_I16) {
+        const zorn_type_desc_t *array = &b->d->types[field->type];
+        if (array->kind == ZORN_K_ARRAY && array->count == AUDIO_SAMPLES &&
+            b->d->types[array->elem].kind == ZORN_K_I16) {
             return (const void *)((const unsigned char *)b->state + field->offset);
         }
     }
     return NULL;
 }
 
-static void call_audio_step(al_ctx_t *ctx, void *arg)
+static void call_audio_step(zorn_ctx_t *ctx, void *arg)
 {
     bench_t *b = arg;
     b->d->step(ctx, b->state, (double)AUDIO_FRAMES / 48000.0);
@@ -44,7 +44,7 @@ static void *audio_thread(void *arg)
 {
     audio_host_t *h = arg;
     bench_t *b = &h->bench;
-    h->guard = al_guard_create(&b->ctx, 0);
+    h->guard = zorn_guard_create(&b->ctx, 0);
     if (!h->guard) {
         b->error = "cannot create guard";
         return NULL;
@@ -53,15 +53,15 @@ static void *audio_thread(void *arg)
         h->pcm = find_pcm(b);
         if (!h->pcm) b->error = "expected a state field pcm: [i16; 256]";
         else {
-            size_t before = al_domain_bytes(b->domain);
+            size_t before = zorn_domain_bytes(b->domain);
             h->status = audio_measure(h->args, audio_step, h);
-            if (al_domain_bytes(b->domain) != before) {
+            if (zorn_domain_bytes(b->domain) != before) {
                 b->error = "audio callback changed domain allocation size";
                 h->status = 2;
             }
         }
     }
-    al_guard_destroy(h->guard);
+    zorn_guard_destroy(h->guard);
     return NULL;
 }
 
@@ -77,12 +77,12 @@ int main(int argc, char **argv)
     const char *why = NULL;
     if (!load_cell(&h.bench, dl, &why)) h.bench.error = why;
     else {
-        int rc = al_host_run_cell_thread(0, audio_thread, &h, NULL);
+        int rc = zorn_host_run_cell_thread(0, audio_thread, &h, NULL);
         if (rc) h.bench.error = strerror(rc);
     }
     if (h.bench.error) fprintf(stderr, "%s: %s\n", h.bench.error, h.bench.detail);
     free(h.bench.imports);
-    al_domain_destroy(h.bench.domain);
+    zorn_domain_destroy(h.bench.domain);
     dlclose(dl);
     return h.bench.error ? 2 : h.status;
 }

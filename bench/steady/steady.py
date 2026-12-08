@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Steady-state overhead, guard cost and snapshot clone benchmarks (tk-fe5ae0).
 
-    python3 -I bench/steady/steady.py [--quick] [--agentlang PATH]
+    python3 -I bench/steady/steady.py [--quick] [--zorn PATH]
 
-Builds every workload of bench/programs with `agentlang build`, recompiles its generated.c
+Builds every workload of bench/programs with `zorn build`, recompiles its generated.c
 with gcc and clang (whichever are installed) in six variants (checked, and with individual
 checks compiled out through a private copy of the runtime header and of generated.c), builds
 the C references of bench/ref and the harness bench/harness/bench_host.c, validates that every
@@ -74,24 +74,24 @@ PROVIDER_SOURCES = ["event/event.c"]
 # once, so any change to the header fails loudly instead of measuring the wrong thing.
 HEADER_PATCHES = {
     "overflow": [
-        ("#ifdef AL_PRIVATE_OVERFLOW_BUILTINS\n# define AL_PRIVATE_CHECK_BIN",
-         "#ifndef AL_PRIVATE_OVERFLOW_BUILTINS\n"
+        ("#ifdef ZORN_PRIVATE_OVERFLOW_BUILTINS\n# define ZORN_PRIVATE_CHECK_BIN",
+         "#ifndef ZORN_PRIVATE_OVERFLOW_BUILTINS\n"
          "# error \"benchmark variant without overflow checks needs the overflow builtins\"\n"
          "#endif\n"
-         "#ifdef AL_PRIVATE_OVERFLOW_BUILTINS\n# define AL_PRIVATE_CHECK_BIN"),
-        ("    if (AL_PRIVATE_UNLIKELY(__builtin_##OP##_overflow(a, b, &out))) al_trap(ctx, AL_TRAP_INT_OVERFLOW, site); \\\n",
+         "#ifdef ZORN_PRIVATE_OVERFLOW_BUILTINS\n# define ZORN_PRIVATE_CHECK_BIN"),
+        ("    if (ZORN_PRIVATE_UNLIKELY(__builtin_##OP##_overflow(a, b, &out))) zorn_trap(ctx, ZORN_TRAP_INT_OVERFLOW, site); \\\n",
          "    (void)__builtin_##OP##_overflow(a, b, &out); (void)ctx; (void)site; \\\n"),
-        ("        if (AL_PRIVATE_UNLIKELY((uint64_t)a > (uint64_t)(MAX) - b)) al_trap(ctx, AL_TRAP_INT_OVERFLOW, site); \\\n",
+        ("        if (ZORN_PRIVATE_UNLIKELY((uint64_t)a > (uint64_t)(MAX) - b)) zorn_trap(ctx, ZORN_TRAP_INT_OVERFLOW, site); \\\n",
          "        (void)ctx; (void)site; \\\n"),
-        ("        if (AL_PRIVATE_UNLIKELY(BY_CONSTANT)) al_trap(ctx, AL_TRAP_INT_OVERFLOW, site); \\\n",
+        ("        if (ZORN_PRIVATE_UNLIKELY(BY_CONSTANT)) zorn_trap(ctx, ZORN_TRAP_INT_OVERFLOW, site); \\\n",
          "        (void)ctx; (void)site; \\\n"),
     ],
     "bounds": [
-        ("    if (i >= n)\n        al_trap(ctx, AL_TRAP_INDEX_OOB, site);\n    return i;\n",
+        ("    if (i >= n)\n        zorn_trap(ctx, ZORN_TRAP_INDEX_OOB, site);\n    return i;\n",
          "    (void)ctx; (void)n; (void)site;\n    return i;\n"),
-        ("    if (!al_arena_live(a, h))\n        al_trap(ctx, AL_TRAP_STALE_HANDLE, site);\n"
-         "    return al_arena_slot(a, h.index);\n",
-         "    (void)ctx; (void)site;\n    return al_arena_slot(a, h.index);\n"),
+        ("    if (!zorn_arena_live(a, h))\n        zorn_trap(ctx, ZORN_TRAP_STALE_HANDLE, site);\n"
+         "    return zorn_arena_slot(a, h.index);\n",
+         "    (void)ctx; (void)site;\n    return zorn_arena_slot(a, h.index);\n"),
     ],
 }
 
@@ -112,18 +112,18 @@ def run(cmd, cwd=None, what=None):
     return p.stdout
 
 
-def find_agentlang(arg):
+def find_zorn(arg):
     if arg:
         if os.path.isfile(arg) and os.access(arg, os.X_OK):
             return os.path.abspath(arg)
-        raise BenchError(f"--agentlang {arg} is not an executable file")
-    for cand in [os.environ.get("AGENTLANG"),
-                 os.path.join(REPO, "compiler/target/release/agentlang"),
-                 os.path.join(REPO, "compiler/target/debug/agentlang"),
-                 shutil.which("agentlang")]:
+        raise BenchError(f"--zorn {arg} is not an executable file")
+    for cand in [os.environ.get("ZORN"),
+                 os.path.join(REPO, "compiler/target/release/zorn"),
+                 os.path.join(REPO, "compiler/target/debug/zorn"),
+                 shutil.which("zorn")]:
         if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
             return os.path.abspath(cand)
-    raise BenchError("no agentlang binary: pass --agentlang PATH, set AGENTLANG, or build compiler/")
+    raise BenchError("no zorn binary: pass --zorn PATH, set ZORN, or build compiler/")
 
 
 def emit_fixture(emitter, source, directory):
@@ -217,7 +217,7 @@ def patch_header(text, removes, variant):
             n = text.count(old)
             if n != 1:
                 raise BenchError(f"variant {variant}: header pattern for {check} occurs {n} times, "
-                                 "expected exactly once (agentlang_rt.h changed?)")
+                                 "expected exactly once (zorn_rt.h changed?)")
             text = text.replace(old, new)
     banner = (f"/* PRIVATE BENCHMARK COPY (bench/steady, variant {variant}): checks compiled out: "
               f"{', '.join(sorted(removes)) or 'none'}. Never shipped. */\n")
@@ -228,28 +228,28 @@ def classify_polls(lines, name):
     """Indices of the entry pairs (stack check line) and loop polls of generated.c.
 
     Generated code has exactly these poll shapes (DESIGN.md §7.4): every function entry is the
-    line `al_stack_check(ctx, N);` followed by `al_safepoint(ctx, N);`; every polled loop is
-    `for (;;) {` followed by `al_safepoint(ctx, M);` (a `while` back-edge, or the chunk loop of
+    line `zorn_stack_check(ctx, N);` followed by `zorn_safepoint(ctx, N);`; every polled loop is
+    `for (;;) {` followed by `zorn_safepoint(ctx, M);` (a `while` back-edge, or the chunk loop of
     a strip-mined counted loop); a counted loop with a short constant trip count is
-    `al_safepoint(ctx, M);` followed by its loop header; and the unpolled inner loop of a chunk
-    is a loop header right after the `al_strip_end_` line. A counted loop header carries its
+    `zorn_safepoint(ctx, M);` followed by its loop header; and the unpolled inner loop of a chunk
+    is a loop header right after the `zorn_strip_end_` line. A counted loop header carries its
     increment, `for (; i < h; i = ...) {`, and is matched like `for (;;) {`. A short loop can
     share its immediately preceding function-entry poll, marked
-    `al_entry_safepoint_for_counted_loop`; that poll is attributed to entry. A directly constructed literal repeat has a poll marked
-    `al_constant_repeat_chunk`, attributed to backedge. Anything else is an error, so a change
+    `zorn_entry_safepoint_for_counted_loop`; that poll is attributed to entry. A directly constructed literal repeat has a poll marked
+    `zorn_constant_repeat_chunk`, attributed to backedge. Anything else is an error, so a change
     of the generator cannot silently mis-attribute a check."""
     entries, backedges, owned = [], [], set()
     for i, line in enumerate(lines):
         s = line.strip()
         nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
         prev = lines[i - 1].strip() if i > 0 else ""
-        is_poll = lambda t: t.startswith("al_safepoint(ctx, ") and t.endswith(");")
-        if s.startswith("al_stack_check("):
+        is_poll = lambda t: t.startswith("zorn_safepoint(ctx, ") and t.endswith(");")
+        if s.startswith("zorn_stack_check("):
             if not (s.endswith(");") and is_poll(nxt)):
                 raise BenchError(f"{name}: stack check at line {i + 1} is not followed by its entry poll")
             entries.append(i)
             owned.add(i + 1)
-        elif is_poll(s) and nxt == "/* al_constant_repeat_chunk */":
+        elif is_poll(s) and nxt == "/* zorn_constant_repeat_chunk */":
             backedges.append(i)
             owned.add(i)
         elif s == "for (;;) {" or (s.startswith("for (; ") and s.endswith(") {")):
@@ -259,14 +259,14 @@ def classify_polls(lines, name):
             elif is_poll(prev) and (i - 1) not in owned:
                 backedges.append(i - 1)
                 owned.add(i - 1)
-            elif prev == "/* al_entry_safepoint_for_counted_loop */":
+            elif prev == "/* zorn_entry_safepoint_for_counted_loop */":
                 pass  # The entry poll is shared; it is attributed to the entry check.
-            elif "= al_strip_end_" not in prev:
+            elif "= zorn_strip_end_" not in prev:
                 raise BenchError(f"{name}: loop at line {i + 1} has neither a loop poll nor a chunk bound")
     for i, line in enumerate(lines):
-        if "al_safepoint(" in line and i not in owned:
+        if "zorn_safepoint(" in line and i not in owned:
             raise BenchError(f"{name}: safepoint at line {i + 1} is neither an entry nor a back-edge poll")
-        if "al_stack_check(" in line and i not in entries:
+        if "zorn_stack_check(" in line and i not in entries:
             raise BenchError(f"{name}: unexpected stack check at line {i + 1}")
     if not entries:
         raise BenchError(f"{name}: no function entry checks found")
@@ -305,7 +305,7 @@ def rnd(x, nd=3):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--quick", action="store_true", help="fewer steps and samples, 1 KiB and 1 MiB states")
-    ap.add_argument("--agentlang", help="the agentlang binary (default: $AGENTLANG, compiler/target, PATH)")
+    ap.add_argument("--zorn", help="the zorn binary (default: $ZORN, compiler/target, PATH)")
     ap.add_argument("--ubsan", action="store_true", help="check the short workload under UBSan")
     args = ap.parse_args()
     if args.ubsan and not args.quick:
@@ -323,30 +323,30 @@ def main():
         guard_calls, guard_samples = 1000000, 9
         sizes = [(s, {"1KiB": 2000, "1MiB": 200, "100MiB": 10}[s[0]]) for s in STATE_SIZES]
 
-    agentlang = None if fixture else find_agentlang(args.agentlang)
+    zorn = None if fixture else find_zorn(args.zorn)
     compilers = find_compilers()
     out = os.path.join(os.environ.get("BENCH_BUILD") or os.path.join(REPO, "build", "bench"), "steady")
     if os.path.isdir(out):
         shutil.rmtree(out)
     os.makedirs(out)
-    log(f"agentlang {fixture or agentlang}; compilers {', '.join(c[2] for c in compilers)}; build dir {out}")
+    log(f"zorn {fixture or zorn}; compilers {', '.join(c[2] for c in compilers)}; build dir {out}")
 
     # 1. Bundles: generated.c and the header it was generated against.
-    programs = {w: os.path.join(BENCH, "programs", f"{w}.al") for w in WORKLOADS + ["empty"]}
-    tmpl = open(os.path.join(BENCH, "programs", "state.al.tmpl")).read()
+    programs = {w: os.path.join(BENCH, "programs", f"{w}.zorn") for w in WORKLOADS + ["empty"]}
+    tmpl = open(os.path.join(BENCH, "programs", "state.zorn.tmpl")).read()
     os.makedirs(os.path.join(out, "src"))
     for label, _, n in sizes_list(sizes):
-        p = os.path.join(out, "src", f"state_{label}.al")
+        p = os.path.join(out, "src", f"state_{label}.zorn")
         with open(p, "w") as f:
             f.write(tmpl.replace("{{N}}", str(n)))
         programs[f"state_{label}"] = p
 
     def build_bundle(name):
-        bundle = os.path.join(out, "bundles", f"{name}.albundle")
+        bundle = os.path.join(out, "bundles", f"{name}.zornbundle")
         if fixture:
             emit_fixture(fixture, programs[name], bundle)
         else:
-            run([agentlang, "--json", "build", programs[name], "-o", bundle], what=f"agentlang build {name}")
+            run([zorn, "--json", "build", programs[name], "-o", bundle], what=f"zorn build {name}")
         return name, bundle
 
     jobs = max(2, os.cpu_count() or 2)
@@ -354,10 +354,10 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         bundles = dict(ex.map(build_bundle, programs))
 
-    shipped_header = open(os.path.join(RUNTIME, "include", "agentlang_rt.h")).read()
+    shipped_header = open(os.path.join(RUNTIME, "include", "zorn_rt.h")).read()
     for name, bundle in bundles.items():
-        if open(os.path.join(bundle, "agentlang_rt.h")).read() != shipped_header:
-            log(f"warning: {name}: the bundle's agentlang_rt.h differs from runtime/include/agentlang_rt.h")
+        if open(os.path.join(bundle, "zorn_rt.h")).read() != shipped_header:
+            log(f"warning: {name}: the bundle's zorn_rt.h differs from runtime/include/zorn_rt.h")
 
     # 2. Compile everything: harness, references, cell variants.
     tasks = []  # (description, cmd, cwd)
@@ -382,7 +382,7 @@ def main():
             cell_sets += [(f"state_{label}", ["checked"]) for label, _, _ in sizes_list(sizes)]
         for name, variants in cell_sets:
             gen = open(os.path.join(bundles[name], "generated.c")).read()
-            header = open(os.path.join(bundles[name], "agentlang_rt.h")).read()
+            header = open(os.path.join(bundles[name], "zorn_rt.h")).read()
             for v in variants:
                 d = os.path.join(out, cc, "cells", name, v)
                 os.makedirs(d)
@@ -391,7 +391,7 @@ def main():
                 poll_counts[name] = (ne, nb)
                 with open(os.path.join(d, "generated.c"), "w") as f:
                     f.write(text)
-                with open(os.path.join(d, "agentlang_rt.h"), "w") as f:
+                with open(os.path.join(d, "zorn_rt.h"), "w") as f:
                     f.write(patch_header(header, removes, v) if removes else header)
                 cells[(cc, name, v)] = os.path.join(d, "cell.so")
                 # Quoted includes search the file's own directory first: the private header.

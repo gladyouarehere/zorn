@@ -20,11 +20,11 @@ typedef struct {
 } byte_bench_t;
 
 static void *field(bench_t *b, const char *name, uint32_t kind) {
-  const al_type_desc_t *st = &b->d->types[b->d->state_type];
-  if (st->kind != AL_K_STRUCT)
+  const zorn_type_desc_t *st = &b->d->types[b->d->state_type];
+  if (st->kind != ZORN_K_STRUCT)
     return NULL;
   for (uint32_t i = 0; i < st->count; ++i) {
-    const al_field_desc_t *f = &st->fields[i];
+    const zorn_field_desc_t *f = &st->fields[i];
     if (!strcmp(f->name, name) && b->d->types[f->type].kind == kind)
       return (unsigned char *)b->state + f->offset;
   }
@@ -34,21 +34,21 @@ static void *field(bench_t *b, const char *name, uint32_t kind) {
 static void *run_thread(void *arg) {
   byte_bench_t *m = arg;
   bench_t *b = &m->b;
-  al_guard_t *guard = al_guard_create(&b->ctx, 0);
+  zorn_guard_t *guard = zorn_guard_create(&b->ctx, 0);
   if (!guard)
     return NULL;
   if (!cell_start(b, guard))
     goto done;
-  al_bytes_t *input = field(b, "input", AL_K_BYTES);
-  al_bytes_t *output = field(b, "output", AL_K_BYTES);
-  al_bytes_t *compressed = field(b, "compressed", AL_K_BYTES);
-  uint32_t *op = field(b, "operation", AL_K_U32);
-  uint32_t *digest = field(b, "digest", AL_K_ARRAY);
-  bool *valid = field(b, "valid", AL_K_BOOL);
+  zorn_bytes_t *input = field(b, "input", ZORN_K_BYTES);
+  zorn_bytes_t *output = field(b, "output", ZORN_K_BYTES);
+  zorn_bytes_t *compressed = field(b, "compressed", ZORN_K_BYTES);
+  uint32_t *op = field(b, "operation", ZORN_K_U32);
+  uint32_t *digest = field(b, "digest", ZORN_K_ARRAY);
+  bool *valid = field(b, "valid", ZORN_K_BOOL);
   if (!input || !output || !compressed || !op || !digest || !valid)
     goto done;
   if (m->input_len &&
-      !al_bytes_reserve_exact_in(b->domain, input, (uint32_t)m->input_len))
+      !zorn_bytes_reserve_exact_in(b->domain, input, (uint32_t)m->input_len))
     goto done;
   if (m->input_len)
     memcpy(input->data, m->input, m->input_len);
@@ -85,7 +85,7 @@ static void *run_thread(void *arg) {
   }
   m->ok = true;
 done:
-  al_guard_destroy(guard);
+  zorn_guard_destroy(guard);
   return NULL;
 }
 
@@ -130,7 +130,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "load: %s\n", why);
     return 2;
   }
-  int rc = al_host_run_cell_thread(0, run_thread, &m, NULL);
+  int rc = zorn_host_run_cell_thread(0, run_thread, &m, NULL);
   if (rc || !m.ok) {
     fprintf(stderr, "byte cell failed: %s %s\n",
             m.b.error ? m.b.error : "validation", m.b.detail);
@@ -140,8 +140,8 @@ int main(int argc, char **argv) {
   for (unsigned long i = 0; i < samples; ++i)
     printf("%s%" PRIu64, i ? "," : "", m.ns[i]);
   puts("]}");
-  al_resources_destroy(&m.b.resources);
-  al_domain_destroy(m.b.domain);
+  zorn_resources_destroy(&m.b.resources);
+  zorn_domain_destroy(m.b.domain);
   free(m.b.imports);
   free(m.input);
   free(m.ns);

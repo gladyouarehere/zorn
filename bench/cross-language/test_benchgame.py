@@ -12,12 +12,12 @@ class BenchGameTests(unittest.TestCase):
     def setUpClass(cls):
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
-        cls.builds, _ = runner.build(Path(tmp.name), Path(os.environ["AGENTLANG"]))
+        cls.builds, _ = runner.build(Path(tmp.name), Path(os.environ["ZORN"]))
 
     def test_all_ports_use_runtime_sizes_and_validate_results(self):
         fixtures = {"fannkuch": ((1, 128), (2, 1), (5, 12 * 128 + 7), (7, 229 * 128 + 16)),
                     "spectral": ((1, 1000000000), (10, 1271844019), (100, 1274219991))}
-        expected_labels = {"agentlang (gcc)", "agentlang (clang)", "C (gcc)", "C (clang)", "C++ (g++)",
+        expected_labels = {"zorn (gcc)", "zorn (clang)", "C (gcc)", "C (clang)", "C++ (g++)",
                            "Rust", "Zig (ReleaseSafe)", "Zig (ReleaseFast)", "Go", "Java (HotSpot)",
                            "Node.js (V8)", "LuaJIT", "Python"}
         for name, sizes in fixtures.items():

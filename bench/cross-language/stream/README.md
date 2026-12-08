@@ -1,9 +1,9 @@
 # Binary text and HTTP request benchmarks
 
 This matrix measures strict UTF-8 word counting and bounded HTTP request
-parsing in agentlang, C (GCC and Clang), C++, Rust, Go, OpenJDK/HotSpot,
+parsing in Zorn, C (GCC and Clang), C++, Rust, Go, OpenJDK/HotSpot,
 Node.js/V8, Zig, LuaJIT, and Python. All implementations build and run inside
-the shared container on one pinned logical CPU. The agentlang adapter uses the
+the shared container on one pinned logical CPU. The Zorn adapter uses the
 guarded benchmark host with a prebuilt cell and calls `stdlib/http` directly.
 The GCC and Clang rows use the same C sources. C++ and Zig share the native launcher with
 C and implement their own counting and parsing.
@@ -59,12 +59,12 @@ For `warm_in_process` each adapter loads the whole input once and runs the same
 work repeatedly in a single process. Times include validation, parsing or
 counting, sorting the word counts, and building a fresh in-memory output each
 time. File I/O, process startup, and oracle verification are outside the inner
-timer. The agentlang host reads directly into the cell's owned input buffer and
+timer. The Zorn host reads directly into the cell's owned input buffer and
 passes the entire input through a guarded step on each iteration. Native ports
 with the C launcher use a memory stream for output. Java, JavaScript, and
 Python use their strict decoders and language containers. Go validates with
 `utf8.Valid`. Rust validates through `from_utf8`. C, C++, Zig, LuaJIT, and
-agentlang validate while scanning the UTF-8 input. Warmup and later iterations
+Zorn validate while scanning the UTF-8 input. Warmup and later iterations
 are recorded in order so the HotSpot, V8, and LuaJIT curves remain visible.
 
 Wall-time summaries include median, nearest-rank p95, min, max and input
@@ -89,7 +89,7 @@ The following throughputs use the median wall time for the 64 MiB inputs.
 
 | Adapter | Words cold (MiB/s) | Words warm (MiB/s) | HTTP cold (MiB/s) | HTTP warm (MiB/s) |
 | --- | ---: | ---: | ---: | ---: |
-| agentlang | 25.1 | 21.5 | 36.0 | 34.4 |
+| Zorn | 25.1 | 21.5 | 36.0 | 34.4 |
 | C (gcc) | 67.4 | 68.1 | 389.8 | 701.9 |
 | C (clang) | 52.3 | 58.9 | 289.1 | 423.2 |
 | C++ | 53.2 | 59.6 | 240.1 | 307.0 |

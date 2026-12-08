@@ -2,7 +2,7 @@
 """Cross-language cold startup, binary/bundle size, and compile-time benchmark suite.
 
 Measures end-to-end developer and deployment overhead on identical small (50 LOC) and
-medium (2,000 LOC) programs across agentlang, C (GCC/Clang), C++ (G++), Rust (rustc),
+medium (2,000 LOC) programs across zorn, C (GCC/Clang), C++ (G++), Rust (rustc),
 Go, Java (javac + HotSpot and GraalVM native-image), Zig, Node.js, and Python.
 """
 
@@ -26,12 +26,12 @@ SUITE = HERE / "startup_size_compile"
 sys.path.insert(0, str(SUITE))
 import programs
 
-MARKER = "__AL_STARTUP_MEASURE__="
+MARKER = "__ZORN_STARTUP_MEASURE__="
 GRAALVM_HOME = Path(os.environ.get("GRAALVM_HOME", "/opt/graalvm-ce"))
 ALL_IMPLEMENTATIONS = (
-    "agentlang (gcc)",
-    "agentlang (clang)",
-    "agentlang-host (gcc)",
+    "zorn (gcc)",
+    "zorn (clang)",
+    "zorn-host (gcc)",
     "C (GCC)",
     "C (Clang)",
     "C++ (G++)",
@@ -143,7 +143,7 @@ def parse_output(impl: str, stdout: str) -> int:
     lines = [line.strip() for line in stdout.splitlines() if line.strip()]
     if not lines:
         raise ValueError(f"{impl}: empty stdout")
-    if impl == "agentlang-host (gcc)":
+    if impl == "zorn-host (gcc)":
         if len(lines) != 2:
             raise ValueError(f"{impl}: expected output and ready line, got: {stdout!r}")
         ready = json.loads(lines[1])
@@ -156,7 +156,7 @@ def parse_output(impl: str, stdout: str) -> int:
 
 
 def verify_command(impl: str, cmd: list, seed: int, expected: int, *, cwd=None, env=None) -> None:
-    if impl == "agentlang-host (gcc)":
+    if impl == "zorn-host (gcc)":
         full_cmd = [*cmd, "--arg", str(seed)]
     else:
         full_cmd = [*cmd, str(seed)]
@@ -174,16 +174,16 @@ def build_measure_helper(out: Path) -> Path:
     return helper
 
 
-def build_agentlang_host(out: Path) -> tuple[Path, dict]:
+def build_zorn_host(out: Path) -> tuple[Path, dict]:
     build_dir = out / "runtime"
     run_checked(["make", "-C", ROOT / "runtime", f"BUILD={build_dir}", "CC=gcc", "all"])
-    host = build_dir / "agentlang-host"
-    stripped = out / "agentlang-host-stripped"
+    host = build_dir / "zorn-host"
+    stripped = out / "zorn-host-stripped"
     shutil.copy2(host, stripped)
     run_checked(["strip", "--strip-all", stripped])
     sizes = {
-        "agentlang_host_unstripped_bytes": host.stat().st_size,
-        "agentlang_host_stripped_bytes": stripped.stat().st_size,
+        "zorn_host_unstripped_bytes": host.stat().st_size,
+        "zorn_host_stripped_bytes": stripped.stat().st_size,
     }
     return host, sizes
 
@@ -275,29 +275,29 @@ def build_and_measure_impl(
 
     impl_dir = clean_dir(scratch / f"impl-{spec.name}-{impl.replace(' ', '_').replace('(', '').replace(')', '').replace('+', 'p')}")
 
-    # Direct agentlang-host shares the agentlang (gcc) bundle build.
-    if impl == "agentlang-host (gcc)":
-        al_gcc = shared_state["agentlang (gcc)"]
-        run_cmd = [host, al_gcc["so_path"], "--socket-dir", rt_dir]
+    # Direct zorn-host shares the zorn (gcc) bundle build.
+    if impl == "zorn-host (gcc)":
+        zorn_gcc = shared_state["zorn (gcc)"]
+        run_cmd = [host, zorn_gcc["so_path"], "--socket-dir", rt_dir]
         verify_command(impl, run_cmd, seed, expected_base, env=env)
         verify_command(impl, run_cmd, alt_seed, expected_alt, env=env)
         return {
-            "source_loc": al_gcc["meta"]["source_loc"],
-            "source_bytes": al_gcc["meta"]["source_bytes"],
-            "source_files": al_gcc["meta"]["source_files"],
-            "source_sha256": al_gcc["meta"]["source_sha256"],
-            "edited_file": programs.edited_relpath("agentlang", spec),
-            "shared_build_from": "agentlang (gcc)",
+            "source_loc": zorn_gcc["meta"]["source_loc"],
+            "source_bytes": zorn_gcc["meta"]["source_bytes"],
+            "source_files": zorn_gcc["meta"]["source_files"],
+            "source_sha256": zorn_gcc["meta"]["source_sha256"],
+            "edited_file": programs.edited_relpath("zorn", spec),
+            "shared_build_from": "zorn (gcc)",
             "clean_compile": None,
             "incremental_rebuild": None,
             "artifact_size": {
                 "kind": "shared_object",
-                "unstripped_bytes": al_gcc["so_unstripped_bytes"],
-                "stripped_bytes": al_gcc["so_stripped_bytes"],
+                "unstripped_bytes": zorn_gcc["so_unstripped_bytes"],
+                "stripped_bytes": zorn_gcc["so_stripped_bytes"],
                 "strip_method": "strip --strip-unneeded",
                 "breakdown": {
-                    "cell_so_unstripped": al_gcc["so_unstripped_bytes"],
-                    "cell_so_stripped": al_gcc["so_stripped_bytes"],
+                    "cell_so_unstripped": zorn_gcc["so_unstripped_bytes"],
+                    "cell_so_stripped": zorn_gcc["so_stripped_bytes"],
                 },
             },
             "_run_cmd": run_cmd,
@@ -305,9 +305,9 @@ def build_and_measure_impl(
             "_run_env": env,
         }
 
-    if impl in ("agentlang (gcc)", "agentlang (clang)"):
+    if impl in ("zorn (gcc)", "zorn (clang)"):
         cc = "gcc" if "gcc" in impl else "clang"
-        al_env = make_env(env, CC=cc, AGENTLANG_HOST=host, AGENTLANG_RUNTIME_DIR=rt_dir)
+        zorn_env = make_env(env, CC=cc, ZORN_HOST=host, ZORN_RUNTIME_DIR=rt_dir)
         clean_samples = []
         incr_samples = []
         base_meta = None
@@ -316,33 +316,33 @@ def build_and_measure_impl(
         for r in range(compile_rounds):
             rdir = clean_dir(impl_dir / f"r{r}")
             src_dir = rdir / "src"
-            entry, meta = programs.write_agentlang(src_dir, spec, edited=False)
+            entry, meta = programs.write_zorn(src_dir, spec, edited=False)
             if base_meta is None:
                 base_meta = meta
-            bundle = rdir / "app.albundle"
-            m_clean, out_clean = run_measured(measure_bin, [cli, "--json", "build", entry, "-o", bundle], env=al_env)
+            bundle = rdir / "app.zornbundle"
+            m_clean, out_clean = run_measured(measure_bin, [cli, "--json", "build", entry, "-o", bundle], env=zorn_env)
             built = json.loads(out_clean)
             if not built.get("ok"):
                 raise RuntimeError(f"{impl} build failed: {built}")
             clean_samples.append(m_clean)
-            verify_command(impl, [cli, "run", bundle, "--"], seed, expected_base, env=al_env)
+            verify_command(impl, [cli, "run", bundle, "--"], seed, expected_base, env=zorn_env)
             if r == 0:
-                verify_command(impl, [cli, "run", bundle, "--"], alt_seed, expected_alt, env=al_env)
+                verify_command(impl, [cli, "run", bundle, "--"], alt_seed, expected_alt, env=zorn_env)
             if r == compile_rounds - 1:
-                last_bundle = impl_dir / "final.albundle"
+                last_bundle = impl_dir / "final.zornbundle"
                 shutil.copytree(bundle, last_bundle)
                 last_so = last_bundle / Path(built["result"]["binary"]).name
 
             # Incremental single-function edit rebuild
-            edited_rel = programs.edited_relpath("agentlang", spec)
-            edited_sources = programs.al_sources(spec, edited=True)
+            edited_rel = programs.edited_relpath("zorn", spec)
+            edited_sources = programs.zorn_sources(spec, edited=True)
             (src_dir / edited_rel).write_text("\n".join(edited_sources[edited_rel]) + "\n", encoding="utf-8")
-            m_incr, out_incr = run_measured(measure_bin, [cli, "--json", "build", entry, "-o", bundle], env=al_env)
+            m_incr, out_incr = run_measured(measure_bin, [cli, "--json", "build", entry, "-o", bundle], env=zorn_env)
             rebuilt = json.loads(out_incr)
             if not rebuilt.get("ok"):
                 raise RuntimeError(f"{impl} incremental rebuild failed: {rebuilt}")
             incr_samples.append(m_incr)
-            verify_command(impl, [cli, "run", bundle, "--"], seed, expected_edited, env=al_env)
+            verify_command(impl, [cli, "run", bundle, "--"], seed, expected_edited, env=zorn_env)
 
         breakdown = dir_file_sizes(last_bundle)
         bundle_unstripped = sum(breakdown.values())
@@ -350,14 +350,14 @@ def build_and_measure_impl(
         stripped_so = impl_dir / "cell-stripped.so"
         shutil.copy2(last_so, stripped_so)
         run_checked(["strip", "--strip-unneeded", stripped_so])
-        verify_command(impl, [cli, "run", stripped_so, "--"], seed, expected_base, env=al_env)
+        verify_command(impl, [cli, "run", stripped_so, "--"], seed, expected_base, env=zorn_env)
         so_stripped = stripped_so.stat().st_size
         bundle_stripped = bundle_unstripped - so_unstripped + so_stripped
         clean_stat = summarize_compile(clean_samples)
         incr_stat = summarize_compile(incr_samples)
         incr_stat["ratio_vs_clean"] = incr_stat["median_ms"] / clean_stat["median_ms"]
-        if impl == "agentlang (gcc)":
-            shared_state["agentlang (gcc)"] = {
+        if impl == "zorn (gcc)":
+            shared_state["zorn (gcc)"] = {
                 "meta": base_meta,
                 "so_path": last_so,
                 "so_unstripped_bytes": so_unstripped,
@@ -365,7 +365,7 @@ def build_and_measure_impl(
             }
         return {
             **base_meta,
-            "edited_file": programs.edited_relpath("agentlang", spec),
+            "edited_file": programs.edited_relpath("zorn", spec),
             "clean_compile": clean_stat,
             "incremental_rebuild": incr_stat,
             "artifact_size": {
@@ -379,7 +379,7 @@ def build_and_measure_impl(
             },
             "_run_cmd": [cli, "run", last_bundle, "--"],
             "_run_cwd": None,
-            "_run_env": al_env,
+            "_run_env": zorn_env,
         }
 
     if impl in ("C (GCC)", "C (Clang)", "C++ (G++)"):
@@ -934,8 +934,8 @@ def run_benchmark(
     seed: int,
     pin_cpu: bool = True,
 ) -> dict:
-    if "agentlang-host (gcc)" in languages and "agentlang (gcc)" not in languages:
-        raise ValueError("agentlang-host (gcc) requires agentlang (gcc) to be selected")
+    if "zorn-host (gcc)" in languages and "zorn (gcc)" not in languages:
+        raise ValueError("zorn-host (gcc) requires zorn (gcc) to be selected")
     prev_affinity = os.sched_getaffinity(0)
     if pin_cpu:
         os.sched_setaffinity(0, {cpu})
@@ -981,7 +981,7 @@ def _run_benchmark_inner(
     ]
     probe_cpu = cpu if cpu is not None else min(os.sched_getaffinity(0))
     report = {
-        "schema": "agentlang.startup-size-compile/v1",
+        "schema": "zorn.startup-size-compile/v1",
         "git_revision": run_checked(["git", "-C", ROOT, "rev-parse", "HEAD"]).strip(),
         "worktree_dirty": bool(status),
         "started_utc": datetime.now(timezone.utc).isoformat(),
@@ -995,7 +995,7 @@ def _run_benchmark_inner(
         "native_image_rounds": native_image_rounds,
         "startup_samples": startup_samples,
         "seed": seed,
-        "agentlang_cli_sha256": hashlib.sha256(cli.read_bytes()).hexdigest(),
+        "zorn_cli_sha256": hashlib.sha256(cli.read_bytes()).hexdigest(),
         "benchmark_source_sha256": {
             str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files
         },
@@ -1011,17 +1011,17 @@ def _run_benchmark_inner(
         "sizes": {},
     }
 
-    with tempfile.TemporaryDirectory(prefix="al-ssc-", dir="/tmp") as tmp:
+    with tempfile.TemporaryDirectory(prefix="zorn-ssc-", dir="/tmp") as tmp:
         scratch = Path(tmp)
-        rt_dir = scratch / "al-rt"
+        rt_dir = scratch / "zorn-rt"
         rt_dir.mkdir(mode=0o700)
         measure_bin = build_measure_helper(scratch)
-        host, host_sizes = build_agentlang_host(scratch)
+        host, host_sizes = build_zorn_host(scratch)
         report["runtime_sizes"] = {
-            "agentlang_cli_bytes": cli.stat().st_size,
+            "zorn_cli_bytes": cli.stat().st_size,
             **host_sizes,
         }
-        report["agentlang_host_sha256"] = hashlib.sha256(host.read_bytes()).hexdigest()
+        report["zorn_host_sha256"] = hashlib.sha256(host.read_bytes()).hexdigest()
         base_env = warm_toolchains(scratch, os.environ, selected)
 
         for size_name in sizes:
@@ -1057,7 +1057,7 @@ def _run_benchmark_inner(
                 for impl in order:
                     entry = built_impls[impl]
                     cmd = entry["_run_cmd"]
-                    if impl == "agentlang-host (gcc)":
+                    if impl == "zorn-host (gcc)":
                         full_cmd = [*cmd, "--arg", str(seed)]
                     else:
                         full_cmd = [*cmd, str(seed)]
@@ -1103,9 +1103,9 @@ def parse_args(argv=None):
     parser.add_argument("--startup-samples", type=int, default=20)
     parser.add_argument("--seed", type=int, default=programs.DEFAULT_SEED)
     parser.add_argument(
-        "--agentlang",
+        "--zorn",
         type=Path,
-        default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")),
+        default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")),
     )
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args(argv)
@@ -1124,9 +1124,9 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
-    cli = args.agentlang.resolve()
+    cli = args.zorn.resolve()
     if not cli.is_file():
-        raise FileNotFoundError(f"agentlang binary missing: {cli}")
+        raise FileNotFoundError(f"zorn binary missing: {cli}")
     report = run_benchmark(
         cli=cli,
         cpu=args.cpu,

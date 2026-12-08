@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 
 
 class RichardsTests(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG"),
+    @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("ZORN"),
                          "requires the shared benchmark container")
     def test_all_implementations_at_both_idle_counts(self):
         for idle, queued, held in ((1000, 2322, 928), (10000, 23246, 9297)):
@@ -22,7 +22,7 @@ class RichardsTests(unittest.TestCase):
                 self.assertEqual((report["idle_count"], report["expected_queue_count"], report["expected_hold_count"]),
                                  (idle, queued, held))
                 self.assertEqual(set(report["implementations"]), {
-                    "agentlang (arena)", "C++ (upstream)", "Rust", "Go", "Java (upstream)",
+                    "zorn (arena)", "C++ (upstream)", "Rust", "Go", "Java (upstream)",
                     "Node.js (upstream)", "Python (upstream)",
                 })
                 expected = (queued << 32) | held

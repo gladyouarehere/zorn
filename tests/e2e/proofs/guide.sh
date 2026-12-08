@@ -24,19 +24,19 @@ launch_demo() {
         code=$(json_field "$started" error.code)
         reason=$(json_field "$started" error.details.reason 2>/dev/null || true)
         if [ "$code" = E_TARGET_UNSUPPORTED ] && [ "$reason" = native_stack_unqualified ]; then
-            e2e_skip 'agentlang-host profile not admitted (E_TARGET_UNSUPPORTED, tk-53b022)'
+            e2e_skip 'zorn-host profile not admitted (E_TARGET_UNSUPPORTED, tk-53b022)'
         fi
         e2e_fail "launching the documented counter: $started"
     fi
 }
 
 assert_counter() {
-    al inspect counter --brief; assert_exit 0
-    assert_field "$AL_OUT" result.generation "$1"
-    assert_field "$AL_OUT" result.tick "$2"
-    assert_field "$AL_OUT" result.status paused
-    al state counter --path count; assert_exit 0
-    assert_field "$AL_OUT" result.value "$3"
+    zr inspect counter --brief; assert_exit 0
+    assert_field "$ZORN_OUT" result.generation "$1"
+    assert_field "$ZORN_OUT" result.tick "$2"
+    assert_field "$ZORN_OUT" result.status paused
+    zr state counter --path count; assert_exit 0
+    assert_field "$ZORN_OUT" result.value "$3"
 }
 
 launch_demo
@@ -47,8 +47,8 @@ block README.md code-rollback
 assert_counter 3 2 50
 block README.md migrate
 assert_counter 4 3 56
-al state counter --path multiplier; assert_exit 0
-assert_field "$AL_OUT" result.value 2
+zr state counter --path multiplier; assert_exit 0
+assert_field "$ZORN_OUT" result.value 2
 block README.md snapshot-rollback
 assert_field "$(cat "$work/refused.json")" error.code E_ROLLBACK_NEEDS_MIGRATION
 assert_field "$snapshot" result.discarded_ticks 1
@@ -63,7 +63,7 @@ assert_field "$stopped" result.stopped true
 [ ! -e "$work" ] || e2e_fail 'quickstart left temporary files'
 echo 'PASS guide: README quickstart'
 
-skill=skill/agentlang/SKILL.md
+skill=skill/zorn/SKILL.md
 launch_demo
 block "$skill" live-edit
 assert_counter 2 0 41
@@ -78,12 +78,12 @@ assert_field "$parked" result.tick 1
 assert_field "$parked" result.last_fault.trap TRAP_INT_OVERFLOW
 assert_field "$parked" result.last_fault.function counter.step
 assert_field "$parked" result.last_fault.expr 's.count + 2'
-al state counter --path count; assert_exit 0
-assert_field "$AL_OUT" result.value 9223372036854775807
+zr state counter --path count; assert_exit 0
+assert_field "$ZORN_OUT" result.value 9223372036854775807
 assert_field "$parked" result.generation 2
-al history counter; assert_exit 0 # the block's exec is still the newest entry: no fault entry, no rollback
-assert_field "$AL_OUT" result.entries.-1.kind exec
-assert_field "$AL_OUT" result.entries.-1.gen 2
+zr history counter; assert_exit 0 # the block's exec is still the newest entry: no fault entry, no rollback
+assert_field "$ZORN_OUT" result.entries.-1.kind exec
+assert_field "$ZORN_OUT" result.entries.-1.gen 2
 block "$skill" repair
 assert_field "$resumed" result.status running
 block README.md cleanup

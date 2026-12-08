@@ -3,43 +3,43 @@
 version = 4
 
 [[package]]
-name = "al-bench-latency"
+name = "zorn-bench-latency"
 version = "0.1.0"
 dependencies = [
- "al-check",
- "al-codegen-c",
- "al-ir",
- "al-syntax",
+ "zorn-check",
+ "zorn-codegen-c",
+ "zorn-ir",
+ "zorn-syntax",
  "libc",
  "serde_json",
 ]
 
 [[package]]
-name = "al-check"
+name = "zorn-check"
 version = "1.0.0"
 dependencies = [
- "al-ir",
- "al-syntax",
+ "zorn-ir",
+ "zorn-syntax",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "al-codegen-c"
+name = "zorn-codegen-c"
 version = "1.0.0"
 dependencies = [
- "al-check",
- "al-ir",
- "al-syntax",
+ "zorn-check",
+ "zorn-ir",
+ "zorn-syntax",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "al-ir"
+name = "zorn-ir"
 version = "1.0.0"
 dependencies = [
- "al-syntax",
+ "zorn-syntax",
  "serde",
  "serde_json",
  "serde_stacker",
@@ -47,7 +47,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "al-syntax"
+name = "zorn-syntax"
 version = "1.0.0"
 dependencies = [
  "serde",

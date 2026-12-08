@@ -8,7 +8,7 @@ import stream_bench as bench
 
 
 class StreamTests(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get('AGENTLANG'), 'requires the shared benchmark image')
+    @unittest.skipUnless(os.environ.get('ZORN'), 'requires the shared benchmark image')
     def test_all_adapters_check_valid_and_invalid_input(self):
         with tempfile.TemporaryDirectory(prefix='stream-test-') as tmp:
             directory = Path(tmp)

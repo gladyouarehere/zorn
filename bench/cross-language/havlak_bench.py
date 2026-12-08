@@ -8,7 +8,7 @@ rotate in a balanced order. Each one runs under a launcher that reports its peak
 RSS and CPU usage after wait4.
 
 Allocation churn comes from two sources:
-- counters inside the timed processes: agentlang, C++, Rust, Go, Java bytes and
+- counters inside the timed processes: zorn, C++, Rust, Go, Java bytes and
   Node.js bytes;
 - separate, untimed profiling processes: Java and Node.js object counts, and
   CPython allocator calls.
@@ -35,20 +35,20 @@ ROOT = HERE.parents[1]
 ORACLE = {15000: 46602, 1500: 6102, 150: 2052, 15: 1647, 1: 1605}
 NODES = 5213
 MAIN_ARGUMENTS = (50, 10, 10, 5)  # findLoopIterations, parLoops, pparLoops, ppparLoops
-WRAPPED = ("al_domain_alloc", "al_domain_realloc", "al_domain_free", "mmap", "munmap")
+WRAPPED = ("zorn_domain_alloc", "zorn_domain_realloc", "zorn_domain_free", "mmap", "munmap")
 RUSAGE_MARKER = "__HAVLAK_RUSAGE__="
-RSS_MARKER = "__AL_PEAK_RSS_KIB__="
+RSS_MARKER = "__ZORN_PEAK_RSS_KIB__="
 PROCESS_FIELDS = ("user_ns", "system_ns", "minor_faults", "major_faults", "voluntary_switches",
                   "involuntary_switches")
 CPP_FLAGS = ["-std=c++17", "-O2", "-ffp-contract=off"]
 RUST_FLAGS = ["--edition=2024", "-C", "opt-level=2"]
 UPSTREAM_DIRS = ["benchmarks/C++/src", "benchmarks/Java/src", "benchmarks/JavaScript", "benchmarks/Python"]
-SOURCES = ["havlak.al", "havlak_host.c", "havlak_rusage.c", "havlak.rs", "havlak.go", "havlak_cpp.cpp",
+SOURCES = ["havlak.zorn", "havlak_host.c", "havlak_rusage.c", "havlak.rs", "havlak.go", "havlak_cpp.cpp",
            "HavlakJava.java", "havlak.js", "havlak_bench.py", "text/python_alloc.c"]
 
 # The integer counters each timed implementation reports per sample, and what they cover.
 ALLOCATIONS = {
-    "agentlang": (
+    "zorn": (
         ("alloc_calls", "realloc_calls", "free_calls", "requested_bytes", "mmap_calls", "munmap_calls",
          "peak_live_bytes", "peak_mapped_bytes"),
         "Allocation-domain calls the runtime made for the cell during the step (link-time wrappers), the "
@@ -268,8 +268,8 @@ def build(out, upstream, cli, common):
                   "-Wl," + ",".join("--wrap=" + name for name in WRAPPED))
     launcher = out / "havlak_rusage"
     common.output("gcc", *steady.HOST_FLAGS, HERE / "havlak_rusage.c", "-o", launcher)
-    bundle = out / "havlak.albundle"
-    common.output(cli, "--json", "build", HERE / "havlak.al", "-o", bundle, env={**os.environ, "CC": "gcc"})
+    bundle = out / "havlak.zornbundle"
+    common.output(cli, "--json", "build", HERE / "havlak.zorn", "-o", bundle, env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     cpp = out / "havlak-cpp"
     common.output("g++", *CPP_FLAGS, "-I", upstream / "benchmarks/C++/src", HERE / "havlak_cpp.cpp", "-o", cpp)
@@ -286,7 +286,7 @@ def build(out, upstream, cli, common):
                   *includes, HERE / "text/python_alloc.c", "-o", counter)
     javascript = upstream / "benchmarks/JavaScript"
     commands = {
-        "agentlang": [host, bundle / manifest["binary"]],
+        "zorn": [host, bundle / manifest["binary"]],
         "C++ (upstream)": [cpp],
         "Rust": [rust],
         "Go": [go],
@@ -319,8 +319,8 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("upstream", type=Path, help="pinned Are We Fast Yet? checkout")
-    parser.add_argument("--agentlang", type=Path,
-                        default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path,
+                        default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--inner", type=int, choices=sorted(ORACLE), default=1500,
                         help="inner iterations (dummy loops); AWFY's default is 1500")
@@ -358,15 +358,15 @@ def main():
         "expected": {"loops": ORACLE[args.inner], "nodes": NODES, "result": packed(args.inner)},
         "tools": tool_versions(common),
         "build_flags": {"C++": CPP_FLAGS, "Rust": RUST_FLAGS, "Go": ["go", "build"],
-                        "agentlang host": common.steady.HOST_FLAGS + ["-Wl,--wrap=" + ",--wrap=".join(WRAPPED)]},
+                        "zorn host": common.steady.HOST_FLAGS + ["-Wl,--wrap=" + ",--wrap=".join(WRAPPED)]},
         "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files},
         "allocation_scope": {name: scope for name, (_, scope) in ALLOCATIONS.items()},
         "profile_scope": {name: scope for name, (_, scope) in PROFILES.items()},
         "process_scope": "Whole timed process from the launcher's wait4: startup, warmup, samples and exit",
     }
-    with tempfile.TemporaryDirectory(prefix="al-havlak-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zorn-havlak-") as temporary:
         out = Path(temporary)
-        commands, profiles, launcher, report["bundle"] = build(out, upstream, args.agentlang.resolve(), common)
+        commands, profiles, launcher, report["bundle"] = build(out, upstream, args.zorn.resolve(), common)
         os.sched_setaffinity(0, {args.cpu})
         report["conditions_before"] = common.conditions(args.cpu)
         languages = list(commands)

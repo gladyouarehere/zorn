@@ -20,7 +20,7 @@ sys.path.insert(0, str(SRC))
 import oracle
 import run as common
 
-RSS_MARKER = '__AL_PEAK_RSS_KIB__='
+RSS_MARKER = '__ZORN_PEAK_RSS_KIB__='
 MIB = 1024 * 1024
 TOOLS = ('gcc', 'g++', 'rustc', 'zig', 'go', 'java', 'javac', 'node', 'python3')
 REFERENCE_SHA256 = {
@@ -47,13 +47,13 @@ def build(out, cli):
     providers = [ROOT / 'providers' / name for name in steady.PROVIDER_SOURCES]
     command('gcc', *steady.HOST_FLAGS, '-I', ROOT / 'runtime/include', '-I', ROOT / 'bench/ref',
             SRC / 'agent_host.c', *sources, *providers, '-o', host, '-pthread', '-ldl', '-lm')
-    bundle = out / 'dna.albundle'
-    command(cli, '--json', 'build', SRC / 'workload.al', '-o', bundle, env={**os.environ, 'CC': 'gcc'})
+    bundle = out / 'dna.zornbundle'
+    command(cli, '--json', 'build', SRC / 'workload.zorn', '-o', bundle, env={**os.environ, 'CC': 'gcc'})
     manifest = json.loads((bundle / 'manifest.json').read_text())
     driver = out / 'driver.o'
     command('gcc', '-std=c17', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
             '-c', SRC / 'native.c', '-o', driver)
-    results = {'agentlang': [host, bundle / manifest['binary']]}
+    results = {'zorn': [host, bundle / manifest['binary']]}
     for label, compiler, source in [('C', 'gcc', 'kernels.c'), ('C++', 'g++', 'kernels.cpp')]:
         binary = out / ('native-' + label.replace('+', 'p'))
         standard = '-std=c17' if label == 'C' else '-std=c++17'
@@ -142,7 +142,7 @@ def main():
     if len(set(args.workloads)) != len(args.workloads) or args.rounds < 1:
         parser.error('workloads must be distinct and rounds positive')
     if missing := [x for x in TOOLS if not shutil.which(x)]: parser.error('missing toolchains: ' + ', '.join(missing))
-    cli = Path(os.environ.get('AGENTLANG', ROOT / 'compiler/target/release/agentlang')).resolve()
+    cli = Path(os.environ.get('ZORN', ROOT / 'compiler/target/release/zorn')).resolve()
     os.sched_setaffinity(0, {args.cpu})
     files = sorted(p for p in SRC.iterdir() if p.is_file()) + [Path(__file__), HERE / 'storage_rss.c', HERE / 'test_benchgame_dna.py']
     versions = {}
@@ -160,7 +160,7 @@ def main():
                   'zig': [*common.ZIG_FLAGS, '-O', 'ReleaseSafe'], 'java': 'selected collector; default heap'},
         'conditions_before': common.conditions(args.cpu),
     }
-    with tempfile.TemporaryDirectory(prefix='al-dna-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='zorn-dna-') as tmp:
         out = Path(tmp)
         launcher, commands, report['bundle'] = build(out, cli)
         tables, fixture, output = out / 'tables', out / 'fixture', out / 'output'

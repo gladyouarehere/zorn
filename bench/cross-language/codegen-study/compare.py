@@ -25,10 +25,10 @@ for name, (size, expected, steps, warmup) in settings.items():
     binaries = {}
     for phase in ['before', 'after']:
         for cc in ['gcc', 'clang']:
-            bundle = out / (name + '-' + phase + '-' + cc + '.albundle')
+            bundle = out / (name + '-' + phase + '-' + cc + '.zornbundle')
             env = dict(os.environ, CC=cc)
-            run([store / ('agentlang-' + phase), '--json', 'build',
-                 root / 'bench/cross-language' / (name + '.al'), '-o', bundle], env=env)
+            run([store / ('zorn-' + phase), '--json', 'build',
+                 root / 'bench/cross-language' / (name + '.zorn'), '-o', bundle], env=env)
             manifest = json.loads((bundle / 'manifest.json').read_text())
             binaries[(phase, cc)] = bundle / manifest['binary']
     labels = list(binaries)

@@ -23,7 +23,7 @@ class Job:
 
     def check(self, kind, subject, inputs, compute):
         preimage = canonical({
-            "agentlang": f"incremental-oracle/{kind}/v1", "subject": subject, "inputs": inputs,
+            "zorn": f"incremental-oracle/{kind}/v1", "subject": subject, "inputs": inputs,
         })
         key = digest(preimage)
         entry = self.cache.get(key) if self.cache is not None else None
@@ -186,7 +186,7 @@ def run(base, program, profile, case, cache=None):
             diagnostics.append({
                 "code": result.get("error", "W_UNUSED_VARIABLE"),
                 "details": result.get("details", {"name": "unused"}),
-                "span": {"file": "base.al" if inherited else case.get("path", "candidate.al"),
+                "span": {"file": "base.zorn" if inherited else case.get("path", "candidate.zorn"),
                          "line": line, "col": 1, "end_line": line, "end_col": 7},
                 "severity": "warning" if "warn" in result else "error",
                 "message": "unused binding" if "warn" in result else "invalid body",

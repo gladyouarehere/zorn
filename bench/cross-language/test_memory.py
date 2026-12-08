@@ -52,10 +52,10 @@ class MemoryTests(unittest.TestCase):
 
     def test_all_languages_build_and_measure_real_live_tables(self):
         command = [sys.executable, "-IB", str(HERE / "memory_bench.py"),
-                   "--agentlang", os.environ["AGENTLANG"], "--sizes", "1", "--samples", "2", "--warmup", "1"]
+                   "--zorn", os.environ["ZORN"], "--sizes", "1", "--samples", "2", "--warmup", "1"]
         report = json.loads(subprocess.check_output(command, text=True))
         runs = report["runs"]["1"]
-        expected = {"agentlang", "C++", "Rust", "Zig", "Go", "Node.js", "Python"}
+        expected = {"zorn", "C++", "Rust", "Zig", "Go", "Node.js", "Python"}
         expected |= {f"Java {gc} {profile}" for gc in ("G1GC", "ZGC", "SerialGC")
                      for profile in ("default", "tuned")}
         self.assertEqual(set(runs), expected)
@@ -71,7 +71,7 @@ class MemoryTests(unittest.TestCase):
                 self.assertEqual((retained["checksum"], transient["checksum"]), (768, 768))
                 self.assertGreaterEqual(retained["pss_kib"], 1024)
                 self.assertGreaterEqual(transient["pss_kib"], 2048)
-                if name == "agentlang":
+                if name == "zorn":
                     # The native cell has no GC that can release unrelated heap
                     # pages between checkpoints, unlike the managed runtimes.
                     self.assertGreaterEqual(transient["pss_kib"] - retained["pss_kib"], 512)

@@ -52,7 +52,7 @@ fn json.step(inout s: State, dt: f64) -> void {
 '''
 
 
-@unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG"),
+@unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("ZORN"),
                      "requires the shared benchmark image and pinned checkout")
 class JsonTests(unittest.TestCase):
     @classmethod
@@ -62,7 +62,7 @@ class JsonTests(unittest.TestCase):
         cls.out = Path(cls.tmp.name)
         cls.host = cls.out / "bench_host"
         cls.launcher = cls.out / "storage_rss"
-        cls.cli = Path(os.environ["AGENTLANG"])
+        cls.cli = Path(os.environ["ZORN"])
         steady = bench.common.steady
         sources = [bench.ROOT / "runtime/src" / (src + ".c") for src in steady.HOST_SOURCES]
         providers = [bench.ROOT / "providers" / src for src in steady.PROVIDER_SOURCES]
@@ -75,15 +75,15 @@ class JsonTests(unittest.TestCase):
         generated = bench.agent_source(fixture)
         before = generated.split("\nfn json.step(", 1)[0]
         fixture_function = "\nfn fixture()" + generated.split("\nfn fixture()", 1)[1]
-        source = self.out / (name + ".al")
+        source = self.out / (name + ".zorn")
         source.write_text(before + STEP + fixture_function, encoding="utf-8")
-        bundle = self.out / (name + ".albundle")
+        bundle = self.out / (name + ".zornbundle")
         subprocess.run([self.cli, "--json", "build", source, "-o", bundle], check=True, capture_output=True, text=True)
         manifest = json.loads((bundle / "manifest.json").read_text())
         return subprocess.run([self.host, "domain", bundle / manifest["binary"], "--steps", "1", "--samples", "1",
                                "--warmup", "0", "--validate", "1"], capture_output=True, text=True)
 
-    def test_agentlang_tree_preserves_nested_values_and_rejects_bad_input(self):
+    def test_zorn_tree_preserves_nested_values_and_rejects_bad_input(self):
         result = self.run_agent(CASE, "valid")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(result.stdout)["result"], 156)
@@ -105,12 +105,12 @@ class JsonTests(unittest.TestCase):
 
     def test_all_seven_implementations_report_latency_throughput_and_rss(self):
         command = [sys.executable, "-IB", str(HERE / "json_bench.py"), os.environ["AWFY_CHECKOUT"],
-                   "--agentlang", self.cli, "--rounds", "1", "--samples", "2", "--warmup", "1"]
+                   "--zorn", self.cli, "--rounds", "1", "--samples", "2", "--warmup", "1"]
         report = json.loads(subprocess.check_output(command, text=True))
         self.assertEqual(report["fixture_sha256"], bench.FIXTURE_SHA256)
         self.assertEqual(report["fixture_bytes"], 25820)
         self.assertEqual(set(report["implementations"]), {
-            "agentlang (fresh domain)", "C++ (upstream)", "Rust", "Go", "Java (upstream)",
+            "zorn (fresh domain)", "C++ (upstream)", "Rust", "Go", "Java (upstream)",
             "Node.js (upstream)", "Python (upstream)"})
         for name, result in report["implementations"].items():
             with self.subTest(implementation=name):

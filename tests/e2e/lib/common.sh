@@ -2,19 +2,19 @@
 #
 #   . "$E2E_LIB/common.sh"
 #   e2e_init
-#   e2e_start counter.al --paused          # sets E2E_ID, E2E_PID, E2E_SOCKET
-#   al tick "$E2E_ID" 3; assert_exit 0
-#   assert_field "$AL_OUT" result.tick 3
-#   e2e_template patch.al patch.out.al "$E2E_ID"
+#   e2e_start counter.zorn --paused          # sets E2E_ID, E2E_PID, E2E_SOCKET
+#   zr tick "$E2E_ID" 3; assert_exit 0
+#   assert_field "$ZORN_OUT" result.tick 3
+#   e2e_template patch.zorn patch.out.zorn "$E2E_ID"
 #   e2e_stop "$E2E_ID"
 #
-# Every test gets a private runtime directory (AGENTLANG_RUNTIME_DIR under a temporary
+# Every test gets a private runtime directory (ZORN_RUNTIME_DIR under a temporary
 # directory); an exit trap stops, and if need be kills, every host started in it, and removes it.
 # python3 is used to read JSON replies (a test-only dependency).
 
 set -u
 : "${E2E_LIB:=$(cd "$(dirname "$0")/../lib" 2>/dev/null && pwd)}"
-: "${AGENTLANG:=$(cd "$E2E_LIB/../../.." && pwd)/compiler/target/debug/agentlang}"
+: "${ZORN:=$(cd "$E2E_LIB/../../.." && pwd)/compiler/target/debug/zorn}"
 
 e2e_fail() {
     echo "FAIL: $*" >&2
@@ -34,36 +34,36 @@ e2e_build_provider() {
     case $provider_kind in window|sound) ;; *) e2e_fail "unknown provider: $provider_kind" ;; esac
     provider_root=$(cd "$E2E_LIB/../../.." && pwd)
     provider_build=${E2E_PROVIDER_BUILD_DIR:-$provider_root/providers/$provider_kind/build}
-    case ${AGENTLANG_E2E_SANITIZE:-0} in
+    case ${ZORN_E2E_SANITIZE:-0} in
         0) make -C "$provider_root/providers/$provider_kind" BUILD="$provider_build" || e2e_fail "build $provider_kind provider"
-           E2E_PROVIDER=$provider_build/agentlang-$provider_kind ;;
+           E2E_PROVIDER=$provider_build/zorn-$provider_kind ;;
         1) make -C "$provider_root/providers/$provider_kind" BUILD="$provider_build" asan || e2e_fail "build sanitized $provider_kind provider"
-           E2E_PROVIDER=$provider_build/asan/agentlang-$provider_kind ;;
-        *) e2e_fail 'AGENTLANG_E2E_SANITIZE must be 0 or 1' ;;
+           E2E_PROVIDER=$provider_build/asan/zorn-$provider_kind ;;
+        *) e2e_fail 'ZORN_E2E_SANITIZE must be 0 or 1' ;;
     esac
 }
 
 # A caller that supplies the host (release.sh with an installed prefix, make asan) supplies a
-# complete toolchain. Otherwise build the checkout's debug toolchain: AGENTLANG defaults to the
+# complete toolchain. Otherwise build the checkout's debug toolchain: ZORN defaults to the
 # debug CLI above, which may be stale in a standalone run.
 e2e_build_toolchain() {
     toolchain_root=$(cd "$E2E_LIB/../../.." && pwd)
-    if [ ! -x "$AGENTLANG" ] || [ -z "${AGENTLANG_HOST:-}" ] || [ ! -x "$AGENTLANG_HOST" ]; then
+    if [ ! -x "$ZORN" ] || [ -z "${ZORN_HOST:-}" ] || [ ! -x "$ZORN_HOST" ]; then
         make -C "$toolchain_root" build-compiler || e2e_fail 'build compiler and runtime'
     fi
 }
 
 e2e_cleanup() {
     status=$?
-    if [ -n "${AGENTLANG_RUNTIME_DIR:-}" ] && [ -d "$AGENTLANG_RUNTIME_DIR" ]; then
-        if ! python3 -IB "$E2E_LIB/runtime_cleanup.py" "$AGENTLANG" "$AGENTLANG_RUNTIME_DIR"; then
+    if [ -n "${ZORN_RUNTIME_DIR:-}" ] && [ -d "$ZORN_RUNTIME_DIR" ]; then
+        if ! python3 -IB "$E2E_LIB/runtime_cleanup.py" "$ZORN" "$ZORN_RUNTIME_DIR"; then
             echo 'e2e: failed to clean up detached hosts' >&2
             [ "$status" -gt 0 ] && [ "$status" -ne 77 ] || status=1
         fi
     fi
     # Background providers write sanitizer reports to their logs. Their exit is often
     # caused by our cleanup signal, so a report must independently fail the suite.
-    if [ "${AGENTLANG_E2E_SANITIZE:-0}" = 1 ] && [ -n "${E2E_TMP:-}" ]; then
+    if [ "${ZORN_E2E_SANITIZE:-0}" = 1 ] && [ -n "${E2E_TMP:-}" ]; then
         for sanitizer_log in "$E2E_TMP"/*.log; do
             [ -f "$sanitizer_log" ] || continue
             if grep -Eq 'ERROR: (AddressSanitizer|LeakSanitizer)|AddressSanitizer:DEADLYSIGNAL|runtime error:' "$sanitizer_log"; then
@@ -79,26 +79,26 @@ e2e_cleanup() {
 
 # Creates the private temporary and runtime directories and installs the exit trap.
 e2e_init() {
-    E2E_TMP=$(mktemp -d "${TMPDIR:-/tmp}/al-e2e.XXXXXX") || e2e_fail "mktemp"
+    E2E_TMP=$(mktemp -d "${TMPDIR:-/tmp}/zorn-e2e.XXXXXX") || e2e_fail "mktemp"
     E2E_TMP=$(cd "$E2E_TMP" && pwd -P) || e2e_fail "resolve temporary directory"
     # Socket paths must stay below UNIX_PATH_MAX (108 bytes).
     if [ ${#E2E_TMP} -gt 50 ]; then
         rm -rf "$E2E_TMP"
-        E2E_TMP=$(mktemp -d /tmp/al-e2e.XXXXXX) || e2e_fail "mktemp"
+        E2E_TMP=$(mktemp -d /tmp/zorn-e2e.XXXXXX) || e2e_fail "mktemp"
     fi
-    AGENTLANG_RUNTIME_DIR=$E2E_TMP/rt
-    export AGENTLANG_RUNTIME_DIR E2E_TMP
+    ZORN_RUNTIME_DIR=$E2E_TMP/rt
+    export ZORN_RUNTIME_DIR E2E_TMP
     trap e2e_cleanup EXIT
     trap 'exit 130' INT TERM
-    mkdir -m 700 "$AGENTLANG_RUNTIME_DIR" || e2e_fail "mkdir runtime directory"
+    mkdir -m 700 "$ZORN_RUNTIME_DIR" || e2e_fail "mkdir runtime directory"
 }
 
-# al ARGS...: runs `agentlang --json ARGS`; stdout in AL_OUT, exit code in AL_RC, stderr in AL_ERR.
-al() {
-    AL_ERR_FILE=$E2E_TMP/al.stderr
-    AL_OUT=$("$AGENTLANG" --json "$@" 2>"$AL_ERR_FILE")
-    AL_RC=$?
-    AL_ERR=$(cat "$AL_ERR_FILE")
+# zr ARGS...: runs `zorn --json ARGS`; stdout in ZORN_OUT, exit code in ZORN_RC, stderr in ZORN_ERR.
+zr() {
+    ZORN_ERR_FILE=$E2E_TMP/zorn.stderr
+    ZORN_OUT=$("$ZORN" --json "$@" 2>"$ZORN_ERR_FILE")
+    ZORN_RC=$?
+    ZORN_ERR=$(cat "$ZORN_ERR_FILE")
     return 0
 }
 
@@ -125,40 +125,40 @@ assert_field() {
     [ "$actual" = "$3" ] || e2e_fail "$2 is $actual, expected $3 (reply: $1)"
 }
 
-# assert_exit EXPECTED: the exit code of the last `al`.
+# assert_exit EXPECTED: the exit code of the last `zorn`.
 assert_exit() {
-    [ "$AL_RC" -eq "$1" ] || e2e_fail "exit code $AL_RC, expected $1: $AL_OUT $AL_ERR"
+    [ "$ZORN_RC" -eq "$1" ] || e2e_fail "exit code $ZORN_RC, expected $1: $ZORN_OUT $ZORN_ERR"
 }
 
 # e2e_start FILE [run flags...]: starts a detached host. Skips the sub-suite when the host's
 # native-service profile is not admitted (E_TARGET_UNSUPPORTED, tk-53b022).
 e2e_start() {
-    al run "$@" --detach
-    if [ "$AL_RC" -ne 0 ]; then
-        code=$(json_field "$AL_OUT" error.code 2>/dev/null || true)
-        reason=$(json_field "$AL_OUT" error.details.reason 2>/dev/null || true)
+    zr run "$@" --detach
+    if [ "$ZORN_RC" -ne 0 ]; then
+        code=$(json_field "$ZORN_OUT" error.code 2>/dev/null || true)
+        reason=$(json_field "$ZORN_OUT" error.details.reason 2>/dev/null || true)
         if [ "$code" = E_TARGET_UNSUPPORTED ] && [ "$reason" = native_stack_unqualified ]; then
-            e2e_skip "agentlang-host profile not admitted (E_TARGET_UNSUPPORTED, tk-53b022)"
+            e2e_skip "zorn-host profile not admitted (E_TARGET_UNSUPPORTED, tk-53b022)"
         fi
-        e2e_fail "run $*: $AL_OUT $AL_ERR"
+        e2e_fail "run $*: $ZORN_OUT $ZORN_ERR"
     fi
-    E2E_ID=$(json_field "$AL_OUT" result.id)
-    E2E_PID=$(json_field "$AL_OUT" result.pid)
-    E2E_SOCKET=$(json_field "$AL_OUT" result.socket)
+    E2E_ID=$(json_field "$ZORN_OUT" result.id)
+    E2E_PID=$(json_field "$ZORN_OUT" result.pid)
+    E2E_SOCKET=$(json_field "$ZORN_OUT" result.socket)
 }
 
 # e2e_stop TARGET: stops a host and waits until it is gone.
 e2e_stop() {
-    al stop "$1"
+    zr stop "$1"
     assert_exit 0
-    assert_field "$AL_OUT" result.stopped true
+    assert_field "$ZORN_OUT" result.stopped true
 }
 
 # e2e_template IN OUT TARGET: substitutes #{{ir_hash}} and #{{type_hash:Name}} from `inspect`.
 e2e_template() {
-    al inspect "$3"
+    zr inspect "$3"
     assert_exit 0
-    printf '%s' "$AL_OUT" | python3 -c '
+    printf '%s' "$ZORN_OUT" | python3 -c '
 import json, re, sys
 r = json.load(sys.stdin)["result"]
 hashes = {t["name"]: h for h, t in r["manifest"]["types"].items()}
@@ -170,6 +170,6 @@ open(sys.argv[2], "w").write(text)
 
 # e2e_assert_clean: no socket or sidecar is left in the runtime directory.
 e2e_assert_clean() {
-    left=$(ls -A "$AGENTLANG_RUNTIME_DIR" | grep -E '\.(sock|json)$' || true)
+    left=$(ls -A "$ZORN_RUNTIME_DIR" | grep -E '\.(sock|json)$' || true)
     [ -z "$left" ] || e2e_fail "left in the runtime directory: $left"
 }

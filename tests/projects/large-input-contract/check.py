@@ -40,17 +40,17 @@ def pad(data, size):
 
 def make_project(root, case):
     root.mkdir()
-    members = {"helpers.al": HELPER, "main.al": MAIN}
+    members = {"helpers.zorn": HELPER, "main.zorn": MAIN}
     if case == "member-count":
-        members.update({f"empty{i}.al": b"" for i in range(255)})
+        members.update({f"empty{i}.zorn": b"" for i in range(255)})
     if case == "aggregate-source":
-        members["helpers.al"] = pad(HELPER, 4 * MIB)
+        members["helpers.zorn"] = pad(HELPER, 4 * MIB)
     for name, source in members.items():
         (root / name).write_bytes(source)
     # This file must never be discovered by a project reader.
-    (root / "unlisted.al").write_bytes(b"@\n")
+    (root / "unlisted.zorn").write_bytes(b"@\n")
 
-    manifest = {"format": "agentlang.project/v3", "sources": list(members)}
+    manifest = {"format": "zorn.project/v3", "sources": list(members)}
     if case in {"direct-libraries", "transitive-libraries", "version-requirements", "aggregate-source"}:
         libs = root / "libs"
         libs.mkdir()
@@ -58,21 +58,21 @@ def make_project(root, case):
         names = [f"lib{i:02}" for i in range(count)]
         for i, name in enumerate(names):
             library = {"format": manifest["format"], "name": name, "version": "1.0.0",
-                       "sources": [f"{name}.al"]}
+                       "sources": [f"{name}.zorn"]}
             if case != "direct-libraries" and i + 1 < count:
-                library["libraries"] = [f"{names[i + 1]}.alproj"]
-            (libs / f"{name}.alproj").write_bytes(json_bytes(library))
+                library["libraries"] = [f"{names[i + 1]}.zornproj"]
+            (libs / f"{name}.zornproj").write_bytes(json_bytes(library))
             source = b" " * (4 * MIB) if case == "aggregate-source" and i == 1 else b""
-            (libs / f"{name}.al").write_bytes(source)
+            (libs / f"{name}.zorn").write_bytes(source)
         # The second transitive library is also directly listed, exercising shared manifest identity.
         listed = names if case == "direct-libraries" else names[:2]
         if case == "aggregate-source":
             listed = names[:1]
-        manifest["libraries"] = [f"libs/{name}.alproj" for name in listed]
+        manifest["libraries"] = [f"libs/{name}.zornproj" for name in listed]
         if case == "version-requirements":
             manifest["requires"] = [{"name": name, "version": "1.0.0"} for name in names]
     data = json_bytes(manifest)
-    project = root / "app.alproj"
+    project = root / "app.zornproj"
     project.write_bytes(pad(data, 65_537) if case == "manifest-bytes" else data)
     return project
 
@@ -201,7 +201,7 @@ def verify_input_image(image, snapshot, case):
 
 def check_quota(project, out):
     limit = 6 * MIB
-    expected = {"path": "libs/lib01.al", "reason": "quota", "kind": "input_bytes",
+    expected = {"path": "libs/lib01.zorn", "reason": "quota", "kind": "input_bytes",
                 "limit": limit, "observed": limit + 1, "index": 0}
     for existing in (False, True):
         if existing:
@@ -232,7 +232,7 @@ def check_cli(cli, root, project, snapshot, seed, case):
     run_cli(cli, root, "check", project)
     packed = run_cli(cli, root, "pack", project)
     require(all(packed[key] == seed[key] for key in ("text", "ir_hash")), f"{case}: packed identity")
-    package = root / "result.alpkg"
+    package = root / "result.zornpkg"
     original = run_cli(cli, root, "package", project, "-o", package)
     require(original["ir_hash"] == seed["ir_hash"], f"{case}: package identity")
     descriptor = package / "package.json"
@@ -240,10 +240,10 @@ def check_cli(cli, root, project, snapshot, seed, case):
         descriptor.write_bytes(pad(descriptor.read_bytes(), 2 * MIB + 1))
     project.parent.rename(root / "hidden-checkout")
     verify_input_image(package, snapshot, case)
-    rebuilt = root / "rebuilt.albundle"
+    rebuilt = root / "rebuilt.zornbundle"
     result = run_cli(cli, root, "build", package, "-o", rebuilt)
     require(all(result[key] == original[key] for key in ("ir_hash", "bundle_hash")), f"{case}: rebuild hashes")
-    for name in ("source.al", "ir.json", "generated.c"):
+    for name in ("source.zorn", "ir.json", "generated.c"):
         require((rebuilt / name).read_bytes() == (package / name).read_bytes(), f"{case}: rebuilt {name}")
 
 
@@ -252,16 +252,16 @@ def main():
     parser.add_argument("--candidate", type=Path, help="also check a CLI implementing A94")
     args = parser.parse_args()
     cli = args.candidate.resolve(strict=True) if args.candidate else None
-    with tempfile.TemporaryDirectory(prefix="al-large-input-") as temp:
+    with tempfile.TemporaryDirectory(prefix="zorn-large-input-") as temp:
         root = Path(temp)
         seed = None
         if cli:
             baseline = root / "baseline"
             baseline.mkdir()
-            (baseline / "all.al").write_bytes(HELPER + MAIN)
-            (baseline / "app.alproj").write_bytes(json_bytes(
-                {"format": "agentlang.project/v1", "sources": ["all.al"]}))
-            seed = run_cli(cli, baseline, "pack", "app.alproj")
+            (baseline / "all.zorn").write_bytes(HELPER + MAIN)
+            (baseline / "app.zornproj").write_bytes(json_bytes(
+                {"format": "zorn.project/v1", "sources": ["all.zorn"]}))
+            seed = run_cli(cli, baseline, "pack", "app.zornproj")
         for case in CASES:
             case_root = root / case
             case_root.mkdir()

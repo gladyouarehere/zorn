@@ -1,7 +1,7 @@
 #define _XOPEN_SOURCE 700
-#include "agentlang_platform.h"
-#include "agentlang_native.h"
-#include "agentlang_resource.h"
+#include "zorn_platform.h"
+#include "zorn_native.h"
+#include "zorn_resource.h"
 #include "../../providers/event/event.h"
 
 #include <errno.h>
@@ -28,13 +28,13 @@
 
 static _Atomic uint64_t clock_published;
 
-AL_SERVICE static uint64_t al_clock_now_ns(al_ctx_t *ctx)
+ZORN_SERVICE static uint64_t zorn_clock_now_ns(zorn_ctx_t *ctx)
 {
     (void)ctx;
     return atomic_load_explicit(&clock_published, memory_order_acquire);
 }
 
-uint64_t al_platform_clock_refresh(void)
+uint64_t zorn_platform_clock_refresh(void)
 {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
@@ -59,10 +59,10 @@ static void stderr_sink(void *user, const char *bytes, size_t len)
     funlockfile(stderr);
 }
 
-static al_platform_log_sink_t log_sink = stderr_sink;
+static zorn_platform_log_sink_t log_sink = stderr_sink;
 static void *sink_user;
 
-void al_platform_set_log_sink(al_platform_log_sink_t fn, void *user)
+void zorn_platform_set_log_sink(zorn_platform_log_sink_t fn, void *user)
 {
     log_sink = fn ? fn : stderr_sink;
     sink_user = user;
@@ -82,7 +82,7 @@ static _Thread_local struct {
     unsigned char bytes[LOG_CAPACITY];
 } log_buf;
 
-AL_SERVICE static unsigned char *log_begin(unsigned char kind, size_t len)
+ZORN_SERVICE static unsigned char *log_begin(unsigned char kind, size_t len)
 {
     size_t room = LOG_CAPACITY - log_buf.used;
     if (log_buf.dropped != 0 || room < LOG_HEADER || len > room - LOG_HEADER) {
@@ -96,14 +96,14 @@ AL_SERVICE static unsigned char *log_begin(unsigned char kind, size_t len)
     return p + LOG_HEADER;
 }
 
-AL_SERVICE static void log_commit(size_t len)
+ZORN_SERVICE static void log_commit(size_t len)
 {
     /* A nonlocal exit before this store leaves only uncommitted bytes. */
     atomic_signal_fence(memory_order_release);
     log_buf.used += LOG_HEADER + len;
 }
 
-AL_SERVICE static void al_log_str(al_ctx_t *ctx, al_str_t str)
+ZORN_SERVICE static void zorn_log_str(zorn_ctx_t *ctx, zorn_str_t str)
 {
     (void)ctx;
     unsigned char *p = log_begin(LOG_REC_STR, str.len);
@@ -114,7 +114,7 @@ AL_SERVICE static void al_log_str(al_ctx_t *ctx, al_str_t str)
 }
 
 /* println (DESIGN.md §10.6.1): one output record, staged like a log record. */
-AL_SERVICE static void al_stdout_line(al_ctx_t *ctx, al_str_t str)
+ZORN_SERVICE static void zorn_stdout_line(zorn_ctx_t *ctx, zorn_str_t str)
 {
     (void)ctx;
     unsigned char *p = log_begin(LOG_REC_OUT, str.len);
@@ -124,7 +124,7 @@ AL_SERVICE static void al_stdout_line(al_ctx_t *ctx, al_str_t str)
     }
 }
 
-AL_SERVICE static void al_log_i64(al_ctx_t *ctx, int64_t n)
+ZORN_SERVICE static void zorn_log_i64(zorn_ctx_t *ctx, int64_t n)
 {
     (void)ctx;
     unsigned char *p = log_begin(LOG_REC_I64, sizeof n);
@@ -135,7 +135,7 @@ AL_SERVICE static void al_log_i64(al_ctx_t *ctx, int64_t n)
     }
 }
 
-AL_SERVICE static void al_log_f64(al_ctx_t *ctx, double x)
+ZORN_SERVICE static void zorn_log_f64(zorn_ctx_t *ctx, double x)
 {
     (void)ctx;
     unsigned char *p = log_begin(LOG_REC_F64, sizeof x);
@@ -149,13 +149,13 @@ AL_SERVICE static void al_log_f64(al_ctx_t *ctx, double x)
 static int output_fd = STDOUT_FILENO;
 static int error_fd = STDERR_FILENO;
 
-void al_platform_set_stderr_fd(int fd)
+void zorn_platform_set_stderr_fd(int fd)
 {
     error_fd = fd;
 }
 
 /* Bounds checks precede pointer arithmetic, including on an empty Bytes. */
-AL_SERVICE static bool stream_range(const al_bytes_t *buf, uint64_t start, uint64_t count)
+ZORN_SERVICE static bool stream_range(const zorn_bytes_t *buf, uint64_t start, uint64_t count)
 {
     return start <= buf->len && count <= buf->len - start;
 }
@@ -164,59 +164,59 @@ AL_SERVICE static bool stream_range(const al_bytes_t *buf, uint64_t start, uint6
 #include "process.inc"
 
 
-AL_SERVICE static int64_t al_stdin_read(al_ctx_t *ctx, al_bytes_t *buf, uint64_t start, uint64_t count)
+ZORN_SERVICE static int64_t zorn_stdin_read(zorn_ctx_t *ctx, zorn_bytes_t *buf, uint64_t start, uint64_t count)
 {
     (void)ctx;
     if (!stream_range(buf, start, count)) return -EINVAL;
     if (count == 0) return 0;
-    ssize_t n = AL_SYS_READ(STDIN_FILENO, buf->data + start, (size_t)count);
+    ssize_t n = ZORN_SYS_READ(STDIN_FILENO, buf->data + start, (size_t)count);
     return n < 0 ? -(int64_t)errno : n;
 }
 
-AL_SERVICE static int64_t stream_write(int fd, const al_bytes_t *buf, uint64_t start, uint64_t count)
+ZORN_SERVICE static int64_t stream_write(int fd, const zorn_bytes_t *buf, uint64_t start, uint64_t count)
 {
     if (!stream_range(buf, start, count)) return -EINVAL;
     if (count == 0) return 0;
-    ssize_t n = AL_SYS_WRITE(fd, buf->data + start, (size_t)count);
+    ssize_t n = ZORN_SYS_WRITE(fd, buf->data + start, (size_t)count);
     return n < 0 ? -(int64_t)errno : n;
 }
 
-AL_SERVICE static int64_t al_stdout_write(al_ctx_t *ctx, const al_bytes_t *buf, uint64_t start, uint64_t count)
+ZORN_SERVICE static int64_t zorn_stdout_write(zorn_ctx_t *ctx, const zorn_bytes_t *buf, uint64_t start, uint64_t count)
 {
     (void)ctx;
     return stream_write(output_fd, buf, start, count);
 }
 
-AL_SERVICE static int64_t al_stderr_write(al_ctx_t *ctx, const al_bytes_t *buf, uint64_t start, uint64_t count)
+ZORN_SERVICE static int64_t zorn_stderr_write(zorn_ctx_t *ctx, const zorn_bytes_t *buf, uint64_t start, uint64_t count)
 {
     (void)ctx;
     return stream_write(error_fd, buf, start, count);
 }
 
-AL_SERVICE static int64_t stream_wait_writable(int fd, uint32_t timeout_ms)
+ZORN_SERVICE static int64_t stream_wait_writable(int fd, uint32_t timeout_ms)
 {
     if (fd < 0) return -EBADF;
     if (timeout_ms > INT_MAX) return -EINVAL;
     struct pollfd stream = {.fd = fd, .events = POLLOUT};
-    long ready = AL_SYS_POLL(&stream, 1, (int)timeout_ms);
+    long ready = ZORN_SYS_POLL(&stream, 1, (int)timeout_ms);
     if (ready < 0) return -(int64_t)errno;
     if (stream.revents & POLLNVAL) return -EBADF;
     return ready;
 }
 
-AL_SERVICE static int64_t al_stdout_wait_writable(al_ctx_t *ctx, uint32_t timeout_ms)
+ZORN_SERVICE static int64_t zorn_stdout_wait_writable(zorn_ctx_t *ctx, uint32_t timeout_ms)
 {
     (void)ctx;
     return stream_wait_writable(output_fd, timeout_ms);
 }
 
-AL_SERVICE static int64_t al_stderr_wait_writable(al_ctx_t *ctx, uint32_t timeout_ms)
+ZORN_SERVICE static int64_t zorn_stderr_wait_writable(zorn_ctx_t *ctx, uint32_t timeout_ms)
 {
     (void)ctx;
     return stream_wait_writable(error_fd, timeout_ms);
 }
 
-void al_platform_set_output_fd(int fd)
+void zorn_platform_set_output_fd(int fd)
 {
     output_fd = fd;
 }
@@ -243,7 +243,7 @@ static void deliver_formatted(const char *buf, int len, size_t cap)
     if (len >= 0 && (size_t)len < cap) log_sink(sink_user, buf, (size_t)len);
 }
 
-void al_platform_log_flush(void)
+void zorn_platform_log_flush(void)
 {
     const size_t used = log_buf.used;
     const uint64_t dropped = log_buf.dropped;
@@ -271,7 +271,7 @@ void al_platform_log_flush(void)
     }
     if (dropped != 0) {
         char buf[64];
-        deliver_formatted(buf, snprintf(buf, sizeof buf, "agentlang: %" PRIu64 " log records dropped",
+        deliver_formatted(buf, snprintf(buf, sizeof buf, "zorn: %" PRIu64 " log records dropped",
                                         dropped), sizeof buf);
     }
     log_buf.used = 0;
@@ -286,7 +286,7 @@ static const char *const *arg_values;
 static const size_t *arg_lens;
 static size_t arg_total;
 
-bool al_platform_set_args(size_t count, const char *const *values)
+bool zorn_platform_set_args(size_t count, const char *const *values)
 {
     size_t *lens = NULL;
     if (count != 0) {
@@ -301,19 +301,19 @@ bool al_platform_set_args(size_t count, const char *const *values)
     return true;
 }
 
-AL_SERVICE static size_t al_arg_count(al_ctx_t *ctx)
+ZORN_SERVICE static size_t zorn_arg_count(zorn_ctx_t *ctx)
 {
     (void)ctx;
     return arg_total;
 }
 
-AL_SERVICE static size_t al_arg_len(al_ctx_t *ctx, size_t i)
+ZORN_SERVICE static size_t zorn_arg_len(zorn_ctx_t *ctx, size_t i)
 {
     (void)ctx;
     return i < arg_total ? arg_lens[i] : 0;
 }
 
-AL_SERVICE static uint8_t al_arg_byte(al_ctx_t *ctx, size_t i, size_t j)
+ZORN_SERVICE static uint8_t zorn_arg_byte(zorn_ctx_t *ctx, size_t i, size_t j)
 {
     (void)ctx;
     return i < arg_total && j < arg_lens[i] ? (uint8_t)arg_values[i][j] : 0;
@@ -322,43 +322,43 @@ AL_SERVICE static uint8_t al_arg_byte(al_ctx_t *ctx, size_t i, size_t j)
 
 /* ==== Readiness and timers =================================================== */
 
-AL_SERVICE static int64_t al_poll_watch_event(al_ctx_t *ctx, al_handle_t h, uint64_t id)
+ZORN_SERVICE static int64_t zorn_poll_watch_event(zorn_ctx_t *ctx, zorn_handle_t h, uint64_t id)
 {
-    return al_resources_poll_watch(ctx, AL_RESOURCE_EVENT, h, id, POLLIN);
+    return zorn_resources_poll_watch(ctx, ZORN_RESOURCE_EVENT, h, id, POLLIN);
 }
 
-AL_SERVICE static int64_t al_poll_timer(al_ctx_t *ctx, uint64_t id, uint32_t ms)
+ZORN_SERVICE static int64_t zorn_poll_timer(zorn_ctx_t *ctx, uint64_t id, uint32_t ms)
 {
-    return al_resources_poll_timer(ctx, id, ms, al_clock_now_ns(ctx));
+    return zorn_resources_poll_timer(ctx, id, ms, zorn_clock_now_ns(ctx));
 }
 
-AL_SERVICE static bool al_poll_cancel(al_ctx_t *ctx, uint64_t id)
+ZORN_SERVICE static bool zorn_poll_cancel(zorn_ctx_t *ctx, uint64_t id)
 {
-    return al_resources_poll_cancel(ctx, id);
+    return zorn_resources_poll_cancel(ctx, id);
 }
 
-AL_SERVICE static int64_t al_poll_next(al_ctx_t *ctx)
+ZORN_SERVICE static int64_t zorn_poll_next(zorn_ctx_t *ctx)
 {
-    return al_resources_poll_next(ctx, al_clock_now_ns(ctx));
+    return zorn_resources_poll_next(ctx, zorn_clock_now_ns(ctx));
 }
 
-AL_SERVICE static void al_poll_wait(al_ctx_t *ctx, uint32_t ms)
+ZORN_SERVICE static void zorn_poll_wait(zorn_ctx_t *ctx, uint32_t ms)
 {
-    al_resources_poll_wait(ctx, ms, al_clock_now_ns(ctx));
+    zorn_resources_poll_wait(ctx, ms, zorn_clock_now_ns(ctx));
 }
 
 /* ==== Math =================================================================== */
 
 /* floor/ceil on the IEEE representation: bit-exact with C floor/ceil for every
  * non-NaN input (signed zeros preserved), and a NaN for a NaN. */
-AL_SERVICE static float bits_to_f32(uint32_t u)
+ZORN_SERVICE static float bits_to_f32(uint32_t u)
 {
     float x;
     memcpy(&x, &u, sizeof x);
     return x;
 }
 
-AL_SERVICE static double bits_to_f64(uint64_t u)
+ZORN_SERVICE static double bits_to_f64(uint64_t u)
 {
     double x;
     memcpy(&x, &u, sizeof x);
@@ -366,7 +366,7 @@ AL_SERVICE static double bits_to_f64(uint64_t u)
 }
 
 /* up selects ceil; otherwise floor. */
-AL_SERVICE static float round_f32(float x, bool up)
+ZORN_SERVICE static float round_f32(float x, bool up)
 {
     uint32_t u;
     memcpy(&u, &x, sizeof u);
@@ -384,7 +384,7 @@ AL_SERVICE static float round_f32(float x, bool up)
     return bits_to_f32(u & ~frac);
 }
 
-AL_SERVICE static double round_f64(double x, bool up)
+ZORN_SERVICE static double round_f64(double x, bool up)
 {
     uint64_t u;
     memcpy(&u, &x, sizeof u);
@@ -402,136 +402,136 @@ AL_SERVICE static double round_f64(double x, bool up)
     return bits_to_f64(u & ~frac);
 }
 
-AL_SERVICE static float al_floor_f32(al_ctx_t *ctx, float x) { (void)ctx; return round_f32(x, false); }
-AL_SERVICE static float al_ceil_f32(al_ctx_t *ctx, float x) { (void)ctx; return round_f32(x, true); }
-AL_SERVICE static double al_floor_f64(al_ctx_t *ctx, double x) { (void)ctx; return round_f64(x, false); }
-AL_SERVICE static double al_ceil_f64(al_ctx_t *ctx, double x) { (void)ctx; return round_f64(x, true); }
+ZORN_SERVICE static float zorn_floor_f32(zorn_ctx_t *ctx, float x) { (void)ctx; return round_f32(x, false); }
+ZORN_SERVICE static float zorn_ceil_f32(zorn_ctx_t *ctx, float x) { (void)ctx; return round_f32(x, true); }
+ZORN_SERVICE static double zorn_floor_f64(zorn_ctx_t *ctx, double x) { (void)ctx; return round_f64(x, false); }
+ZORN_SERVICE static double zorn_ceil_f64(zorn_ctx_t *ctx, double x) { (void)ctx; return round_f64(x, true); }
 
 /* platform.o is compiled with -fno-math-errno, so these are single instructions. */
-AL_SERVICE static float al_sqrt_f32(al_ctx_t *ctx, float x) { (void)ctx; return sqrtf(x); }
-AL_SERVICE static double al_sqrt_f64(al_ctx_t *ctx, double x) { (void)ctx; return sqrt(x); }
+ZORN_SERVICE static float zorn_sqrt_f32(zorn_ctx_t *ctx, float x) { (void)ctx; return sqrtf(x); }
+ZORN_SERVICE static double zorn_sqrt_f64(zorn_ctx_t *ctx, double x) { (void)ctx; return sqrt(x); }
 
-#define PARAMS(...) ((const al_platform_param_t[]){__VA_ARGS__, {NULL, NULL}})
+#define PARAMS(...) ((const zorn_platform_param_t[]){__VA_ARGS__, {NULL, NULL}})
 #define LOG_IMPORT(type, param, mode, doc) \
-    {"al_log_" #type, "fn al_log_" #type "(" param ") caps [log] -> void", "log", \
-     (al_fnptr_t)al_log_##type, doc, PARAMS({mode, #type}), "void", false}
+    {"zorn_log_" #type, "fn zorn_log_" #type "(" param ") caps [log] -> void", "log", \
+     (zorn_fnptr_t)zorn_log_##type, doc, PARAMS({mode, #type}), "void", false}
 #define MATH_IMPORT(op, type, doc) \
-    {"al_" #op "_" #type, "fn al_" #op "_" #type "(" #type ") -> " #type, NULL, \
-     (al_fnptr_t)al_##op##_##type, doc, PARAMS({"value", #type}), #type, false}
+    {"zorn_" #op "_" #type, "fn zorn_" #op "_" #type "(" #type ") -> " #type, NULL, \
+     (zorn_fnptr_t)zorn_##op##_##type, doc, PARAMS({"value", #type}), #type, false}
 #define STREAM_IMPORT(stream, op, mode, doc) \
-    {"al_" #stream "_" #op, "fn al_" #stream "_" #op "(" mode " Bytes, usize, usize) caps [" #stream "] -> i64", \
-     #stream, (al_fnptr_t)al_##stream##_##op, doc, PARAMS({mode, "Bytes"}, {"value", "usize"}, {"value", "usize"}), \
+    {"zorn_" #stream "_" #op, "fn zorn_" #stream "_" #op "(" mode " Bytes, usize, usize) caps [" #stream "] -> i64", \
+     #stream, (zorn_fnptr_t)zorn_##stream##_##op, doc, PARAMS({mode, "Bytes"}, {"value", "usize"}, {"value", "usize"}), \
      "i64", true}
 #define EVENT_HANDLE "Handle<EventCounter>"
 #define TCP_LISTENER "Handle<TcpListener>"
 #define TCP_STREAM "Handle<TcpStream>"
 #define CHILD_HANDLE "Handle<Child>"
 
-static const al_platform_import_t imports[] = {
-    {"al_clock_now_ns", "fn al_clock_now_ns() caps [clock] -> u64", "clock",
-     (al_fnptr_t)al_clock_now_ns, "Read monotonic time in nanoseconds.", NULL, "u64", false},
+static const zorn_platform_import_t imports[] = {
+    {"zorn_clock_now_ns", "fn zorn_clock_now_ns() caps [clock] -> u64", "clock",
+     (zorn_fnptr_t)zorn_clock_now_ns, "Read monotonic time in nanoseconds.", NULL, "u64", false},
     LOG_IMPORT(str, "in str", "in", "Write a UTF-8 log record."),
     LOG_IMPORT(i64, "i64", "value", "Write a signed integer log record."),
     LOG_IMPORT(f64, "f64", "value", "Write a floating-point log record."),
-    {"al_stdout_line", "fn al_stdout_line(in str) caps [stdout] -> void", "stdout",
-     (al_fnptr_t)al_stdout_line, "Write a UTF-8 line to standard output.", PARAMS({"in", "str"}), "void", false},
+    {"zorn_stdout_line", "fn zorn_stdout_line(in str) caps [stdout] -> void", "stdout",
+     (zorn_fnptr_t)zorn_stdout_line, "Write a UTF-8 line to standard output.", PARAMS({"in", "str"}), "void", false},
     STREAM_IMPORT(stdin, read, "inout", "Read bytes from standard input."),
     STREAM_IMPORT(stdout, write, "in", "Write bytes to standard output."),
     STREAM_IMPORT(stderr, write, "in", "Write bytes to standard error."),
-    {"al_stdout_wait_writable", "fn al_stdout_wait_writable(u32) caps [stdout] -> i64", "stdout",
-     (al_fnptr_t)al_stdout_wait_writable, "Wait up to a timeout in milliseconds for standard output to become writable.",
+    {"zorn_stdout_wait_writable", "fn zorn_stdout_wait_writable(u32) caps [stdout] -> i64", "stdout",
+     (zorn_fnptr_t)zorn_stdout_wait_writable, "Wait up to a timeout in milliseconds for standard output to become writable.",
      PARAMS({"value", "u32"}), "i64", true},
-    {"al_stderr_wait_writable", "fn al_stderr_wait_writable(u32) caps [stderr] -> i64", "stderr",
-     (al_fnptr_t)al_stderr_wait_writable, "Wait up to a timeout in milliseconds for standard error to become writable.",
+    {"zorn_stderr_wait_writable", "fn zorn_stderr_wait_writable(u32) caps [stderr] -> i64", "stderr",
+     (zorn_fnptr_t)zorn_stderr_wait_writable, "Wait up to a timeout in milliseconds for standard error to become writable.",
      PARAMS({"value", "u32"}), "i64", true},
-    {"al_arg_count", "fn al_arg_count() caps [args] -> usize", "args",
-     (al_fnptr_t)al_arg_count, "Count the program arguments.", NULL, "usize", false},
-    {"al_arg_len", "fn al_arg_len(usize) caps [args] -> usize", "args",
-     (al_fnptr_t)al_arg_len, "Return the byte length of a program argument, or 0 past the last.",
+    {"zorn_arg_count", "fn zorn_arg_count() caps [args] -> usize", "args",
+     (zorn_fnptr_t)zorn_arg_count, "Count the program arguments.", NULL, "usize", false},
+    {"zorn_arg_len", "fn zorn_arg_len(usize) caps [args] -> usize", "args",
+     (zorn_fnptr_t)zorn_arg_len, "Return the byte length of a program argument, or 0 past the last.",
      PARAMS({"value", "usize"}), "usize", false},
-    {"al_arg_byte", "fn al_arg_byte(usize, usize) caps [args] -> u8", "args",
-     (al_fnptr_t)al_arg_byte, "Return one byte of a program argument, or 0 out of range.",
+    {"zorn_arg_byte", "fn zorn_arg_byte(usize, usize) caps [args] -> u8", "args",
+     (zorn_fnptr_t)zorn_arg_byte, "Return one byte of a program argument, or 0 out of range.",
      PARAMS({"value", "usize"}, {"value", "usize"}), "u8", false},
-    {"al_event_open", "fn al_event_open() caps [event] -> " EVENT_HANDLE, "event",
-     (al_fnptr_t)al_event_open, "Open a nonblocking event counter, or return an invalid handle.",
+    {"zorn_event_open", "fn zorn_event_open() caps [event] -> " EVENT_HANDLE, "event",
+     (zorn_fnptr_t)zorn_event_open, "Open a nonblocking event counter, or return an invalid handle.",
      NULL, EVENT_HANDLE, false},
-    {"al_event_add", "fn al_event_add(" EVENT_HANDLE ", u64) caps [event] -> i64", "event",
-     (al_fnptr_t)al_event_add, "Add to an event counter; return 0 or a negative errno.",
+    {"zorn_event_add", "fn zorn_event_add(" EVENT_HANDLE ", u64) caps [event] -> i64", "event",
+     (zorn_fnptr_t)zorn_event_add, "Add to an event counter; return 0 or a negative errno.",
      PARAMS({"value", EVENT_HANDLE}, {"value", "u64"}), "i64", false},
-    {"al_event_take", "fn al_event_take(" EVENT_HANDLE ") caps [event] -> i64", "event",
-     (al_fnptr_t)al_event_take, "Take and reset an event counter; return the count (at most INT64_MAX) or a negative errno.",
+    {"zorn_event_take", "fn zorn_event_take(" EVENT_HANDLE ") caps [event] -> i64", "event",
+     (zorn_fnptr_t)zorn_event_take, "Take and reset an event counter; return the count (at most INT64_MAX) or a negative errno.",
      PARAMS({"value", EVENT_HANDLE}), "i64", false},
-    {"al_event_close", "fn al_event_close(" EVENT_HANDLE ") caps [event] -> bool", "event",
-     (al_fnptr_t)al_event_close, "Close an event counter; return false if the handle is stale.",
+    {"zorn_event_close", "fn zorn_event_close(" EVENT_HANDLE ") caps [event] -> bool", "event",
+     (zorn_fnptr_t)zorn_event_close, "Close an event counter; return false if the handle is stale.",
      PARAMS({"value", EVENT_HANDLE}), "bool", false},
-    {"al_poll_watch_event", "fn al_poll_watch_event(" EVENT_HANDLE ", u64) caps [event] -> i64", "event",
-     (al_fnptr_t)al_poll_watch_event, "Watch an event counter for one readable notification.",
+    {"zorn_poll_watch_event", "fn zorn_poll_watch_event(" EVENT_HANDLE ", u64) caps [event] -> i64", "event",
+     (zorn_fnptr_t)zorn_poll_watch_event, "Watch an event counter for one readable notification.",
      PARAMS({"value", EVENT_HANDLE}, {"value", "u64"}), "i64", false},
-    {"al_poll_timer", "fn al_poll_timer(u64, u32) caps [poll] -> i64", "poll",
-     (al_fnptr_t)al_poll_timer, "Register a one-shot monotonic timer.",
+    {"zorn_poll_timer", "fn zorn_poll_timer(u64, u32) caps [poll] -> i64", "poll",
+     (zorn_fnptr_t)zorn_poll_timer, "Register a one-shot monotonic timer.",
      PARAMS({"value", "u64"}, {"value", "u32"}), "i64", false},
-    {"al_poll_cancel", "fn al_poll_cancel(u64) caps [poll] -> bool", "poll",
-     (al_fnptr_t)al_poll_cancel, "Cancel a pending readiness or timer notification.",
+    {"zorn_poll_cancel", "fn zorn_poll_cancel(u64) caps [poll] -> bool", "poll",
+     (zorn_fnptr_t)zorn_poll_cancel, "Cancel a pending readiness or timer notification.",
      PARAMS({"value", "u64"}), "bool", false},
-    {"al_poll_next", "fn al_poll_next() caps [poll] -> i64", "poll",
-     (al_fnptr_t)al_poll_next, "Take the lowest ready identifier without blocking.", NULL, "i64", false},
-    {"al_poll_wait", "fn al_poll_wait(u32) caps [poll] -> void", "poll",
-     (al_fnptr_t)al_poll_wait, "Wait between activations for readiness or a timeout.",
+    {"zorn_poll_next", "fn zorn_poll_next() caps [poll] -> i64", "poll",
+     (zorn_fnptr_t)zorn_poll_next, "Take the lowest ready identifier without blocking.", NULL, "i64", false},
+    {"zorn_poll_wait", "fn zorn_poll_wait(u32) caps [poll] -> void", "poll",
+     (zorn_fnptr_t)zorn_poll_wait, "Wait between activations for readiness or a timeout.",
      PARAMS({"value", "u32"}), "void", false},
 #include "../../providers/sound/imports.inc"
 #include "../../providers/window/imports.inc"
-    {"al_tcp_listen", "fn al_tcp_listen(u16) caps [tcp] -> " TCP_LISTENER, "tcp",
-     (al_fnptr_t)al_tcp_listen, "Listen on loopback, or return an invalid handle.",
+    {"zorn_tcp_listen", "fn zorn_tcp_listen(u16) caps [tcp] -> " TCP_LISTENER, "tcp",
+     (zorn_fnptr_t)zorn_tcp_listen, "Listen on loopback, or return an invalid handle.",
      PARAMS({"value", "u16"}), TCP_LISTENER, false},
-    {"al_tcp_port", "fn al_tcp_port(" TCP_LISTENER ") caps [tcp] -> i64", "tcp",
-     (al_fnptr_t)al_tcp_port, "Return the listener's port, or a negative errno.",
+    {"zorn_tcp_port", "fn zorn_tcp_port(" TCP_LISTENER ") caps [tcp] -> i64", "tcp",
+     (zorn_fnptr_t)zorn_tcp_port, "Return the listener's port, or a negative errno.",
      PARAMS({"value", TCP_LISTENER}), "i64", false},
-    {"al_tcp_accept", "fn al_tcp_accept(" TCP_LISTENER ") caps [tcp] -> " TCP_STREAM, "tcp",
-     (al_fnptr_t)al_tcp_accept, "Accept one connection, or return an invalid handle.",
+    {"zorn_tcp_accept", "fn zorn_tcp_accept(" TCP_LISTENER ") caps [tcp] -> " TCP_STREAM, "tcp",
+     (zorn_fnptr_t)zorn_tcp_accept, "Accept one connection, or return an invalid handle.",
      PARAMS({"value", TCP_LISTENER}), TCP_STREAM, false},
-    {"al_tcp_accept_error", "fn al_tcp_accept_error(" TCP_LISTENER ") caps [tcp] -> i64", "tcp",
-     (al_fnptr_t)al_tcp_accept_error, "Return the last accept result, or a negative errno.",
+    {"zorn_tcp_accept_error", "fn zorn_tcp_accept_error(" TCP_LISTENER ") caps [tcp] -> i64", "tcp",
+     (zorn_fnptr_t)zorn_tcp_accept_error, "Return the last accept result, or a negative errno.",
      PARAMS({"value", TCP_LISTENER}), "i64", false},
-    {"al_tcp_read", "fn al_tcp_read(" TCP_STREAM ", inout Bytes, usize, usize) caps [tcp] -> i64", "tcp",
-     (al_fnptr_t)al_tcp_read, "Read bytes from a TCP stream without blocking.",
+    {"zorn_tcp_read", "fn zorn_tcp_read(" TCP_STREAM ", inout Bytes, usize, usize) caps [tcp] -> i64", "tcp",
+     (zorn_fnptr_t)zorn_tcp_read, "Read bytes from a TCP stream without blocking.",
      PARAMS({"value", TCP_STREAM}, {"inout", "Bytes"}, {"value", "usize"}, {"value", "usize"}), "i64", false},
-    {"al_tcp_write", "fn al_tcp_write(" TCP_STREAM ", in Bytes, usize, usize) caps [tcp] -> i64", "tcp",
-     (al_fnptr_t)al_tcp_write, "Write bytes to a TCP stream without blocking.",
+    {"zorn_tcp_write", "fn zorn_tcp_write(" TCP_STREAM ", in Bytes, usize, usize) caps [tcp] -> i64", "tcp",
+     (zorn_fnptr_t)zorn_tcp_write, "Write bytes to a TCP stream without blocking.",
      PARAMS({"value", TCP_STREAM}, {"in", "Bytes"}, {"value", "usize"}, {"value", "usize"}), "i64", false},
-    {"al_tcp_close_listener", "fn al_tcp_close_listener(" TCP_LISTENER ") caps [tcp] -> bool", "tcp",
-     (al_fnptr_t)al_tcp_close_listener, "Close a TCP listener; return false if the handle is stale.",
+    {"zorn_tcp_close_listener", "fn zorn_tcp_close_listener(" TCP_LISTENER ") caps [tcp] -> bool", "tcp",
+     (zorn_fnptr_t)zorn_tcp_close_listener, "Close a TCP listener; return false if the handle is stale.",
      PARAMS({"value", TCP_LISTENER}), "bool", false},
-    {"al_tcp_close", "fn al_tcp_close(" TCP_STREAM ") caps [tcp] -> bool", "tcp",
-     (al_fnptr_t)al_tcp_close, "Close a TCP stream; return false if the handle is stale.",
+    {"zorn_tcp_close", "fn zorn_tcp_close(" TCP_STREAM ") caps [tcp] -> bool", "tcp",
+     (zorn_fnptr_t)zorn_tcp_close, "Close a TCP stream; return false if the handle is stale.",
      PARAMS({"value", TCP_STREAM}), "bool", false},
-    {"al_poll_watch_tcp_listener", "fn al_poll_watch_tcp_listener(" TCP_LISTENER ", u64) caps [tcp] -> i64", "tcp",
-     (al_fnptr_t)al_poll_watch_tcp_listener, "Watch a TCP listener for one readable notification.",
+    {"zorn_poll_watch_tcp_listener", "fn zorn_poll_watch_tcp_listener(" TCP_LISTENER ", u64) caps [tcp] -> i64", "tcp",
+     (zorn_fnptr_t)zorn_poll_watch_tcp_listener, "Watch a TCP listener for one readable notification.",
      PARAMS({"value", TCP_LISTENER}, {"value", "u64"}), "i64", false},
-    {"al_poll_watch_tcp_read", "fn al_poll_watch_tcp_read(" TCP_STREAM ", u64) caps [tcp] -> i64", "tcp",
-     (al_fnptr_t)al_poll_watch_tcp_read, "Watch a TCP stream for one readable notification.",
+    {"zorn_poll_watch_tcp_read", "fn zorn_poll_watch_tcp_read(" TCP_STREAM ", u64) caps [tcp] -> i64", "tcp",
+     (zorn_fnptr_t)zorn_poll_watch_tcp_read, "Watch a TCP stream for one readable notification.",
      PARAMS({"value", TCP_STREAM}, {"value", "u64"}), "i64", false},
-    {"al_poll_watch_tcp_write", "fn al_poll_watch_tcp_write(" TCP_STREAM ", u64) caps [tcp] -> i64", "tcp",
-     (al_fnptr_t)al_poll_watch_tcp_write, "Watch a TCP stream for one writable notification.",
+    {"zorn_poll_watch_tcp_write", "fn zorn_poll_watch_tcp_write(" TCP_STREAM ", u64) caps [tcp] -> i64", "tcp",
+     (zorn_fnptr_t)zorn_poll_watch_tcp_write, "Watch a TCP stream for one writable notification.",
      PARAMS({"value", TCP_STREAM}, {"value", "u64"}), "i64", false},
 #include "files_imports.inc"
-    {"al_process_start", "fn al_process_start(in Bytes, in Bytes) caps [process] -> " CHILD_HANDLE, "process",
-     (al_fnptr_t)al_process_start, "Start a child asynchronously using an absolute path and NUL-separated arguments.",
+    {"zorn_process_start", "fn zorn_process_start(in Bytes, in Bytes) caps [process] -> " CHILD_HANDLE, "process",
+     (zorn_fnptr_t)zorn_process_start, "Start a child asynchronously using an absolute path and NUL-separated arguments.",
      PARAMS({"in", "Bytes"}, {"in", "Bytes"}), CHILD_HANDLE, false},
-    {"al_process_status", "fn al_process_status(" CHILD_HANDLE ") caps [process] -> i64", "process",
-     (al_fnptr_t)al_process_status, "Return the child status without blocking.", PARAMS({"value", CHILD_HANDLE}), "i64", false},
-    {"al_process_write", "fn al_process_write(" CHILD_HANDLE ", in Bytes, usize, usize) caps [process] -> i64", "process",
-     (al_fnptr_t)al_process_write, "Write bytes to child standard input without blocking.",
+    {"zorn_process_status", "fn zorn_process_status(" CHILD_HANDLE ") caps [process] -> i64", "process",
+     (zorn_fnptr_t)zorn_process_status, "Return the child status without blocking.", PARAMS({"value", CHILD_HANDLE}), "i64", false},
+    {"zorn_process_write", "fn zorn_process_write(" CHILD_HANDLE ", in Bytes, usize, usize) caps [process] -> i64", "process",
+     (zorn_fnptr_t)zorn_process_write, "Write bytes to child standard input without blocking.",
      PARAMS({"value", CHILD_HANDLE}, {"in", "Bytes"}, {"value", "usize"}, {"value", "usize"}), "i64", false},
-    {"al_process_stdout", "fn al_process_stdout(" CHILD_HANDLE ", inout Bytes, usize, usize) caps [process] -> i64", "process",
-     (al_fnptr_t)al_process_stdout, "Read bytes from child standard output without blocking.",
+    {"zorn_process_stdout", "fn zorn_process_stdout(" CHILD_HANDLE ", inout Bytes, usize, usize) caps [process] -> i64", "process",
+     (zorn_fnptr_t)zorn_process_stdout, "Read bytes from child standard output without blocking.",
      PARAMS({"value", CHILD_HANDLE}, {"inout", "Bytes"}, {"value", "usize"}, {"value", "usize"}), "i64", false},
-    {"al_process_stderr", "fn al_process_stderr(" CHILD_HANDLE ", inout Bytes, usize, usize) caps [process] -> i64", "process",
-     (al_fnptr_t)al_process_stderr, "Read bytes from child standard error without blocking.",
+    {"zorn_process_stderr", "fn zorn_process_stderr(" CHILD_HANDLE ", inout Bytes, usize, usize) caps [process] -> i64", "process",
+     (zorn_fnptr_t)zorn_process_stderr, "Read bytes from child standard error without blocking.",
      PARAMS({"value", CHILD_HANDLE}, {"inout", "Bytes"}, {"value", "usize"}, {"value", "usize"}), "i64", false},
-    {"al_process_close_stdin", "fn al_process_close_stdin(" CHILD_HANDLE ") caps [process] -> i64", "process",
-     (al_fnptr_t)al_process_close_stdin, "Close child standard input.", PARAMS({"value", CHILD_HANDLE}), "i64", false},
-    {"al_process_close", "fn al_process_close(" CHILD_HANDLE ") caps [process] -> bool", "process",
-     (al_fnptr_t)al_process_close, "Close the child and request its termination.", PARAMS({"value", CHILD_HANDLE}), "bool", false},
+    {"zorn_process_close_stdin", "fn zorn_process_close_stdin(" CHILD_HANDLE ") caps [process] -> i64", "process",
+     (zorn_fnptr_t)zorn_process_close_stdin, "Close child standard input.", PARAMS({"value", CHILD_HANDLE}), "i64", false},
+    {"zorn_process_close", "fn zorn_process_close(" CHILD_HANDLE ") caps [process] -> bool", "process",
+     (zorn_fnptr_t)zorn_process_close, "Close the child and request its termination.", PARAMS({"value", CHILD_HANDLE}), "bool", false},
     MATH_IMPORT(sqrt, f32, "Return the square root."),
     MATH_IMPORT(floor, f32, "Round down to an integer."),
     MATH_IMPORT(ceil, f32, "Round up to an integer."),
@@ -542,19 +542,19 @@ static const al_platform_import_t imports[] = {
 
 static const char *const caps[] = {"args", "clock", "event", "files", "log", "poll", "process", "sound", "stderr", "stdin", "stdout", "tcp", "window"};
 
-const al_platform_import_t *al_platform_imports(size_t *count)
+const zorn_platform_import_t *zorn_platform_imports(size_t *count)
 {
     *count = sizeof imports / sizeof imports[0];
     return imports;
 }
 
-const char *const *al_platform_caps(size_t *count)
+const char *const *zorn_platform_caps(size_t *count)
 {
     *count = sizeof caps / sizeof caps[0];
     return caps;
 }
 
-const char *al_platform_cap_doc(const char *name)
+const char *zorn_platform_cap_doc(const char *name)
 {
     if (strcmp(name, "args") == 0) return "Read the program's command-line arguments.";
     if (strcmp(name, "clock") == 0) return "Read the monotonic clock.";
@@ -572,39 +572,39 @@ const char *al_platform_cap_doc(const char *name)
     return NULL;
 }
 
-static bool string_field(al_json_t *json, const char *key, const char *value)
+static bool string_field(zorn_json_t *json, const char *key, const char *value)
 {
-    return al_json_key(json, key) && al_json_string(json, value);
+    return zorn_json_key(json, key) && zorn_json_string(json, value);
 }
 
-static bool write_import(al_json_t *json, const al_platform_import_t *import)
+static bool write_import(zorn_json_t *json, const zorn_platform_import_t *import)
 {
-    if (!(al_json_object_begin(json) && string_field(json, "name", import->name) &&
-          string_field(json, "sig", import->sig) && al_json_key(json, "cap") &&
-          (import->cap ? al_json_string(json, import->cap) : al_json_null(json)) &&
-          al_json_key(json, "params") && al_json_array_begin(json))) return false;
-    for (const al_platform_param_t *p = import->params; p && p->mode; ++p)
-        if (!(al_json_object_begin(json) && string_field(json, "mode", p->mode) &&
-              string_field(json, "type", p->type) && al_json_object_end(json))) return false;
-    return al_json_array_end(json) && string_field(json, "ret", import->ret) &&
+    if (!(zorn_json_object_begin(json) && string_field(json, "name", import->name) &&
+          string_field(json, "sig", import->sig) && zorn_json_key(json, "cap") &&
+          (import->cap ? zorn_json_string(json, import->cap) : zorn_json_null(json)) &&
+          zorn_json_key(json, "params") && zorn_json_array_begin(json))) return false;
+    for (const zorn_platform_param_t *p = import->params; p && p->mode; ++p)
+        if (!(zorn_json_object_begin(json) && string_field(json, "mode", p->mode) &&
+              string_field(json, "type", p->type) && zorn_json_object_end(json))) return false;
+    return zorn_json_array_end(json) && string_field(json, "ret", import->ret) &&
            string_field(json, "doc", import->doc) &&
-           (!import->run_once || (al_json_key(json, "run_once") && al_json_bool(json, true))) &&
-           al_json_object_end(json);
+           (!import->run_once || (zorn_json_key(json, "run_once") && zorn_json_bool(json, true))) &&
+           zorn_json_object_end(json);
 }
 
-bool al_platform_write_manifest(al_json_t *json)
+bool zorn_platform_write_manifest(zorn_json_t *json)
 {
-    if (!(al_json_object_begin(json) && string_field(json, "platform", "agentlang-host") &&
-          al_json_key(json, "abi_version") && al_json_u64(json, AL_RT_ABI_VERSION) &&
-          al_json_key(json, "caps") && al_json_array_begin(json))) return false;
+    if (!(zorn_json_object_begin(json) && string_field(json, "platform", "zorn-host") &&
+          zorn_json_key(json, "abi_version") && zorn_json_u64(json, ZORN_RT_ABI_VERSION) &&
+          zorn_json_key(json, "caps") && zorn_json_array_begin(json))) return false;
     for (size_t i = 0; i < sizeof caps / sizeof caps[0]; ++i)
-        if (!(al_json_object_begin(json) && string_field(json, "name", caps[i]) &&
-              string_field(json, "doc", al_platform_cap_doc(caps[i])) && al_json_object_end(json)))
+        if (!(zorn_json_object_begin(json) && string_field(json, "name", caps[i]) &&
+              string_field(json, "doc", zorn_platform_cap_doc(caps[i])) && zorn_json_object_end(json)))
             return false;
-    if (!(al_json_array_end(json) && al_json_key(json, "imports") && al_json_array_begin(json))) return false;
+    if (!(zorn_json_array_end(json) && zorn_json_key(json, "imports") && zorn_json_array_begin(json))) return false;
     for (size_t i = 0; i < sizeof imports / sizeof imports[0]; ++i)
         if (!write_import(json, &imports[i])) return false;
-    return al_json_array_end(json) && al_json_object_end(json);
+    return zorn_json_array_end(json) && zorn_json_object_end(json);
 }
 
 static bool same(const char *a, const char *b)
@@ -612,13 +612,13 @@ static bool same(const char *a, const char *b)
     return a == b || (a && b && strcmp(a, b) == 0);
 }
 
-bool al_platform_resolve(const al_import_t *wanted, uint32_t wanted_count,
+bool zorn_platform_resolve(const zorn_import_t *wanted, uint32_t wanted_count,
                          const char *const *granted, uint32_t granted_count,
-                         bool allow_run_once, al_fnptr_t *slots_out, al_platform_error_t *err)
+                         bool allow_run_once, zorn_fnptr_t *slots_out, zorn_platform_error_t *err)
 {
     for (uint32_t i = 0; i < wanted_count; ++i) {
-        const al_import_t *w = &wanted[i];
-        const al_platform_import_t *p = NULL;
+        const zorn_import_t *w = &wanted[i];
+        const zorn_platform_import_t *p = NULL;
         for (size_t j = 0; j < sizeof imports / sizeof imports[0]; ++j) {
             if (same(imports[j].name, w->name)) { p = &imports[j]; break; }
         }
@@ -632,7 +632,7 @@ bool al_platform_resolve(const al_import_t *wanted, uint32_t wanted_count,
             if (j == granted_count) code = "E_CAP_NOT_GRANTED";
         }
         if (code) {
-            if (err) *err = (al_platform_error_t){code, w->name, p ? p->sig : NULL, w->sig};
+            if (err) *err = (zorn_platform_error_t){code, w->name, p ? p->sig : NULL, w->sig};
             return false;
         }
         slots_out[i] = p->fn;

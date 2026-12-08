@@ -1,6 +1,6 @@
 # Managed control model
 
-Run `python3 tests/model/managed_control.py` (standard library only, about 10 s). It checks DESIGN.md §8.5.1 and amendments A45–A47 against a bounded model of one managed cell: the agent, the operator, the supervisor (`agentlangd`) with its control ledger, and the host with its §7.8 journal. It does not test the Rust supervisor, the C host or the sockets.
+Run `python3 tests/model/managed_control.py` (standard library only, about 10 s). It checks DESIGN.md §8.5.1 and amendments A45–A47 against a bounded model of one managed cell: the agent, the operator, the supervisor (`zornd`) with its control ledger, and the host with its §7.8 journal. It does not test the Rust supervisor, the C host or the sockets.
 
 Exit 0 prints state and edge counts per configuration, the number of explored edges per branch kind, the injected protocol bugs that were caught, and the replay result for `traces.json`. Exit 1 prints the first violated property with a shortest step trace from the initial state (breadth-first search). A branch kind that no configuration reaches is also a failure.
 

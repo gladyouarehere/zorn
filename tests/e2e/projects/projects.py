@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Multi-file project scenarios for the work queue (DESIGN.md §10.1); run by ./run.sh.
 
-The reference is the hand-written single-file oracle tests/projects/work_queue/expected.al with
+The reference is the hand-written single-file oracle tests/projects/work_queue/expected.zorn with
 its pinned hashes and expectations.json. Nothing here regenerates it from the packer. Each
 scenario prints one `PASS projects: <name>` line; the first failed check prints `FAIL: ...` and
 exits 1. Exit 77 skips the suite when the host's native profile is not admitted.
 
-Environment (from run.sh and common.sh): AGENTLANG, E2E_TMP, AGENTLANG_RUNTIME_DIR, and the
-CLI's own variables such as AGENTLANG_HOST.
+Environment (from run.sh and common.sh): ZORN, E2E_TMP, ZORN_RUNTIME_DIR, and the
+CLI's own variables such as ZORN_HOST.
 """
 
 import hashlib
@@ -23,10 +23,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-AGENTLANG = os.environ["AGENTLANG"]
-HOST = Path(os.environ["AGENTLANG_HOST"])
+ZORN = os.environ["ZORN"]
+HOST = Path(os.environ["ZORN_HOST"])
 TMP = Path(os.environ["E2E_TMP"])
-RUNTIME = Path(os.environ["AGENTLANG_RUNTIME_DIR"])
+RUNTIME = Path(os.environ["ZORN_RUNTIME_DIR"])
 sys.path.insert(0, str(HERE.parent / "lib"))
 from runtime_cleanup import owned_host
 EXAMPLE = ROOT / "examples/work-queue"
@@ -35,8 +35,8 @@ EXPECT = json.loads((ORACLE_DIR / "expectations.json").read_text(encoding="utf-8
 ORACLE = (ORACLE_DIR / EXPECT["program"]).read_text(encoding="utf-8")
 SEED = EXPECT["seed"]
 EDIT = EXPECT["edit"]
-MANIFEST = "queue.alproj"
-OPERATIONS = "queue/operations.al"
+MANIFEST = "queue.zornproj"
+OPERATIONS = "queue/operations.zorn"
 I64_MAX = 2**63 - 1
 
 # A deliberately faulty code-only edit for trap_site: the stored job id overflows for i64::MAX.
@@ -44,11 +44,11 @@ TRAP_OLD = "    q.items[tail] = job;\n"
 TRAP_NEW = "    q.items[tail] = job + 1;\n"
 # Capacity 4 -> 8 for migration_restart: (member, old, new, occurrences).
 CAPACITY_EDIT = [
-    ("types.al", "items: [i64; 4]", "items: [i64; 8]", 1),
-    ("types.al", "Capacity is 4 jobs", "Capacity is 8 jobs", 1),
+    ("types.zorn", "items: [i64; 4]", "items: [i64; 8]", 1),
+    ("types.zorn", "Capacity is 4 jobs", "Capacity is 8 jobs", 1),
     (OPERATIONS, "return 4usize;", "return 8usize;", 1),
-    ("cell.al", "4usize", "8usize", 2),
-    ("cell.al", "[0; 4]", "[0; 8]", 1),
+    ("cell.zorn", "4usize", "8usize", 2),
+    ("cell.zorn", "[0; 4]", "[0; 8]", 1),
 ]
 
 
@@ -73,14 +73,14 @@ def passed(name, detail):
 
 def cli(*args, cwd=TMP, json_mode=True):
     """Runs the CLI; returns (exit code, the single JSON envelope or raw stdout bytes)."""
-    argv = [AGENTLANG] + (["--json"] if json_mode else []) + [str(a) for a in args]
+    argv = [ZORN] + (["--json"] if json_mode else []) + [str(a) for a in args]
     proc = subprocess.run(argv, capture_output=True, cwd=cwd, timeout=300)
     if not json_mode:
         return proc.returncode, proc.stdout
     try:
         envelope = json.loads(proc.stdout)  # rejects trailing data: exactly one JSON value
     except (json.JSONDecodeError, UnicodeDecodeError) as err:
-        raise Failure(f"`agentlang {' '.join(map(str, args))}` printed no single JSON object "
+        raise Failure(f"`zorn {' '.join(map(str, args))}` printed no single JSON object "
                       f"(exit {proc.returncode}): {err}; stdout={proc.stdout!r} stderr={proc.stderr!r}")
     check(isinstance(envelope, dict) and envelope.get("command"), "JSON envelope", envelope)
     return proc.returncode, envelope
@@ -101,7 +101,7 @@ def run_detached(*args, cwd=TMP):
     rc, env = cli("run", *args, "--detach", cwd=cwd)
     if rc != 0 and env.get("error", {}).get("code") == "E_TARGET_UNSUPPORTED" \
             and env["error"].get("details", {}).get("reason") == "native_stack_unqualified":
-        raise Skip("agentlang-host profile not admitted (E_TARGET_UNSUPPORTED, tk-53b022)")
+        raise Skip("zorn-host profile not admitted (E_TARGET_UNSUPPORTED, tk-53b022)")
     result = ok(rc, env, f"run {' '.join(map(str, args))}")
     STARTED.add(result["pid"])
     check(Path(result["runtime_dir"]) == RUNTIME and Path(f"/proc/{result['pid']}/exe").samefile(HOST),
@@ -223,67 +223,67 @@ def fill(template, target):
 # ---- scenarios ----------------------------------------------------------------------------------
 
 def oracle_hashes():
-    ir = ok(*cli("ir", ORACLE_DIR / EXPECT["program"]), "ir expected.al")
+    ir = ok(*cli("ir", ORACLE_DIR / EXPECT["program"]), "ir expected.zorn")
     for key in ("ir_hash", "state_type", "state_type_hash"):
         check(ir[key] == SEED[key], f"pinned oracle {key}", {"actual": ir[key], "pinned": SEED[key]})
     rc, text = cli("pack", EXAMPLE / MANIFEST, json_mode=False)
-    check(rc == 0 and text == ORACLE.encode("utf-8"), "pack queue.alproj prints expected.al byte for byte",
+    check(rc == 0 and text == ORACLE.encode("utf-8"), "pack queue.zornproj prints expected.zorn byte for byte",
           {"exit": rc, "bytes": len(text)})
-    packed = ok(*cli("pack", EXAMPLE / MANIFEST), "pack --json queue.alproj")
+    packed = ok(*cli("pack", EXAMPLE / MANIFEST), "pack --json queue.zornproj")
     check(packed == {"text": ORACLE, "ir_hash": SEED["ir_hash"]}, "pack --json result is {text, ir_hash}",
           {k: v for k, v in packed.items() if k != "text"})
     rc, env = cli("check", EXAMPLE / MANIFEST)
-    checked = ok(rc, env, "check queue.alproj")
+    checked = ok(rc, env, "check queue.zornproj")
     check(env["diagnostics"] == [] and checked["ir_hash"] == SEED["ir_hash"] and checked["kind"] == "program",
-          "check queue.alproj: no diagnostics, pinned ir_hash", env)
-    passed("oracle_hashes", f"pack == expected.al ({len(text)} bytes), ir_hash {SEED['ir_hash']}")
+          "check queue.zornproj: no diagnostics, pinned ir_hash", env)
+    passed("oracle_hashes", f"pack == expected.zorn ({len(text)} bytes), ir_hash {SEED['ir_hash']}")
 
 
 def artifact_parity():
-    project_ir = ok(*cli("ir", EXAMPLE / MANIFEST), "ir queue.alproj")
-    single_ir = ok(*cli("ir", ORACLE_DIR / EXPECT["program"]), "ir expected.al")
+    project_ir = ok(*cli("ir", EXAMPLE / MANIFEST), "ir queue.zornproj")
+    single_ir = ok(*cli("ir", ORACLE_DIR / EXPECT["program"]), "ir expected.zorn")
     strip = lambda r: {k: v for k, v in r.items() if k != "file"}  # noqa: E731 - the input path itself
     check(strip(project_ir) == strip(single_ir), "ir: canonical IR, manifest and every hash are equal",
           sorted(k for k in project_ir if project_ir.get(k) != single_ir.get(k)))
 
     single_dir = TMP / "single"
     single_dir.mkdir()
-    (single_dir / "work_queue.al").write_text(ORACLE, encoding="utf-8")
-    single = ok(*cli("build", single_dir / "work_queue.al", "-o", single_dir / "work_queue.albundle"),
-                "build expected.al")
+    (single_dir / "work_queue.zorn").write_text(ORACLE, encoding="utf-8")
+    single = ok(*cli("build", single_dir / "work_queue.zorn", "-o", single_dir / "work_queue.zornbundle"),
+                "build expected.zorn")
 
     # Default output from another cwd: next to the manifest, named after its stem.
     ws_a = workspace("a")
     rel = ws_a.relative_to(TMP)
-    from_tmp = ok(*cli("build", rel / MANIFEST, cwd=TMP), "build ws/a/.../queue.alproj")
-    check(from_tmp["dir"] == str(rel / "queue.albundle") and (ws_a / "queue.albundle").is_dir(),
-          "build queue.alproj defaults to queue.albundle next to the manifest", from_tmp)
+    from_tmp = ok(*cli("build", rel / MANIFEST, cwd=TMP), "build ws/a/.../queue.zornproj")
+    check(from_tmp["dir"] == str(rel / "queue.zornbundle") and (ws_a / "queue.zornbundle").is_dir(),
+          "build queue.zornproj defaults to queue.zornbundle next to the manifest", from_tmp)
     # Relocated, deeper workspace, built from the manifest directory itself.
     ws_b = workspace("b", "nested", "deeper")
-    from_ws = ok(*cli("build", MANIFEST, cwd=ws_b), "build queue.alproj in its own directory")
-    check(from_ws["dir"] == "queue.albundle" and (ws_b / "queue.albundle").is_dir(),
-          "build queue.alproj in the manifest directory writes ./queue.albundle", from_ws)
-    stray = [str(p) for p in TMP.rglob("*.albundle")
-             if p not in (ws_a / "queue.albundle", ws_b / "queue.albundle", single_dir / "work_queue.albundle")]
+    from_ws = ok(*cli("build", MANIFEST, cwd=ws_b), "build queue.zornproj in its own directory")
+    check(from_ws["dir"] == "queue.zornbundle" and (ws_b / "queue.zornbundle").is_dir(),
+          "build queue.zornproj in the manifest directory writes ./queue.zornbundle", from_ws)
+    stray = [str(p) for p in TMP.rglob("*.zornbundle")
+             if p not in (ws_a / "queue.zornbundle", ws_b / "queue.zornbundle", single_dir / "work_queue.zornbundle")]
     check(stray == [], "no other bundle was written", stray)
 
     keys = ("bundle_hash", "ir_hash", "state_type", "state_type_hash", "cell_name")
     for name, result in (("project from another cwd", from_tmp), ("relocated project", from_ws)):
         check({k: result[k] for k in keys} == {k: single[k] for k in keys}, f"{name}: build facts equal single-file",
               {"project": {k: result[k] for k in keys}, "single": {k: single[k] for k in keys}})
-    single_bundle = single_dir / "work_queue.albundle"
+    single_bundle = single_dir / "work_queue.zornbundle"
     files = sorted(p.name for p in single_bundle.iterdir())
-    for bundle in (ws_a / "queue.albundle", ws_b / "queue.albundle"):
+    for bundle in (ws_a / "queue.zornbundle", ws_b / "queue.zornbundle"):
         check(sorted(p.name for p in bundle.iterdir()) == files, f"{bundle.name} file list", files)
         for name in files:
             check((bundle / name).read_bytes() == (single_bundle / name).read_bytes(),
                   f"{bundle.relative_to(TMP)}/{name} equals the single-file bundle's")
-    check((single_bundle / "source.al").read_text(encoding="utf-8") == ORACLE, "bundle source.al is expected.al")
+    check((single_bundle / "source.zorn").read_text(encoding="utf-8") == ORACLE, "bundle source.zorn is expected.zorn")
     check(hashlib.sha256((single_bundle / "ir.json").read_bytes()).hexdigest() == SEED["ir_hash"],
           "sha256(ir.json) is the pinned ir_hash")
     # The program's own comments name the member files, so look for what only the build knows.
     names = [MANIFEST, str(TMP), str(rel), "nested/deeper"]
-    for bundle in (ws_a / "queue.albundle", ws_b / "queue.albundle"):
+    for bundle in (ws_a / "queue.zornbundle", ws_b / "queue.zornbundle"):
         for name in files:
             if name.endswith(".so"):
                 continue
@@ -302,14 +302,14 @@ class Pair:
         self.ws = ws
         self.single_dir = single_dir
         project = run_detached(MANIFEST, "--paused", cwd=ws)
-        single = run_detached(single_dir / "work_queue.al", "--paused")
+        single = run_detached(single_dir / "work_queue.zorn", "--paused")
         keys = ("cell_name", "ir_hash", "state_type", "state_type_hash", "bundle_hash")
         check({k: project[k] for k in keys} == {k: single[k] for k in keys}, "run: project and single-file cells agree",
               {"project": project, "single": single})
         check(project["ir_hash"] == SEED["ir_hash"], "running seed ir_hash", project)
         self.ids = {"project": project["id"], "single": single["id"]}
         self.pid = project["pid"]
-        self.texts = {"seed": ORACLE, "edit": replace(ORACLE, *documented_edit(), 1, "expected.al")}
+        self.texts = {"seed": ORACLE, "edit": replace(ORACLE, *documented_edit(), 1, "expected.zorn")}
         self.edit_gen = None
 
     def step(self, step):
@@ -344,10 +344,10 @@ class Pair:
         edit_member(self.ws, EDIT["member"], *documented_edit())
         check(pack(MANIFEST, cwd=self.ws)["text"] == self.texts["edit"], "the edited workspace packs to the edited oracle")
         project = ok(*cli("apply", self.ids["project"], MANIFEST, "--base", base, "--probation-ticks", "0", cwd=self.ws),
-                     "apply queue.alproj with the documented edit")
+                     "apply queue.zornproj with the documented edit")
         # Single file: the same edit made in one source reply, as the oracle does it.
         live = source(self.ids["single"])
-        edited = self.single_dir / "edited.al"
+        edited = self.single_dir / "edited.zorn"
         edited.write_text(replace(live["text"], *documented_edit(), 1, "single-file source"), encoding="utf-8")
         single = ok(*cli("apply", self.ids["single"], edited, "--base", live["ir_hash"], "--probation-ticks", "0"),
                     "apply the edited single file")
@@ -369,7 +369,7 @@ class Pair:
         before = {k: fingerprint(t) for k, t in self.ids.items()}
         refused(*cli("apply", self.ids["project"], MANIFEST, "--base", SEED["ir_hash"], "--probation-ticks", "0",
                      cwd=self.ws), "E_PATCH_STALE_BASE", "project apply on the old base")
-        refused(*cli("apply", self.ids["single"], self.single_dir / "edited.al", "--base", SEED["ir_hash"],
+        refused(*cli("apply", self.ids["single"], self.single_dir / "edited.zorn", "--base", SEED["ir_hash"],
                      "--probation-ticks", "0"), "E_PATCH_STALE_BASE", "single-file apply on the old base")
         after = {k: fingerprint(t) for k, t in self.ids.items()}
         check(after == before, "stale apply leaves generation, state and history", {"before": before, "after": after})
@@ -403,7 +403,7 @@ def trap_site(pair):
     ok(*cli("apply", pair.ids["project"], MANIFEST, "--base", base, "--probation-ticks", "0", cwd=pair.ws),
        "apply the trapping project edit")
     live = source(pair.ids["single"])
-    trapping = pair.single_dir / "trapping.al"
+    trapping = pair.single_dir / "trapping.zorn"
     trapping.write_text(replace(live["text"], TRAP_OLD, TRAP_NEW, 1, "single-file source"), encoding="utf-8")
     ok(*cli("apply", pair.ids["single"], trapping, "--base", live["ir_hash"], "--probation-ticks", "0"),
        "apply the trapping single-file edit")
@@ -425,13 +425,13 @@ def trap_site(pair):
     text = source(pair.ids["project"])["text"]
     line = text.split("\n")[fault["line"] - 1]
     check(line[fault["column"] - 1:].startswith(fault["expr"]), "fault line/column locate the expression in "
-          "`agentlang source`", {"line": line, "fault": fault})
+          "`zorn source`", {"line": line, "fault": fault})
     # ... not in the member it was authored in, and no local path appears in it.
     member_lines = (pair.ws / OPERATIONS).read_text(encoding="utf-8").split("\n")
     local = next(i + 1 for i, l in enumerate(member_lines) if l == TRAP_NEW.rstrip("\n"))
     check(local != fault["line"], "the site is not the member-local line", {"member_line": local, "fault": fault})
     blob = json.dumps(fault)
-    check(str(pair.ws) not in blob and ".al" not in blob and str(TMP) not in blob,
+    check(str(pair.ws) not in blob and ".zorn" not in blob and str(TMP) not in blob,
           "the fault record carries no file path", fault)
     for target in pair.ids.values():
         stop(target)
@@ -464,15 +464,15 @@ def migration_restart():
     before = fingerprint(target)
     env = refused(*cli("apply", target, MANIFEST, "--base", SEED["ir_hash"], "--probation-ticks", "0", cwd=ws),
                   "E_MIGRATE_UNDERIVABLE", "layout edit without --migrate")
-    check(any(f["span"]["file"] == "<migration.al>"
+    check(any(f["span"]["file"] == "<migration.zorn>"
               and f["replacement"].startswith(f"patch {EXPECT['cell']} base #{SEED['ir_hash']} {{\n")
               and f"migrate QueueState#{SEED['state_type_hash']} -> QueueState" in f["replacement"]
               for d in env["diagnostics"] for f in d.get("fixes", [])),
           "the refusal supplies a migration skeleton for this base and state type", env["diagnostics"])
     check(fingerprint(target) == before, "the refused layout edit left the cell", before)
 
-    migration = TMP / "migrate_capacity.al"
-    migration.write_text(fill(HERE / "migrate_capacity.al", target), encoding="utf-8")
+    migration = TMP / "migrate_capacity.zorn"
+    migration.write_text(fill(HERE / "migrate_capacity.zorn", target), encoding="utf-8")
     result = ok(*cli("apply", target, MANIFEST, "--base", SEED["ir_hash"], "--migrate", migration,
                      "--probation-ticks", "0", cwd=ws), "apply the capacity edit with --migrate")
     check(result["migrated"] is True and result["new_gen"] == 2 and result["ir_hash"] == packed["ir_hash"]
@@ -538,12 +538,12 @@ def position(text, offset):
 
 def malformed_member(target, store):
     ws = workspace("x")
-    edit_member(ws, "types.al", "/// Persistent state", "// Zustand der Warteschlange – überprüft.\n"
+    edit_member(ws, "types.zorn", "/// Persistent state", "// Zustand der Warteschlange – überprüft.\n"
                 "/// Persistent state")
-    edit_member(ws, "cell.al", "caps: [];", "caps: [log];")
+    edit_member(ws, "cell.zorn", "caps: [];", "caps: [log];")
     edit_member(ws, OPERATIONS, "fn queue_pop(",
-                'extern "C" fn al_log_str(in text: str) caps [log] -> void;\n'
-                'fn member_probe() caps [log] -> i64 { al_log_str(in "ältester"); return oldest_bonus; }\n'
+                'extern "C" fn zorn_log_str(in text: str) caps [log] -> void;\n'
+                'fn member_probe() caps [log] -> i64 { zorn_log_str(in "ältester"); return oldest_bonus; }\n'
                 'fn queue_pop(')
     rel = ws.relative_to(TMP) / MANIFEST
     member_path = str(ws.relative_to(TMP) / OPERATIONS)
@@ -595,8 +595,8 @@ def no_leftovers():
 
 
 def main():
-    if not os.access(AGENTLANG, os.X_OK):
-        print(f"FAIL: {AGENTLANG} is not executable; run `make build-compiler` first", file=sys.stderr)
+    if not os.access(ZORN, os.X_OK):
+        print(f"FAIL: {ZORN} is not executable; run `make build-compiler` first", file=sys.stderr)
         return 1
     inputs = snapshot_inputs()
     try:

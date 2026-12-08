@@ -1,7 +1,7 @@
 #define _XOPEN_SOURCE 700
 #define _DEFAULT_SOURCE
-#include "agentlang_mem.h"
-#include "agentlang_native.h"
+#include "zorn_mem.h"
+#include "zorn_native.h"
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -11,75 +11,75 @@
  * from cell code (alloc, realloc, free) call only mmap, munmap, memmove and
  * memset: no recursion, no indirect calls, and a stack bound that can be read
  * off the machine code. The header sits at the page-aligned start of the
- * mapping and the payload follows it at offset < AL_MAX_OFFSET < page size,
+ * mapping and the payload follows it at offset < ZORN_MAX_OFFSET < page size,
  * so rounding a payload pointer down to the page finds its header. */
-typedef struct al_block {
-    struct al_block *next, **link;
+typedef struct zorn_block {
+    struct zorn_block *next, **link;
     size_t size;   /* live payload bytes */
     size_t cap;    /* mapping length, a multiple of the page size */
     size_t offset; /* payload offset from the mapping start */
     bool kept;     /* reset when releasing unkept blocks */
-} al_block_t;
+} zorn_block_t;
 
-enum { AL_MAX_ALIGN = 64 };
-#define AL_MAX_OFFSET (sizeof(al_block_t) + AL_MAX_ALIGN - 1)
+enum { ZORN_MAX_ALIGN = 64 };
+#define ZORN_MAX_OFFSET (sizeof(zorn_block_t) + ZORN_MAX_ALIGN - 1)
 
-struct al_domain {
-    al_block_t *head;
+struct zorn_domain {
+    zorn_block_t *head;
     size_t quota, bytes, count, page;
 };
 
-static al_block_t *block_of(const al_domain_t *domain, const void *ptr) {
+static zorn_block_t *block_of(const zorn_domain_t *domain, const void *ptr) {
     const uintptr_t addr = (uintptr_t)ptr;
-    return (al_block_t *)(addr - addr % domain->page);
+    return (zorn_block_t *)(addr - addr % domain->page);
 }
 
 /* Smallest payload offset past the header that is a multiple of align from a
  * page-aligned base; align may be any value in 1..64. */
-static size_t payload_offset(const al_block_t *block, size_t align) {
-    const size_t rem = ((uintptr_t)block + sizeof(al_block_t)) % align;
-    return sizeof(al_block_t) + (rem ? align - rem : 0);
+static size_t payload_offset(const zorn_block_t *block, size_t align) {
+    const size_t rem = ((uintptr_t)block + sizeof(zorn_block_t)) % align;
+    return sizeof(zorn_block_t) + (rem ? align - rem : 0);
 }
 
-static void unlink_block(al_domain_t *domain, al_block_t *block) {
+static void unlink_block(zorn_domain_t *domain, zorn_block_t *block) {
     *block->link = block->next;
     if (block->next) block->next->link = block->link;
     domain->bytes -= block->size;
     --domain->count;
 }
 
-static void unmap_blocks(al_block_t *block) {
+static void unmap_blocks(zorn_block_t *block) {
     while (block) {
-        al_block_t *next = block->next;
-        AL_SYS_MUNMAP(block, block->cap);
+        zorn_block_t *next = block->next;
+        ZORN_SYS_MUNMAP(block, block->cap);
         block = next;
     }
 }
 
-al_domain_t *al_domain_create(size_t quota_bytes) {
+zorn_domain_t *zorn_domain_create(size_t quota_bytes) {
     const long page = sysconf(_SC_PAGESIZE);
-    if (page <= 0 || (size_t)page < 2 * AL_MAX_OFFSET || ((size_t)page & ((size_t)page - 1)))
+    if (page <= 0 || (size_t)page < 2 * ZORN_MAX_OFFSET || ((size_t)page & ((size_t)page - 1)))
         return NULL;
-    al_domain_t *domain = malloc(sizeof(*domain));
+    zorn_domain_t *domain = malloc(sizeof(*domain));
     if (domain)
-        *domain = (al_domain_t){ .quota = quota_bytes ? quota_bytes : SIZE_MAX,
+        *domain = (zorn_domain_t){ .quota = quota_bytes ? quota_bytes : SIZE_MAX,
                                  .page = (size_t)page };
     return domain;
 }
 
-void al_domain_destroy(al_domain_t *domain) {
+void zorn_domain_destroy(zorn_domain_t *domain) {
     unmap_blocks(domain->head);
     free(domain);
 }
 
-void *al_domain_alloc(al_domain_t *domain, size_t size, size_t align) {
-    return al_domain_realloc(domain, NULL, size, align);
+void *zorn_domain_alloc(zorn_domain_t *domain, size_t size, size_t align) {
+    return zorn_domain_realloc(domain, NULL, size, align);
 }
 
-void *al_domain_realloc(al_domain_t *domain, void *ptr, size_t size, size_t align) {
-    if (align == 0 || align > AL_MAX_ALIGN) return NULL;
+void *zorn_domain_realloc(zorn_domain_t *domain, void *ptr, size_t size, size_t align) {
+    if (align == 0 || align > ZORN_MAX_ALIGN) return NULL;
 
-    al_block_t *block = ptr ? block_of(domain, ptr) : NULL;
+    zorn_block_t *block = ptr ? block_of(domain, ptr) : NULL;
     const size_t old_size = block ? block->size : 0;
     const size_t base_bytes = domain->bytes - old_size;
     if (size > domain->quota - base_bytes) return NULL;
@@ -102,13 +102,13 @@ void *al_domain_realloc(al_domain_t *domain, void *ptr, size_t size, size_t alig
 
     /* Room for the header, the worst-case alignment padding and the payload. */
     const size_t page = domain->page;
-    if (size > SIZE_MAX - AL_MAX_OFFSET - page) return NULL;
-    const size_t need = AL_MAX_OFFSET + size;
+    if (size > SIZE_MAX - ZORN_MAX_OFFSET - page) return NULL;
+    const size_t need = ZORN_MAX_OFFSET + size;
     const size_t len = need + (page - need % page) % page;
-    void *map = AL_SYS_MMAP(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void *map = ZORN_SYS_MMAP(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (map == MAP_FAILED) return NULL;
 
-    al_block_t *fresh = map;
+    zorn_block_t *fresh = map;
     fresh->cap = len;
     fresh->offset = payload_offset(fresh, align);
     fresh->size = size;
@@ -119,7 +119,7 @@ void *al_domain_realloc(al_domain_t *domain, void *ptr, size_t size, size_t alig
     if (block) {
         fresh->next = block->next;
         fresh->link = block->link;
-        AL_SYS_MUNMAP(block, block->cap);
+        ZORN_SYS_MUNMAP(block, block->cap);
     } else {
         fresh->next = domain->head;
         fresh->link = &domain->head;
@@ -131,40 +131,40 @@ void *al_domain_realloc(al_domain_t *domain, void *ptr, size_t size, size_t alig
     return payload;
 }
 
-void al_domain_free(al_domain_t *domain, void *ptr) {
+void zorn_domain_free(zorn_domain_t *domain, void *ptr) {
     if (!ptr) return;
-    al_block_t *block = block_of(domain, ptr);
+    zorn_block_t *block = block_of(domain, ptr);
     unlink_block(domain, block);
-    AL_SYS_MUNMAP(block, block->cap);
+    ZORN_SYS_MUNMAP(block, block->cap);
 }
 
-size_t al_domain_quota(const al_domain_t *domain) {
+size_t zorn_domain_quota(const zorn_domain_t *domain) {
     return domain->quota;
 }
 
-bool al_domain_set_quota(al_domain_t *domain, size_t quota_bytes) {
+bool zorn_domain_set_quota(zorn_domain_t *domain, size_t quota_bytes) {
     size_t quota = quota_bytes ? quota_bytes : SIZE_MAX;
     if (domain->bytes > quota) return false;
     domain->quota = quota;
     return true;
 }
 
-size_t al_domain_bytes(const al_domain_t *domain) {
+size_t zorn_domain_bytes(const zorn_domain_t *domain) {
     return domain->bytes;
 }
 
-size_t al_domain_count(const al_domain_t *domain) {
+size_t zorn_domain_count(const zorn_domain_t *domain) {
     return domain->count;
 }
 
-void al_domain_keep_block(al_domain_t *domain, const void *ptr, bool check_owner) {
+void zorn_domain_keep_block(zorn_domain_t *domain, const void *ptr, bool check_owner) {
     if (!ptr) return;
     if (!check_owner) {
         block_of(domain, ptr)->kept = true;
         return;
     }
     /* A signal may leave foreign pointers in state. Only touch known headers. */
-    for (al_block_t *block = domain->head; block; block = block->next) {
+    for (zorn_block_t *block = domain->head; block; block = block->next) {
         if ((unsigned char *)block + block->offset == ptr) {
             block->kept = true;
             return;
@@ -172,15 +172,15 @@ void al_domain_keep_block(al_domain_t *domain, const void *ptr, bool check_owner
     }
 }
 
-size_t al_domain_release_unkept(al_domain_t *domain) {
+size_t zorn_domain_release_unkept(zorn_domain_t *domain) {
     const size_t old_count = domain->count;
-    for (al_block_t *block = domain->head; block;) {
-        al_block_t *next = block->next;
+    for (zorn_block_t *block = domain->head; block;) {
+        zorn_block_t *next = block->next;
         if (block->kept) {
             block->kept = false;
         } else {
             unlink_block(domain, block);
-            AL_SYS_MUNMAP(block, block->cap);
+            ZORN_SYS_MUNMAP(block, block->cap);
         }
         block = next;
     }

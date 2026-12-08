@@ -127,7 +127,7 @@ func (s *state) save(path string) error {
 	}
 	defer f.Close()
 	w := bufio.NewWriterSize(f, 64*1024)
-	if _, e = w.WriteString("ALOWNED1"); e != nil {
+	if _, e = w.WriteString("ZROWNED1"); e != nil {
 		return e
 	}
 	if e = write64(w, uint64(s.size)); e != nil {
@@ -194,7 +194,7 @@ func load(path string) (*state, error) {
 	if _, e = io.ReadFull(r, magic); e != nil {
 		return nil, e
 	}
-	if string(magic) != "ALOWNED1" {
+	if string(magic) != "ZROWNED1" {
 		return nil, errors.New("bad magic")
 	}
 	n, e := read64(r)

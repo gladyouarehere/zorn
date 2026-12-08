@@ -9,7 +9,7 @@ import zlib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-LANGUAGES = ('agentlang', 'C', 'C++', 'Rust', 'Java', 'Go', 'Zig', 'Node.js', 'LuaJIT', 'Python')
+LANGUAGES = ('zorn', 'C', 'C++', 'Rust', 'Java', 'Go', 'Zig', 'Node.js', 'LuaJIT', 'Python')
 OPERATIONS = ('sha256', 'crc32', 'fnv1a', 'lz4')
 
 
@@ -25,9 +25,9 @@ def command(*args, timeout=3600):
 
 
 def build(out):
-    cli = os.environ.get('AGENTLANG')
+    cli = os.environ.get('ZORN')
     if not cli:
-        raise RuntimeError('AGENTLANG must be the compiler built in the shared benchmark image')
+        raise RuntimeError('ZORN must be the compiler built in the shared benchmark image')
     runtime = ROOT / 'runtime'
     host = out / 'agent-host'
     sources = [runtime / 'src' / (x + '.c') for x in
@@ -35,8 +35,8 @@ def build(out):
     command('gcc', '-std=c17', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
             '-I', runtime / 'include', '-I', ROOT / 'bench/ref', HERE / 'agent_host.c', *sources,
             ROOT / 'providers/event/event.c', '-pthread', '-ldl', '-lm', '-o', host)
-    bundle = out / 'bytes.albundle'
-    command(cli, '--json', 'build', HERE / 'workload.al', '-o', bundle)
+    bundle = out / 'bytes.zornbundle'
+    command(cli, '--json', 'build', HERE / 'workload.zorn', '-o', bundle)
     manifest = json.loads((bundle / 'manifest.json').read_text())
     native = HERE / 'native.c'
     c, cpp, rust, go, zigobj, zig = (out / n for n in ('native-c', 'native-cpp', 'native-rust', 'native-go', 'native-zig.a', 'native-zig'))
@@ -52,7 +52,7 @@ def build(out):
     classes.mkdir()
     command('javac', '-d', classes, HERE / 'BytesJava.java')
     commands = {
-        'agentlang': [host, bundle / manifest['binary']], 'C': [c], 'C++': [cpp], 'Rust': [rust],
+        'zorn': [host, bundle / manifest['binary']], 'C': [c], 'C++': [cpp], 'Rust': [rust],
         'Java': ['java', '-cp', classes, 'BytesJava'], 'Go': [go], 'Zig': [zig],
         'Node.js': ['node', HERE / 'native.js'], 'LuaJIT': ['luajit', HERE / 'native.lua'],
         'Python': [sys.executable, '-IB', HERE / 'native.py'],

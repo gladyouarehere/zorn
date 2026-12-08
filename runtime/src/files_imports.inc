@@ -1,8 +1,8 @@
 #define FILES_DIR "Handle<FileDir>"
 #define FILES_FILE "Handle<File>"
 #define FILES_IMPORT(name, sig, params, ret, doc) \
-    {"al_files_" #name, "fn al_files_" #name sig " caps [files] -> " ret, "files", \
-     (al_fnptr_t)al_files_##name, doc, params, ret, true}
+    {"zorn_files_" #name, "fn zorn_files_" #name sig " caps [files] -> " ret, "files", \
+     (zorn_fnptr_t)zorn_files_##name, doc, params, ret, true}
 
     FILES_IMPORT(root, "()", NULL, FILES_DIR, "Open the granted root directory."),
     FILES_IMPORT(dir_open, "(" FILES_DIR ", in Bytes)", PARAMS({"value", FILES_DIR}, {"in", "Bytes"}),

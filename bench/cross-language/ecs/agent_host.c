@@ -10,7 +10,7 @@ struct ecs_run {
     uint64_t *frames;
 };
 
-static void ecs_step(al_ctx_t *ctx, void *arg)
+static void ecs_step(zorn_ctx_t *ctx, void *arg)
 {
     /* bench is the first member. guarded passes its address to the callback. */
     struct ecs_run *run = arg;
@@ -21,7 +21,7 @@ static void *ecs_thread(void *arg)
 {
     struct ecs_run *run = arg;
     bench_t *b = &run->bench;
-    al_guard_t *guard = al_guard_create(&b->ctx, 0);
+    zorn_guard_t *guard = zorn_guard_create(&b->ctx, 0);
     if (!guard) {
         b->error = "cannot arm guard";
         return NULL;
@@ -41,7 +41,7 @@ static void *ecs_thread(void *arg)
     if (guarded(b, guard, ecs_step, "checksum") && !cell_result(b, b->result, sizeof b->result))
         b->error = "missing checksum";
 done:
-    al_guard_destroy(guard);
+    zorn_guard_destroy(guard);
     return NULL;
 }
 
@@ -65,12 +65,12 @@ int main(int argc, char **argv)
     if (!dl) return fail("dlopen", "cannot load cell");
     const char *why = NULL;
     if (!load_cell(b, dl, &why)) return fail("load", why);
-    int rc = al_host_run_cell_thread(0, ecs_thread, &run, NULL);
+    int rc = zorn_host_run_cell_thread(0, ecs_thread, &run, NULL);
     if (rc) return fail("thread", strerror(rc));
     if (b->error) return fail(b->error, b->detail);
     printf("%016" PRIx64 "\n", (uint64_t)strtoull(b->result, NULL, 10));
     for (unsigned long i = 0; i < b->samples; ++i) printf("%" PRIu64 "\n", run.frames[i]);
-    al_domain_destroy(b->domain);
+    zorn_domain_destroy(b->domain);
     free(b->imports);
     free(run.frames);
     dlclose(dl);

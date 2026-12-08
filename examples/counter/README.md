@@ -5,35 +5,35 @@ From the repository root, build with `make` on a supported host. Run this shell 
 ```sh
 (
 set -eu
-al=./compiler/target/debug/agentlang
+zorn=./compiler/target/debug/zorn
 example=examples/counter
 tmp=$(mktemp -d)
 id=
-trap '[ -z "$id" ] || "$al" stop "$id" --json; rm -rf "$tmp"' EXIT
-export AGENTLANG_RUNTIME_DIR="$tmp/rt"
-mkdir -m 700 "$AGENTLANG_RUNTIME_DIR"
-started=$("$al" run "$example/counter.al" --paused --detach --json)
+trap '[ -z "$id" ] || "$zorn" stop "$id" --json; rm -rf "$tmp"' EXIT
+export ZORN_RUNTIME_DIR="$tmp/rt"
+mkdir -m 700 "$ZORN_RUNTIME_DIR"
+started=$("$zorn" run "$example/counter.zorn" --paused --detach --json)
 id=$(printf '%s' "$started" | jq -er .result.id)
 
 # Read the running source and pin the code-only patch to that generation.
-"$al" source "$id" --json
-live=$("$al" inspect "$id" --brief --json)
+"$zorn" source "$id" --json
+live=$("$zorn" inspect "$id" --brief --json)
 base=$(printf '%s' "$live" | jq -er .result.ir_hash)
-sed "s/{{ir_hash}}/$base/g" "$example/patch_code_only.al" > "$tmp/code.al"
-"$al" patch "$id" "$tmp/code.al" --probation-ticks 0 --json
-"$al" tick "$id" 1 --json
-"$al" state "$id" --json            # count: 43 instead of 42
+sed "s/{{ir_hash}}/$base/g" "$example/patch_code_only.zorn" > "$tmp/code.zorn"
+"$zorn" patch "$id" "$tmp/code.zorn" --probation-ticks 0 --json
+"$zorn" tick "$id" 1 --json
+"$zorn" state "$id" --json            # count: 43 instead of 42
 
 # Take both migration anchors from one inspection of the new generation.
-live=$("$al" inspect "$id" --brief --json)
+live=$("$zorn" inspect "$id" --brief --json)
 base=$(printf '%s' "$live" | jq -er .result.ir_hash)
 old=$(printf '%s' "$live" | jq -er .result.state_type_hash)
 sed -e "s/{{ir_hash}}/$base/g" -e "s/{{type_hash:CounterState}}/$old/g" \
-    "$example/patch_v2_migrate.al" > "$tmp/migrate.al"
-"$al" patch "$id" "$tmp/migrate.al" --probation-ticks 0 --json
-"$al" state "$id" --json            # count: 43, step_size: 1, multiplier: 2
-"$al" tick "$id" 1 --json
-"$al" state "$id" --json            # count: 45
+    "$example/patch_v2_migrate.zorn" > "$tmp/migrate.zorn"
+"$zorn" patch "$id" "$tmp/migrate.zorn" --probation-ticks 0 --json
+"$zorn" state "$id" --json            # count: 43, step_size: 1, multiplier: 2
+"$zorn" tick "$id" 1 --json
+"$zorn" state "$id" --json            # count: 45
 )
 ```
 
@@ -41,12 +41,12 @@ sed -e "s/{{ir_hash}}/$base/g" -e "s/{{type_hash:CounterState}}/$old/g" \
 
 ## Edit it from one interactive session
 
-`agentlang repl` attaches to the running counter and reads one command per line ([DESIGN.md §8.6.1](../../DESIGN.md#861-interactive-session-agentlang-repl-a64)). Start the counter from a copy you are going to edit, then attach with that file. The session refuses to start if the file is not the running program.
+`zorn repl` attaches to the running counter and reads one command per line ([DESIGN.md §8.6.1](../../DESIGN.md#861-interactive-session-zorn-repl-a64)). Start the counter from a copy you are going to edit, then attach with that file. The session refuses to start if the file is not the running program.
 
 ```sh
-cp examples/counter/counter.al /tmp/counter.al
-./compiler/target/debug/agentlang run /tmp/counter.al --paused --detach
-./compiler/target/debug/agentlang repl counter /tmp/counter.al
+cp examples/counter/counter.zorn /tmp/counter.zorn
+./compiler/target/debug/zorn run /tmp/counter.zorn --paused --detach
+./compiler/target/debug/zorn repl counter /tmp/counter.zorn
 ```
 
 ```text
@@ -64,7 +64,7 @@ counter> state.count + 1
 44
 ```
 
-Now change `counter.step` in `/tmp/counter.al` in your editor, for example to `s.count = s.count + s.step_size * 10;`, and add an entry:
+Now change `counter.step` in `/tmp/counter.zorn` in your editor, for example to `s.count = s.count + s.step_size * 10;`, and add an entry:
 
 ```text
 fn counter.add(inout s: CounterState, n: i64) -> i64 {
@@ -87,4 +87,4 @@ counter> state.count
 counter> :quit
 ```
 
-The count survives the edit: a code-only patch keeps the state. `:apply` always derives the patch against the program the session last saw. If someone else changes the running program meanwhile, it reports `E_PATCH_STALE_BASE` and changes nothing; `:source /tmp/counter.al` writes the live program to your file and rebases the session. Then make your edit again. `:help` lists the other commands. With `--json`, the session prints one envelope at the end with an entry for every line.
+The count survives the edit: a code-only patch keeps the state. `:apply` always derives the patch against the program the session last saw. If someone else changes the running program meanwhile, it reports `E_PATCH_STALE_BASE` and changes nothing; `:source /tmp/counter.zorn` writes the live program to your file and rebases the session. Then make your edit again. `:help` lists the other commands. With `--json`, the session prints one envelope at the end with an entry for every line.

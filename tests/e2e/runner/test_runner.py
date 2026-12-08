@@ -16,7 +16,7 @@ AUDIO_TOOLS = ("dbus-run-session", "pipewire", "pipewire-pulse", "wireplumber", 
 
 class RunnerTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="al-runner-")
+        self.temp = tempfile.TemporaryDirectory(prefix="zorn-runner-")
         self.addCleanup(self.temp.cleanup)
         self.tmp = Path(self.temp.name)
         self.suites = self.tmp / "suites"
@@ -34,7 +34,7 @@ class RunnerTests(unittest.TestCase):
     def run_script(self, script, **env):
         return subprocess.run(
             ["sh", str(script)], text=True, capture_output=True, timeout=15,
-            env={**os.environ, "AGENTLANG": "/bin/true", "E2E_SUITES_DIR": str(self.suites), **env},
+            env={**os.environ, "ZORN": "/bin/true", "E2E_SUITES_DIR": str(self.suites), **env},
         )
 
     def test_multiple_skips_are_named_after_later_passes(self):
@@ -98,7 +98,7 @@ class RunnerTests(unittest.TestCase):
             path.chmod(0o755)
 
         env = os.environ.copy()
-        env.pop("AGENTLANG_RELEASE_ACTIVE", None)
+        env.pop("ZORN_RELEASE_ACTIVE", None)
         env["PATH"] = str(tools)
         for missing in AUDIO_TOOLS:
             with self.subTest(missing=missing):
@@ -106,7 +106,7 @@ class RunnerTests(unittest.TestCase):
                 out = self.tmp / ("release-" + missing)
                 result = subprocess.run(
                     ["sh", str(RELEASE)], text=True, capture_output=True, timeout=15,
-                    env={**env, "AGENTLANG_RELEASE_OUT": str(out)},
+                    env={**env, "ZORN_RELEASE_OUT": str(out)},
                 )
                 (tools / missing).symlink_to(stub)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)

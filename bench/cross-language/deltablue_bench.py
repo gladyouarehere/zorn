@@ -536,8 +536,8 @@ def build(out, upstream, cli):
     launcher = out / "storage_rss"
     common.output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", launcher)
 
-    bundle = out / "deltablue.albundle"
-    common.output(cli, "--json", "build", HERE / "deltablue.al", "-o", bundle,
+    bundle = out / "deltablue.zornbundle"
+    common.output(cli, "--json", "build", HERE / "deltablue.zorn", "-o", bundle,
                   env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
 
@@ -586,7 +586,7 @@ def commands_for_size(artifacts, size, warmup, java_warmup, samples):
     native = ["--steps", "1", "--samples", str(samples), "--warmup", str(warmup),
               "--validate", "1", "--size", str(size)]
     return {
-        "agentlang (arena)": [artifacts["host"], "step", artifacts["cell"], *native],
+        "zorn (arena)": [artifacts["host"], "step", artifacts["cell"], *native],
         "C++ (upstream)": [artifacts["host"], "ref", artifacts["cpp_so"], *native],
         "Rust": [artifacts["host"], "ref", artifacts["rust_so"], *native],
         "Go": [artifacts["go"], str(warmup), str(samples), str(size)],
@@ -617,7 +617,7 @@ def sample(command, launcher, java, expected):
             if process.returncode:
                 raise RuntimeError(f"DeltaBlue failed (exit {process.returncode}):\n" + "\n".join(log))
             result = json.load(stdout)
-    rss = "__AL_PEAK_RSS_KIB__="
+    rss = "__ZORN_PEAK_RSS_KIB__="
     if not log or not log[-1].startswith(rss):
         raise RuntimeError("DeltaBlue did not report peak RSS")
     result["peak_rss_kib"] = int(log.pop()[len(rss):])
@@ -631,8 +631,8 @@ def main():
     parser.add_argument("upstream", nargs="?", type=Path,
                         default=Path(os.environ["AWFY_CHECKOUT"]) if os.environ.get("AWFY_CHECKOUT") else None,
                         help="pinned Are We Fast Yet? checkout (default: $AWFY_CHECKOUT)")
-    parser.add_argument("--agentlang", type=Path,
-                        default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path,
+                        default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--sizes", type=parse_sizes, default=DEFAULT_SIZES,
                         help="comma-separated problem sizes (default: 100,500,1000)")
@@ -663,7 +663,7 @@ def main():
     versions.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                      for name in ("java", "javac")})
     versions["python"] = platform.python_implementation() + " " + platform.python_version()
-    names = ("deltablue.al", "deltablue.rs", "deltablue.go", "deltablue.js", "deltablue_ref.cpp",
+    names = ("deltablue.zorn", "deltablue.rs", "deltablue.go", "deltablue.js", "deltablue_ref.cpp",
              "DeltaBlueJava.java", "deltablue_bench.py", "reference.cpp", "storage_rss.c",
              "run.py", "storage_bench.py")
     files = [HERE / name for name in names] + [ROOT / "bench/harness/bench_host.c"]
@@ -689,8 +689,8 @@ def main():
         "sizes_results": {},
     }
     os.sched_setaffinity(0, {args.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-deltablue-") as temporary:
-        artifacts, launcher, report["bundle"] = build(Path(temporary), upstream, args.agentlang.resolve())
+    with tempfile.TemporaryDirectory(prefix="zorn-deltablue-") as temporary:
+        artifacts, launcher, report["bundle"] = build(Path(temporary), upstream, args.zorn.resolve())
         report["conditions_before"] = common.conditions(args.cpu)
         for size in args.sizes:
             commands = commands_for_size(artifacts, size, args.warmup, args.java_warmup, args.samples)

@@ -1,14 +1,14 @@
 //! The in-process compiler pipeline, split into the phases the benchmark times: cold verification
-//! (parse + `al_check::verify_patch`), C generation (`PatchBuild::new` + `generate_patch`) and C
+//! (parse + `zorn_check::verify_patch`), C generation (`PatchBuild::new` + `generate_patch`) and C
 //! compilation (`build_patch_bundle` minus its generation share). The CLI may reuse verified work.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use al_check::{Options, Platform, verify_patch};
-use al_codegen_c::{BuildOptions, PatchBuild, build_bundle, build_patch_bundle, build_unit, detect_profile, generate_patch};
-use al_ir::{FinalIr, ProgramIr};
-use al_syntax::{Diagnostic, FileKind, diag::Severity};
+use zorn_check::{Options, Platform, verify_patch};
+use zorn_codegen_c::{BuildOptions, PatchBuild, build_bundle, build_patch_bundle, build_unit, detect_profile, generate_patch};
+use zorn_ir::{FinalIr, ProgramIr};
+use zorn_syntax::{Diagnostic, FileKind, diag::Severity};
 
 pub fn ms_since(t: Instant) -> f64 { t.elapsed().as_secs_f64() * 1000.0 }
 
@@ -30,7 +30,7 @@ pub struct Prog {
 
 impl Prog {
     fn from_final(fin: &FinalIr) -> Result<Prog, String> {
-        let ir = al_ir::parse(&fin.ir_json).map_err(|e| format!("cannot decode ir.json: {e}"))?;
+        let ir = zorn_ir::parse(&fin.ir_json).map_err(|e| format!("cannot decode ir.json: {e}"))?;
         let types = fin.manifest.types.iter().map(|(h, t)| (h.clone(), t.name.clone(), t.size, t.align)).collect();
         Ok(Prog { ir, ir_hash: fin.ir_hash.clone(), types })
     }
@@ -51,32 +51,32 @@ impl Prog {
 
 /// Parses, lowers and verifies a complete program.
 pub fn program(source: &str, label: &str) -> Result<(Prog, ProgramIr), String> {
-    let (ast, ds) = al_syntax::parse_program(source.as_bytes(), label);
+    let (ast, ds) = zorn_syntax::parse_program(source.as_bytes(), label);
     checked_program(ast, ds, label)
 }
 
 /// Compose the real u64 specialization of the text map into a benchmark program.
 pub fn program_with_textmap(source: &str, label: &str) -> Result<(Prog, ProgramIr), String> {
-    use al_syntax::{Primitive, ProjectUnit, TypeKind};
+    use zorn_syntax::{Primitive, ProjectUnit, TypeKind};
     let units = [
         ProjectUnit { name: None, members: vec![(label.into(), source.as_bytes().to_vec())],
             libraries: vec![1], commands: false, element_type: None },
         ProjectUnit { name: Some("textmap".into()),
-            members: vec![("stdlib/textmap/map.al".into(), include_bytes!("../../../stdlib/textmap/map.al").to_vec())],
+            members: vec![("stdlib/textmap/map.zorn".into(), include_bytes!("../../../stdlib/textmap/map.zorn").to_vec())],
             libraries: vec![], commands: false, element_type: Some(TypeKind::Primitive(Primitive::U64)) },
     ];
-    let (ast, ds) = al_syntax::parse_modules(&units, 0);
+    let (ast, ds) = zorn_syntax::parse_modules(&units, 0);
     checked_program(ast, ds, label)
 }
 
-fn checked_program(ast: Option<al_syntax::Program>, ds: Vec<Diagnostic>, label: &str) -> Result<(Prog, ProgramIr), String> {
+fn checked_program(ast: Option<zorn_syntax::Program>, ds: Vec<Diagnostic>, label: &str) -> Result<(Prog, ProgramIr), String> {
     if let Some(e) = errors(&ds) { return Err(format!("{label}: {e}")); }
     let ast = ast.ok_or_else(|| format!("{label}: no program"))?;
-    let (mut ir, ds) = al_ir::lower(ast);
+    let (mut ir, ds) = zorn_ir::lower(ast);
     if let Some(e) = errors(&ds) { return Err(format!("{label}: {e}")); }
-    let ds = al_check::check_program(&mut ir, Platform::base(), &Options::default());
+    let ds = zorn_check::check_program(&mut ir, Platform::base(), &Options::default());
     if let Some(e) = errors(&ds) { return Err(format!("{label}: {e}")); }
-    let fin = al_ir::finalize(&ir, None).map_err(|e| format!("{label}: finalize: {e}"))?;
+    let fin = zorn_ir::finalize(&ir, None).map_err(|e| format!("{label}: finalize: {e}"))?;
     Ok((Prog::from_final(&fin)?, ir))
 }
 
@@ -106,8 +106,8 @@ pub struct Built {
     pub compile_ms: f64,
 }
 
-fn verify(live: &Prog, granted: &[String], text: &str) -> Result<al_check::PatchOutcome, String> {
-    let (ast, ds) = al_syntax::parse_program(text.as_bytes(), "<patch>");
+fn verify(live: &Prog, granted: &[String], text: &str) -> Result<zorn_check::PatchOutcome, String> {
+    let (ast, ds) = zorn_syntax::parse_program(text.as_bytes(), "<patch>");
     if let Some(e) = errors(&ds) { return Err(format!("patch: {e}\n{text}")); }
     let patch = match ast.map(|a| a.kind) {
         Some(FileKind::Patch(p)) => p,
@@ -149,7 +149,7 @@ pub fn build_patch(live: &Prog, granted: &[String], text: &str, triple: &str, ou
 
 /// Builds an `eval` (`exec == None`) or `exec` unit against the live program; returns the `.so`.
 pub fn build_repl_unit(live: &Prog, source: &str, exec: bool, out_dir: &Path) -> Result<PathBuf, String> {
-    let checked = if exec { al_check::check_exec(&live.ir, source, None) } else { al_check::check_eval(&live.ir, source) };
+    let checked = if exec { zorn_check::check_exec(&live.ir, source, None) } else { zorn_check::check_eval(&live.ir, source) };
     let unit = checked.map_err(|ds| errors(&ds).unwrap_or_else(|| "unit check failed".into()))?;
     let report = build_unit(&live.ir, &unit, Platform::base(), out_dir, &BuildOptions::default())
         .map_err(|e| format!("{}: {}", e.code, e.message))?;

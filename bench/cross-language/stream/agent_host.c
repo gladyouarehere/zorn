@@ -12,17 +12,17 @@ typedef struct {
 } stream_t;
 
 static void *field(bench_t *bench, const char *name, uint32_t kind) {
-    const al_type_desc_t *state = &bench->d->types[bench->d->state_type];
-    if (state->kind != AL_K_STRUCT) return NULL;
+    const zorn_type_desc_t *state = &bench->d->types[bench->d->state_type];
+    if (state->kind != ZORN_K_STRUCT) return NULL;
     for (uint32_t i = 0; i < state->count; ++i) {
-        const al_field_desc_t *f = &state->fields[i];
+        const zorn_field_desc_t *f = &state->fields[i];
         if (!strcmp(f->name, name) && bench->d->types[f->type].kind == kind)
             return (unsigned char *)bench->state + f->offset;
     }
     return NULL;
 }
 
-static bool load_input(stream_t *stream, al_bytes_t *input) {
+static bool load_input(stream_t *stream, zorn_bytes_t *input) {
     FILE *file = fopen(stream->path, "rb");
     if (!file) return false;
     bool ok = false;
@@ -30,7 +30,7 @@ static bool load_input(stream_t *stream, al_bytes_t *input) {
         long size = ftell(file);
         if (size >= 0 && (unsigned long)size <= UINT32_MAX && !fseek(file, 0, SEEK_SET)) {
             if (size == 0) ok = true;
-            else if (al_bytes_reserve_exact_in(stream->bench.domain, input, (uint32_t)size) &&
+            else if (zorn_bytes_reserve_exact_in(stream->bench.domain, input, (uint32_t)size) &&
                      fread(input->data, 1, (size_t)size, file) == (size_t)size) {
                 input->len = (uint32_t)size;
                 ok = true;
@@ -43,13 +43,13 @@ static bool load_input(stream_t *stream, al_bytes_t *input) {
 static void *run_thread(void *arg) {
     stream_t *stream = arg;
     bench_t *bench = &stream->bench;
-    al_guard_t *guard = al_guard_create(&bench->ctx, 0);
+    zorn_guard_t *guard = zorn_guard_create(&bench->ctx, 0);
     if (!guard) return NULL;
     if (!cell_start(bench, guard)) goto done;
-    al_bytes_t *input = field(bench, "input", AL_K_BYTES);
-    al_bytes_t *output = field(bench, "output", AL_K_BYTES);
-    uint32_t *op = field(bench, "operation", AL_K_U32);
-    bool *valid = field(bench, "valid", AL_K_BOOL);
+    zorn_bytes_t *input = field(bench, "input", ZORN_K_BYTES);
+    zorn_bytes_t *output = field(bench, "output", ZORN_K_BYTES);
+    uint32_t *op = field(bench, "operation", ZORN_K_U32);
+    bool *valid = field(bench, "valid", ZORN_K_BOOL);
     if (!input || !output || !op || !valid || !load_input(stream, input)) goto done;
     *op = stream->operation;
     for (unsigned long i = 0; i < stream->iterations; ++i) {
@@ -65,7 +65,7 @@ static void *run_thread(void *arg) {
     }
     if (!fflush(stdout)) stream->status = 0;
 done:
-    al_guard_destroy(guard);
+    zorn_guard_destroy(guard);
     return NULL;
 }
 
@@ -90,14 +90,14 @@ int main(int argc, char **argv) {
         dlclose(dl);
         return 2;
     }
-    int rc = al_host_run_cell_thread(0, run_thread, &stream, NULL);
+    int rc = zorn_host_run_cell_thread(0, run_thread, &stream, NULL);
     if (rc || stream.status == 2) {
         fprintf(stderr, "stream cell failed: %s %s\n",
                 stream.bench.error ? stream.bench.error : "launcher", stream.bench.detail);
         stream.status = 2;
     }
-    al_resources_destroy(&stream.bench.resources);
-    al_domain_destroy(stream.bench.domain);
+    zorn_resources_destroy(&stream.bench.resources);
+    zorn_domain_destroy(stream.bench.domain);
     free(stream.bench.imports);
     dlclose(dl);
     return stream.status;

@@ -24,7 +24,7 @@ PHASES = {"insert_fresh": 0, "lookup_hit": 1, "lookup_miss": 2,
           "lookup_mixed_zipf": 3, "update": 4, "churn": 5,
           "delete": 6, "iteration": 7, "insert_presized": 8}
 PRESIZED = {"C++", "Rust", "Go", "Java"}
-LANGUAGES = ("agentlang", "C++", "Rust", "Go", "Java", "Node.js", "Python")
+LANGUAGES = ("zorn", "C++", "Rust", "Go", "Java", "Node.js", "Python")
 DEFAULT_ROUNDS = 2 * len(LANGUAGES)
 
 
@@ -65,8 +65,8 @@ def build(out, cli):
                   "-pthread", "-ldl", "-lm")
     launcher = out / "storage_rss"
     common.output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", launcher)
-    bundle = out / "map.albundle"
-    common.output(cli, "--json", "build", SOURCES / "workload.alproj", "-o", bundle,
+    bundle = out / "map.zornbundle"
+    common.output(cli, "--json", "build", SOURCES / "workload.zornproj", "-o", bundle,
                   env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     cpp, rust, go = out / "map-cpp", out / "map-rust", out / "map-go"
@@ -76,7 +76,7 @@ def build(out, cli):
     classes = out / "java"
     classes.mkdir()
     common.output("javac", "-d", classes, SOURCES / "MapBench.java")
-    commands = {"agentlang": [host, "step", bundle / manifest["binary"]],
+    commands = {"zorn": [host, "step", bundle / manifest["binary"]],
                 "C++": [cpp], "Rust": [rust], "Go": [go],
                 "Java": ["java", "-cp", classes, "MapBench"],
                 "Node.js": ["node", SOURCES / "map.js"],
@@ -86,7 +86,7 @@ def build(out, cli):
 
 def sample(command, launcher, language, n, phase, oracle):
     op = PHASES[phase]
-    if language == "agentlang":
+    if language == "zorn":
         args = ["--size", str(op * 1000000 + n), "--steps", "1", "--samples", "1",
                 "--warmup", "0", "--validate", "1", "--post-validate", "1"]
     else:
@@ -95,17 +95,17 @@ def sample(command, launcher, language, n, phase, oracle):
     if process.returncode:
         raise RuntimeError(f"{language} {n} {phase} failed ({process.returncode}):\n{process.stdout}\n{process.stderr}")
     log = process.stderr.splitlines()
-    marker = "__AL_PEAK_RSS_KIB__="
+    marker = "__ZORN_PEAK_RSS_KIB__="
     if not log or not log[-1].startswith(marker):
         raise ValueError(f"{language} did not report peak RSS")
     rss = int(log[-1][len(marker):])
     data = json.loads(process.stdout)
-    if language == "agentlang":
+    if language == "zorn":
         packed = data["result_final"]
         result, fingerprint = packed & MASK, packed >> 32
         times = data["ns_per_step"]
         if len(times) != 1:
-            raise ValueError("agentlang reported an incorrect number of samples")
+            raise ValueError("zorn reported an incorrect number of samples")
         ns = times[0]
     else:
         result, fingerprint, ns = data["result"], data["fingerprint"], data["ns"]
@@ -117,7 +117,7 @@ def sample(command, launcher, language, n, phase, oracle):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--sizes", default="1000,10000,100000,500000", help="comma-separated key counts")
     parser.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS)
@@ -141,8 +141,8 @@ def main():
     tools.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                   for name in ("java", "javac")})
     tools["python"] = platform.python_implementation() + " " + platform.python_version()
-    files = sorted(SOURCES.iterdir()) + [Path(__file__), ROOT / "stdlib/textmap/map.al",
-            ROOT / "stdlib/textmap/counts.alproj", ROOT / "bench/harness/bench_host.c", HERE / "storage_rss.c",
+    files = sorted(SOURCES.iterdir()) + [Path(__file__), ROOT / "stdlib/textmap/map.zorn",
+            ROOT / "stdlib/textmap/counts.zornproj", ROOT / "bench/harness/bench_host.c", HERE / "storage_rss.c",
             ROOT / "bench/docker/Dockerfile", ROOT / "bench/docker/run.sh"]
     files += [ROOT / "runtime/src" / (name + ".c") for name in common.steady.HOST_SOURCES]
     files += [ROOT / "providers" / name for name in common.steady.PROVIDER_SOURCES]
@@ -154,8 +154,8 @@ def main():
               "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files},
               "build_flags": {"C++": ["-std=c++17", "-O2"], "Rust": ["--edition=2024", "-C", "opt-level=2"],
                               "Go": ["go", "build"]}, "sizes_results": {}}
-    with tempfile.TemporaryDirectory(prefix="al-hashmap-") as temporary:
-        commands, launcher, report["bundle"] = build(Path(temporary), args.agentlang.resolve())
+    with tempfile.TemporaryDirectory(prefix="zorn-hashmap-") as temporary:
+        commands, launcher, report["bundle"] = build(Path(temporary), args.zorn.resolve())
         report["conditions_before"] = common.conditions(args.cpu)
         for n in sizes:
             oracles = expected(n)

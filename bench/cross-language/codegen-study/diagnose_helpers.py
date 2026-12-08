@@ -7,7 +7,7 @@ from rotation import balanced_order
 root = pathlib.Path.cwd()
 store = pathlib.Path('/io-work')
 phase = sys.argv[1]
-cli = store / ('agentlang-' + phase)
+cli = store / ('zorn-' + phase)
 out = pathlib.Path('/tmp/diagnose-' + phase)
 out.mkdir()
 archive = store / ('artifacts-' + phase)
@@ -29,24 +29,24 @@ run(['gcc', '-std=c17', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror', '-I'
 settings = {'sieve': (5000, 669, 1024, 64), 'mandelbrot': (130, 232154, 8, 4)}
 reports = {}
 for name, (size, expected, steps, warmup) in settings.items():
-    bundle = out / (name + '.albundle')
+    bundle = out / (name + '.zornbundle')
     env = dict(os.environ, CC='gcc')
-    run([cli, '--json', 'build', root / 'bench/cross-language' / (name + '.al'), '-o', bundle], env=env)
+    run([cli, '--json', 'build', root / 'bench/cross-language' / (name + '.zorn'), '-o', bundle], env=env)
     generated = (bundle / 'generated.c').read_text()
-    header = (bundle / 'agentlang_rt.h').read_text()
+    header = (bundle / 'zorn_rt.h').read_text()
     hint_token = '__builtin_expect(!!(x), 0)'
-    marker = '#ifdef AL_PRIVATE_OVERFLOW_BUILTINS\n# define AL_PRIVATE_CHECK_BIN'
+    marker = '#ifdef ZORN_PRIVATE_OVERFLOW_BUILTINS\n# define ZORN_PRIVATE_CHECK_BIN'
     assert header.count(hint_token) == 2 and header.count(marker) == 1
-    add = ('    AL_PRIVATE_DEF_CHECK_BIN(TAG, T, add, +, \\\n'
+    add = ('    ZORN_PRIVATE_DEF_CHECK_BIN(TAG, T, add, +, \\\n'
            '        (b > 0 && a > (MAX) - b) || (b < 0 && a < (MIN) - b)) \\\n')
-    sub = ('    AL_PRIVATE_DEF_CHECK_BIN(TAG, T, sub, -, \\\n'
+    sub = ('    ZORN_PRIVATE_DEF_CHECK_BIN(TAG, T, sub, -, \\\n'
            '        (b > 0 && a < (MIN) + b) || (b < 0 && a > (MAX) + b)) \\\n')
-    add_direct = ('    AL_PRIVATE_INLINE T al_add_##TAG(al_ctx_t *ctx, T a, T b, uint32_t site) { \\\n'
-                  '        if (AL_PRIVATE_UNLIKELY((b > 0 && a > (MAX) - b) || (b < 0 && a < (MIN) - b))) al_trap(ctx, AL_TRAP_INT_OVERFLOW, site); \\\n'
+    add_direct = ('    ZORN_PRIVATE_INLINE T zorn_add_##TAG(zorn_ctx_t *ctx, T a, T b, uint32_t site) { \\\n'
+                  '        if (ZORN_PRIVATE_UNLIKELY((b > 0 && a > (MAX) - b) || (b < 0 && a < (MIN) - b))) zorn_trap(ctx, ZORN_TRAP_INT_OVERFLOW, site); \\\n'
                   '        return (T)(a + b); \\\n'
                   '    } \\\n')
-    sub_direct = ('    AL_PRIVATE_INLINE T al_sub_##TAG(al_ctx_t *ctx, T a, T b, uint32_t site) { \\\n'
-                  '        if (AL_PRIVATE_UNLIKELY((b > 0 && a < (MIN) + b) || (b < 0 && a > (MAX) + b))) al_trap(ctx, AL_TRAP_INT_OVERFLOW, site); \\\n'
+    sub_direct = ('    ZORN_PRIVATE_INLINE T zorn_sub_##TAG(zorn_ctx_t *ctx, T a, T b, uint32_t site) { \\\n'
+                  '        if (ZORN_PRIVATE_UNLIKELY((b > 0 && a < (MIN) + b) || (b < 0 && a > (MAX) + b))) zorn_trap(ctx, ZORN_TRAP_INT_OVERFLOW, site); \\\n'
                   '        return (T)(a - b); \\\n'
                   '    } \\\n')
     assert header.count(add) == 1 and header.count(sub) == 1
@@ -55,14 +55,14 @@ for name, (size, expected, steps, warmup) in settings.items():
         'direct_signed_add': header.replace(add, add_direct),
         'direct_signed_sub': header.replace(sub, sub_direct),
         'direct_signed_both': header.replace(add, add_direct).replace(sub, sub_direct),
-        'portable_overflow': header.replace(marker, '#undef AL_PRIVATE_OVERFLOW_BUILTINS\n' + marker),
+        'portable_overflow': header.replace(marker, '#undef ZORN_PRIVATE_OVERFLOW_BUILTINS\n' + marker),
     }
     binaries = {}
     for variant, hdr in variants.items():
         src = out / (name + '-' + variant)
         src.mkdir()
         (src / 'generated.c').write_text(generated)
-        (src / 'agentlang_rt.h').write_text(hdr)
+        (src / 'zorn_rt.h').write_text(hdr)
         for cc in ['gcc', 'clang']:
             so = src / (cc + '.so')
             flags = ['-std=c17', '-O2', '-fPIC', '-shared', '-fvisibility=hidden',

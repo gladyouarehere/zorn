@@ -659,9 +659,9 @@ fn parse_request(line: &[u8]) -> Option<Request<'_>> {
 
 // ---- Unix RPC --------------------------------------------------------------------------
 
-// type_hash of u8, identical in every agentlang program (DESIGN.md §8.7).
+// type_hash of u8, identical in every Zorn program (DESIGN.md §8.7).
 const STATE_RESULT: &[u8] = b"{\"type\":\"u8\",\"type_hash\":\
-\"72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe\",\"value\":4,\"truncated\":false}";
+\"edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2\",\"value\":4,\"truncated\":false}";
 const BAD_REQUEST: &[u8] = b"{\"code\":\"E_BAD_REQUEST\",\"message\":\"invalid request\"}";
 const PATH_INVALID: &[u8] = b"{\"code\":\"E_PATH_INVALID\",\"message\":\"unknown path\"}";
 const UNKNOWN_METHOD: &[u8] = b"{\"code\":\"E_UNKNOWN_METHOD\",\"message\":\"unknown method\"}";

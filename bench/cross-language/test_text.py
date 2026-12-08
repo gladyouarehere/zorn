@@ -78,11 +78,11 @@ class TextFixtureTests(unittest.TestCase):
                     self.assertEqual(fixtures.oracle(operation, data), (False, 0))
 
 
-@unittest.skipUnless(os.environ.get("AGENTLANG"), "requires the shared benchmark container")
+@unittest.skipUnless(os.environ.get("ZORN"), "requires the shared benchmark container")
 class TextImplementationsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory(prefix="al-text-test-")
+        cls.temporary = tempfile.TemporaryDirectory(prefix="zorn-text-test-")
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.out = Path(cls.temporary.name)
         cls.commands = text_bench.smoke.build(cls.out)

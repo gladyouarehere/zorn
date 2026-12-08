@@ -25,20 +25,20 @@
     ],
     "contexts": {
         "live": {
-            "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null},
+            "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null},
             "scopes": ["static", "visual", "guard"],
             "windows": {
                 "play-1": {
                     "semantic": true,
                     "frames": [
-                        {"present": 40, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "7-1"]},
-                        {"present": 41, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "6-1", "7-1"]}
+                        {"present": 40, "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "7-1"]},
+                        {"present": 41, "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "6-1", "7-1"]}
                     ]
                 },
                 "raw-1": {"semantic": false, "frames": []}
             },
             "live_objects": [
-                {"window": "play-1", "object": {"space": "sprites", "index": 0, "gen": 1}, "roles": {"fill_color": [{"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}]}},
+                {"window": "play-1", "object": {"space": "sprites", "index": 0, "gen": 1}, "roles": {"fill_color": [{"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"}]}},
                 {"window": "play-1", "object": {"space": "sprites", "index": 1, "gen": 1}, "roles": {"fill_color": [{"kind": "shared_asset", "asset": "decal-mat", "revision": "5ffba2cce0d1353ec6cd2e93087e336343acc7b94e47bf14d1d6d621c9c582cc", "member": "fill"}]}},
                 {"window": "play-1", "object": {"space": "sprites", "index": 2, "gen": 1}, "roles": {"fill_color": [{"kind": "producer", "function": {"kind": "function", "name": "shade"}}]}}
             ],
@@ -54,7 +54,7 @@
                                         "kind": "instance",
                                         "field": {"kind": "field", "name": "Player.fill"},
                                         "place": "fill",
-                                        "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"
+                                        "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"
                                     }
                                 ]
                             }
@@ -102,7 +102,7 @@
                                         "kind": "instance",
                                         "field": {"kind": "field", "name": "Player.fill"},
                                         "place": "fill",
-                                        "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"
+                                        "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"
                                     }
                                 ]
                             }
@@ -121,13 +121,13 @@
                                         "kind": "instance",
                                         "field": {"kind": "field", "name": "Player.fill"},
                                         "place": "fill",
-                                        "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"
+                                        "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"
                                     },
                                     {
                                         "kind": "instance",
                                         "field": {"kind": "field", "name": "Player.fill"},
                                         "place": "fill",
-                                        "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"
+                                        "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"
                                     }
                                 ]
                             }
@@ -156,7 +156,7 @@
                                         "kind": "instance",
                                         "field": {"kind": "field", "name": "Player.fill"},
                                         "place": "fill",
-                                        "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"
+                                        "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"
                                     }
                                 ]
                             }
@@ -171,29 +171,29 @@
             "base": {"target": "game-1", "generation": 4, "ir_hash": "4827be8619886f4a2a46a8937e3282491204fda0c91023a5e306e3696524a97a", "commit_id": null}
         },
         "same_ir": {
-            "base": {"target": "game-1", "generation": 4, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}
+            "base": {"target": "game-1", "generation": 4, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}
         },
         "new_host": {
-            "base": {"target": "game-2", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}
+            "base": {"target": "game-2", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}
         },
-        "managed_advanced": {"base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 11}},
+        "managed_advanced": {"base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": 11}},
         "recycled": {
             "live_objects": [
-                {"window": "play-1", "object": {"space": "sprites", "index": 0, "gen": 3}, "roles": {"fill_color": [{"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}]}},
+                {"window": "play-1", "object": {"space": "sprites", "index": 0, "gen": 3}, "roles": {"fill_color": [{"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"}]}},
                 {"window": "play-1", "object": {"space": "sprites", "index": 1, "gen": 1}, "roles": {"fill_color": [{"kind": "shared_asset", "asset": "decal-mat", "revision": "5ffba2cce0d1353ec6cd2e93087e336343acc7b94e47bf14d1d6d621c9c582cc", "member": "fill"}]}},
                 {"window": "play-1", "object": {"space": "sprites", "index": 2, "gen": 1}, "roles": {"fill_color": [{"kind": "producer", "function": {"kind": "function", "name": "shade"}}]}}
             ]
         },
         "changed_asset": {
             "live_objects": [
-                {"window": "play-1", "object": {"space": "sprites", "index": 0, "gen": 1}, "roles": {"fill_color": [{"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}]}},
+                {"window": "play-1", "object": {"space": "sprites", "index": 0, "gen": 1}, "roles": {"fill_color": [{"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"}]}},
                 {"window": "play-1", "object": {"space": "sprites", "index": 1, "gen": 1}, "roles": {"fill_color": [{"kind": "shared_asset", "asset": "decal-mat", "revision": "6edf7e2b1773c4db4f4e1704a62a9d5a52924a41db4cfe5beb6d5323c869f636", "member": "fill"}]}},
                 {"window": "play-1", "object": {"space": "sprites", "index": 2, "gen": 1}, "roles": {"fill_color": [{"kind": "producer", "function": {"kind": "function", "name": "shade"}}]}}
             ]
         },
         "changed_binding": {
             "live_objects": [
-                {"window": "play-1", "object": {"space": "sprites", "index": 0, "gen": 1}, "roles": {"fill_color": [{"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "72f1b3ffb15d9f65887dc400266e5d186b402d393038ad59b1a2004253c247fe"}, {"kind": "producer", "function": {"kind": "function", "name": "shade"}}]}},
+                {"window": "play-1", "object": {"space": "sprites", "index": 0, "gen": 1}, "roles": {"fill_color": [{"kind": "instance", "field": {"kind": "field", "name": "Player.fill"}, "place": "fill", "type_hash": "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2"}, {"kind": "producer", "function": {"kind": "function", "name": "shade"}}]}},
                 {"window": "play-1", "object": {"space": "sprites", "index": 1, "gen": 1}, "roles": {"fill_color": [{"kind": "shared_asset", "asset": "decal-mat", "revision": "5ffba2cce0d1353ec6cd2e93087e336343acc7b94e47bf14d1d6d621c9c582cc", "member": "fill"}]}},
                 {"window": "play-1", "object": {"space": "sprites", "index": 2, "gen": 1}, "roles": {"fill_color": [{"kind": "producer", "function": {"kind": "function", "name": "shade"}}]}}
             ]
@@ -204,21 +204,21 @@
                 "play-1": {
                     "semantic": true,
                     "frames": [
-                        {"present": 40, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "7-1"]},
-                        {"present": 41, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "6-1", "7-1"]},
-                        {"present": 42, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": null}, "width": 8, "height": 2, "samples": ["0-1"]}
+                        {"present": 40, "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "7-1"]},
+                        {"present": 41, "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "6-1", "7-1"]},
+                        {"present": 42, "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": null}, "width": 8, "height": 2, "samples": ["0-1"]}
                     ]
                 },
                 "raw-1": {"semantic": false, "frames": []}
             }
         },
         "managed_live": {
-            "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10},
+            "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": 10},
             "windows": {
                 "play-1": {
                     "semantic": true,
                     "frames": [
-                        {"present": 41, "base": {"target": "game-1", "generation": 3, "ir_hash": "6d4d5d410661ee73c322982157b923ae275b5828b843b5a0a2e331afc395c9c2", "commit_id": 10}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "6-1", "7-1"]}
+                        {"present": 41, "base": {"target": "game-1", "generation": 3, "ir_hash": "7770850673880e4be4e32545365ef9e63bf7e50c34acaf031ddb5b0e0f9f810c", "commit_id": 10}, "width": 8, "height": 2, "samples": ["1-1", "2-1", "3-1", "4-1", "5-1", "6-1", "7-1"]}
                     ]
                 },
                 "raw-1": {"semantic": false, "frames": []}

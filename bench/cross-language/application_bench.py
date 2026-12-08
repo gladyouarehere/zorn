@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE))
 import go_bench
 import run as common
 
-LANGUAGES = ["agentlang", "Go"]
+LANGUAGES = ["zorn", "Go"]
 # Preserve the original small-text fixture for this cross-language comparison.
 TEXT = "alpha café β delta café\n" * 256
 REQUEST = b"GET / HTTP/1.1\r\nHost: perf\r\n\r\n"
@@ -32,14 +32,14 @@ def word_fixture(text):
     return "".join(f"{word}\t{count}\n" for word, count in sorted(Counter(text.split()).items())).encode()
 
 
-def agentlang_word_count(command, data, expected, warmup, samples, env):
+def zorn_word_count(command, data, expected, warmup, samples, env):
     times = []
     for i in range(warmup + samples):
         start = time.perf_counter_ns()
         actual = subprocess.run(command, input=data, capture_output=True, check=True, timeout=60, env=env)
         elapsed = time.perf_counter_ns() - start
         if actual.stdout != expected or actual.stderr:
-            raise ValueError(f"agentlang word-count byte oracle mismatch: {actual.stdout!r} {actual.stderr!r}")
+            raise ValueError(f"zorn word-count byte oracle mismatch: {actual.stdout!r} {actual.stderr!r}")
         if i >= warmup:
             times.append(elapsed)
     return {"cold_process_ns": times[0], "ns_per_step": times}
@@ -78,15 +78,15 @@ def http_traffic(port, warmup, samples):
     return {"ns_per_step": times, "batch_ns": batch_times}
 
 
-def agentlang_http(bundle, warmup, samples, env):
+def zorn_http(bundle, warmup, samples, env):
     manifest = json.loads((bundle / "manifest.json").read_text())
-    command = [env["AGENTLANG_HOST"], bundle / manifest["binary"], "--grant", "poll,tcp"]
+    command = [env["ZORN_HOST"], bundle / manifest["binary"], "--grant", "poll,tcp"]
     start = time.perf_counter_ns()
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, env=env) as process:
         try:
             line = process.stdout.readline()
             if not line:
-                raise RuntimeError("agentlang HTTP server exited before readiness")
+                raise RuntimeError("zorn HTTP server exited before readiness")
             socket_path = json.loads(line)["socket"]
 
             def rpc(method):
@@ -98,7 +98,7 @@ def agentlang_http(bundle, warmup, samples, env):
                     with conn.makefile("rb") as stream:
                         reply = json.loads(stream.readline())
                 if not reply["ok"]:
-                    raise RuntimeError(f"agentlang HTTP {method}: {reply}")
+                    raise RuntimeError(f"zorn HTTP {method}: {reply}")
                 return reply["result"]
 
             try:
@@ -115,7 +115,7 @@ def agentlang_http(bundle, warmup, samples, env):
             finally:
                 rpc("shutdown")
             if process.wait(timeout=10):
-                raise RuntimeError(f"agentlang HTTP server exited with status {process.returncode}")
+                raise RuntimeError(f"zorn HTTP server exited with status {process.returncode}")
             return result
         finally:
             if process.poll() is None:
@@ -125,11 +125,11 @@ def agentlang_http(bundle, warmup, samples, env):
 def compare(out, cli, cpu, rounds, warmup, samples):
     host_dir = out / "runtime"
     common.output("make", "-C", ROOT / "runtime", f"BUILD={host_dir}", "CC=gcc", "all")
-    env = {**os.environ, "AGENTLANG_HOST": str(host_dir / "agentlang-host"),
-           "AGENTLANG_RUNTIME_DIR": str(out / "rt"), "CC": "gcc"}
-    word_bundle, http_bundle = out / "word.albundle", out / "http.albundle"
-    common.output(cli, "--json", "build", ROOT / "examples/word-count/word-count.alproj", "-o", word_bundle, env=env)
-    common.output(cli, "--json", "build", ROOT / "examples/http-server.alproj", "-o", http_bundle, env=env)
+    env = {**os.environ, "ZORN_HOST": str(host_dir / "zorn-host"),
+           "ZORN_RUNTIME_DIR": str(out / "rt"), "CC": "gcc"}
+    word_bundle, http_bundle = out / "word.zornbundle", out / "http.zornbundle"
+    common.output(cli, "--json", "build", ROOT / "examples/word-count/word-count.zornproj", "-o", word_bundle, env=env)
+    common.output(cli, "--json", "build", ROOT / "examples/http-server.zornproj", "-o", http_bundle, env=env)
     go, build = go_bench.build(out)
     launcher = out / "storage_rss"
     common.output("gcc", *common.steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", launcher)
@@ -144,12 +144,12 @@ def compare(out, cli, cpu, rounds, warmup, samples):
             if (result.get("result"), result.get("result_final")) != (len(expected), len(expected)):
                 raise ValueError(f"Go word-count oracle mismatch: {result}")
             return result
-        return agentlang_word_count([cli, "run", word_bundle, "--"], data, expected, warmup, samples, env)
+        return zorn_word_count([cli, "run", word_bundle, "--"], data, expected, warmup, samples, env)
 
     def http(language):
         if language == "Go":
             return go_bench.sample([go, "http"], launcher, lambda ready: http_traffic(ready["port"], warmup, samples))
-        return agentlang_http(http_bundle, warmup, samples, env)
+        return zorn_http(http_bundle, warmup, samples, env)
 
     conditions = common.conditions(cpu)
     orders = [common.rotation(LANGUAGES, i) for i in range(rounds)]
@@ -186,7 +186,7 @@ def compare(out, cli, cpu, rounds, warmup, samples):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--rounds", type=int, default=4)
     parser.add_argument("--warmup", type=int, default=4)
@@ -199,8 +199,8 @@ def main():
     if args.cpu not in os.sched_getaffinity(0):
         parser.error(f"CPU {args.cpu} is outside the available affinity mask")
     os.sched_setaffinity(0, {args.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-app-") as tmp:
-        report = compare(Path(tmp), args.agentlang.resolve(), args.cpu, args.rounds, args.warmup, args.samples)
+    with tempfile.TemporaryDirectory(prefix="zorn-app-") as tmp:
+        report = compare(Path(tmp), args.zorn.resolve(), args.cpu, args.rounds, args.warmup, args.samples)
     print(json.dumps(report, indent=2, sort_keys=True))
 
 

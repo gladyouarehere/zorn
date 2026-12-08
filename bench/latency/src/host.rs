@@ -1,4 +1,4 @@
-//! Real hosts: started through `agentlang run --detach` in a private runtime directory, driven
+//! Real hosts: started through `zorn run --detach` in a private runtime directory, driven
 //! over NDJSON on their Unix socket (DESIGN.md §8.2), and always stopped (killed if need be),
 //! also on failure.
 
@@ -16,9 +16,9 @@ use crate::pipeline::ms_since;
 /// Tools, directories and cleanup of one benchmark run.
 #[derive(Clone)]
 pub struct Env {
-    pub agentlang: PathBuf,
+    pub zorn: PathBuf,
     pub host: PathBuf,
-    /// Private `AGENTLANG_RUNTIME_DIR` (short, under /tmp: sockets are limited to 108 bytes).
+    /// Private `ZORN_RUNTIME_DIR` (short, under /tmp: sockets are limited to 108 bytes).
     pub runtime_dir: PathBuf,
     /// Bundles and units (removed at the end).
     pub scratch: PathBuf,
@@ -40,13 +40,13 @@ fn private_dir(base: &Path, prefix: &str) -> Result<PathBuf, String> {
 }
 
 impl Env {
-    pub fn new(agentlang: PathBuf, host: PathBuf, store_base: &Path) -> Result<Env, String> {
+    pub fn new(zorn: PathBuf, host: PathBuf, store_base: &Path) -> Result<Env, String> {
         let runtime_dir = private_dir(Path::new("/tmp"), "albl")?;
-        let scratch = private_dir(&std::env::temp_dir(), "al-bench-latency-")
+        let scratch = private_dir(&std::env::temp_dir(), "zorn-bench-latency-")
             .inspect_err(|_| { let _ = std::fs::remove_dir_all(&runtime_dir); })?;
-        let stores = private_dir(store_base, "al-bench-latency-stores-")
+        let stores = private_dir(store_base, "zorn-bench-latency-stores-")
             .inspect_err(|_| { let _ = std::fs::remove_dir_all(&runtime_dir); let _ = std::fs::remove_dir_all(&scratch); })?;
-        Ok(Env { agentlang, host, runtime_dir, scratch, stores })
+        Ok(Env { zorn, host, runtime_dir, scratch, stores })
     }
 
     pub fn new_dir(&self, prefix: &str) -> Result<PathBuf, String> { private_dir(&self.scratch, prefix) }
@@ -58,23 +58,23 @@ impl Env {
         Ok(dir)
     }
 
-    /// Runs `agentlang --json ARGS`; returns the parsed envelope and the wall time.
+    /// Runs `zorn --json ARGS`; returns the parsed envelope and the wall time.
     pub fn cli(&self, args: &[&str]) -> Result<(Value, f64), String> {
         let t = Instant::now();
-        let out = Command::new(&self.agentlang).arg("--json").args(args)
-            .env("AGENTLANG_RUNTIME_DIR", &self.runtime_dir).env("AGENTLANG_HOST", &self.host)
-            .output().map_err(|e| format!("cannot run {}: {e}", self.agentlang.display()))?;
+        let out = Command::new(&self.zorn).arg("--json").args(args)
+            .env("ZORN_RUNTIME_DIR", &self.runtime_dir).env("ZORN_HOST", &self.host)
+            .output().map_err(|e| format!("cannot run {}: {e}", self.zorn.display()))?;
         let ms = ms_since(t);
-        let v: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("agentlang {}: not one JSON object ({e}): {}{}",
+        let v: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("zorn {}: not one JSON object ({e}): {}{}",
             args.join(" "), String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))?;
         if v["ok"] != json!(true) || !out.status.success() {
-            return Err(format!("agentlang {} failed (exit {:?}): {}", args.join(" "), out.status.code(), v));
+            return Err(format!("zorn {} failed (exit {:?}): {}", args.join(" "), out.status.code(), v));
         }
         Ok((v, ms))
     }
 
     /// Starts a detached host from a bundle (or with `--store` and `--restore`), returns it and the
-    /// spawn-to-ready wall time of `agentlang run --detach`.
+    /// spawn-to-ready wall time of `zorn run --detach`.
     pub fn start(&self, target: &Path, flags: &[String]) -> Result<(Host, f64), String> {
         let target = target.to_string_lossy();
         let mut args: Vec<&str> = vec!["run", &target, "--detach"];

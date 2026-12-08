@@ -2,7 +2,7 @@
 
 Latest integrated v0.1 measurements with no competing audit jobs: [release results](../tests/verification/README.md#benchmark-without-competing-audit-work) and [raw JSON](v0.1-release-audit.json). The older reference below used a different tree and load.
 
-Reference run of `AGENTLANG=compiler/target/release/agentlang bench/run.sh --json` (full mode,
+Reference run of `ZORN=compiler/target/release/zorn bench/run.sh --json` (full mode,
 90 s), raw document in [reference-run.json](reference-run.json).
 
 **Machine:** Intel Core Ultra 7 255H (hybrid, 16 cores), Linux 7.2, gcc 16.2.1, clang 23.1.3,
@@ -68,12 +68,12 @@ diagnostic measurements, not a reference budget verdict.
 
 The private C controls use the public reference's physics and update order unchanged.
 First replace the sentinel index with a one-byte tag and `{u32 index, u32 gen}` at
-payload offset 4. Then use an `al_arena_t` with stride 48, a separate `u32` generation
+payload offset 4. Then use a `zorn_arena_t` with stride 48, a separate `u32` generation
 table and a loop over the captured `high` that skips even generations. The checked
-C control adds `al_arena_live` before the partner's `al_arena_slot`; every slot starts
+C control adds `zorn_arena_live` before the partner's `zorn_arena_slot`; every slot starts
 occupied with generation 1 in every variant. The private generated control removes
-only the `al_arena_live` guard in its copy of `al_arena_at`; in `step` the current slot
-is already established by iteration and only the partner calls `al_arena_at`. The
+only the `zorn_arena_live` guard in its copy of `zorn_arena_at`; in `step` the current slot
+is already established by iteration and only the partner calls `zorn_arena_at`. The
 option-tag check, integer checks and safepoints remain. Every run matched the
 independently specified step-3 checksum (`378888.96088156773`) and the public
 reference's step-66 checksum (`347487.45539700065`).
@@ -164,7 +164,7 @@ entry would incorrectly charge idle time to `inspect` step timings.
 
 ## Entry and overflow checks (tk-c3bac3)
 
-`agentlang_rt.h` changed in three ways; the generated code, the ABI and trap behavior did not:
+`zorn_rt.h` changed in three ways; the generated code, the ABI and trap behavior did not:
 
 1. **Multiplication by a constant** compares the other operand against constant bounds
    (`a > MAX / c`, folded at compile time) and then forms the plain product. Previously
@@ -173,7 +173,7 @@ entry would incorrectly charge idle time to `inspect` step timings.
    `runtime/tests/test_mul.c` checks the new test exhaustively for 8-bit operands and against
    an exact 128-bit reference for wider ones.
 2. **Cold trap path and unlikely tests.** The call into `api->trap` is made from a small
-   out-of-line helper marked `cold` (`al_trap_slow`). The poll, stack and add/sub/mul
+   out-of-line helper marked `cold` (`zorn_trap_slow`). The poll, stack and add/sub/mul
    overflow tests are marked unlikely. Before, clang placed the entry poll and stack check on
    taken branches: three taken jumps per call of `fib`. A second cold helper for the
    safepoint call gained nothing anywhere and cost gcc 9 % on `particles`, so the poll calls
@@ -183,7 +183,7 @@ entry would incorrectly charge idle time to `inspect` step timings.
    removes 13 % of the instructions of `calls` but only 1 % of its cycles with both
    compilers. That does not justify changing the ABI meaning of `stack_limit`.
 
-Was gcc's `calls` gap caused by `al_trap` being an indirect call through `ctx->api`? No.
+Was gcc's `calls` gap caused by `zorn_trap` being an indirect call through `ctx->api`? No.
 With every trap and poll replaced by `__builtin_trap()`, gcc still runs at 3.7× of C. GCC
 eliminates `depth` recursion and turns one branch of `fib` into a loop in the C reference.
 Changing the trap target alone does not recover those optimizations.
@@ -254,7 +254,7 @@ workload, not a general speed guarantee.
 
 ## Patch latency (item 4)
 
-Real `agentlang-host`, 30 runs per row, `probation_ticks: 1`, `snapshot: full`, no store.
+Real `zorn-host`, 30 runs per row, `probation_ticks: 1`, `snapshot: full`, no store.
 Milliseconds, median / p95.
 
 | Kind | State | Verify | C generation | C compile | Submit-to-commit | Total | Submit ≤ 5 ms |
@@ -314,7 +314,7 @@ states up to 1 MiB, like the pause budget. Larger rows report measurements and s
 The runtime is unchanged: every size still takes a full snapshot and runs its probation tick,
 and the benchmark still checks tick, generation and element values after every patch.
 
-**Measurements.** `al-bench-latency --runs 30` (the patch-latency part of `bench/run.sh`),
+**Measurements.** `zorn-bench-latency --runs 30` (the patch-latency part of `bench/run.sh`),
 release CLI, host pinned to CPU 5 (`taskset -c 5`), Intel Core Ultra 7 255H, gcc 16.2.1, no
 store. These are **not** reference conditions: builds and tests of other agents ran at the
 same time. Run A had a load average of 5–10 on 16 CPUs. Run B ran a few minutes earlier,
@@ -354,7 +354,7 @@ about 5, cloned the same 3,276,800-element arena. Medians of 10 runs:
 
 | Step | Time |
 |---|---:|
-| `al_arena_clone_in` into a fresh domain | 13.2 ms |
+| `zorn_arena_clone_in` into a fresh domain | 13.2 ms |
 | first touch of the copied range in a fresh mapping (one byte per page) | 6.4 ms |
 | `memcpy` of the 117,964,800 copied bytes into pages already touched | 5.6 ms |
 | destroying the clone's domain | 0.3 ms |
@@ -387,7 +387,7 @@ These alternatives were considered and rejected:
 - Destroying the evicted snapshot after the reply would save about 0.8 ms (median) of
   submit-to-commit. It does not shorten the pause and leaves more than 12 ms. Not pursued.
 
-The budget validator (`bench/report.py`) and `al-bench-latency` therefore score the code-only
+The budget validator (`bench/report.py`) and `zorn-bench-latency` therefore score the code-only
 budget only for the 1 KiB and 1 MiB rows.
 
 ## Snapshot, eval, checkpoint (item 6)

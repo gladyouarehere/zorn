@@ -37,9 +37,9 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-GUEST_SCRIPT = "/opt/agentlang-src/tests/reboot/guest/boot.py"
+GUEST_SCRIPT = "/opt/zorn-src/tests/reboot/guest/boot.py"
 STORE_BYTES = 1 << 30
-STORE_LABEL = "al-store"
+STORE_LABEL = "zorn-store"
 
 QEMU_IMAGE = "Arch-Linux-x86_64-cloudimg-20261201.633489.qcow2"
 QEMU_IMAGE_URL = ("https://geo.mirror.pkgbuild.com/images/v20261201.633489/" + QEMU_IMAGE)
@@ -59,7 +59,7 @@ PACKAGES = [
     ("bubblewrap", "0.13.1-1", "f0efc4e02138b1b1f0719f37008da58b03213122d4881cfe949681fcbd72b36e"),
     ("libcap", "2.78-1", "3e984fe1d323b1c5a5fc60fef005776a4882fbca913d6fe3c41ad11128929ed1"),
 ]
-TRUSTED = ("agentlang", "agentlangd", "agentlang-build-job", "agentlang-build-worker")
+TRUSTED = ("zorn", "zornd", "zorn-build-job", "zorn-build-worker")
 QEMU_COMMON = ["-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "2", "-m", "2048",
                "-display", "none", "-nographic", "-no-reboot"]
 
@@ -101,10 +101,10 @@ def manifest_sha256():
 def cache_dir(args):
     if args.cache:
         path = Path(args.cache)
-    elif os.environ.get("AGENTLANG_REBOOT_CACHE"):
-        path = Path(os.environ["AGENTLANG_REBOOT_CACHE"])
+    elif os.environ.get("ZORN_REBOOT_CACHE"):
+        path = Path(os.environ["ZORN_REBOOT_CACHE"])
     else:
-        path = Path(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")) / "agentlang-reboot"
+        path = Path(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")) / "zorn-reboot"
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(path, 0o700)
     return path
@@ -212,7 +212,7 @@ class Guest:
         if self.seed is not None:
             argv += ["-blockdev", f"driver=vvfat,node-name=seed,dir={self.seed},label=CIDATA,read-only=on",
                      "-device", "virtio-blk-pci,drive=seed,bootindex=99"]
-        argv += ["-virtfs", f"local,path={self.repo},mount_tag=agentlang,security_model=none,readonly=on"]
+        argv += ["-virtfs", f"local,path={self.repo},mount_tag=zorn,security_model=none,readonly=on"]
         for path, tag in self.shares:
             argv += ["-virtfs", f"local,path={path},mount_tag={tag},security_model=none,readonly=on"]
         return argv + ["-netdev", f"user,id=net0,hostfwd=tcp:127.0.0.1:{self.port}-:22",
@@ -255,7 +255,7 @@ class Guest:
         last = ""
         while time.monotonic() < deadline:
             proc = self.ssh(shlex.join(["python3", "-I", "-B", GUEST_SCRIPT, "wait",
-                                        "--src", "/opt/agentlang-src", "--work", "/srv/agentlang-store/work",
+                                        "--src", "/opt/zorn-src", "--work", "/srv/zorn-store/work",
                                         "--store-uuid", store_uuid, "--timeout", "20"]),
                             check=False, timeout=40)
             if proc.returncode == 0:
@@ -266,13 +266,13 @@ class Guest:
 
     def guest_json(self, mode, expect=None, hold=False):
         command = shlex.join(["python3", "-I", "-B", GUEST_SCRIPT, mode,
-                              "--src", "/opt/agentlang-src", "--work", "/srv/agentlang-store/work",
-                              "--host", "/opt/agentlang-src/runtime/build/agentlang-host",
-                              "--bin-dir", "/opt/agentlang-src/compiler/target/debug",
+                              "--src", "/opt/zorn-src", "--work", "/srv/zorn-store/work",
+                              "--host", "/opt/zorn-src/runtime/build/zorn-host",
+                              "--bin-dir", "/opt/zorn-src/compiler/target/debug",
                               "--expect-json", json.dumps(expect or {}, sort_keys=True)]
                              + (["--hold"] if hold else []))
-        if os.environ.get("AGENTLANG_REBOOT_DEBUG") == "1":
-            command = "AGENTLANG_REBOOT_DEBUG=1 " + command
+        if os.environ.get("ZORN_REBOOT_DEBUG") == "1":
+            command = "ZORN_REBOOT_DEBUG=1 " + command
         if hold:
             proc = subprocess.Popen(self.ssh_argv(command), stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -320,7 +320,7 @@ def dumpe2fs_uuid(path):
 
 def seed_files(directory, key_pub):
     directory.mkdir(mode=0o700)
-    (directory / "meta-data").write_text("instance-id: agentlang-reboot-prepare\n")
+    (directory / "meta-data").write_text("instance-id: zorn-reboot-prepare\n")
     (directory / "user-data").write_text(f"""#cloud-config
 users:
   - name: operator
@@ -358,7 +358,7 @@ def prepare(args):
     if not key.is_file():
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
         os.chmod(key, 0o600)
-    work = Path(tempfile.mkdtemp(prefix="al-prepare.", dir=cache))
+    work = Path(tempfile.mkdtemp(prefix="zorn-prepare.", dir=cache))
     os.chmod(work, 0o700)
     try:
         root = work / "root.qcow2"
@@ -371,29 +371,29 @@ def prepare(args):
         try:
             guest.start()
             guest.wait_ssh()
-            guest.ssh("sudo -n install -d -m 700 /srv/agentlang-store /opt/agentlang-src /opt/agentlang-pkgs")
+            guest.ssh("sudo -n install -d -m 700 /srv/zorn-store /opt/zorn-src /opt/zorn-pkgs")
             guest.ssh("sudo -n modprobe 9p; "
-                      "sudo -n mount -t 9p -o trans=virtio,version=9p2000.L,ro pkgs /opt/agentlang-pkgs")
-            packages = " ".join(shlex.quote(f"/opt/agentlang-pkgs/{package_filename(n, v)}")
+                      "sudo -n mount -t 9p -o trans=virtio,version=9p2000.L,ro pkgs /opt/zorn-pkgs")
+            packages = " ".join(shlex.quote(f"/opt/zorn-pkgs/{package_filename(n, v)}")
                                 for n, v, _ in PACKAGES)
             guest.ssh(f"sudo -n pacman -U --noconfirm --overwrite '/usr/lib/*' {packages}", timeout=600)
             config = {
-                "/etc/modules-load.d/agentlang.conf": "9p\n9pnet_virtio\n",
-                "/etc/systemd/system/agentlang-reboot-store.service":
-                    "[Unit]\nDescription=Prepare the agentlang cold-restart store\n"
-                    "After=local-fs.target\nRequiresMountsFor=/srv/agentlang-store\n"
-                    "ConditionPathIsMountPoint=/srv/agentlang-store\n\n[Service]\nType=oneshot\n"
-                    "ExecStart=/usr/bin/chown operator:operator /srv/agentlang-store\n"
-                    "ExecStart=/usr/bin/install -d -m 0700 -o operator -g operator /srv/agentlang-store/work\n\n"
+                "/etc/modules-load.d/zorn.conf": "9p\n9pnet_virtio\n",
+                "/etc/systemd/system/zorn-reboot-store.service":
+                    "[Unit]\nDescription=Prepare the zorn cold-restart store\n"
+                    "After=local-fs.target\nRequiresMountsFor=/srv/zorn-store\n"
+                    "ConditionPathIsMountPoint=/srv/zorn-store\n\n[Service]\nType=oneshot\n"
+                    "ExecStart=/usr/bin/chown operator:operator /srv/zorn-store\n"
+                    "ExecStart=/usr/bin/install -d -m 0700 -o operator -g operator /srv/zorn-store/work\n\n"
                     "[Install]\nWantedBy=multi-user.target\n",
             }
             for path, text in config.items():
-                guest.ssh("sudo -n tee " + shlex.quote(path) + " >/dev/null <<'AGENTLANG_EOF'\n"
-                          + text + "AGENTLANG_EOF")
-            fstab = ("LABEL=al-store /srv/agentlang-store ext4 defaults,nofail 0 2\n"
-                     "agentlang /opt/agentlang-src 9p trans=virtio,version=9p2000.L,ro,nofail 0 0\n")
+                guest.ssh("sudo -n tee " + shlex.quote(path) + " >/dev/null <<'ZORN_EOF'\n"
+                          + text + "ZORN_EOF")
+            fstab = ("LABEL=zorn-store /srv/zorn-store ext4 defaults,nofail 0 2\n"
+                     "zorn /opt/zorn-src 9p trans=virtio,version=9p2000.L,ro,nofail 0 0\n")
             guest.ssh("printf '%s' " + shlex.quote(fstab) + " | sudo -n tee -a /etc/fstab >/dev/null")
-            guest.ssh("sudo -n systemctl enable agentlang-reboot-store.service; "
+            guest.ssh("sudo -n systemctl enable zorn-reboot-store.service; "
                       "sudo -n chmod 700 /home/operator; sudo -n chown -R operator:operator /home/operator")
             loaded = guest_loaded_ids(guest)
             installed = guest.ssh("pacman -Q | sort").stdout.strip().splitlines()
@@ -442,7 +442,7 @@ class Session:
     def __init__(self, args):
         self.args = args
         self.cache = cache_dir(args)
-        self.dir = Path(tempfile.mkdtemp(prefix="al-reboot."))
+        self.dir = Path(tempfile.mkdtemp(prefix="zorn-reboot."))
         os.chmod(self.dir, 0o700)
         self.store_uuid = str(uuid.uuid4())
         self.store = self.dir / "store.ext4"
@@ -590,7 +590,7 @@ def main(argv=None):
     p.add_argument("--cache")
     p.add_argument("--repo", default=str(ROOT))
     p.add_argument("--host-bin", default=str(ROOT / "compiler" / "target" / "debug"))
-    p.add_argument("--host", default=str(ROOT / "runtime" / "build" / "agentlang-host"))
+    p.add_argument("--host", default=str(ROOT / "runtime" / "build" / "zorn-host"))
     p.add_argument("--force", action="store_true")
     p.add_argument("--keep", action="store_true")
     args = p.parse_args(argv)

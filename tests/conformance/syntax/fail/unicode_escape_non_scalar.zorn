@@ -1,0 +1,2 @@
+//! expect: E_LEX_BAD_ESCAPE @ 2:37
+fn bad() -> void { zorn_log_str(in "\u{D800}"); }

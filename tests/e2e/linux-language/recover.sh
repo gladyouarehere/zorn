@@ -5,12 +5,12 @@
 #
 #   sh tests/e2e/linux-language/recover.sh
 #
-# The program is examples/job-processor/jobs.al: a running cell that finishes one submitted job per
+# The program is examples/job-processor/jobs.zorn: a running cell that finishes one submitted job per
 # tick. An invalid record is a domain error that traps inside the step before the step records
 # anything, so the cell parks with that job still pending. Each case prints one machine-readable
 # line `{"case": NAME, ...}` on stdout.
 #
-#   correct   one `agentlang --json repl` session: a valid job is processed; an invalid one
+#   correct   one `zorn --json repl` session: a valid job is processed; an invalid one
 #             (people = 0) parks the cell with TRAP_DIV_ZERO at `total / j.people`. While parked a
 #             third job is queued; `:inspect` shows the fault, an expression shows the pending
 #             record, a wrong state edit is refused by the invariants and restored, the corrected
@@ -28,7 +28,7 @@
 e2e_init
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
-case $AGENTLANG in /*) ;; *) AGENTLANG=$root/$AGENTLANG ;; esac
+case $ZORN in /*) ;; *) ZORN=$root/$ZORN ;; esac
 
 result() {
     name=$1
@@ -61,17 +61,17 @@ sys.exit(0 if eval(sys.argv[1]) else 1)
 ' "$2" 2>/dev/null
 }
 
-# wait_until PYTHON-EXPR ARGS...: repeats `al ARGS` for up to 30 s until the expression over its
+# wait_until PYTHON-EXPR ARGS...: repeats `zr ARGS` for up to 30 s until the expression over its
 # reply `v` is true. The cell runs on its own ticks, so the test waits for it, never for a time.
 wait_until() {
     cond=$1
     shift
     i=0
     while :; do
-        al "$@"
-        [ "$AL_RC" -eq 0 ] && json_test "$AL_OUT" "$cond" && return 0
+        zr "$@"
+        [ "$ZORN_RC" -eq 0 ] && json_test "$ZORN_OUT" "$cond" && return 0
         i=$((i + 1))
-        [ "$i" -le 300 ] || e2e_fail "timed out waiting for ($cond) from $*: $AL_OUT $AL_ERR"
+        [ "$i" -le 300 ] || e2e_fail "timed out waiting for ($cond) from $*: $ZORN_OUT $ZORN_ERR"
         sleep 0.1
     done
 }
@@ -79,7 +79,7 @@ wait_until() {
 wait_done() { wait_until "v['result']['value'] == $1" state "$E2E_ID" --path done; }
 wait_parked() { wait_until "v['result']['status'] == 'parked'" inspect "$E2E_ID" --brief; }
 
-# session_open NAME ARGS...: starts `agentlang ARGS` (a repl) in $work with stdin from a pipe the
+# session_open NAME ARGS...: starts `zorn ARGS` (a repl) in $work with stdin from a pipe the
 # test writes with `say`; stdout and stderr go to $E2E_TMP/NAME.out and .err.
 session_open() {
     S_OUT=$E2E_TMP/$1.out
@@ -87,7 +87,7 @@ session_open() {
     fifo=$E2E_TMP/$1.in
     shift
     mkfifo "$fifo" || e2e_fail "mkfifo"
-    (cd "$work" && exec timeout 120 "$AGENTLANG" "$@" <"$fifo" >"$S_OUT" 2>"$S_ERR") &
+    (cd "$work" && exec timeout 120 "$ZORN" "$@" <"$fifo" >"$S_OUT" 2>"$S_ERR") &
     S_PID=$!
     exec 3>"$fifo"
 }
@@ -103,15 +103,15 @@ session_close() {
 
 work=$E2E_TMP/work
 mkdir "$work"
-cp "$root/examples/job-processor/jobs.al" "$work/jobs.al"
-al fmt "$work/jobs.al" --check
+cp "$root/examples/job-processor/jobs.zorn" "$work/jobs.zorn"
+zr fmt "$work/jobs.zorn" --check
 assert_exit 0
-e2e_start "$work/jobs.al"
+e2e_start "$work/jobs.zorn"
 pid=$E2E_PID
-al inspect "$E2E_ID" --brief
+zr inspect "$E2E_ID" --brief
 assert_exit 0
-assert_field "$AL_OUT" result.status running
-ir_hash=$(json_field "$AL_OUT" result.ir_hash)
+assert_field "$ZORN_OUT" result.status running
+ir_hash=$(json_field "$ZORN_OUT" result.ir_hash)
 
 # ---- correct ------------------------------------------------------------------------------------
 session_open correct --json repl "$E2E_ID"
@@ -129,8 +129,8 @@ say ':call submit {"id": 3, "qty": 1, "unit_cents": 90, "people": 3}' \
 # Nothing ran while the cell was parked: the third job waits behind the one being corrected.
 wait_until "v['result']['value'] == {'job': {'id': 2, 'qty': 3, 'unit_cents': 100, 'people': 4}, 'outcome': 'Pending'}" \
     state "$E2E_ID" --path 'slots[1]'
-al state "$E2E_ID" --path done
-assert_field "$AL_OUT" result.value 1
+zr state "$E2E_ID" --path done
+assert_field "$ZORN_OUT" result.value 1
 say ':resume'
 wait_done 3
 say ':resume' ':quit' 'state.done'
@@ -154,9 +154,9 @@ json_eval "$v" 'v["result"]["entries"][6]["error"]["details"]["fault"]["invarian
 json_eval "$v" 'v["result"]["entries"][7]["result"]["value"] == 1'
 json_eval "$v" 'v["result"]["entries"][9]["result"]["status"] == "running"'
 json_eval "$v" 'v["result"]["entries"][10]["error"]["code"] == "E_NOT_PARKED"'
-al state "$E2E_ID" --path slots --limit 3
+zr state "$E2E_ID" --path slots --limit 3
 assert_exit 0
-json_eval "$AL_OUT" '[s["outcome"] for s in v["result"]["value"]] == [{"Done": 375}, {"Done": 75}, {"Done": 30}]'
+json_eval "$ZORN_OUT" '[s["outcome"] for s in v["result"]["value"]] == [{"Done": 375}, {"Done": 75}, {"Done": 30}]'
 result correct trap='"TRAP_DIV_ZERO"' refused_edit='"E_INVARIANT_VIOLATION"' corrected='{"Done": 75}' \
     queued_while_parked='{"Done": 30}' second_resume='"E_NOT_PARKED"'
 
@@ -171,7 +171,7 @@ wait_done 4
 say ':quit'
 session_close
 [ "$S_RC" -eq 0 ] || e2e_fail "session exited $S_RC: $(cat "$S_ERR")"
-grep -q '^agentlang: attached to jobs-'"$pid"' (generation 1, #'"$ir_hash"')' "$S_ERR" || e2e_fail "attach line: $(cat "$S_ERR")"
+grep -q '^zorn: attached to jobs-'"$pid"' (generation 1, #'"$ir_hash"')' "$S_ERR" || e2e_fail "attach line: $(cat "$S_ERR")"
 ! grep -q '^error' "$S_ERR" || e2e_fail "unexpected errors: $(cat "$S_ERR")"
 grep -Fqx 'status: parked' "$S_OUT" || e2e_fail ":inspect did not show the parked cell: $(cat "$S_OUT")"
 fault=$(sed -n 's/^last_fault: //p' "$S_OUT")
@@ -188,33 +188,33 @@ $(cat "$E2E_TMP/skip.expected")"
 result skip trap='"TRAP_ASSERT"' stale_skip=false skipped=true resumed='"running"'
 
 # ---- ledger -------------------------------------------------------------------------------------
-al inspect "$E2E_ID" --brief
+zr inspect "$E2E_ID" --brief
 assert_exit 0
-assert_field "$AL_OUT" result.status running
-assert_field "$AL_OUT" result.generation 1
-assert_field "$AL_OUT" result.ir_hash "$ir_hash"
+assert_field "$ZORN_OUT" result.status running
+assert_field "$ZORN_OUT" result.generation 1
+assert_field "$ZORN_OUT" result.ir_hash "$ir_hash"
 # Both sessions attached to the process started at the beginning, and it is the only one.
 assert_field "$(cat "$E2E_TMP/correct.out")" result.pid "$pid"
 kill -0 "$pid" || e2e_fail "process $pid is gone"
-al list
+zr list
 assert_exit 0
-json_eval "$AL_OUT" '[(p["cell_name"], p["pid"]) for p in v["result"]["processes"]] == [("jobs", '"$pid"')]'
-al state "$E2E_ID"
+json_eval "$ZORN_OUT" '[(p["cell_name"], p["pid"]) for p in v["result"]["processes"]] == [("jobs", '"$pid"')]'
+zr state "$E2E_ID"
 assert_exit 0
-json_eval "$AL_OUT" '{k: v["result"]["value"][k] for k in ("len", "next", "done", "skipped", "rejected")} == {"len": 5, "next": 5, "done": 4, "skipped": 1, "rejected": 0}'
-json_eval "$AL_OUT" '[(s["job"]["id"], s["outcome"]) for s in v["result"]["value"]["slots"][:5]] == [(1, {"Done": 375}), (2, {"Done": 75}), (3, {"Done": 30}), (4, "Skipped"), (5, {"Done": 60})]'
+json_eval "$ZORN_OUT" '{k: v["result"]["value"][k] for k in ("len", "next", "done", "skipped", "rejected")} == {"len": 5, "next": 5, "done": 4, "skipped": 1, "rejected": 0}'
+json_eval "$ZORN_OUT" '[(s["job"]["id"], s["outcome"]) for s in v["result"]["value"]["slots"][:5]] == [(1, {"Done": 375}), (2, {"Done": 75}), (3, {"Done": 30}), (4, "Skipped"), (5, {"Done": 60})]'
 # No slot past the submitted jobs was touched, and the counters agree with the outcomes.
-json_eval "$AL_OUT" 'all(s == {"job": {"id": 0, "qty": 0, "unit_cents": 0, "people": 0}, "outcome": "Pending"} for s in v["result"]["value"]["slots"][5:])'
-json_eval "$AL_OUT" 'sum(isinstance(s["outcome"], dict) for s in v["result"]["value"]["slots"]) == v["result"]["value"]["done"]'
-al history "$E2E_ID"
+json_eval "$ZORN_OUT" 'all(s == {"job": {"id": 0, "qty": 0, "unit_cents": 0, "people": 0}, "outcome": "Pending"} for s in v["result"]["value"]["slots"][5:])'
+json_eval "$ZORN_OUT" 'sum(isinstance(s["outcome"], dict) for s in v["result"]["value"]["slots"]) == v["result"]["value"]["done"]'
+zr history "$E2E_ID"
 assert_exit 0
-json_eval "$AL_OUT" '[e["kind"] for e in v["result"]["entries"] if e["kind"] not in ("exec",)] == ["start"]'
-json_eval "$AL_OUT" 'all(e["gen"] == 1 and e["ir_hash"] == "'"$ir_hash"'" for e in v["result"]["entries"])'
+json_eval "$ZORN_OUT" '[e["kind"] for e in v["result"]["entries"] if e["kind"] not in ("exec",)] == ["start"]'
+json_eval "$ZORN_OUT" 'all(e["gen"] == 1 and e["ir_hash"] == "'"$ir_hash"'" for e in v["result"]["entries"])'
 # Each submission and the effective skip appear exactly once.
-json_eval "$AL_OUT" 'sorted(i for i in range(1, 6) for e in v["result"]["entries"] if "jobs.submit(" in e.get("source", "") and ("id: %du32," % i) in e["source"]) == [1, 2, 3, 4, 5]'
-json_eval "$AL_OUT" '[e["source"] for e in v["result"]["entries"] if "jobs.skip(" in e.get("source", "")] == ["return jobs.skip(inout state, 3u32);", "return jobs.skip(inout state, 4u32);"]'
+json_eval "$ZORN_OUT" 'sorted(i for i in range(1, 6) for e in v["result"]["entries"] if "jobs.submit(" in e.get("source", "") and ("id: %du32," % i) in e["source"]) == [1, 2, 3, 4, 5]'
+json_eval "$ZORN_OUT" '[e["source"] for e in v["result"]["entries"] if "jobs.skip(" in e.get("source", "")] == ["return jobs.skip(inout state, 3u32);", "return jobs.skip(inout state, 4u32);"]'
 # The corrected value was written once; the refused edit left no record.
-json_eval "$AL_OUT" '[e["source"] for e in v["result"]["entries"] if e["kind"] == "exec" and not e["source"].startswith("return jobs.")] == ["state.slots[state.next].job.people = 4;"]'
-json_eval "$AL_OUT" 'all(e["status"] == "applied" for e in v["result"]["entries"] if e["kind"] == "exec")'
+json_eval "$ZORN_OUT" '[e["source"] for e in v["result"]["entries"] if e["kind"] == "exec" and not e["source"].startswith("return jobs.")] == ["state.slots[state.next].job.people = 4;"]'
+json_eval "$ZORN_OUT" 'all(e["status"] == "applied" for e in v["result"]["entries"] if e["kind"] == "exec")'
 e2e_stop "$E2E_ID"
 result ledger ids='[1, 2, 3, 4, 5]' done=4 skipped=1 generation=1 same_process=true

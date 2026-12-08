@@ -1,6 +1,6 @@
 """Deterministic Grid Runner scene variants, blind requests and private gold.
 
-A seed selects one variant of `examples/grid-runner/game.al`: renamed types,
+A seed selects one variant of `examples/grid-runner/game.zorn`: renamed types,
 fields, enum variants, functions and cell, a different divider column and
 pickup columns, and different colours, always with a wall/pickup lookalike.
 Comments are removed, because the canonical source keeps them.
@@ -21,8 +21,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-BASE_GAME = ROOT / "examples/grid-runner/game.al"
-SCHEMA = "agentlang.blind-edit/v1"
+BASE_GAME = ROOT / "examples/grid-runner/game.zorn"
+SCHEMA = "zorn.blind-edit/v1"
 WINDOW = "visible"
 TICK_MS = 100
 

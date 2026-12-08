@@ -1,12 +1,12 @@
 {
   "cell": "work_queue",
   "capacity": 4,
-  "program": "expected.al",
-  "project": "examples/work-queue/queue.alproj",
+  "program": "expected.zorn",
+  "project": "examples/work-queue/queue.zornproj",
   "seed": {
-    "ir_hash": "6cfe4fec4a84afce6caadc1655f927b5a3cf3116ec55c66295df21792f7f94b1",
+    "ir_hash": "2e5dc5bfcd2a632ecd557808061b7ce5096e2482fc119b790ada565a691ce2c6",
     "state_type": "QueueState",
-    "state_type_hash": "8fe9800643624f547980835c1bc6a046a9e2a55a01c1f6da350c6e001cc4c6db"
+    "state_type_hash": "8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9"
   },
   "entries": {
     "enqueue": {"params": ["i64"], "result": "bool"},
@@ -105,7 +105,7 @@
     }
   ],
   "edit": {
-    "member": "queue/operations.al",
+    "member": "queue/operations.zorn",
     "old": [
       "/// Appends `job` at the tail. Returns false and leaves every queued job in place when the",
       "/// queue is full; the refusal is counted in `rejected`.",
@@ -123,7 +123,7 @@
       ""
     ],
     "changed": ["queue_push"],
-    "ir_hash": "72676cbf375dfb251112ff5feeb73fcc3be195044d5ba273f2558804855dd87c",
-    "state_type_hash": "8fe9800643624f547980835c1bc6a046a9e2a55a01c1f6da350c6e001cc4c6db"
+    "ir_hash": "5fdeb01ef9444359a65df6acf3419cb49adba948c678349e2cdca1ded6500783",
+    "state_type_hash": "8f1ea1840f3418510f0d5d7b36e1fef3eb25131159ae3589100af8dec2b061c9"
   }
 }

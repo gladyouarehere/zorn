@@ -33,7 +33,7 @@ word-count input and sample counts; they are not comparable with the current wor
 | Track | Start | End |
 |---|---|---|
 | Grid Runner input-to-visible | Injection of a known key | The expected movement pixel after game input and tick processing |
-| HTTP handler patch-to-visible | Invocation of `agentlang patch` after writing the prepared patch | The first correct HTTP response from the existing listener |
+| HTTP handler patch-to-visible | Invocation of `zorn patch` after writing the prepared patch | The first correct HTTP response from the existing listener |
 | [Blind live authoring](live-edit/PROTOCOL.md) | Arrival of a previously unseen edit request, before scope discovery | The first independently observed correct pixel, audio sample or gameplay event in the same game session |
 
 The first two tracks exercise application controls. Blind live authoring includes
@@ -51,7 +51,7 @@ sink; it does not use or control the user's display. The display is a random fre
 --locked`, the runtime and providers with C17 `-O2`, and generated cells with their normal C17
 `-O2` contract. The compiler cache is `build/linux-application-perf`; the runtime and providers
 are rebuilt in a private temporary directory. When
-`AGENTLANG` or `AGENTLANG_HOST` is supplied, the benchmark uses that executable instead of
+`ZORN` or `ZORN_HOST` is supplied, the benchmark uses that executable instead of
 rebuilding it. `make asan` also selects the separately built ASan/UBSan providers. The report
 identifies these non-default build conditions; only the default build is comparable with the
 reference protocol. The report records the revision, binary SHA-256
@@ -59,7 +59,7 @@ digests, compiler versions, OS, CPU model, original CPU affinity, worktree statu
 single CPU selected from it; the benchmark and all its children inherit that affinity. Compare
 runs on the **same recorded machine and CPU**, with the same dependencies and build flags.
 
-* **Game:** run `examples/grid-runner/game.al`, paused, on a 640×480 Xvfb display. After two
+* **Game:** run `examples/grid-runner/game.zorn`, paused, on a 640×480 Xvfb display. After two
   warm-up movements, alternate Right and Left for 24 measured movements between `(2,6)` and
   `(3,6)`. Each measurement runs from key injection through the real game tick until the expected
   green pixel is visible. Check position, score, input, provider errors, and the previous black
@@ -68,13 +68,13 @@ runs on the **same recorded machine and CPU**, with the same dependencies and bu
   measured movement is also split into causal stages from monotonic timestamps (see
   [game pipeline stages](#game-pipeline-stages)); the instrumentation does not change the
   measured interval.
-* **Server:** run `examples/http-server.alproj` on loopback. One warm-up and 20 measured rounds
+* **Server:** run `examples/http-server.zornproj` on loopback. One warm-up and 20 measured rounds
   each use two simultaneous clients, eight complete `GET /` connections per client. Verify every
   complete HTTP response and the server's accepted/completed/request counters. Report throughput
   per round and latency for all 320 measured requests. Then alternate the existing handler patch
-  and its inverse: one warm-up and 20 measured edits. Time from invoking `agentlang patch`
+  and its inverse: one warm-up and 20 measured edits. Time from invoking `zorn patch`
   through the first correct response; verify the listener and process survive each edit.
-* **CLI and tool:** after one warm-up, use 20 fresh processes for `agentlang --json explain
+* **CLI and tool:** after one warm-up, use 20 fresh processes for `zorn --json explain
   E_USAGE` and 20 for the prebuilt `examples/word-count` bundle. Generate 4,096 distinct UTF-8
   words from eight multilingual prefixes and their zero-padded indices; repeat the even-indexed
   words in reverse order. The resulting 74,752-byte input contains 6,144 tokens and exercises
@@ -130,7 +130,7 @@ processes on one machine compare directly.
 |---|---|
 | Measurement start and end | The benchmark, before it starts the key oracle and after the pixel oracle exits: the interval above. |
 | X11 key injection | `game-x11 … key WINDOW KEYSYM --timestamps`: `inject_ns` just before the XTest press request, `synced_ns` after `XSync` returned. |
-| SDL event arrival | `agentlang-window --trace FILE`: `arrival_ns` when SDL's event filter saw the press, `sent_ns` after it was sent to the host, and the provider's last poll wakeup (`wake_ns`; `wake_fds` 0 means the 16 ms poll timed out). |
+| SDL event arrival | `zorn-window --trace FILE`: `arrival_ns` when SDL's event filter saw the press, `sent_ns` after it was sent to the host, and the provider's last poll wakeup (`wake_ns`; `wake_fds` 0 means the 16 ms poll timed out). |
 | Host step start and end | `inspect` after the movement: `timing.last_step_start_ns` and `last_step_end_ns` of the step that consumed the input. No step runs between that step and the query. |
 | Frame submit and present | The window trace: `recv_ns` when the provider received the frame, `submit_ns` just before `SDL_UpdateWindowSurface`, `present_ns` after it returned. |
 | Pixel observation | `game-x11 … pixel WINDOW X Y COLOR --timestamps`: `observed_ns` at the end of the probe that read the expected pixel, `last_miss_ns` at the end of the last probe that did not, and the probe count. |
@@ -166,8 +166,8 @@ processes) and the load averages before and after. The load scenario has no budg
 effect of a fixed, recorded contention, not a bound.
 
 **Sound underruns.** After the game, each scenario plays five streams of the documented tone
-(`providers/sound/tone.al --tick-ms 16 --max-ticks 30`): ten 4096-byte packets of 21.33 ms, one
-per 16 ms host tick. `agentlang-sound --trace FILE` counts underruns against an ideal 48 kHz sink
+(`providers/sound/tone.zorn --tick-ms 16 --max-ticks 30`): ten 4096-byte packets of 21.33 ms, one
+per 16 ms host tick. `zorn-sound --trace FILE` counts underruns against an ideal 48 kHz sink
 that starts playing with a stream's first packet: a packet that arrives after all earlier audio of
 its stream would have played is one underrun, and the sink restarts from that packet. The second
 packet has the least slack, 5.33 ms. The report gives total and per-stream underruns, the summed

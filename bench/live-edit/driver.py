@@ -93,10 +93,10 @@ class GridGame(gb.Game):
         self.variant, self.names = variant, variant.names
         directory.mkdir(mode=0o700)
         self.env = dict(os.environ, SDL_VIDEODRIVER="x11", SDL_RENDER_DRIVER="software",
-                        AGENTLANG_RUNTIME_DIR=str(directory / "rt"), XAUTHORITY=str(directory / "auth"),
-                        AGENTLANG_HOST=str(ROOT / "runtime/build/agentlang-host"),
-                        AGENTLANG_WINDOW_SOCKET=str(directory / "w.sock"),
-                        AGENTLANG_SOUND_SOCKET=str(directory / "s.sock"))
+                        ZORN_RUNTIME_DIR=str(directory / "rt"), XAUTHORITY=str(directory / "auth"),
+                        ZORN_HOST=str(ROOT / "runtime/build/zorn-host"),
+                        ZORN_WINDOW_SOCKET=str(directory / "w.sock"),
+                        ZORN_SOUND_SOCKET=str(directory / "s.sock"))
         (directory / "rt").mkdir(mode=0o700)
         self.pcm = directory / "capture.pcm"
         self.pcm.touch(mode=0o600)
@@ -118,12 +118,12 @@ wait "$xvfb_pid"
         self.helper = [str(helper), self.env["DISPLAY"], xid_pid]
         self.providers = []
         for name, args in (("window", []), ("sound", ["--capture", str(self.pcm)])):
-            binary = ROOT / f"providers/{name}/build/agentlang-{name}"
+            binary = ROOT / f"providers/{name}/build/zorn-{name}"
             log = stack.enter_context((directory / f"{name}.log").open("wb"))
             service = sp.Popen([binary, *args], env=self.env, stdout=log, stderr=sp.STDOUT)
             stack.callback(gb.stop, service)
             self.providers.append(service.pid)
-            address = Path(self.env[f"AGENTLANG_{name.upper()}_SOCKET"])
+            address = Path(self.env[f"ZORN_{name.upper()}_SOCKET"])
             ready = now() + 3000 * MS
             while not address.is_socket():
                 if service.poll() is not None or now() >= ready:
@@ -345,7 +345,7 @@ class Broker:
             self.stages["patch_ready"] = at
             scope = gb.patch_scope(text) if tool == "patch" else state_scope(text, self.channels)
             self.binding = dict(at_ns=at, scope=scope)
-            file = self.folder / "submitted.al"
+            file = self.folder / "submitted.zorn"
             file.write_text(text)
             if tool == "exec":
                 envelope = self.cli("exec", "-f", file)
@@ -520,7 +520,7 @@ class Run:
         self.variants, self.gold, self.requests, self.files = {}, {}, {}, {}
         for seed in self.seeds:
             variant = scenes.Variant(seed)
-            file = self.work / f"scene-{seed}.al"
+            file = self.work / f"scene-{seed}.zorn"
             file.write_text(variant.source)
             checked = json.loads(gb.checked([CLI, "--json", "check", file]))["result"]
             base = {"generation": 1, "ir_hash": checked["ir_hash"]}
@@ -533,9 +533,9 @@ class Run:
                         vocabulary=["set_color", "alternate_color", "scale_volume", "step_multiplier"],
                         base_game_sha256=digest(scenes.BASE_GAME.read_bytes()),
                         binaries={path.name: digest(path.read_bytes()) for path in
-                                  (CLI, ROOT / "runtime/build/agentlang-host", real,
-                                   ROOT / "providers/window/build/agentlang-window",
-                                   ROOT / "providers/sound/build/agentlang-sound")})
+                                  (CLI, ROOT / "runtime/build/zorn-host", real,
+                                   ROOT / "providers/window/build/zorn-window",
+                                   ROOT / "providers/sound/build/zorn-sound")})
         files = [Path(__file__), CLIENT, HERE / "grade_grid.py", HERE / "grid_baseline.py", HERE / "score.py",
                  HERE / "grid_cases/grader.py", HERE / "tasks/grid_scenes.py", gb.X11, scenes.BASE_GAME]
         components = {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in files}
@@ -551,7 +551,7 @@ class Run:
         discovery = {"none": "complete canonical live source",
                      "cold": "navigation queries pinned to the observed base, empty index store",
                      "warm": "navigation queries pinned to the observed base, index of the exact base published"}
-        self.plan_rows = [dict(id=f"grid-blind-{name}", mode="structured", index=index, implementation="agentlang",
+        self.plan_rows = [dict(id=f"grid-blind-{name}", mode="structured", index=index, implementation="zorn",
                                revision=revision, workload_sha256=workload,
                                settings=dict(settings, client=digest(CLIENT.read_bytes())),
                                permissions=[*common, discovery[index]]) for name, index in self.rows]
@@ -633,7 +633,7 @@ class Run:
                             self.files[seed], variant)
             target = game.address
             if gold.get("prepatch"):
-                patch = folder / "prepatch.al"
+                patch = folder / "prepatch.zorn"
                 patch.write_text(scenes.prepatch(variant, self.gold[seed]["ir_hash"]))
                 applied = json.loads(gb.checked([CLI, "--json", "patch", target, patch, "--probation-ticks", "0"],
                                                 env=game.env))
@@ -780,11 +780,11 @@ def main():
     rows = set(args.rows.split(","))
     if not rows <= {name for name, _ in ROWS}:
         parser.error(f"--rows takes a subset of {[name for name, _ in ROWS]}")
-    output = args.output.resolve() if args.output else Path(tempfile.mkdtemp(prefix="al-blind-grid-"))
+    output = args.output.resolve() if args.output else Path(tempfile.mkdtemp(prefix="zorn-blind-grid-"))
     if args.output:
         output.mkdir(mode=0o700)
     try:
-        with tempfile.TemporaryDirectory(prefix="al-blind-", dir="/tmp") as work:
+        with tempfile.TemporaryDirectory(prefix="zorn-blind-", dir="/tmp") as work:
             ok, summary = Run(Path(work), output, dev + held_out, held_out, rows, SETTINGS).execute()
         print(json.dumps(dict(ok=ok, evidence=str(output), accepted=summary["accepted"],
                               expected=summary["expected"], seeds=summary["seeds"], held_out=held_out,

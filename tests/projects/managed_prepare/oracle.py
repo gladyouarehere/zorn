@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Independent offline oracle for exact-base managed handoff (`agentlang prepare`, DESIGN.md §10.4).
+"""Independent offline oracle for exact-base managed handoff (`zorn prepare`, DESIGN.md §10.4).
 
 The fixture set in cases.json describes one saved managed `source` reply, the author's pristine
 workspace and the edited copy, as textual edits of the frozen v0.4 four-slot FIFO
-(tests/projects/work_queue/extents/four.al and examples/work-queue/with-extents/, both read in
+(tests/projects/work_queue/extents/four.zorn and examples/work-queue/with-extents/, both read in
 place and never modified). Programs, projects and reply files are built in a private scratch
 directory; nothing is written anywhere else.
 
@@ -14,7 +14,7 @@ Modes (see README.md):
               `diff` emits exactly the hand-written golden patches; the stale-workspace hazard; and
               that an emulation of §10.4 built from those commands yields every pinned outcome.
               It never runs `prepare`.
---candidate   Runs `agentlang prepare` on every case, in text mode (twice, byte-identical) and
+--candidate   Runs `zorn prepare` on every case, in text mode (twice, byte-identical) and
               with `--json`, and compares exit code, error code and the exact params object.
 
 Both modes finish with the self-check: mutated outputs (a substituted commit at the same hash, an
@@ -22,7 +22,7 @@ unrelated reverted definition, a nonce or path slipped into verify params, and m
 rejected by the comparator for the pinned reason.
 
 No host, managed connection, socket, C compiler or file write outside scratch space is used.
-Environment: AGENTLANG selects the CLI (default: this checkout's compiler/target/debug/agentlang).
+Environment: ZORN selects the CLI (default: this checkout's compiler/target/debug/zorn).
 """
 
 import argparse
@@ -39,7 +39,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-AGENTLANG = os.path.abspath(os.environ.get("AGENTLANG") or ROOT / "compiler/target/debug/agentlang")
+ZORN = os.path.abspath(os.environ.get("ZORN") or ROOT / "compiler/target/debug/zorn")
 DATA = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
 
 FILE_LIMIT = 16 << 20
@@ -117,14 +117,14 @@ def apply_edit(text, name):
 
 
 def program_text(name):
-    text = read(frozen("@seed.al"))
+    text = read(frozen("@seed.zorn"))
     for edit in DATA["programs"][name]["edits"]:
         text = apply_edit(text, edit)
     return text
 
 
 def member_texts(name):
-    project = frozen("@seed.alproj")
+    project = frozen("@seed.zornproj")
     members = json.loads(read(project))["sources"]
     check(members == DATA["members"], "frozen project members", members)
     texts = {m: read(project.parent / m) for m in members}
@@ -145,7 +145,7 @@ def build_project(tmp, rel, spec):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("\n".join(texts[p] for p in parts), encoding="utf-8")
         sources.append(path)
-    manifest.write_text(json.dumps({"format": "agentlang.project/v1", "sources": sources}), encoding="utf-8")
+    manifest.write_text(json.dumps({"format": "zorn.project/v1", "sources": sources}), encoding="utf-8")
 
 
 def hash_of(name):
@@ -267,17 +267,17 @@ def expected_params(case):
 # ---- CLI ---------------------------------------------------------------------------------------
 
 def run(tmp, args, json_mode=True):
-    full = [AGENTLANG] + (["--json"] if json_mode else []) + [str(a) for a in args]
+    full = [ZORN] + (["--json"] if json_mode else []) + [str(a) for a in args]
     proc = subprocess.run(full, cwd=tmp, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def al(tmp, *args):
+def zorn(tmp, *args):
     rc, out, err = run(tmp, args)
     try:
         env = strict_loads(out)
     except ValueError as e:
-        raise OracleFailure(f"`agentlang {' '.join(map(str, args))}` printed no single JSON object (exit {rc}): {e}; "
+        raise OracleFailure(f"`zorn {' '.join(map(str, args))}` printed no single JSON object (exit {rc}): {e}; "
                             f"stdout={out[:400]!r} stderr={err[:400]!r}")
     check(isinstance(env, dict) and env.get("command"), "JSON envelope", env)
     return rc, env
@@ -297,8 +297,8 @@ def failure(rc, env):
 
 
 def canonical_source(tmp, path):
-    if str(path).endswith(".alproj"):
-        return ok(*al(tmp, "pack", path), f"pack {path}")["text"]
+    if str(path).endswith(".zornproj"):
+        return ok(*zorn(tmp, "pack", path), f"pack {path}")["text"]
     rc, out, _ = run(tmp, ["fmt", path], json_mode=False)
     check(rc == 0, f"fmt {path}")
     return out.decode("utf-8")
@@ -450,7 +450,7 @@ def emulate(tmp, case):
         return fail(2, "E_USAGE")
 
     # 2. The pristine workspace, before the edit is read.
-    rc, ir = al(tmp, "ir", before)
+    rc, ir = zorn(tmp, "ir", before)
     if rc != 0:
         return "failure", failure(rc, ir)
     actual = ir["result"]["ir_hash"]
@@ -460,7 +460,7 @@ def emulate(tmp, case):
         return fail(2, "E_USAGE")
 
     # 3. The ordinary offline derivation.
-    rc, derived = al(tmp, "diff", before, edited, *(["--migrate", opts["--migrate"]] if "--migrate" in opts else []))
+    rc, derived = zorn(tmp, "diff", before, edited, *(["--migrate", opts["--migrate"]] if "--migrate" in opts else []))
     if rc != 0:
         return "failure", failure(rc, derived)
     derived = derived["result"]
@@ -477,15 +477,15 @@ def reference_static(tmp):
     four = json.loads(read(frozen("extents_expectations")))["four"]
     check(hash_of("seed") == four["ir_hash"] and DATA["programs"]["seed"]["state_type_hash"] == four["state_type_hash"],
           "seed pins agree with the frozen v0.4 expectations")
-    check(program_text("seed") == read(frozen("@seed.al")), "seed is four.al unchanged")
+    check(program_text("seed") == read(frozen("@seed.zorn")), "seed is four.zorn unchanged")
     for name, pin in DATA["programs"].items():
-        path = tmp / f"program_{name}.al"
+        path = tmp / f"program_{name}.zorn"
         path.write_text(program_text(name), encoding="utf-8")
         if "invalid" in pin:
-            rc, env = al(tmp, "check", path)
+            rc, env = zorn(tmp, "check", path)
             check(rc == 1 and env["error"]["code"] == pin["invalid"], f"program {name} is invalid", env.get("error"))
             continue
-        ir = ok(*al(tmp, "ir", path), f"ir {name}")
+        ir = ok(*zorn(tmp, "ir", path), f"ir {name}")
         check(ir["cell_name"] == DATA["cell"], f"{name} cell name", ir["cell_name"])
         for key in ("ir_hash", "state_type_hash"):
             check(ir[key] == pin[key], f"pinned {name} {key}", {"actual": ir[key], "pinned": pin[key]})
@@ -498,11 +498,11 @@ def reference_static(tmp):
     for rel, spec in DATA["inputs"].items():
         if "project" not in spec or "invalid" in DATA["programs"][spec["project"]]:
             continue
-        packed = ok(*al(tmp, "pack", rel), f"pack {rel}")
+        packed = ok(*zorn(tmp, "pack", rel), f"pack {rel}")
         check(packed["text"] == program_text(spec["project"]) and packed["ir_hash"] == hash_of(spec["project"]),
               f"{rel} packs to the {spec['project']} program")
-    packed = ok(*al(tmp, "pack", frozen("@seed.alproj")), "pack the frozen project")
-    check(packed["text"] == read(frozen("@seed.al")), "the frozen project packs to four.al")
+    packed = ok(*zorn(tmp, "pack", frozen("@seed.zornproj")), "pack the frozen project")
+    check(packed["text"] == read(frozen("@seed.zorn")), "the frozen project packs to four.zorn")
     print("ok: project forms pack to their single-file programs; member paths stay out of the text")
 
     for name, pin in DATA["patches"].items():
@@ -513,7 +513,7 @@ def reference_static(tmp):
             check(text.startswith(f"patch {DATA['cell']} base #{hash_of(pin['base'])} {{\n"), f"{pin['file']} base line")
             check(definitions(text) == pin["definitions"], f"{pin['file']} definitions", definitions(text))
     hazard = DATA["hazard"]
-    result = ok(*al(tmp, "diff", hazard["base"], hazard["edited"]), "diff from the live text to a stale edit")
+    result = ok(*zorn(tmp, "diff", hazard["base"], hazard["edited"]), "diff from the live text to a stale edit")
     check(result["changed"] == hazard["changed"] and result["base_ir_hash"] == hash_of("live"),
           "the stale diff is a valid patch that also reverts the colleague's step", result["changed"])
     print("ok: hand-written patches are canonical; the stale-workspace diff would revert work_queue.step")
@@ -528,7 +528,7 @@ def reference_diffs(tmp):
         a = argv(case)
         pos = [x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] not in ("--migrate", "--nonce"))]
         migrate = a[a.index("--migrate") + 1:a.index("--migrate") + 2] if "--migrate" in a else []
-        result = ok(*al(tmp, "diff", pos[1], pos[2], *(["--migrate"] + migrate if migrate else [])), f"diff for {case['name']}")
+        result = ok(*zorn(tmp, "diff", pos[1], pos[2], *(["--migrate"] + migrate if migrate else [])), f"diff for {case['name']}")
         pin = DATA["patches"][case["expect"]["params"]["source"]]
         actual = {"base_ir_hash": result["base_ir_hash"], "ir_hash": result["ir_hash"], "changed": result["changed"],
                   "added": result["added"], "removed": result["removed"], "reordered": result["reordered"]}
@@ -568,7 +568,7 @@ def candidate_cases(tmp):
     error = env.get("error", {}) if isinstance(env, dict) else {}
     check(env.get("command") == "prepare" and error.get("code") == "E_USAGE"
           and "unknown command" not in error.get("message", "") and "commands" not in error.get("details", {}),
-          "`agentlang prepare` exists (usage error without operands)", env or out[:200].decode("utf-8", "replace"))
+          "`zorn prepare` exists (usage error without operands)", env or out[:200].decode("utf-8", "replace"))
     for case in DATA["cases"]:
         try:
             args = ["prepare", *argv(case)]
@@ -610,7 +610,7 @@ def mutant(case, name, tmp, hazard_patch):
     if name == "nonce_in_verify":
         return 0, dump({**good, "nonce": DATA["nonce"]})
     if name == "path_key_in_verify":
-        return 0, dump({**good, "path": "relocated_live/workspace.alproj"})
+        return 0, dump({**good, "path": "relocated_live/workspace.zornproj"})
     if name == "path_in_source":
         member = DATA["layouts"]["relocated"]["files"][0][0]
         return 0, dump({**good, "source": good["source"].replace(" {\n", f" {{\n    // {member}\n", 1)})
@@ -654,13 +654,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--reference", action="store_true", help="prove the fixtures with existing commands only")
-    mode.add_argument("--candidate", action="store_true", help="compare `agentlang prepare` with the fixtures")
+    mode.add_argument("--candidate", action="store_true", help="compare `zorn prepare` with the fixtures")
     opts = parser.parse_args()
-    if not Path(AGENTLANG).is_file():
-        print(f"FAIL: {AGENTLANG} is missing; run `cargo build --locked --manifest-path compiler/Cargo.toml "
-              "-p al-cli --bin agentlang` first", file=sys.stderr)
+    if not Path(ZORN).is_file():
+        print(f"FAIL: {ZORN} is missing; run `cargo build --locked --manifest-path compiler/Cargo.toml "
+              "-p zorn-cli --bin zorn` first", file=sys.stderr)
         return 1
-    tmp = Path(tempfile.mkdtemp(prefix="al-prepare.")).resolve()
+    tmp = Path(tempfile.mkdtemp(prefix="zorn-prepare.")).resolve()
     try:
         build(tmp)
         hazard_patch = reference_static(tmp)

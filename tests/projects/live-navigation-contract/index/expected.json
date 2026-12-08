@@ -1,6 +1,6 @@
 {
  "base": {
-  "file": "base.al",
+  "file": "base.zorn",
   "source_sha256": "ffb28d1c1c68dab37dc7cca3f487a722854a39de85de7e7478f633ca86ecdc3e",
   "definitions": [
    {
@@ -757,7 +757,7 @@
   ]
  },
  "edited": {
-  "file": "edited.al",
+  "file": "edited.zorn",
   "source_sha256": "eff030a22ef615276c9d2f023bf5d42f5ab16523370ffec42b6892064cc9fd9c",
   "definitions": [
    {

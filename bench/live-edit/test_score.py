@@ -81,9 +81,9 @@ class ScoreTests(unittest.TestCase):
 
     def test_matched_throughput_has_separate_engine_rows_and_checks_output(self):
         report = score(self.plan, self.trace)
-        agentlang = self.group(report, "game-al", "throughput")["summary"]
+        zorn = self.group(report, "game-zorn", "throughput")["summary"]
         native = self.group(report, "game-c", "throughput")["summary"]
-        self.assertEqual(agentlang["units_per_second"]["p50"], 1000)
+        self.assertEqual(zorn["units_per_second"]["p50"], 1000)
         self.assertEqual(native["units_per_second"]["p50"], 2000)
         self.assertNotIn("score", native)
         self.samples["ticks-c"]["units"] -= 1

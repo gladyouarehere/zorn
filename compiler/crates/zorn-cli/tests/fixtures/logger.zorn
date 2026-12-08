@@ -1,0 +1,19 @@
+extern "C" fn zorn_log_str(in text: str) caps [log] -> void;
+
+struct LogState {
+    n: i64,
+}
+
+cell logger {
+    state: LogState;
+    caps: [log];
+}
+
+fn logger.init() -> LogState {
+    return LogState { n: 0 };
+}
+
+fn logger.step(inout s: LogState, dt: f64) caps [log] -> void {
+    zorn_log_str(in "tick from the logger cell");
+    s.n = s.n + cast<i64>(dt);
+}

@@ -5,9 +5,9 @@ STRICT := -std=c17 -Wall -Wextra -Wpedantic -Werror
 san_flags := -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1
 
 .PHONY: all asan check clean
-all: $(BUILD)/agentlang-window $(BUILD)/frame-peer $(BUILD)/frame-test
+all: $(BUILD)/zorn-window $(BUILD)/frame-peer $(BUILD)/frame-test
 
-$(BUILD)/agentlang-window: window.c frame.h scene.inc Makefile
+$(BUILD)/zorn-window: window.c frame.h scene.inc Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SANITIZE) $(STRICT) \
 		$$(pkg-config --cflags sdl2) $< -o $@ $(LDFLAGS) $$(pkg-config --libs sdl2)

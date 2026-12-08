@@ -31,7 +31,7 @@ def arguments():
     p.add_argument("--cache")
     p.add_argument("--repo", default=str(ROOT))
     p.add_argument("--host-bin", default=str(ROOT / "compiler" / "target" / "debug"))
-    p.add_argument("--host", default=str(ROOT / "runtime" / "build" / "agentlang-host"))
+    p.add_argument("--host", default=str(ROOT / "runtime" / "build" / "zorn-host"))
     p.add_argument("--keep", action="store_true")
     return p.parse_args()
 
@@ -49,7 +49,7 @@ def boot_record(role, evidence, session):
     return {"role": role, "id": evidence["boot_id"],
             "store_uuid": evidence["store"]["uuid"],
             "disk": f"ext4:{session.store_uuid}:{vm.STORE_LABEL}",
-            "host": f"agentlang-host:{evidence['host_sha256']}:{evidence['profile_sha256']}",
+            "host": f"zorn-host:{evidence['host_sha256']}:{evidence['profile_sha256']}",
             "uids": {"operator": evidence["uid"]["operator"], "agent": evidence["uid"]["agent"]},
             "shutdown": "orderly"}
 
@@ -160,7 +160,7 @@ def run(args, prepared):
               len(set(boot_ids)) == 3
               and {b["store_uuid"] for b in transcript["boots"]} == {session.store_uuid}
               and {b["host"] for b in transcript["boots"]}
-              == {f"agentlang-host:{host_sha}:{profile_sha}"}, boots=transcript["boots"])
+              == {f"zorn-host:{host_sha}:{profile_sha}"}, boots=transcript["boots"])
         check("both principals were distinct non-root UIDs on every boot",
               all(b["uids"]["operator"] != 0 and b["uids"]["agent"] != 0
                   and b["uids"]["operator"] != b["uids"]["agent"]

@@ -7,7 +7,7 @@
 #include <limits.h>
 
 static size_t growths;
-static void count_bytes_grow(al_ctx_t *ctx, al_bytes_t *bytes, uint32_t site)
+static void count_bytes_grow(zorn_ctx_t *ctx, zorn_bytes_t *bytes, uint32_t site)
 {
     ++growths;
     api_bytes_grow(ctx, bytes, site);
@@ -27,10 +27,10 @@ typedef struct {
 
 static void *field(bench_t *b, const char *name, uint32_t kind)
 {
-    const al_type_desc_t *st = &b->d->types[b->d->state_type];
-    if (st->kind != AL_K_STRUCT) return NULL;
+    const zorn_type_desc_t *st = &b->d->types[b->d->state_type];
+    if (st->kind != ZORN_K_STRUCT) return NULL;
     for (uint32_t i = 0; i < st->count; ++i) {
-        const al_field_desc_t *f = &st->fields[i];
+        const zorn_field_desc_t *f = &st->fields[i];
         if (!strcmp(f->name, name) && b->d->types[f->type].kind == kind)
             return (unsigned char *)b->state + f->offset;
     }
@@ -41,15 +41,15 @@ static void *text_thread(void *arg)
 {
     text_bench_t *m = arg;
     bench_t *b = &m->b;
-    al_guard_t *guard = al_guard_create(&b->ctx, 0);
+    zorn_guard_t *guard = zorn_guard_create(&b->ctx, 0);
     if (!guard) return NULL;
     if (!cell_start(b, guard)) goto done;
-    al_bytes_t *input = field(b, "input", AL_K_BYTES);
-    uint32_t *op = field(b, "operation", AL_K_U32);
-    uint64_t *checksum = field(b, "checksum", AL_K_U64);
-    bool *accepted = field(b, "accepted", AL_K_BOOL);
+    zorn_bytes_t *input = field(b, "input", ZORN_K_BYTES);
+    uint32_t *op = field(b, "operation", ZORN_K_U32);
+    uint64_t *checksum = field(b, "checksum", ZORN_K_U64);
+    bool *accepted = field(b, "accepted", ZORN_K_BOOL);
     if (!input || !op || !checksum || !accepted) goto done;
-    if (m->input_len && !al_bytes_reserve_exact_in(b->domain, input, (uint32_t)m->input_len)) goto done;
+    if (m->input_len && !zorn_bytes_reserve_exact_in(b->domain, input, (uint32_t)m->input_len)) goto done;
     if (m->input_len) memcpy(input->data, m->input, m->input_len);
     input->len = (uint32_t)m->input_len;
     *op = m->operation;
@@ -69,7 +69,7 @@ static void *text_thread(void *arg)
     }
     m->ok = true;
 done:
-    al_guard_destroy(guard);
+    zorn_guard_destroy(guard);
     return NULL;
 }
 
@@ -102,7 +102,7 @@ int main(int argc, char **argv)
     const char *why = NULL;
     if (!load_cell(&m.b, dl, &why)) { fprintf(stderr, "load: %s\n", why); return 2; }
     m.b.api.bytes_grow = count_bytes_grow;
-    int rc = al_host_run_cell_thread(0, text_thread, &m, NULL);
+    int rc = zorn_host_run_cell_thread(0, text_thread, &m, NULL);
     if (rc || !m.ok) {
         fprintf(stderr, "text cell failed: %s %s\n", m.b.error ? m.b.error : "", m.b.detail);
         return 2;
@@ -112,8 +112,8 @@ int main(int argc, char **argv)
     printf("],\"domain_growths\":[");
     for (unsigned long i = 0; i < samples; ++i) printf("%s%zu", i ? "," : "", m.allocations[i]);
     puts("]}");
-    al_resources_destroy(&m.b.resources);
-    al_domain_destroy(m.b.domain);
+    zorn_resources_destroy(&m.b.resources);
+    zorn_domain_destroy(m.b.domain);
     free(m.b.imports);
     free(m.input);
     free(m.ns);

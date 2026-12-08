@@ -939,8 +939,8 @@
     "project_revision": "b4f84ae68d2375bfe07c24268d512abfee7629e8",
     "rounds": 27,
     "languages": [
-      "agentlang (gcc)",
-      "agentlang (clang)",
+      "zorn (gcc)",
+      "zorn (clang)",
       "C (gcc -O2)",
       "C (gcc -O3)",
       "C (clang -O2)",
@@ -1061,11 +1061,11 @@
           "Rust": 9891.571777,
           "Zig (ReleaseFast)": 6935.65625,
           "Zig (ReleaseSafe)": 12989.391113,
-          "agentlang (clang)": 13184.152344,
-          "agentlang (gcc)": 15541.30127
+          "zorn (clang)": 13184.152344,
+          "zorn (gcc)": 15541.30127
         },
         "samples_ns": {
-          "agentlang (gcc)": [
+          "zorn (gcc)": [
             16547.584961,
             15328.589355,
             15493.15332,
@@ -1094,7 +1094,7 @@
             13338.878418,
             13472.394043
           ],
-          "agentlang (clang)": [
+          "zorn (clang)": [
             14181.39502,
             11478.306641,
             13184.152344,
@@ -1183,11 +1183,11 @@
           "Rust": 2485305.25,
           "Zig (ReleaseFast)": 2501996.625,
           "Zig (ReleaseSafe)": 2511756.0,
-          "agentlang (clang)": 2584834.375,
-          "agentlang (gcc)": 2489419.625
+          "zorn (clang)": 2584834.375,
+          "zorn (gcc)": 2489419.625
         },
         "samples_ns": {
-          "agentlang (gcc)": [
+          "zorn (gcc)": [
             2877046.0,
             2403204.75,
             2393044.25,
@@ -1216,7 +1216,7 @@
             2568597.875,
             2989713.75
           ],
-          "agentlang (clang)": [
+          "zorn (clang)": [
             2922655.0,
             2696394.5,
             2421077.75,

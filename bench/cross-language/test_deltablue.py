@@ -18,7 +18,7 @@ class DeltaBlueTests(unittest.TestCase):
         self.assertEqual((db.chain_oracle(1000), db.projection_oracle(1000)), (5951, 7993175))
         self.assertEqual(db.packed_oracle(100), (5051 << 32) | 347675)
 
-    @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("AGENTLANG"),
+    @unittest.skipUnless(os.environ.get("AWFY_CHECKOUT") and os.environ.get("ZORN"),
                          "requires the shared benchmark container")
     def test_all_implementations_at_all_problem_sizes(self):
         command = [
@@ -33,7 +33,7 @@ class DeltaBlueTests(unittest.TestCase):
         report = json.loads(subprocess.check_output(command, text=True))
         self.assertEqual(report["sizes"], [100, 500, 1000])
         expected_langs = {
-            "agentlang (arena)",
+            "zorn (arena)",
             "C++ (upstream)",
             "Rust",
             "Go",

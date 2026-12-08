@@ -233,15 +233,14 @@ class Transfers:
 def proposal_id(file, *, cell, base, nonce):
     """Stream the frozen canonical JSON preimage, with no source-sized string."""
     commit, ir_hash = base
-    header = encode({"agentlang": "proposal/v1", "base_commit": commit,
-                     "base_ir_hash": ir_hash, "cell": cell, "nonce": nonce})
+    header = encode({"base_commit": commit, "base_ir_hash": ir_hash, "cell": cell, "nonce": nonce})
     digest = hashlib.sha256(header[:-1] + b',"source":"')
     decoder = codecs.getincrementaldecoder("utf-8")()
     file.seek(0)
     while data := file.read(CHUNK):
         digest.update(encode(decoder.decode(data))[1:-1])
     decoder.decode(b"", final=True)
-    digest.update(b'"}')
+    digest.update(b'","zorn":"proposal/v1"}')  # the domain tag sorts after "source"
     return digest.hexdigest()
 
 
@@ -543,7 +542,7 @@ def offline_vectors(root):
     raw = (vector["prefix"] * vector["repeat"] + vector["suffix"]).encode()
     patch = VECTORS["proposal"]
     base = patch["base_commit"], patch["base_ir_hash"]
-    result = {"format": "agentlang.managed-source/v3", "commit_id": base[0], "ir_hash": base[1],
+    result = {"format": "zorn.managed-source/v3", "commit_id": base[0], "ir_hash": base[1],
               "artifact": vector["artifact"]}
     saved = encode({"ok": True, "command": "managed", "result": result, "diagnostics": []})
 
@@ -554,13 +553,13 @@ def offline_vectors(root):
         if pristine != snapshot["ir_hash"]:
             raise Refusal("E_PATCH_STALE_BASE", expected=snapshot["ir_hash"], actual=pristine)
         # In this protocol fixture the compiler supplies the already-checked patch bytes.
-        return {"format": "agentlang.managed-patch/v3", "base_commit": snapshot["commit_id"],
+        return {"format": "zorn.managed-patch/v3", "base_commit": snapshot["commit_id"],
                 "base_ir_hash": snapshot["ir_hash"], "patch": descriptor(read_edit())}
 
     def unavailable_edit():
         raise AssertionError("prepare read the edit before validating the base")
 
-    companion = root / "saved.al"
+    companion = root / "saved.zorn"
     companion.write_bytes(raw[:-1])
     refuses("E_TRANSFER_INVALID", prepare, saved, companion, base[1], unavailable_edit,
             reason="length")
@@ -571,7 +570,7 @@ def offline_vectors(root):
     refuses("E_PATCH_STALE_BASE", prepare, saved, companion, "b" * 64, unavailable_edit,
             expected=base[1], actual="b" * 64)
     assert prepare(saved, companion, base[1], lambda: patch["source"].encode()) == {
-        "format": "agentlang.managed-patch/v3",
+        "format": "zorn.managed-patch/v3",
         "base_commit": 9007199254740993,
         "base_ir_hash": base[1],
         "patch": patch["patch"],

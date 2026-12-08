@@ -51,7 +51,7 @@ its artifacts.
 |---|---|
 | `structured` | No model. A deterministic editor receives a typed blind request and uses the ordinary discovery and verified-edit paths. The [blind controller driver](tasks/README.md) runs this row on held-out Grid Runner scene variants, pairing indexed and baseline discovery. |
 | `agent` | Low-effort agent. The editor receives a blind natural-language request in a fresh context. Model wait, inference and tool calls occur inside the interval. Use paired scene and replay seeds when comparing against the structured row. |
-| `throughput` | Fixed native game workload. Run the same replay and output checks in agentlang and native reference engines on the same recorded CPU. Report verified work per second by implementation. |
+| `throughput` | Fixed native game workload. Run the same replay and output checks in Zorn and native reference engines on the same recorded CPU. Report verified work per second by implementation. |
 
 Each edit row also pins one index condition. `none` disables the index, `cold` starts
 without a built index, `warm` uses a prebuilt index of the exact published base, and
@@ -65,7 +65,7 @@ or checked project sizes.
 
 ## Plan and trace format
 
-Both files use UTF-8 JSON with `schema: "agentlang.live-edit/v1"`. Use exact
+Both files use UTF-8 JSON with `schema: "zorn.live-edit/v1"`. Use exact
 nonnegative integer nanoseconds and one Linux monotonic clock source and domain for
 all timestamps. A domain identifies the shared clock epoch, for example a boot and
 time namespace. A trace uses the same `clock: {source, domain}` as its plan. Use
@@ -82,7 +82,7 @@ hex. The [synthetic paired fixtures](fixtures/) show complete files.
 | `rows[]` | Unique `id`, `mode`, `index`, `implementation`, full Git `revision` or artifact digest, `workload_sha256`, `settings` object and `permissions` array. The workload digest pins the fixture and replay. Capture granted tools/capabilities and target scopes in permissions. Agent settings require `model`, `harness`, `effort: "low"`, `context`, `tool_budget`, `token_budget` and `model_seed` (null when the backend cannot supply it). |
 | `trials[]` common fields | Unique `id`, `row` ID, `seed` and `timeout_ns`. Edit deadlines allow at least 1,000 ms from arrival. |
 | Edit trial | `class` is `state` (state-only transaction), `code` (verified code change) or `schema` (verified layout change and migration). `expect` is `effect`, `ambiguous` or `refused`. Provide `request_sha256`, canonical `scope`, `channel` (`pixel`, `audio` or `gameplay`), `before_sha256`, `after_sha256`, `protected_sha256` and `scheduled_ns`. |
-| Throughput trial | A `pair` ID shared by agentlang and each native implementation with the same workload digest, seed, permissions, deadline, expected `units` of work and expected `output_sha256`. Use the same unit and timed boundaries in both engines, such as a fixed sequence of game ticks. |
+| Throughput trial | A `pair` ID shared by Zorn and each native implementation with the same workload digest, seed, permissions, deadline, expected `units` of work and expected `output_sha256`. Use the same unit and timed boundaries in both engines, such as a fixed sequence of game ticks. |
 
 The scope string denotes the entire authorized mutation, such as one typed instance
 place or one canonical function. Where selection and base guards apply, the
@@ -189,8 +189,8 @@ model-free `structured` row.
 
 The harness freezes the exact requests, order, replay and predicates from
 `grid_cases/oracle.json` before the trials. It loads the original Grid Runner
-source from Git revision `db3556c`, before the semantic scene example changed
-the workload. The plan pins the source bytes and the toolchain built from the
+source from `grid_cases/base-game.zorn`, the example as of revision `db3556c`,
+before the semantic scene example changed the workload. The plan pins the source bytes and the toolchain built from the
 current checkout. It records an unedited run of each replay first. Every
 measured run uses a fresh Grid Runner at the example's
 normal 100 ms tick period, a private Xvfb server, the native window provider and
@@ -252,8 +252,12 @@ the source reply to the next editor tool request was 1.5–7.2 ms. The full
 request-to-observation times include compiler and native build work, publication
 and the replay's next relevant event.
 
+The archive predates the language's rename (DESIGN.md §11, A95) and keeps its
+recorded bytes, so score it with the scorer of its toolchain revision:
+
 ```sh
 evidence=$(mktemp -d)
 tar -xzf bench/live-edit/grid_cases/native-baseline.tar.gz -C "$evidence"
-python3 bench/live-edit/score.py "$evidence/plan.json" "$evidence/trace.json"
+git show d735ac0:bench/live-edit/score.py >"$evidence/score.py"
+python3 "$evidence/score.py" "$evidence/plan.json" "$evidence/trace.json"
 ```

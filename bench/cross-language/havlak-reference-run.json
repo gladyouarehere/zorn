@@ -6,7 +6,7 @@
     "Node.js (upstream)": "Delta of V8's total_allocated_bytes heap statistic; external backing stores are outside it",
     "Python (upstream)": "Runs of the cyclic garbage collector (gc.get_stats); allocator calls come from the profile",
     "Rust": "Calls to the global allocator (alloc and alloc_zeroed, realloc, dealloc) and the bytes requested",
-    "agentlang": "Allocation-domain calls the runtime made for the cell during the step (link-time wrappers), the bytes they requested, the mmap/munmap calls behind them, and the peaks of live domain bytes and mapped bytes above the step's start"
+    "zorn": "Allocation-domain calls the runtime made for the cell during the step (link-time wrappers), the bytes they requested, the mmap/munmap calls behind them, and the peaks of live domain bytes and mapped bytes above the step's start"
   },
   "benchmark": "Havlak",
   "build_flags": {
@@ -24,14 +24,14 @@
       "-C",
       "opt-level=2"
     ],
-    "agentlang host": [
+    "zorn host": [
       "-std=c17",
       "-O2",
       "-Wall",
       "-Wextra",
       "-Wpedantic",
       "-Werror",
-      "-Wl,--wrap=al_domain_alloc,--wrap=al_domain_realloc,--wrap=al_domain_free,--wrap=mmap,--wrap=munmap"
+      "-Wl,--wrap=zorn_domain_alloc,--wrap=zorn_domain_realloc,--wrap=zorn_domain_free,--wrap=mmap,--wrap=munmap"
     ]
   },
   "bundle": {
@@ -4518,7 +4518,7 @@
         }
       ]
     },
-    "agentlang": {
+    "zorn": {
       "allocations": {
         "alloc_calls": {
           "max": 14244,
@@ -5673,7 +5673,7 @@
   ],
   "order": [
     [
-      "agentlang",
+      "zorn",
       "C++ (upstream)",
       "Rust",
       "Go",
@@ -5688,7 +5688,7 @@
       "Java (upstream)",
       "Node.js (upstream)",
       "Python (upstream)",
-      "agentlang"
+      "zorn"
     ],
     [
       "Rust",
@@ -5696,7 +5696,7 @@
       "Java (upstream)",
       "Node.js (upstream)",
       "Python (upstream)",
-      "agentlang",
+      "zorn",
       "C++ (upstream)"
     ],
     [
@@ -5704,7 +5704,7 @@
       "Java (upstream)",
       "Node.js (upstream)",
       "Python (upstream)",
-      "agentlang",
+      "zorn",
       "C++ (upstream)",
       "Rust"
     ],
@@ -5712,7 +5712,7 @@
       "Java (upstream)",
       "Node.js (upstream)",
       "Python (upstream)",
-      "agentlang",
+      "zorn",
       "C++ (upstream)",
       "Rust",
       "Go"
@@ -5720,7 +5720,7 @@
     [
       "Node.js (upstream)",
       "Python (upstream)",
-      "agentlang",
+      "zorn",
       "C++ (upstream)",
       "Rust",
       "Go",
@@ -5728,7 +5728,7 @@
     ],
     [
       "Python (upstream)",
-      "agentlang",
+      "zorn",
       "C++ (upstream)",
       "Rust",
       "Go",
@@ -5742,7 +5742,7 @@
       "Go",
       "Rust",
       "C++ (upstream)",
-      "agentlang"
+      "zorn"
     ],
     [
       "Node.js (upstream)",
@@ -5750,7 +5750,7 @@
       "Go",
       "Rust",
       "C++ (upstream)",
-      "agentlang",
+      "zorn",
       "Python (upstream)"
     ],
     [
@@ -5758,7 +5758,7 @@
       "Go",
       "Rust",
       "C++ (upstream)",
-      "agentlang",
+      "zorn",
       "Python (upstream)",
       "Node.js (upstream)"
     ],
@@ -5766,7 +5766,7 @@
       "Go",
       "Rust",
       "C++ (upstream)",
-      "agentlang",
+      "zorn",
       "Python (upstream)",
       "Node.js (upstream)",
       "Java (upstream)"
@@ -5774,7 +5774,7 @@
     [
       "Rust",
       "C++ (upstream)",
-      "agentlang",
+      "zorn",
       "Python (upstream)",
       "Node.js (upstream)",
       "Java (upstream)",
@@ -5782,7 +5782,7 @@
     ],
     [
       "C++ (upstream)",
-      "agentlang",
+      "zorn",
       "Python (upstream)",
       "Node.js (upstream)",
       "Java (upstream)",
@@ -5790,7 +5790,7 @@
       "Rust"
     ],
     [
-      "agentlang",
+      "zorn",
       "Python (upstream)",
       "Node.js (upstream)",
       "Java (upstream)",
@@ -5914,7 +5914,7 @@
   "samples_per_round": 5,
   "sha256": {
     "bench/cross-language/HavlakJava.java": "4a52084b9f53f223c7bcee3062f2d073205bc4fa448a6f07a1c04b67cfc23422",
-    "bench/cross-language/havlak.al": "c83a7012597df190fa8eb759a641283f5a5b786d1e1348f80118733afdba6343",
+    "bench/cross-language/havlak.zorn": "c83a7012597df190fa8eb759a641283f5a5b786d1e1348f80118733afdba6343",
     "bench/cross-language/havlak.go": "5697a9a7a4d98b192fb8e3830534cdc601a3afaaefe6f10a3dfeab052626da7f",
     "bench/cross-language/havlak.js": "ea00723c95b03a1b44e0b5dda3ce72965f07044b38f2271197632d2f40583460",
     "bench/cross-language/havlak.rs": "8b883ea0941b11eafbc93468d89dc6347fb589f13aa5370adf9cbb089f55df54",

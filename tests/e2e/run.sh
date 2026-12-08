@@ -3,21 +3,21 @@
 # A sub-suite that exits 77 is reported as skipped, including any named sub-script skips.
 #
 #   E2E_SUITES_DIR  directory holding the sub-suites (default: this directory)
-#   AGENTLANG       the agentlang binary (default: compiler/target/debug/agentlang)
-#   AGENTLANG_HOST  the host binary the CLI starts (make asan points it at the sanitizer build)
+#   ZORN       the zorn binary (default: compiler/target/debug/zorn)
+#   ZORN_HOST  the host binary the CLI starts (make asan points it at the sanitizer build)
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 suites=${E2E_SUITES_DIR:-$here}
-: "${AGENTLANG:=$root/compiler/target/debug/agentlang}"
-case $AGENTLANG in /*) ;; *) AGENTLANG=$(pwd)/$AGENTLANG ;; esac
-if [ -n "${AGENTLANG_HOST:-}" ]; then
-    case $AGENTLANG_HOST in /*) ;; *) AGENTLANG_HOST=$(pwd)/$AGENTLANG_HOST ;; esac
-    export AGENTLANG_HOST
+: "${ZORN:=$root/compiler/target/debug/zorn}"
+case $ZORN in /*) ;; *) ZORN=$(pwd)/$ZORN ;; esac
+if [ -n "${ZORN_HOST:-}" ]; then
+    case $ZORN_HOST in /*) ;; *) ZORN_HOST=$(pwd)/$ZORN_HOST ;; esac
+    export ZORN_HOST
 fi
-export AGENTLANG E2E_LIB="$here/lib"
-if [ ! -x "$AGENTLANG" ]; then
-    echo "e2e: $AGENTLANG is not built (run make build-compiler)" >&2
+export ZORN E2E_LIB="$here/lib"
+if [ ! -x "$ZORN" ]; then
+    echo "e2e: $ZORN is not built (run make build-compiler)" >&2
     exit 1
 fi
 

@@ -1,0 +1,9 @@
+let counter = zorn_event_open();
+let alias = counter;
+assert zorn_event_add(alias, 2) == 0;
+assert zorn_event_add(counter, 3) == 0;
+assert zorn_event_take(alias) == 5;
+assert zorn_event_close(counter);
+assert !zorn_event_close(alias);
+assert zorn_event_take(alias) == -9;
+println("closed aliases rejected");

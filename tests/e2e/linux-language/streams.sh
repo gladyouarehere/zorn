@@ -4,7 +4,7 @@
 . "$E2E_LIB/common.sh"
 e2e_init
 
-python3 - "$AGENTLANG" "$E2E_LIB/../../conformance/check/pass/streams-filter.al" "$E2E_TMP" <<'PY' || exit 1
+python3 - "$ZORN" "$E2E_LIB/../../conformance/check/pass/streams-filter.zorn" "$E2E_TMP" <<'PY' || exit 1
 import errno
 import fcntl
 import json
@@ -16,7 +16,7 @@ import sys
 cli, filter_path, tmp = sys.argv[1:]
 
 def program(name, text):
-    path = Path(tmp, name + '.al')
+    path = Path(tmp, name + '.zorn')
     path.write_text(text)
     return path
 
@@ -31,19 +31,19 @@ p = run(filter_path)
 assert (p.returncode, p.stdout, p.stderr) == (0, b'', b''), p
 print('{"case":"binary_filter_and_eof"}')
 
-read = 'extern "C" fn al_stdin_read(inout b: Bytes, at: usize, count: usize) caps [stdin] -> i64;\n'
-out = 'extern "C" fn al_stdout_write(in b: Bytes, at: usize, count: usize) caps [stdout] -> i64;\n'
-err = 'extern "C" fn al_stderr_write(in b: Bytes, at: usize, count: usize) caps [stderr] -> i64;\n'
+read = 'extern "C" fn zorn_stdin_read(inout b: Bytes, at: usize, count: usize) caps [stdin] -> i64;\n'
+out = 'extern "C" fn zorn_stdout_write(in b: Bytes, at: usize, count: usize) caps [stdout] -> i64;\n'
+err = 'extern "C" fn zorn_stderr_write(in b: Bytes, at: usize, count: usize) caps [stderr] -> i64;\n'
 short_read = program('short-read', read + out + err + f'''
 let mut b = bytes_new();
 for _i in 0..8usize {{ bytes_push(inout b, 0x7f); }}
-assert al_stdin_read(inout b, 1, 18446744073709551615usize) == -{errno.EINVAL};
-assert al_stdout_write(in b, 9, 0) == -{errno.EINVAL};
-assert al_stdin_read(inout b, 8, 0) == 0;
-assert al_stdin_read(inout b, 1, 6) == 3;
-assert al_stdin_read(inout b, 1, 6) == 0;
-assert al_stdout_write(in b, 0, 5) == 5;
-assert al_stderr_write(in b, 1, 3) == 3;
+assert zorn_stdin_read(inout b, 1, 18446744073709551615usize) == -{errno.EINVAL};
+assert zorn_stdout_write(in b, 9, 0) == -{errno.EINVAL};
+assert zorn_stdin_read(inout b, 8, 0) == 0;
+assert zorn_stdin_read(inout b, 1, 6) == 3;
+assert zorn_stdin_read(inout b, 1, 6) == 0;
+assert zorn_stdout_write(in b, 0, 5) == 5;
+assert zorn_stderr_write(in b, 1, 3) == 3;
 ''')
 p = run(short_read, data=b'\x80\x00\xff')
 assert (p.returncode, p.stdout, p.stderr) == (0, b'\x7f\x80\x00\xff\x7f', b'\x80\x00\xff'), p
@@ -55,7 +55,7 @@ assert p.stdout.count(b'\n') == 1 and json.loads(p.stdout)['result']['run_once']
 trap = program('binary-stderr-before-trap', err + '''
 let mut b = bytes_new();
 bytes_push(inout b, 0xff);
-assert al_stderr_write(in b, 0, 1) == 1;
+assert zorn_stderr_write(in b, 0, 1) == 1;
 assert false;
 ''')
 p = run(trap, as_json=True)
@@ -66,8 +66,8 @@ print('{"case":"binary_stderr_and_json_envelope"}')
 short_write = program('short-write', out + f'''
 let mut b = bytes_new();
 for i in 0..8192usize {{ bytes_push(inout b, cast<u8>(i % 251usize)); }}
-assert al_stdout_write(in b, 0, 8192) == 4096;
-assert al_stdout_write(in b, 4096, 4096) == -{errno.EAGAIN};
+assert zorn_stdout_write(in b, 0, 8192) == 4096;
+assert zorn_stdout_write(in b, 4096, 4096) == -{errno.EAGAIN};
 ''')
 r, w = os.pipe2(os.O_NONBLOCK)
 try:
@@ -83,7 +83,7 @@ print('{"case":"short_write_and_would_block"}')
 closed = program('closed-pipe', out + f'''
 let mut b = bytes_new();
 bytes_push(inout b, 0xff);
-assert al_stdout_write(in b, 0, 1) == -{errno.EPIPE};
+assert zorn_stdout_write(in b, 0, 1) == -{errno.EPIPE};
 ''')
 r, w = os.pipe()
 os.close(r)

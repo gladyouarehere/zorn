@@ -92,8 +92,8 @@ def build(out, upstream, cli, warmup, samples):
                   "-pthread", "-ldl", "-lm")
     common.output("gcc", *steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", out / "storage_rss")
 
-    bundle = out / "storage.albundle"
-    common.output(cli, "--json", "build", HERE / "storage.al", "-o", bundle,
+    bundle = out / "storage.zornbundle"
+    common.output(cli, "--json", "build", HERE / "storage.zorn", "-o", bundle,
                   env={**os.environ, "CC": "gcc"})
     manifest = json.loads((bundle / "manifest.json").read_text())
     rust = out / "libstorage.a"
@@ -116,7 +116,7 @@ def build(out, upstream, cli, warmup, samples):
                   java_source / "som/Random.java", HERE / "CrossLanguageJava.java")
 
     native_args = ["--steps", "1", "--samples", str(samples), "--warmup", str(warmup), "--validate", "1"]
-    commands = {"agentlang (fresh domain)": [host, "domain", bundle / manifest["binary"], *native_args]}
+    commands = {"zorn (fresh domain)": [host, "domain", bundle / manifest["binary"], *native_args]}
     commands.update({label: [host, "ref", target, *native_args] for label, target in references.items()})
     commands["Go"] = [go, "storage", "7", str(EXPECTED), str(warmup), "1", str(samples)]
     commands["Java (upstream)"] = ["java", *common.JAVA_FLAGS, "-cp", classes, "CrossLanguageJava",
@@ -131,7 +131,7 @@ def build(out, upstream, cli, warmup, samples):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path, help="pinned Are We Fast Yet? checkout")
-    parser.add_argument("--agentlang", type=Path, default=Path(os.environ.get("AGENTLANG", ROOT / "compiler/target/release/agentlang")))
+    parser.add_argument("--zorn", type=Path, default=Path(os.environ.get("ZORN", ROOT / "compiler/target/release/zorn")))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--rounds", type=int, default=14)
     parser.add_argument("--samples", type=int, default=100)
@@ -155,16 +155,16 @@ def main():
     versions.update({name: common.output(name, "-version", stderr=subprocess.STDOUT).splitlines()[0]
                      for name in ("java", "javac")})
     versions["python"] = platform.python_implementation() + " " + platform.python_version()
-    files = [HERE / name for name in ("storage.al", "storage.rs", "storage.js", *go_bench.SOURCES, "go_bench.py",
+    files = [HERE / name for name in ("storage.zorn", "storage.rs", "storage.js", *go_bench.SOURCES, "go_bench.py",
                                       "storage_bench.py", "storage_rss.c", "reference.cpp", "CrossLanguageJava.java")]
     files.append(ROOT / "bench/harness/bench_host.c")
     report = {"upstream": common.UPSTREAM, "project_revision": common.output("git", "-C", ROOT, "rev-parse", "HEAD"),
               "cpu": args.cpu, "rounds": args.rounds, "samples_per_round": args.samples, "warmup": args.warmup,
               "expected": EXPECTED, "tools": versions, "sha256": {str(f.relative_to(ROOT)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
-    with tempfile.TemporaryDirectory(prefix="al-storage-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="zorn-storage-") as temporary:
         os.sched_setaffinity(0, {args.cpu})
         out = Path(temporary)
-        commands, report["bundle"], report["go"] = build(out, upstream, args.agentlang.resolve(), args.warmup, args.samples)
+        commands, report["bundle"], report["go"] = build(out, upstream, args.zorn.resolve(), args.warmup, args.samples)
         versions["go"] = report["go"]["version"]
         report["conditions_before"] = common.conditions(args.cpu)
         languages = list(commands)

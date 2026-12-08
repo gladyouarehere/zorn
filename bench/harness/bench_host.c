@@ -6,14 +6,14 @@
  *   bench_host guard CELL.so --calls N --samples K [--freq-file PATH]
  *   bench_host clone CELL.so --runs R
  *
- * Adapted from compiler/crates/al-codegen-c/tests/harness/mini_host.c. Everything runs on a
- * cell thread with a fixed stack mapping (al_host_run_cell_thread), as in the host.
+ * Adapted from compiler/crates/zorn-codegen-c/tests/harness/mini_host.c. Everything runs on a
+ * cell thread with a fixed stack mapping (zorn_host_run_cell_thread), as in the host.
  *
- * step:  loads a cell, implements al_host_api_t with the runtime's guard and allocation
- *        domain, runs init and the invariants under al_guard_run, then exactly V steps
+ * step:  loads a cell, implements zorn_host_api_t with the runtime's guard and allocation
+ *        domain, runs init and the invariants under zorn_guard_run, then exactly V steps
  *        (default 3) and reads the state field "checksum" (u64 or f64): that is the validated
  *        "result". Then W warm-up steps and K samples of N steps, each step called through
- *        al_guard_run with no deadline, exactly as the host's hot path (DESIGN.md §7.2).
+ *        zorn_guard_run with no deadline, exactly as the host's hot path (DESIGN.md §7.2).
  *        P further untimed steps can inspect the resulting state after measurement.
  * domain: like step, but create and initialize a fresh domain for each invocation and
  *         destroy it inside the timer. The checksum is read before destroying the domain.
@@ -23,20 +23,20 @@
  *        excludes descheduling; wall time includes it. Optional telemetry: user-core cycle
  *        counts over each batch, and --freq-file sampled at the endpoint (not an average).
  * clone: runs init, then R times: a fresh allocation domain, the root state allocated in it,
- *        and al_reflect_clone of the live state timed alone; reports the clone domain's bytes
- *        (al_domain_bytes) and checks that the clone has the same content as the source.
+ *        and zorn_reflect_clone of the live state timed alone; reports the clone domain's bytes
+ *        (zorn_domain_bytes) and checks that the clone has the same content as the source.
  *
  * Prints one JSON result on stdout, {"error": ...} with exit status 2 on failure.
  * With step --report-first, it also emits a flushed line after the first validated step. */
 #define _GNU_SOURCE
 #define _XOPEN_SOURCE 700
-#include "agentlang_guard.h"
-#include "agentlang_host.h"
-#include "agentlang_host_base.h"
-#include "agentlang_resource.h"
-#include "agentlang_mem.h"
-#include "agentlang_platform.h"
-#include "agentlang_reflect.h"
+#include "zorn_guard.h"
+#include "zorn_host.h"
+#include "zorn_host_base.h"
+#include "zorn_resource.h"
+#include "zorn_mem.h"
+#include "zorn_platform.h"
+#include "zorn_reflect.h"
 
 #include "bench_ref.h"
 
@@ -242,15 +242,15 @@ typedef struct {
     bool report_first;
     double expected, tolerance;
 
-    const al_cell_descriptor_t *d;
+    const zorn_cell_descriptor_t *d;
     const bench_ref_t *ref;
     int (*ref_set_size)(void *, uint32_t);
-    al_ctx_t ctx;
-    al_ctx_host_t hctx;
-    al_resources_t resources;
-    al_host_api_t api;
-    al_domain_t *domain;
-    al_fnptr_t *imports;
+    zorn_ctx_t ctx;
+    zorn_ctx_host_t hctx;
+    zorn_resources_t resources;
+    zorn_host_api_t api;
+    zorn_domain_t *domain;
+    zorn_fnptr_t *imports;
     void *state;
     int32_t invariant;
 
@@ -289,89 +289,89 @@ static unsigned long read_khz(const char *path)
     return khz;
 }
 
-#ifdef AL_BENCH_DOMAIN_PEAK
-extern size_t al_bench_peak_domain_bytes(void);
+#ifdef ZORN_BENCH_DOMAIN_PEAK
+extern size_t zorn_bench_peak_domain_bytes(void);
 #endif
 
-static al_domain_t *ctx_domain(al_ctx_t *ctx) { return ((al_ctx_host_t *)ctx->host)->domain; }
+static zorn_domain_t *ctx_domain(zorn_ctx_t *ctx) { return ((zorn_ctx_host_t *)ctx->host)->domain; }
 
-static void api_arena_init(al_ctx_t *ctx, al_arena_t *a, uint32_t size, uint32_t align)
+static void api_arena_init(zorn_ctx_t *ctx, zorn_arena_t *a, uint32_t size, uint32_t align)
 {
     (void)ctx;
-    al_arena_init_in(a, size, align);
+    zorn_arena_init_in(a, size, align);
 }
 
-static void api_arena_destroy(al_ctx_t *ctx, al_arena_t *a) { al_arena_destroy_in(ctx_domain(ctx), a); }
+static void api_arena_destroy(zorn_ctx_t *ctx, zorn_arena_t *a) { zorn_arena_destroy_in(ctx_domain(ctx), a); }
 
-static al_handle_t api_arena_alloc(al_ctx_t *ctx, al_arena_t *a, const void *elem, uint32_t size, uint32_t site)
+static zorn_handle_t api_arena_alloc(zorn_ctx_t *ctx, zorn_arena_t *a, const void *elem, uint32_t size, uint32_t site)
 {
-    al_handle_t h;
-    if (!al_arena_alloc_in(ctx_domain(ctx), a, elem, size, &h)) al_guard_trap(ctx, AL_TRAP_OOM, site);
+    zorn_handle_t h;
+    if (!zorn_arena_alloc_in(ctx_domain(ctx), a, elem, size, &h)) zorn_guard_trap(ctx, ZORN_TRAP_OOM, site);
     return h;
 }
 
-static bool api_arena_free(al_ctx_t *ctx, al_arena_t *a, al_handle_t h)
+static bool api_arena_free(zorn_ctx_t *ctx, zorn_arena_t *a, zorn_handle_t h)
 {
     (void)ctx;
-    return al_arena_free_in(a, h);
+    return zorn_arena_free_in(a, h);
 }
 
-static void api_arena_clone_shape(al_ctx_t *ctx, const al_arena_t *src, al_arena_t *dst, uint32_t size,
+static void api_arena_clone_shape(zorn_ctx_t *ctx, const zorn_arena_t *src, zorn_arena_t *dst, uint32_t size,
                                   uint32_t align, uint32_t site)
 {
-    if (!al_arena_clone_shape_in(ctx_domain(ctx), src, dst, size, align)) al_guard_trap(ctx, AL_TRAP_OOM, site);
+    if (!zorn_arena_clone_shape_in(ctx_domain(ctx), src, dst, size, align)) zorn_guard_trap(ctx, ZORN_TRAP_OOM, site);
 }
 
-static void api_bytes_grow(al_ctx_t *ctx, al_bytes_t *b, uint32_t site)
+static void api_bytes_grow(zorn_ctx_t *ctx, zorn_bytes_t *b, uint32_t site)
 {
-    if (!al_bytes_grow_in(ctx_domain(ctx), b)) al_guard_trap(ctx, AL_TRAP_OOM, site);
+    if (!zorn_bytes_grow_in(ctx_domain(ctx), b)) zorn_guard_trap(ctx, ZORN_TRAP_OOM, site);
 }
 
-static void api_bytes_destroy(al_ctx_t *ctx, al_bytes_t *b) { al_bytes_destroy_in(ctx_domain(ctx), b); }
+static void api_bytes_destroy(zorn_ctx_t *ctx, zorn_bytes_t *b) { zorn_bytes_destroy_in(ctx_domain(ctx), b); }
 
-static void api_bytes_clone(al_ctx_t *ctx, const al_bytes_t *src, al_bytes_t *dst, uint32_t site)
+static void api_bytes_clone(zorn_ctx_t *ctx, const zorn_bytes_t *src, zorn_bytes_t *dst, uint32_t site)
 {
-    if (!al_bytes_clone_in(ctx_domain(ctx), src, dst)) al_guard_trap(ctx, AL_TRAP_OOM, site);
+    if (!zorn_bytes_clone_in(ctx_domain(ctx), src, dst)) zorn_guard_trap(ctx, ZORN_TRAP_OOM, site);
 }
 
-static void *api_seq_append(al_ctx_t *ctx, al_seq_t *s, size_t size, uint32_t site)
+static void *api_seq_append(zorn_ctx_t *ctx, zorn_seq_t *s, size_t size, uint32_t site)
 {
-    void *slot = al_seq_append_in(ctx_domain(ctx), s, size);
-    if (!slot) al_guard_trap(ctx, AL_TRAP_OOM, site);
+    void *slot = zorn_seq_append_in(ctx_domain(ctx), s, size);
+    if (!slot) zorn_guard_trap(ctx, ZORN_TRAP_OOM, site);
     return slot;
 }
 
-static void api_seq_remove(al_ctx_t *ctx, al_seq_t *s, size_t i, size_t size, void *out, uint32_t site)
+static void api_seq_remove(zorn_ctx_t *ctx, zorn_seq_t *s, size_t i, size_t size, void *out, uint32_t site)
 {
-    if (!al_seq_remove_in(s, i, size, out)) al_guard_trap(ctx, AL_TRAP_INDEX_OOB, site);
+    if (!zorn_seq_remove_in(s, i, size, out)) zorn_guard_trap(ctx, ZORN_TRAP_INDEX_OOB, site);
 }
 
-static void call_init(al_ctx_t *ctx, void *arg)
+static void call_init(zorn_ctx_t *ctx, void *arg)
 {
     bench_t *b = arg;
     b->d->init(ctx, b->state);
 }
 
-static void call_step(al_ctx_t *ctx, void *arg)
+static void call_step(zorn_ctx_t *ctx, void *arg)
 {
     bench_t *b = arg;
     b->d->step(ctx, b->state, DT);
 }
 
-static void call_invariants(al_ctx_t *ctx, void *arg)
+static void call_invariants(zorn_ctx_t *ctx, void *arg)
 {
     bench_t *b = arg;
     b->invariant = b->d->check_invariants(ctx, b->state);
 }
 
-static bool guarded(bench_t *b, al_guard_t *g, al_guard_fn fn, const char *phase)
+static bool guarded(bench_t *b, zorn_guard_t *g, zorn_guard_fn fn, const char *phase)
 {
-    al_guard_result_t res;
-    al_guard_run(g, fn, b, 0, &res);
-    if (res.kind == AL_GUARD_OK) return true;
+    zorn_guard_result_t res;
+    zorn_guard_run(g, fn, b, 0, &res);
+    if (res.kind == ZORN_GUARD_OK) return true;
     b->error = "trap";
-    const al_trap_site_t *s = res.site < b->d->trap_site_count ? &b->d->trap_sites[res.site] : NULL;
-    snprintf(b->detail, sizeof b->detail, "%s in %s at %s:%u:%u", al_trap_name(res.code), phase,
+    const zorn_trap_site_t *s = res.site < b->d->trap_site_count ? &b->d->trap_sites[res.site] : NULL;
+    snprintf(b->detail, sizeof b->detail, "%s in %s at %s:%u:%u", zorn_trap_name(res.code), phase,
              s ? s->fn : "?", s ? s->line : 0, s ? s->col : 0);
     return false;
 }
@@ -387,20 +387,20 @@ static void format_f64(char *buf, size_t n, double v)
 /* The state's "checksum" field, formatted as a JSON number. */
 static bool cell_result(bench_t *b, char *buf, size_t n)
 {
-    const al_type_desc_t *st = &b->d->types[b->d->state_type];
-    if (st->kind != AL_K_STRUCT) return false;
+    const zorn_type_desc_t *st = &b->d->types[b->d->state_type];
+    if (st->kind != ZORN_K_STRUCT) return false;
     for (uint32_t i = 0; i < st->count; i++) {
-        const al_field_desc_t *f = &st->fields[i];
+        const zorn_field_desc_t *f = &st->fields[i];
         if (strcmp(f->name, "checksum") != 0) continue;
         const unsigned char *p = (const unsigned char *)b->state + f->offset;
         uint32_t kind = b->d->types[f->type].kind;
-        if (kind == AL_K_U64) {
+        if (kind == ZORN_K_U64) {
             uint64_t v;
             memcpy(&v, p, sizeof v);
             format_u64(buf, n, v);
             return true;
         }
-        if (kind == AL_K_F64) {
+        if (kind == ZORN_K_F64) {
             double v;
             memcpy(&v, p, sizeof v);
             format_f64(buf, n, v);
@@ -451,12 +451,12 @@ static uint64_t fnv(uint64_t h, const void *p, size_t n)
 
 /* Values field by field (no padding), arenas by their counts and used slots, never by the
  * buffer addresses, so a correct clone has the digest of its source. */
-static uint64_t digest(uint64_t h, const al_type_desc_t *types, uint32_t type, const unsigned char *p)
+static uint64_t digest(uint64_t h, const zorn_type_desc_t *types, uint32_t type, const unsigned char *p)
 {
-    const al_type_desc_t *t = &types[type];
+    const zorn_type_desc_t *t = &types[type];
     switch (t->kind) {
-    case AL_K_ARENA: {
-        const al_arena_t *a = (const al_arena_t *)(const void *)p;
+    case ZORN_K_ARENA: {
+        const zorn_arena_t *a = (const zorn_arena_t *)(const void *)p;
         h = fnv(h, &a->high, sizeof a->high);
         h = fnv(h, &a->len, sizeof a->len);
         h = fnv(h, &a->free_head, sizeof a->free_head);
@@ -466,20 +466,20 @@ static uint64_t digest(uint64_t h, const al_type_desc_t *types, uint32_t type, c
         }
         return h;
     }
-    case AL_K_BYTES:
-    case AL_K_STRING: {
-        const al_bytes_t *b = (const al_bytes_t *)(const void *)p;
+    case ZORN_K_BYTES:
+    case ZORN_K_STRING: {
+        const zorn_bytes_t *b = (const zorn_bytes_t *)(const void *)p;
         h = fnv(h, &b->len, sizeof b->len);
         return b->len ? fnv(h, b->data, b->len) : h;
     }
-    case AL_K_SEQ: {
-        const al_seq_t *s = (const al_seq_t *)(const void *)p;
+    case ZORN_K_SEQ: {
+        const zorn_seq_t *s = (const zorn_seq_t *)(const void *)p;
         size_t size = types[t->elem].size;
         h = fnv(h, &s->len, sizeof s->len);
         for (uint32_t i = 0; i < s->len; i++) h = digest(h, types, t->elem, s->data + (size_t)i * size);
         return h;
     }
-    case AL_K_PAYLOAD_ENUM: {
+    case ZORN_K_PAYLOAD_ENUM: {
         uint32_t tag;
         memcpy(&tag, p, sizeof tag);
         h = fnv(h, &tag, sizeof tag);
@@ -487,13 +487,13 @@ static uint64_t digest(uint64_t h, const al_type_desc_t *types, uint32_t type, c
             h = digest(h, types, t->fields[tag].type, p + t->payload_offset);
         return h;
     }
-    case AL_K_STRUCT:
+    case ZORN_K_STRUCT:
         for (uint32_t i = 0; i < t->count; i++) h = digest(h, types, t->fields[i].type, p + t->fields[i].offset);
         return h;
-    case AL_K_ARRAY:
+    case ZORN_K_ARRAY:
         for (uint32_t i = 0; i < t->count; i++) h = digest(h, types, t->elem, p + (size_t)i * types[t->elem].size);
         return h;
-    case AL_K_OPTION:
+    case ZORN_K_OPTION:
         h = fnv(h, p, 1);
         return *p ? digest(h, types, t->elem, p + t->payload_offset) : h;
     default:
@@ -503,7 +503,7 @@ static uint64_t digest(uint64_t h, const al_type_desc_t *types, uint32_t type, c
 
 /* ---- Modes ------------------------------------------------------------------------------ */
 
-static bool step_batch(bench_t *b, al_guard_t *g)
+static bool step_batch(bench_t *b, zorn_guard_t *g)
 {
     if (g) {
         for (unsigned long n = 0; n < b->steps; n++)
@@ -514,7 +514,7 @@ static bool step_batch(bench_t *b, al_guard_t *g)
     return true;
 }
 
-static void time_steps(bench_t *b, al_guard_t *g)
+static void time_steps(bench_t *b, zorn_guard_t *g)
 {
     if (!check_oracle(b, b->result)) return;
     for (unsigned long w = 0; w < b->warmup; w++) {
@@ -561,10 +561,10 @@ static void time_steps(bench_t *b, al_guard_t *g)
             if (pmu_fds[i] >= 0) close(pmu_fds[i]);
 }
 
-static bool cell_start(bench_t *b, al_guard_t *g)
+static bool cell_start(bench_t *b, zorn_guard_t *g)
 {
-    const al_type_desc_t *st = &b->d->types[b->d->state_type];
-    b->state = al_domain_alloc(b->domain, st->size, st->align);
+    const zorn_type_desc_t *st = &b->d->types[b->d->state_type];
+    b->state = zorn_domain_alloc(b->domain, st->size, st->align);
     if (!b->state) {
         b->error = "cannot allocate the state";
         return false;
@@ -573,10 +573,10 @@ static bool cell_start(bench_t *b, al_guard_t *g)
     if (!guarded(b, g, call_init, "init")) return false;
     if (b->has_size) {
         bool found = false;
-        if (st->kind == AL_K_STRUCT) {
+        if (st->kind == ZORN_K_STRUCT) {
             for (uint32_t i = 0; i < st->count; i++) {
-                const al_field_desc_t *f = &st->fields[i];
-                if (!strcmp(f->name, "size") && b->d->types[f->type].kind == AL_K_U32) {
+                const zorn_field_desc_t *f = &st->fields[i];
+                if (!strcmp(f->name, "size") && b->d->types[f->type].kind == ZORN_K_U32) {
                     memcpy((unsigned char *)b->state + f->offset, &b->input_size, sizeof b->input_size);
                     found = true;
                     break;
@@ -596,9 +596,9 @@ static bool cell_start(bench_t *b, al_guard_t *g)
     return true;
 }
 
-static bool domain_step(bench_t *b, al_guard_t *g, char *result)
+static bool domain_step(bench_t *b, zorn_guard_t *g, char *result)
 {
-    b->domain = al_domain_create(0);
+    b->domain = zorn_domain_create(0);
     b->hctx.domain = b->domain;
     if (!b->domain) {
         b->error = "domain allocation";
@@ -609,17 +609,17 @@ static bool domain_step(bench_t *b, al_guard_t *g, char *result)
         b->error = "the state has no u64 or f64 field named checksum";
         ok = false;
     }
-    al_domain_destroy(b->domain);
+    zorn_domain_destroy(b->domain);
     b->domain = NULL;
     b->hctx.domain = NULL;
     b->state = NULL;
     return ok;
 }
 
-static void cell_mode(bench_t *b, al_guard_t *g)
+static void cell_mode(bench_t *b, zorn_guard_t *g)
 {
     if (!strcmp(b->mode, "domain")) {
-        al_domain_destroy(b->domain);
+        zorn_domain_destroy(b->domain);
         b->domain = NULL;
         b->hctx.domain = NULL;
         for (unsigned long v = 0; v < b->validate; v++)
@@ -657,19 +657,19 @@ static void cell_mode(bench_t *b, al_guard_t *g)
         return;
     }
     if (!strcmp(b->mode, "clone")) {
-        const al_type_desc_t *types = b->d->types;
+        const zorn_type_desc_t *types = b->d->types;
         uint32_t root = b->d->state_type;
         uint64_t want = digest(UINT64_C(14695981039346656037), types, root, b->state);
         for (unsigned long r = 0; r < b->runs; r++) {
-            al_domain_t *dom = al_domain_create(0);
-            void *dst = dom ? al_domain_alloc(dom, types[root].size, types[root].align) : NULL;
+            zorn_domain_t *dom = zorn_domain_create(0);
+            void *dst = dom ? zorn_domain_alloc(dom, types[root].size, types[root].align) : NULL;
             if (!dst) {
                 b->error = "cannot allocate the clone domain";
-                al_domain_destroy(dom);
+                zorn_domain_destroy(dom);
                 return;
             }
             uint64_t t0 = now_ns();
-            bool ok = al_reflect_clone(types, root, b->state, dst, dom);
+            bool ok = zorn_reflect_clone(types, root, b->state, dst, dom);
             b->ns[r] = (double)(now_ns() - t0);
             /* Check every clone outside the timed interval: a later sample can fail
              * even when the first one happened to be correct. */
@@ -677,10 +677,10 @@ static void cell_mode(bench_t *b, al_guard_t *g)
                 b->error = "the clone differs from its source";
                 ok = false;
             } else if (!ok) {
-                b->error = "al_reflect_clone failed";
+                b->error = "zorn_reflect_clone failed";
             }
-            b->clone_bytes = al_domain_bytes(dom);
-            al_domain_destroy(dom);
+            b->clone_bytes = zorn_domain_bytes(dom);
+            zorn_domain_destroy(dom);
             if (!ok) return;
         }
         return;
@@ -731,13 +731,13 @@ static void *bench_thread(void *arg)
         ref_mode(b);
         return NULL;
     }
-    al_guard_t *g = al_guard_create(&b->ctx, 0);
+    zorn_guard_t *g = zorn_guard_create(&b->ctx, 0);
     if (!g) {
         b->error = "cannot arm the guard";
         return NULL;
     }
     cell_mode(b, g);
-    al_guard_destroy(g);
+    zorn_guard_destroy(g);
     return NULL;
 }
 
@@ -750,23 +750,23 @@ static int fail(const char *message, const char *detail)
 
 static bool load_cell(bench_t *b, void *dl, const char **why)
 {
-    void *sym = dlsym(dl, AL_CELL_DESCRIBE_SYMBOL);
-    const al_cell_descriptor_t *(*describe)(void) = NULL;
+    void *sym = dlsym(dl, ZORN_CELL_DESCRIBE_SYMBOL);
+    const zorn_cell_descriptor_t *(*describe)(void) = NULL;
     memcpy(&describe, &sym, sizeof describe);
-    if (!describe) return *why = "no " AL_CELL_DESCRIBE_SYMBOL, false;
+    if (!describe) return *why = "no " ZORN_CELL_DESCRIBE_SYMBOL, false;
     b->d = describe();
-    if (!b->d || b->d->abi_version != AL_RT_ABI_VERSION || b->d->descriptor_size != sizeof(al_cell_descriptor_t))
+    if (!b->d || b->d->abi_version != ZORN_RT_ABI_VERSION || b->d->descriptor_size != sizeof(zorn_cell_descriptor_t))
         return *why = "descriptor mismatch", false;
-    b->imports = calloc(b->d->import_count ? b->d->import_count : 1, sizeof(al_fnptr_t));
-    al_platform_error_t perr = {0};
+    b->imports = calloc(b->d->import_count ? b->d->import_count : 1, sizeof(zorn_fnptr_t));
+    zorn_platform_error_t perr = {0};
     /* The benchmark grants exactly the capabilities the cell declares. */
-    if (!b->imports || !al_platform_resolve(b->d->imports, b->d->import_count, b->d->caps, b->d->cap_count,
+    if (!b->imports || !zorn_platform_resolve(b->d->imports, b->d->import_count, b->d->caps, b->d->cap_count,
                                             false, b->imports, &perr))
         return *why = perr.code ? perr.code : "import allocation", false;
-    if (!(b->domain = al_domain_create(0))) return *why = "domain allocation", false;
-    b->api = (al_host_api_t){
-        .abi_version = AL_RT_ABI_VERSION, .api_size = sizeof(al_host_api_t),
-        .trap = al_guard_trap, .safepoint = al_guard_safepoint,
+    if (!(b->domain = zorn_domain_create(0))) return *why = "domain allocation", false;
+    b->api = (zorn_host_api_t){
+        .abi_version = ZORN_RT_ABI_VERSION, .api_size = sizeof(zorn_host_api_t),
+        .trap = zorn_guard_trap, .safepoint = zorn_guard_safepoint,
         .arena_init = api_arena_init, .arena_destroy = api_arena_destroy,
         .arena_alloc = api_arena_alloc, .arena_free = api_arena_free,
         .arena_clone_shape = api_arena_clone_shape,
@@ -921,7 +921,7 @@ int main(int argc, char **argv)
         return fail("load", why);
     }
 
-    int rc = al_host_run_cell_thread(0, bench_thread, &b, NULL);
+    int rc = zorn_host_run_cell_thread(0, bench_thread, &b, NULL);
     if (rc) return fail("thread", strerror(rc));
     if (b.error) return fail(b.error, b.detail);
 
@@ -971,12 +971,12 @@ int main(int argc, char **argv)
         }
         putchar(']');
     }
-#ifdef AL_BENCH_DOMAIN_PEAK
-    printf(",\"peak_domain_bytes\":%zu", al_bench_peak_domain_bytes());
+#ifdef ZORN_BENCH_DOMAIN_PEAK
+    printf(",\"peak_domain_bytes\":%zu", zorn_bench_peak_domain_bytes());
 #endif
     printf("}\n");
-    al_resources_destroy(&b.resources);
-    if (b.domain) al_domain_destroy(b.domain);
+    zorn_resources_destroy(&b.resources);
+    if (b.domain) zorn_domain_destroy(b.domain);
     free(b.imports);
     free(b.ns);
     free(b.khz);

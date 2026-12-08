@@ -1,6 +1,6 @@
 #!/bin/sh
 # Live counter acceptance suite (tk-c7a30d): the smallest end-to-end loop through the real CLI,
-# compiler, bundle builder and agentlang-host. Every host is started paused and advanced only by
+# compiler, bundle builder and zorn-host. Every host is started paused and advanced only by
 # explicit `tick`s, so each value below is exact. Each case prints one machine-readable result
 # line `{"case": NAME, ...}` on stdout; later proof and demo suites refer to these case names.
 #
@@ -63,7 +63,7 @@ print(json.dumps(out, sort_keys=True))
 # instantiate FIXTURE NAME: fills the fixture's hashes from the live process into a distinct
 # file under the private temporary directory and prints its path.
 instantiate() {
-    out=$E2E_TMP/$2.al
+    out=$E2E_TMP/$2.zorn
     [ ! -e "$out" ] || e2e_fail "instantiated twice: $out"
     e2e_template "$1" "$out" "$E2E_ID"
     echo "$out"
@@ -71,24 +71,24 @@ instantiate() {
 
 # The state as a JSON value, and the brief inspect reply.
 state_value() {
-    al state "$E2E_ID"
+    zr state "$E2E_ID"
     assert_exit 0
-    json_field "$AL_OUT" result.value
+    json_field "$ZORN_OUT" result.value
 }
 inspect_brief() {
-    al inspect "$E2E_ID" --brief
+    zr inspect "$E2E_ID" --brief
     assert_exit 0
-    INSPECT=$AL_OUT
+    INSPECT=$ZORN_OUT
 }
 tick1() {
-    al tick "$E2E_ID" 1
+    zr tick "$E2E_ID" 1
     assert_exit 0
-    assert_field "$AL_OUT" result.ticks_run 1
-    assert_field "$AL_OUT" result.status paused
+    assert_field "$ZORN_OUT" result.ticks_run 1
+    assert_field "$ZORN_OUT" result.status paused
 }
 
 start_counter() {
-    e2e_start "$example/counter.al" --paused
+    e2e_start "$example/counter.zorn" --paused
     inspect_brief
     assert_field "$INSPECT" result.status paused
     assert_field "$INSPECT" result.generation 1
@@ -103,9 +103,9 @@ assert_json "$(state_value)" . '{"count": 42, "step_size": 1}'
 result baseline "count=42"
 
 # The published §4.6 migration copies the live fields, not the initializer.
-al patch "$E2E_ID" "$(instantiate "$example/patch_v2_migrate.al" v2)" --probation-ticks 0
+zr patch "$E2E_ID" "$(instantiate "$example/patch_v2_migrate.zorn" v2)" --probation-ticks 0
 assert_exit 0
-assert_field "$AL_OUT" result.migrated true
+assert_field "$ZORN_OUT" result.migrated true
 assert_json "$(state_value)" . '{"count": 42, "step_size": 1, "multiplier": 2}'
 tick1
 assert_json "$(state_value)" . '{"count": 44, "step_size": 1, "multiplier": 2}'
@@ -118,22 +118,22 @@ pid0=$E2E_PID
 hash1=$(json_field "$INSPECT" result.ir_hash)
 state_hash=$(json_field "$INSPECT" result.state_type_hash)
 
-al patch "$E2E_ID" "$(instantiate "$example/patch_code_only.al" add2)" --probation-ticks 0 --note add2
+zr patch "$E2E_ID" "$(instantiate "$example/patch_code_only.zorn" add2)" --probation-ticks 0 --note add2
 assert_exit 0
-assert_field "$AL_OUT" result.old_gen 1
-assert_field "$AL_OUT" result.new_gen 2
-assert_field "$AL_OUT" result.migrated false
-assert_field "$AL_OUT" result.probation_ticks 0
-hash2=$(json_field "$AL_OUT" result.ir_hash)
+assert_field "$ZORN_OUT" result.old_gen 1
+assert_field "$ZORN_OUT" result.new_gen 2
+assert_field "$ZORN_OUT" result.migrated false
+assert_field "$ZORN_OUT" result.probation_ticks 0
+hash2=$(json_field "$ZORN_OUT" result.ir_hash)
 [ "$hash2" != "$hash1" ] || e2e_fail "the patch did not change ir_hash ($hash1)"
 
 # Same process: the only host in the runtime directory is still the one we started.
 kill -0 "$pid0" 2>/dev/null || e2e_fail "host $pid0 is gone after the patch"
-al list
+zr list
 assert_exit 0
-assert_len "$AL_OUT" result.processes 1
-assert_field "$AL_OUT" result.processes.0.pid "$pid0"
-assert_field "$AL_OUT" result.processes.0.id "$E2E_ID"
+assert_len "$ZORN_OUT" result.processes 1
+assert_field "$ZORN_OUT" result.processes.0.pid "$pid0"
+assert_field "$ZORN_OUT" result.processes.0.id "$E2E_ID"
 
 inspect_brief
 assert_field "$INSPECT" result.ir_hash "$hash2"
@@ -149,24 +149,24 @@ result code_patch "pid=$pid0" "old_hash=\"$hash1\"" "new_hash=\"$hash2\"" "count
 # ---- probation_rollback: write 999, trap, restore the full snapshot ----------------------------
 inspect_brief
 images=$(json_field "$INSPECT" result.images_loaded)
-al patch "$E2E_ID" "$(instantiate "$fixtures/patch_write999_trap.al" write999)" --snapshot full --probation-ticks 1 --note write999
+zr patch "$E2E_ID" "$(instantiate "$fixtures/patch_write999_trap.zorn" write999)" --snapshot full --probation-ticks 1 --note write999
 assert_exit 4
-assert_field "$AL_OUT" ok false
-assert_field "$AL_OUT" error.code E_PROBATION_TRAP
-assert_json "$AL_OUT" error.details.rolled_back true
-assert_field "$AL_OUT" error.details.base_ir_hash "$hash2"
-assert_field "$AL_OUT" error.details.fault.kind trap
-assert_field "$AL_OUT" error.details.fault.trap TRAP_ASSERT
-assert_field "$AL_OUT" error.details.fault.phase probation
-assert_field "$AL_OUT" error.details.fault.function counter.step
-assert_field "$AL_OUT" error.details.fault.expr 'assert s.count != 999'
-assert_field "$AL_OUT" error.details.fault.gen 3
-assert_json "$AL_OUT" error.details.fault.tainted false
-hash_bad=$(json_field "$AL_OUT" error.details.ir_hash)
+assert_field "$ZORN_OUT" ok false
+assert_field "$ZORN_OUT" error.code E_PROBATION_TRAP
+assert_json "$ZORN_OUT" error.details.rolled_back true
+assert_field "$ZORN_OUT" error.details.base_ir_hash "$hash2"
+assert_field "$ZORN_OUT" error.details.fault.kind trap
+assert_field "$ZORN_OUT" error.details.fault.trap TRAP_ASSERT
+assert_field "$ZORN_OUT" error.details.fault.phase probation
+assert_field "$ZORN_OUT" error.details.fault.function counter.step
+assert_field "$ZORN_OUT" error.details.fault.expr 'assert s.count != 999'
+assert_field "$ZORN_OUT" error.details.fault.gen 3
+assert_json "$ZORN_OUT" error.details.fault.tainted false
+hash_bad=$(json_field "$ZORN_OUT" error.details.ir_hash)
 
-al history "$E2E_ID"
+zr history "$E2E_ID"
 assert_exit 0
-hist=$AL_OUT
+hist=$ZORN_OUT
 assert_len "$hist" result.entries 3
 assert_field "$hist" result.entries.1.gen 2
 assert_field "$hist" result.entries.1.ir_hash "$hash2"
@@ -193,14 +193,14 @@ result probation_rollback "error=\"E_PROBATION_TRAP\"" "rolled_back=true" "activ
     "count_after_rollback=43" "count=45"
 
 # ---- migration: multiplier = 3, zero probation ticks -------------------------------------------
-al patch "$E2E_ID" "$(instantiate "$fixtures/patch_multiplier.al" multiplier)" --probation-ticks 0 --note multiplier
+zr patch "$E2E_ID" "$(instantiate "$fixtures/patch_multiplier.zorn" multiplier)" --probation-ticks 0 --note multiplier
 assert_exit 0
-assert_field "$AL_OUT" result.old_gen 2
-assert_field "$AL_OUT" result.new_gen 4
-assert_field "$AL_OUT" result.migrated true
-assert_field "$AL_OUT" result.probation_ticks 0
-hash3=$(json_field "$AL_OUT" result.ir_hash)
-state_hash3=$(json_field "$AL_OUT" result.state_type_hash)
+assert_field "$ZORN_OUT" result.old_gen 2
+assert_field "$ZORN_OUT" result.new_gen 4
+assert_field "$ZORN_OUT" result.migrated true
+assert_field "$ZORN_OUT" result.probation_ticks 0
+hash3=$(json_field "$ZORN_OUT" result.ir_hash)
+state_hash3=$(json_field "$ZORN_OUT" result.state_type_hash)
 [ "$state_hash3" != "$state_hash" ] || e2e_fail "the migration did not change state_type_hash"
 
 inspect_brief
@@ -217,22 +217,22 @@ e2e_stop "$E2E_ID"
 # ---- migration_trap: a trapping migration leaves the old program running -----------------------
 start_counter
 hash1=$(json_field "$INSPECT" result.ir_hash)
-al patch "$E2E_ID" "$(instantiate "$fixtures/patch_migrate_trap.al" migrate_trap)" --probation-ticks 0 --note migrate_trap
+zr patch "$E2E_ID" "$(instantiate "$fixtures/patch_migrate_trap.zorn" migrate_trap)" --probation-ticks 0 --note migrate_trap
 assert_exit 4
-assert_field "$AL_OUT" error.code E_MIGRATION_TRAP
-assert_json "$AL_OUT" error.details.rolled_back false
-assert_field "$AL_OUT" error.details.base_ir_hash "$hash1"
-assert_field "$AL_OUT" error.details.fault.trap TRAP_INT_OVERFLOW
-assert_field "$AL_OUT" error.details.fault.phase migrate
-assert_field "$AL_OUT" error.details.fault.expr 'old.count + 9223372036854775807'
+assert_field "$ZORN_OUT" error.code E_MIGRATION_TRAP
+assert_json "$ZORN_OUT" error.details.rolled_back false
+assert_field "$ZORN_OUT" error.details.base_ir_hash "$hash1"
+assert_field "$ZORN_OUT" error.details.fault.trap TRAP_INT_OVERFLOW
+assert_field "$ZORN_OUT" error.details.fault.phase migrate
+assert_field "$ZORN_OUT" error.details.fault.expr 'old.count + 9223372036854775807'
 
-al history "$E2E_ID"
+zr history "$E2E_ID"
 assert_exit 0
-assert_len "$AL_OUT" result.entries 2
-assert_field "$AL_OUT" result.entries.0.status active
-assert_field "$AL_OUT" result.entries.1.status rejected
-assert_json "$AL_OUT" result.entries.1.gen null
-assert_field "$AL_OUT" result.entries.1.error E_MIGRATION_TRAP
+assert_len "$ZORN_OUT" result.entries 2
+assert_field "$ZORN_OUT" result.entries.0.status active
+assert_field "$ZORN_OUT" result.entries.1.status rejected
+assert_json "$ZORN_OUT" result.entries.1.gen null
+assert_field "$ZORN_OUT" result.entries.1.error E_MIGRATION_TRAP
 
 inspect_brief
 assert_field "$INSPECT" result.ir_hash "$hash1"
@@ -248,10 +248,10 @@ e2e_stop "$E2E_ID"
 # ---- cleanup_on_failure: a failing run still stops its host and removes its files ---------------
 record=$E2E_TMP/failing.record
 (
-    unset AGENTLANG_RUNTIME_DIR E2E_TMP
+    unset ZORN_RUNTIME_DIR E2E_TMP
     . "$E2E_LIB/common.sh"
     e2e_init
-    e2e_start "$example/counter.al" --paused
+    e2e_start "$example/counter.zorn" --paused
     echo "$E2E_PID $E2E_TMP" >"$record"
     e2e_fail "deliberate failure"
 ) >/dev/null 2>&1

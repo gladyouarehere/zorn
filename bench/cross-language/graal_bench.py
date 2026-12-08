@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare HotSpot, GraalVM JIT, Native Image and native agentlang on Linux."""
+"""Compare HotSpot, GraalVM JIT, Native Image and native zorn on Linux."""
 import argparse
 import hashlib
 import json
@@ -26,7 +26,7 @@ JAVA_SOURCES = ("GraalBench.java", "CrossLanguageJava.java", "word_count/Count.j
 HOTSPOT_FLAGS = ("-XX:+TieredCompilation", "-XX:+UseG1GC", "-Xlog:gc:stderr:uptimemillis,level,tags")
 JVMCI_FLAGS = ("-XX:+UnlockExperimentalVMOptions", "-XX:+EnableJVMCI", "-XX:+UseJVMCICompiler")
 IMAGE_FLAGS = ("--no-fallback", "-O2", "-march=compatibility", "--parallelism=1")
-AGENTLANG = "agentlang AOT"
+ZORN = "zorn AOT"
 HOTSPOT = "OpenJDK HotSpot"
 GRAAL_JIT = "GraalVM CE JIT"
 SERIAL = "Native Image Serial"
@@ -159,15 +159,15 @@ def build_java(out, upstream, launcher, ce, g1):
 
 def build_word_worker(out):
     """Run the shipped word-count body once per input byte, with fresh locals."""
-    original = ROOT / "examples/word-count/word-count.al"
+    original = ROOT / "examples/word-count/word-count.zorn"
     helpers, tail = original.read_text().split("\nif arg_count() > 1 {", 1)
     body = "if arg_count() > 1 {" + tail
-    source = out / "word-worker.al"
+    source = out / "word-worker.zorn"
     source.write_text(helpers + '''
 let mut command = bytes_new();
 bytes_push(inout command, 0);
 while true {
-    let count = al_stdin_read(inout command, 0, 1);
+    let count = zorn_stdin_read(inout command, 0, 1);
     if count == 0 { break; }
     if count == -4 { continue; }
     if count != 1 { exit(1); }
@@ -175,24 +175,24 @@ while true {
     if !write_all(in command, true) { exit(1); }
 }
 ''')
-    project = out / "word-worker.alproj"
-    project.write_text(json.dumps({"format": "agentlang.project/v3", "sources": [source.name],
-                                   "libraries": [os.path.relpath(ROOT / "stdlib/textmap/counts.alproj", out)]}))
+    project = out / "word-worker.zornproj"
+    project.write_text(json.dumps({"format": "zorn.project/v3", "sources": [source.name],
+                                   "libraries": [os.path.relpath(ROOT / "stdlib/textmap/counts.zornproj", out)]}))
     return project
 
 
-def build_agentlang(out, cli):
-    env = {**os.environ, "CC": "gcc", "AGENTLANG_RUNTIME_DIR": str(out / "rt"),
-           "AGENTLANG_FILES_ROOT": str(out)}
+def build_zorn(out, cli):
+    env = {**os.environ, "CC": "gcc", "ZORN_RUNTIME_DIR": str(out / "rt"),
+           "ZORN_FILES_ROOT": str(out)}
     runtime = out / "runtime"
     checked(["make", "-C", ROOT / "runtime", f"BUILD={runtime}", "CC=gcc", "all"], env=env)
-    host = runtime / "agentlang-host"
+    host = runtime / "zorn-host"
     bench_host = common.build_host(out)
-    sources = {name: HERE / (name + ".al") for name in KERNELS}
-    sources.update(word_count=build_word_worker(out), http=ROOT / "examples/http-server.alproj")
+    sources = {name: HERE / (name + ".zorn") for name in KERNELS}
+    sources.update(word_count=build_word_worker(out), http=ROOT / "examples/http-server.zornproj")
     binaries, bundles = {}, {}
     for name, source in sources.items():
-        bundle = out / f"{name}.albundle"
+        bundle = out / f"{name}.zornbundle"
         start = time.perf_counter_ns()
         checked([cli, "--json", "build", source, "-o", bundle], env=env)
         build_ns = time.perf_counter_ns() - start
@@ -200,7 +200,7 @@ def build_agentlang(out, cli):
         binaries[name] = binary = bundle / manifest["binary"]
         bundles[name] = {"build_ns": build_ns, "binary_bytes": binary.stat().st_size,
                          **{key: manifest[key] for key in ("ir_hash", "bundle_hash", "compiler_version", "build")}}
-    flags = ["--socket-dir", env["AGENTLANG_RUNTIME_DIR"]]
+    flags = ["--socket-dir", env["ZORN_RUNTIME_DIR"]]
     return {
         **{name: [bench_host, "step", binaries[name]] for name in KERNELS},
         "word_count": [host, binaries["word_count"], *flags, "--arg", "input.txt"],
@@ -276,7 +276,7 @@ def http_sample(child, body, warmup, samples, agent):
             time.sleep(0.001)
             state = http.rpc(control, "state")["value"]
         if (state["accepted"], state["completed"], state["active"]) != (total, total, 0):
-            raise ValueError(f"invalid agentlang connection counters: {state}")
+            raise ValueError(f"invalid zorn connection counters: {state}")
         count = state["requests"]
         http.rpc(control, "shutdown")
     else:
@@ -316,16 +316,16 @@ def compare(out, args):
         raise ValueError(f"expected AWFY checkout at {common.UPSTREAM}")
     launcher = out / "storage_rss"
     checked(["gcc", *common.steady.HOST_FLAGS, HERE / "storage_rss.c", "-o", launcher])
-    agent, agent_build, env = build_agentlang(out, args.agentlang.resolve())
+    agent, agent_build, env = build_zorn(out, args.zorn.resolve())
     java, toolchains, class_build = build_java(out, upstream, launcher, args.graalvm, args.g1_graalvm)
-    toolchains[AGENTLANG] = agent_build
+    toolchains[ZORN] = agent_build
     (out / "rt").mkdir(mode=0o700)
     data, words = applications.TEXT.encode(), applications.word_fixture(applications.TEXT)
     fixture = out / "input.txt"
     fixture.write_bytes(data)
     body = http.body_for(3)
 
-    labels = [AGENTLANG, *java]
+    labels = [ZORN, *java]
     rounds = args.rounds or 2 * len(labels)
     orders = [common.rotation(labels, i) for i in range(rounds)]
     conditions = common.conditions(args.cpu)
@@ -345,7 +345,7 @@ def compare(out, args):
                       "response_body_sha256": sha(body)}
         for order in orders:
             for label in order:
-                native = label == AGENTLANG
+                native = label == ZORN
                 command = agent[name] if native else java[label]
                 if name in KERNELS:
                     if native:
@@ -369,17 +369,17 @@ def compare(out, args):
         startup_key = "cold_startup_ns" if name == "http" else "cold_process_ns"
         summary = {label: summarize(batch, startup_key) for label, batch in runs.items()}
         workloads[name] = {"oracle": oracle, "modes": summary, "startup_metric": startup_key,
-                           "native_image_over_agentlang": {
-                               label: {metric: summary[label][metric]["median"] / summary[AGENTLANG][metric]["median"]
+                           "native_image_over_zorn": {
+                               label: {metric: summary[label][metric]["median"] / summary[ZORN][metric]["median"]
                                        for metric in (startup_key, "peak_rss_kib", "steady_ns")}
                                for label in (SERIAL, G1) if label in summary}}
     if conditions != common.conditions(args.cpu):
         raise RuntimeError("machine settings changed during the timed runs")
     sources = [Path(__file__), ROOT / "bench/docker/Dockerfile", ROOT / "bench/harness/bench_host.c",
-               ROOT / "examples/word-count/word-count.al", ROOT / "examples/http-server.al",
+               ROOT / "examples/word-count/word-count.zorn", ROOT / "examples/http-server.zorn",
                *(HERE / name for name in (*JAVA_SOURCES, "application_bench.py", "http_load_bench.py",
-                                           "run.py", "storage_rss.c", *(f"{name}.al" for name in KERNELS)))]
-    return {"schema": "agentlang.graal-bench/v1", "cpu": args.cpu, "conditions": conditions,
+                                           "run.py", "storage_rss.c", *(f"{name}.zorn" for name in KERNELS)))]
+    return {"schema": "zorn.graal-bench/v1", "cpu": args.cpu, "conditions": conditions,
             "recorded_utc": datetime.now(timezone.utc).isoformat(),
             "revision": common.output("git", "-C", ROOT, "rev-parse", "HEAD"), "awfy_revision": common.UPSTREAM,
             "source_sha256": {str(path.relative_to(ROOT)): sha(path.read_bytes()) for path in sources},
@@ -395,8 +395,8 @@ def env_path(name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("upstream", type=Path, nargs="?", default=env_path("AWFY_CHECKOUT"))
-    parser.add_argument("--agentlang", type=Path,
-                        default=env_path("AGENTLANG") or ROOT / "compiler/target/release/agentlang")
+    parser.add_argument("--zorn", type=Path,
+                        default=env_path("ZORN") or ROOT / "compiler/target/release/zorn")
     parser.add_argument("--graalvm", type=Path, default=env_path("GRAALVM_HOME"))
     parser.add_argument("--g1-graalvm", type=Path, default=env_path("GRAALVM_G1_HOME"))
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
@@ -414,7 +414,7 @@ def main():
         if (home := getattr(args, field)) is not None:
             setattr(args, field, home.resolve())
     os.sched_setaffinity(0, {args.cpu})
-    with tempfile.TemporaryDirectory(prefix="al-graal-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="zorn-graal-") as tmp:
         report = compare(Path(tmp), args)
     print(json.dumps(report, indent=2, sort_keys=True))
 

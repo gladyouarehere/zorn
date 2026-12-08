@@ -7,9 +7,9 @@ from pathlib import Path
 
 
 HERE = Path(__file__).resolve().parent
-SCHEMA = "agentlang.navigation/v1"
+SCHEMA = "zorn.navigation/v1"
 U32_MAX = (1 << 32) - 1
-SOURCE = (HERE / "source.al").read_bytes()
+SOURCE = (HERE / "source.zorn").read_bytes()
 
 
 def distinct_keys(pairs):

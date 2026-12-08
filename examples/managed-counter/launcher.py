@@ -6,10 +6,10 @@ identities exist: the operator's own UID and one subordinate UID from /etc/subui
 agent. The launcher keeps the namespace capabilities only to set up and tear down; every
 principal process is started through `setpriv`, under its own UID, with no capabilities:
 
-  * `agentlangd` and operator decisions run as the operator; the store is a size-bounded tmpfs
+  * `zornd` and operator decisions run as the operator; the store is a size-bounded tmpfs
     (the operator-provisioned quota), runtime and store directories are operator-private 0700.
   * the agent runs as the subordinate UID with no_new_privs. Its only descriptor besides stdio
-    is the other end of the stream that `agentlangd --agent-fd` received.
+    is the other end of the stream that `zornd --agent-fd` received.
 
 No setuid helper of this project, no network service, no credentials. Output is a transcript
 tagged by principal; any unexpected result aborts with a non-zero exit after cleanup.
@@ -27,9 +27,9 @@ import sys
 import time
 
 CELL = "counter"
-KIT_FILES = ["agent.sh", "patch_migrate.al", "patch_clock.al", "patch_log.al", "patch_speed.al",
-             "patch_overflow.al", "patch_repair.al"]
-TRUSTED = ["agentlangd", "agentlang-build-job", "agentlang-build-worker", "agentlang"]
+KIT_FILES = ["agent.sh", "patch_migrate.zorn", "patch_clock.zorn", "patch_log.zorn", "patch_speed.zorn",
+             "patch_overflow.zorn", "patch_repair.zorn"]
+TRUSTED = ["zornd", "zorn-build-job", "zorn-build-worker", "zorn"]
 
 
 class DemoError(Exception):
@@ -99,7 +99,7 @@ class Demo:
         self.store = os.path.join(self.store_fs, CELL)
         # The cell and operator seed that a fresh store bootstraps from; the demo serves the counter.
         self.cell = CELL
-        self.seed = os.path.join(self.op_dir, "counter.al")
+        self.seed = os.path.join(self.op_dir, "counter.zorn")
         self.runtime = os.path.join(self.op_dir, "run")
         self.logs = os.path.join(self.op_dir, "log")
         self.kit = os.path.join(self.work, "kit")
@@ -123,12 +123,12 @@ class Demo:
 
     def operator_env(self):
         return {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": self.args.operator_home,
-                "TMPDIR": os.path.join(self.op_dir, "tmp"), "AL": os.path.join(self.bin, "agentlang"),
+                "TMPDIR": os.path.join(self.op_dir, "tmp"), "ZORN": os.path.join(self.bin, "zorn"),
                 "OPERATOR_SOCKET": os.path.join(self.runtime, "operator.sock")}
 
     def agent_env(self):
         return {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": self.home, "TMPDIR": self.home,
-                "AL": os.path.join(self.kit, "agentlang"), "KIT": self.kit,
+                "ZORN": os.path.join(self.kit, "zorn"), "KIT": self.kit,
                 "AGENT_FD": str(self.daemon["agent_end"].fileno())}
 
     def run(self, who, argv, pass_fd=None, env=None, cwd=None, background=False):
@@ -180,7 +180,7 @@ class Demo:
             os.makedirs(path, mode=0o700, exist_ok=True)
             os.chmod(path, 0o700)
         # The audit/storage quota: the whole managed store (cell journal, generations, control
-        # ledger) lives on a tmpfs of fixed size. Exhaustion fails closed in agentlangd.
+        # ledger) lives on a tmpfs of fixed size. Exhaustion fails closed in zornd.
         subprocess.run(["/usr/bin/mount", "-t", "tmpfs", "-o",
                         f"size={self.args.quota},nr_inodes=16384,mode=0700,uid={op_uid},gid={op_gid},nosuid,nodev",
                         "managed-counter-store", self.store_fs], check=True)
@@ -192,12 +192,12 @@ class Demo:
         # The host refuses to run without its stack qualification profile (DESIGN.md §7.4).
         for suffix in ("", ".profile", ".evidence.json"):
             if suffix == "" or os.path.exists(self.args.host + suffix):
-                shutil.copy2(self.args.host + suffix, os.path.join(self.bin, "agentlang-host" + suffix))
-        shutil.copy2(os.path.join(self.args.example, "counter.al"), os.path.join(self.op_dir, "counter.al"))
+                shutil.copy2(self.args.host + suffix, os.path.join(self.bin, "zorn-host" + suffix))
+        shutil.copy2(os.path.join(self.args.example, "counter.zorn"), os.path.join(self.op_dir, "counter.zorn"))
         # The agent's kit: the release client and the patch templates, readable, not writable.
         os.makedirs(self.kit, mode=0o755)
         os.chmod(self.kit, 0o755)
-        shutil.copy2(os.path.join(self.args.bin_dir, "agentlang"), os.path.join(self.kit, "agentlang"))
+        shutil.copy2(os.path.join(self.args.bin_dir, "zorn"), os.path.join(self.kit, "zorn"))
         for name in KIT_FILES:
             shutil.copy2(os.path.join(self.args.example, name), os.path.join(self.kit, name))
         for root, dirs, files in os.walk(self.op_dir):
@@ -205,9 +205,9 @@ class Demo:
                 os.lchown(os.path.join(root, name), op_uid, op_gid)
         for name in os.listdir(self.bin):
             os.chmod(os.path.join(self.bin, name), 0o400 if "." in name else 0o500)
-        os.chmod(os.path.join(self.op_dir, "counter.al"), 0o400)
+        os.chmod(os.path.join(self.op_dir, "counter.zorn"), 0o400)
         for name in os.listdir(self.kit):
-            os.chmod(os.path.join(self.kit, name), 0o555 if name == "agentlang" else 0o444)
+            os.chmod(os.path.join(self.kit, name), 0o555 if name == "zorn" else 0o444)
         os.chown(self.kit, op_uid, op_gid)
         for name in os.listdir(self.kit):
             os.chown(os.path.join(self.kit, name), op_uid, op_gid)
@@ -216,7 +216,7 @@ class Demo:
         os.chmod(self.home, 0o700)
 
     def probe_sandbox(self):
-        # The same shape as agentlangd's system profile: /usr read-only, the host's top-level
+        # The same shape as zornd's system profile: /usr read-only, the host's top-level
         # links or directories mirrored, a bounded scratch tmpfs, no network, no user namespaces.
         probe = ["/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
                  "--ro-bind", "/usr", "/usr"]
@@ -231,22 +231,22 @@ class Demo:
         out, _ = proc.communicate()
         if proc.returncode != 0:
             raise DemoError("bubblewrap cannot create the build sandbox as the operator inside this namespace: "
-                            + out.strip() + "\nagentlangd has no unconfined fallback; see README.md (Prerequisites)")
+                            + out.strip() + "\nzornd has no unconfined fallback; see README.md (Prerequisites)")
         log("launcher", "bubblewrap build sandbox is functional for the operator")
 
     # --- the daemon ----------------------------------------------------------------------
 
     def start_daemon(self, initial):
-        """Launches agentlangd with a NEW connected stream: a fresh daemon needs a fresh agent channel."""
+        """Launches zornd with a NEW connected stream: a fresh daemon needs a fresh agent channel."""
         if self.daemon is not None:
             raise DemoError("stop the previous daemon before opening another channel")
         self.generation += 1
         ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
-        argv = [os.path.join(self.bin, "agentlangd"), "--cell", self.cell, "--store", self.store,
+        argv = [os.path.join(self.bin, "zornd"), "--cell", self.cell, "--store", self.store,
                 "--runtime-dir", self.runtime, "--agent-fd", str(theirs.fileno())]
         if initial:
             argv += ["--initial", self.seed]
-        log_path = os.path.join(self.logs, f"agentlangd-{self.generation}.log")
+        log_path = os.path.join(self.logs, f"zornd-{self.generation}.log")
         log("launcher", "operator$ " + " ".join(argv).replace(self.work, "$WORK"))
         try:
             for attempt in range(50):
@@ -256,7 +256,7 @@ class Demo:
                 self.daemon = {"proc": proc, "agent_end": ours, "log": log_path, "pid": proc.pid}
                 # Bootstrap builds the seed before the native host's 60 s readiness deadline.
                 if not select.select([proc.stdout], [], [], 75)[0]:
-                    raise DemoError("agentlangd did not become ready in 75 seconds")
+                    raise DemoError("zornd did not become ready in 75 seconds")
                 line = proc.stdout.readline()
                 if line:
                     break
@@ -268,7 +268,7 @@ class Demo:
                 if "E_STORE_LOCKED" in error and attempt < 49:
                     time.sleep(0.1)  # the previous host still holds the store; it exits without its supervisor
                     continue
-                raise DemoError(f"agentlangd did not start (exit {proc.returncode}): {error}")
+                raise DemoError(f"zornd did not start (exit {proc.returncode}): {error}")
         finally:
             theirs.close()
             if self.daemon is None:
@@ -282,7 +282,7 @@ class Demo:
         d, self.daemon = self.daemon, None
         if d is None:
             return
-        hosts = [pid for pid, (comm, _) in descendants(d["pid"]).items() if comm == "agentlang-host"]
+        hosts = [pid for pid, (comm, _) in descendants(d["pid"]).items() if comm == "zorn-host"]
         timed_out = False
         try:
             if d["proc"].poll() is None:
@@ -296,10 +296,10 @@ class Demo:
             deadline = time.monotonic() + 20
             while any(not gone(pid) for pid in hosts):
                 if time.monotonic() >= deadline:
-                    raise DemoError("the managed host did not exit after agentlangd stopped")
+                    raise DemoError("the managed host did not exit after zornd stopped")
                 time.sleep(0.02)
             if timed_out:
-                raise DemoError("agentlangd did not stop in 20 seconds and was killed")
+                raise DemoError("zornd did not stop in 20 seconds and was killed")
         finally:
             d["agent_end"].close()
             d["proc"].stdout.close()
@@ -320,12 +320,12 @@ class Demo:
         deadline = time.monotonic() + 60
         building = False
         while time.monotonic() < deadline and agent.poll() is None:
-            if any(comm in ("bwrap", "agentlang-build") for comm, _ in descendants(pid).values()):
+            if any(comm in ("bwrap", "zorn-build") for comm, _ in descendants(pid).values()):
                 building = True
                 break
             time.sleep(0.002)
         if building:
-            log("launcher", "the daemon is building the agent's submission: SIGKILL agentlangd (simulated crash)")
+            log("launcher", "the daemon is building the agent's submission: SIGKILL zornd (simulated crash)")
             self.stop_daemon(signal.SIGKILL)
         out, _ = agent.communicate(timeout=60)
         log("agent", out)
@@ -352,13 +352,13 @@ class Demo:
         self.agent_step("migrate")
 
         banner("4. Agent requests a new capability (clock); the operator reviews and denies it")
-        clock = self.proposal_id(self.agent_step("request", "patch_clock.al"))
+        clock = self.proposal_id(self.agent_step("request", "patch_clock.zorn"))
         self.operator_step("review", clock)
         self.operator_step("deny", clock)
         self.agent_step("receipt", clock, "denied")
 
         banner("5. Agent requests log; the operator independently approves this exact proposal")
-        logp = self.proposal_id(self.agent_step("request", "patch_log.al"))
+        logp = self.proposal_id(self.agent_step("request", "patch_log.zorn"))
         self.operator_step("review", logp)
         self.operator_step("approve", logp)
         self.agent_step("receipt", logp, "committed")
@@ -369,7 +369,7 @@ class Demo:
         self.operator_step("checkpoint")
         time.sleep(1)  # ticks after the checkpoint are not durable
         self.agent_step("count")
-        log("launcher", "operator stops agentlangd (SIGTERM); the old agent channel is closed")
+        log("launcher", "operator stops zornd (SIGTERM); the old agent channel is closed")
         self.stop_daemon()
         self.start_daemon(initial=False)
         self.agent_step("restarted")
@@ -403,7 +403,7 @@ class Demo:
         try:
             self.stop_daemon()
         except Exception as e:  # never leave files behind because of a stop error
-            log("launcher", f"stopping agentlangd: {e}")
+            log("launcher", f"stopping zornd: {e}")
         if self.mounted:
             subprocess.run(["/usr/bin/umount", self.store_fs], check=False)
         # run.sh owns the mktemp directory. Never recursively remove a caller's --work.
