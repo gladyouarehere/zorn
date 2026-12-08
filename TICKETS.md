@@ -12,7 +12,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-64093b](.tickets/tk-64093b.md) | in_progress | high | task | Pick visible sandbox objects and their editable owners from the presented frame | swarm/omp until 2026-12-08T10:06:17Z |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-ace392](.tickets/tk-ace392.md) | open | high | bug | Enforce retained-frame and last-accepted guards at mutation dispatch |  |
-| [tk-b48760](.tickets/tk-b48760.md) | in_progress | high | bug | Link sandbox capture runtime into benchmark hosts | swarm/omp until 2026-12-08T09:36:49Z |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
@@ -249,6 +248,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-d8a391](.tickets/tk-d8a391.md) | done | high | bug | Guard scene-based producer patches against stale object lifetimes |  |
 | [tk-e25399](.tickets/tk-e25399.md) | done | high | bug | Pin the exact rectangular-scene frame in edit guards |  |
 | [tk-4e1b4b](.tickets/tk-4e1b4b.md) | done | high | bug | Include compiled adapters in the balanced benchmark report test |  |
+| [tk-b48760](.tickets/tk-b48760.md) | done | high | bug | Link sandbox capture runtime into benchmark hosts |  |
 | [tk-249c81](.tickets/tk-249c81.md) | done | high | task | Connect observation-edit sessions to the atomic frame gate |  |
 | [tk-e266da](.tickets/tk-e266da.md) | done | high | task | Add host-side atomic observation guard and window watermark |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
