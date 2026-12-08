@@ -239,6 +239,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ce826b](.tickets/tk-ce826b.md) | done | high | task | Exercise sandbox confirmed-frame edits on a real host |  |
 | [tk-463885](.tickets/tk-463885.md) | done | high | bug | Reject stale strict frames before checking changed owners |  |
 | [tk-5ba7c2](.tickets/tk-5ba7c2.md) | done | high | bug | Make Haiku complete the pinned Grid Runner live-edit trials |  |
+| [tk-6bbc67](.tickets/tk-6bbc67.md) | done | high | improvement | Time one checked Zorn kernel against matched C in a short developer loop |  |
 | [tk-73de7f](.tickets/tk-73de7f.md) | done | high | bug | Accept sandbox capture metadata that actually fits the mailbox |  |
 | [tk-08885c](.tickets/tk-08885c.md) | done | high | bug | Publish atomic output at valid maximum-length Linux file names |  |
 | [tk-4ea386](.tickets/tk-4ea386.md) | done | high | bug | Refuse formatter publication over an editor save observed after the input read |  |
