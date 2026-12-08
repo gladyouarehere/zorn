@@ -66,6 +66,8 @@ static bool writer_fail(zorn_json_t *w) {
 static bool append(zorn_json_t *w, const char *s, size_t len) {
     if (!len) return true;
     if (len > SIZE_MAX - w->len - 1) return writer_fail(w);
+    if (w->max_bytes && (w->len > w->max_bytes || len > w->max_bytes - w->len))
+        return writer_fail(w);
     char *new_buffer = grow(w->buffer, &w->cap, w->len + len + 1, 1);
     if (!new_buffer) return writer_fail(w);
     w->buffer = new_buffer;

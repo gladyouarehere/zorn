@@ -261,6 +261,30 @@ static void writer_structure(void) {
     zorn_json_destroy(&w);
 }
 
+static void writer_byte_limit(void) {
+    char text[32768];
+    memset(text, 'a', sizeof text);
+    zorn_json_t w = {.max_bytes = sizeof text};
+    assert(zorn_json_string_n(&w, text, sizeof text - 2));
+    assert(zorn_json_size(&w) == sizeof text);
+    zorn_json_destroy(&w);
+    w.max_bytes = sizeof text;
+    assert(!zorn_json_string_n(&w, text, sizeof text - 1));
+    assert(!zorn_json_data(&w));
+    zorn_json_destroy(&w);
+
+    memset(text, '\1', sizeof text);
+    w.max_bytes = 8;
+    assert(zorn_json_string_n(&w, text, 1) && zorn_json_size(&w) == 8);
+    zorn_json_destroy(&w);
+    w.max_bytes = 7;
+    assert(!zorn_json_string_n(&w, text, 1) && !zorn_json_data(&w));
+    zorn_json_destroy(&w);
+    assert(zorn_json_string_n(&w, text, sizeof text));
+    assert(zorn_json_size(&w) == sizeof text * 6 + 2);
+    zorn_json_destroy(&w);
+}
+
 int main(void) {
     writer_and_reader();
     floating_point();
@@ -269,5 +293,6 @@ int main(void) {
     malformed_inputs();
     reader_limits();
     writer_structure();
+    writer_byte_limit();
     return 0;
 }

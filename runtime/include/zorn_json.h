@@ -13,6 +13,7 @@ typedef struct {
     size_t len, cap;
     unsigned char *stack;
     size_t depth, stack_cap;
+    size_t max_bytes; /* Maximum encoded bytes, excluding NUL; 0 means unlimited. */
     bool started, failed;
 } zorn_json_t;
 

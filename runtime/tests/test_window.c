@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #ifdef __linux__
 #include "zorn_capture.h"
+#include "zorn_json.h"
 #include "zorn_host_base.h"
 #include "zorn_platform.h"
 #include "zorn_resource.h"
@@ -20,6 +21,81 @@
 /* The window provider owns this resource kind in providers/window/client.inc. */
 #define WINDOW_KIND 0x57494e01u
 #include "../../providers/window/frame.h"
+
+typedef struct { uint32_t id, material; } capture_model;
+typedef struct {
+    zorn_bytes_t rgba;
+    zorn_seq_t ids;
+    uint64_t width, height;
+    zorn_bytes_t names[10];
+    zorn_seq_t models, model_names;
+    uint32_t mesh[9], material[9], overrides[9][2], materials;
+} capture_state;
+
+static void capture_test(zorn_ctx_t *ctx, zorn_resources_t *table, zorn_handle_t h,
+                         int64_t (*present)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *, uint32_t, uint32_t))
+{
+    enum { U32, MODE, MATERIAL, OPTION };
+    static const char *const variants[] = {"solid"};
+    static const zorn_field_desc_t field[] = {{"color", U32, 0}};
+    static const zorn_type_desc_t types[] = {
+        [U32] = {.kind=ZORN_K_U32, .size=4, .align=4},
+        [MODE] = {.kind=ZORN_K_ENUM, .size=4, .align=4, .count=1, .variants=variants},
+        [MATERIAL] = {.kind=ZORN_K_STRUCT, .size=4, .align=4, .count=1, .fields=field},
+        [OPTION] = {.kind=ZORN_K_OPTION, .size=8, .align=4, .elem=MATERIAL, .payload_offset=4}
+    };
+    unsigned char rgba[4] = {0};
+    uint32_t id = 10;
+    capture_model models[28];
+    zorn_bytes_t names[28];
+    char text[28][200];
+    for (unsigned i = 0; i < 28; i++) {
+        memset(text[i], 'a' + i % 26, sizeof text[i]);
+        text[i][0] = 'A' + i / 26;
+        names[i] = (zorn_bytes_t){(unsigned char *)text[i], sizeof text[i], sizeof text[i]};
+        models[i] = (capture_model){i + 10, 0};
+    }
+    capture_state s = {.rgba={rgba, 4, 4}, .ids={(unsigned char *)&id, 1, 1},
+        .width=1, .height=1, .models={(unsigned char *)models, 28, 28},
+        .model_names={(unsigned char *)names, 28, 28}};
+    zorn_capture_t *c = calloc(1, sizeof *c);
+    assert(c);
+    c->plan = (zorn_capture_plan_t){
+        .root=(unsigned char *)&s, .resources=table, .window=h, .types=types,
+        .rgba={.offset=offsetof(capture_state, rgba)}, .ids={.offset=offsetof(capture_state, ids)},
+        .width={.offset=offsetof(capture_state, width)}, .height={.offset=offsetof(capture_state, height)},
+        .names={.offset=offsetof(capture_state, names)}, .models={.offset=offsetof(capture_state, models)},
+        .model_names={.offset=offsetof(capture_state, model_names)},
+        .model_id={.offset=offsetof(capture_model, id)},
+        .model_material={.offset=offsetof(capture_model, material), .size=4},
+        .model_stride=sizeof(capture_model), .materials={.offset=offsetof(capture_state, materials), .size=4},
+        .mesh_type=MODE, .override_type=OPTION, .materials_type=MATERIAL, .material_type=MATERIAL
+    };
+    for (unsigned i = 0; i < 9; i++) {
+        c->plan.objects[i].mesh.offset = offsetof(capture_state, mesh) + i * 4;
+        c->plan.objects[i].material = (zorn_capture_field_t){offsetof(capture_state, material) + i * 4, 4, MODE};
+        c->plan.objects[i].override = (zorn_capture_field_t){offsetof(capture_state, overrides) + i * 8, 8, OPTION};
+    }
+    zorn_capture_active = c;
+    assert(present(ctx, h, &s.rgba, 1, 1) == 0);
+    zorn_capture_end(true, 1, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    unsigned char header[128];
+    int fd = zorn_window_capture_fd();
+    assert(pread(fd, header, sizeof header, 0) == sizeof header && header[8] == 2);
+    uint32_t len = (uint32_t)header[20] | (uint32_t)header[21] << 8 |
+                   (uint32_t)header[22] << 16 | (uint32_t)header[23] << 24;
+    assert(len <= ZORN_CAPTURE_META_MAX);
+    char metadata[ZORN_CAPTURE_META_MAX];
+    assert(pread(fd, metadata, len, 128) == (ssize_t)len);
+    zorn_json_doc_t doc = {0};
+    assert(zorn_json_parse(&doc, metadata, len, NULL));
+    const zorn_json_value_t *model = zorn_json_first(zorn_json_get(&doc, zorn_json_root(&doc), "models"));
+    size_t name_len;
+    const char *name = zorn_json_get_string(&doc, zorn_json_get(&doc, model, "name"), &name_len);
+    assert(name && name_len == sizeof text[0] && !memcmp(name, text[0], name_len));
+    zorn_json_doc_destroy(&doc);
+    free(c);
+}
 
 static void watermark_child(void)
 {
@@ -50,7 +126,7 @@ static void watermark_child(void)
     assert(!zorn_window_observation_watermark(&other, &seq));
     unsigned char rgba[4] = {0};
     zorn_bytes_t pixels = {rgba, 4, 4};
-    assert(present(&ctx, h, &pixels, 1, 1) == 0);
+    capture_test(&ctx, &table, h, present);
     assert(zorn_window_observation_watermark(&table, &seq) && seq == 1);
     assert(present(&ctx, h, &pixels, 1, 1) == -EAGAIN);
     assert(zorn_window_observation_watermark(&table, &seq) && seq == 1);

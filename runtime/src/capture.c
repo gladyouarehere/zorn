@@ -185,69 +185,6 @@ static bool text(zorn_json_t *j, const zorn_capture_t *c, zorn_capture_text_t t)
     return zorn_json_string_n(j, (const char *)c->text + t.start, t.len);
 }
 
-/* Saturating upper bounds include JSON quoting and worst-case byte escaping. */
-static size_t bound_add(size_t a, size_t b)
-{
-    const size_t over = ZORN_CAPTURE_META_MAX + 1u;
-    return a >= over || b >= over || a > over - b ? over : a + b;
-}
-
-static size_t string_bound(size_t len)
-{
-    const size_t over = ZORN_CAPTURE_META_MAX + 1u;
-    return len > (over - 2) / 6 ? over : 2 + len * 6;
-}
-
-static size_t value_bound(const zorn_type_desc_t *types, uint32_t type)
-{
-    const zorn_type_desc_t *t = &types[type];
-    size_t n = 2;
-    switch (t->kind) {
-    case ZORN_K_ENUM:
-        for (uint32_t i = 0; i < t->count; i++) {
-            size_t len = strnlen(t->variants[i], ZORN_CAPTURE_META_MAX + 1u);
-            size_t b = string_bound(len);
-            if (b > n) n = b;
-        }
-        return n;
-    case ZORN_K_OPTION:
-        return bound_add(10, value_bound(types, t->elem));
-    case ZORN_K_ARRAY: {
-        size_t elem = bound_add(1, value_bound(types, t->elem));
-        if (elem > ZORN_CAPTURE_META_MAX / t->count) return ZORN_CAPTURE_META_MAX + 1u;
-        return bound_add(2, elem * t->count);
-    }
-    case ZORN_K_STRUCT:
-        for (uint32_t i = 0; i < t->count; i++) {
-            const zorn_field_desc_t *f = &t->fields[i];
-            size_t len = strnlen(f->name, ZORN_CAPTURE_META_MAX + 1u);
-            n = bound_add(n, bound_add(2, string_bound(len)));
-            n = bound_add(n, value_bound(types, f->type));
-        }
-        return n;
-    default:
-        return 64;
-    }
-}
-
-static bool metadata_fits(const zorn_capture_t *c)
-{
-    const zorn_capture_plan_t *p = &c->plan;
-    size_t n = 128;
-    for (unsigned i = 0; i < 10; i++) n = bound_add(n, string_bound(c->names[i].len));
-    size_t object = 64;
-    object = bound_add(object, value_bound(p->types, p->mesh_type));
-    object = bound_add(object, value_bound(p->types, p->objects[0].material.type));
-    object = bound_add(object, value_bound(p->types, p->override_type));
-    for (unsigned i = 0; i < 9; i++) n = bound_add(n, object);
-    n = bound_add(n, value_bound(p->types, p->materials_type));
-    size_t model = bound_add(64, value_bound(p->types, p->material_type));
-    for (uint32_t i = 0; i < c->model_count; i++) {
-        n = bound_add(n, model);
-        n = bound_add(n, string_bound(c->models[i].name.len));
-    }
-    return n <= ZORN_CAPTURE_META_MAX;
-}
 
 static bool metadata(zorn_capture_t *c, zorn_json_t *j)
 {
@@ -271,7 +208,7 @@ static bool metadata(zorn_capture_t *c, zorn_json_t *j)
             !zorn_json_key(j, "material") || !value(j, p, p->material_type, c->models[i].material) ||
             !zorn_json_object_end(j)) return false;
     }
-    return zorn_json_array_end(j) && zorn_json_object_end(j) && zorn_json_size(j) <= ZORN_CAPTURE_META_MAX;
+    return zorn_json_array_end(j) && zorn_json_object_end(j);
 }
 
 static void put32(unsigned char *p, uint32_t v)
@@ -306,10 +243,10 @@ void zorn_capture_end(bool success, uint64_t generation, const char *ir_hash)
     zorn_capture_t *c = zorn_capture_active;
     zorn_capture_active = NULL;
     if (!c) return;
-    zorn_json_t j = {0};
+    zorn_json_t j = {.max_bytes = ZORN_CAPTURE_META_MAX};
     if (!success || !c->sequence || c->sequence == UINT64_MAX || !ir_hash || strlen(ir_hash) != 64 ||
         !zorn_window_capture_matches(c->plan.resources, c->plan.window) ||
-        !known_ids(c) || !metadata_fits(c) || !metadata(c, &j)) goto done;
+        !known_ids(c) || !metadata(c, &j)) goto done;
     int fd = zorn_window_capture_fd();
     struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
 
