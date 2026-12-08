@@ -1,0 +1,196 @@
+{
+  "schema": "zorn.live-edit-qualification-profile/v1",
+  "profile": "reference",
+  "description": "Pinned reference-machine release qualification profile for the one-second live-edit target (tk-09ee38). Budgets are release targets and must never be lowered after a miss.",
+  "reference_machine": {
+    "cohort": "linux-x86_64-workstation",
+    "arch": "x86_64",
+    "os": "Linux",
+    "cpu_model": "Intel(R) Core(TM) Ultra 7 255H",
+    "min_logical_cpus": 16,
+    "min_memory_bytes": 30000000000,
+    "native_compare_cpu": 5,
+    "required_tools": [
+      "gcc",
+      "clang",
+      "rustc",
+      "cargo",
+      "python3",
+      "Xvfb",
+      "bwrap",
+      "pkg-config"
+    ],
+    "required_pkg_config": [
+      "sdl2",
+      "x11",
+      "xtst",
+      "libpulse-simple"
+    ],
+    "require_clean_git": true
+  },
+  "storage_profile": {
+    "scratch_parent": "/var/tmp",
+    "cache_isolation": "private_0700_per_run",
+    "verified_base_cache_policy": "per_ir_hash_base_only",
+    "native_fragment_cache_policy": "bounded_256x2MiB_base_only",
+    "navigation_index_policy": "per_ir_hash_zornnav_plus_canonical_zorn",
+    "prebuilt_candidate_patches_allowed": false
+  },
+  "budgets": {
+    "warm_binding_p95_ns": 50000000,
+    "warm_edit_effect_ns": 1000000000,
+    "qualifying_tiers": [
+      "100k",
+      "million"
+    ],
+    "qualifying_edit_classes": [
+      "state",
+      "code_local"
+    ],
+    "standard_case_gate_requires_all_correct_and_within_budget": true
+  },
+  "task_classes": {
+    "qualifying": [
+      "binding",
+      "state",
+      "code_local"
+    ],
+    "negative_controls": [
+      "wrong_scope",
+      "stale_target",
+      "lost_inputs",
+      "missing_outputs",
+      "restarting"
+    ],
+    "separate_non_substitutable_tracks": [
+      "sandbox_showcase",
+      "low_effort_agent",
+      "migrations_and_high_fanout",
+      "cold_builds",
+      "native_game_performance"
+    ]
+  },
+  "workloads": {
+    "large_corpus": {
+      "seed": 20261207,
+      "initial_room": 0,
+      "logical_frame_cadence_ns": 100000000,
+      "logical_frame_stall_ns": 250000000,
+      "probation_ticks": 0,
+      "expected_state_size_bytes": {
+        "small": 296,
+        "100k": 296,
+        "million": 296
+      },
+      "edit_sequences": {
+        "state_stamina": [11, 10, 9, 8, 7],
+        "code_local_glyphs": [43, 45, 61, 35, 36]
+      },
+      "tiers": {
+        "small": {
+          "qualifying": false,
+          "standard_case_gate": true,
+          "expected_min_lines": 1000,
+          "binding_samples": 10,
+          "state_pairs": 3,
+          "code_local_pairs": 3,
+          "fanout_pairs": 1,
+          "schema_pairs": 1,
+          "command_timeout_seconds": 120
+        },
+        "100k": {
+          "qualifying": true,
+          "standard_case_gate": true,
+          "expected_min_lines": 100000,
+          "binding_samples": 10,
+          "state_pairs": 3,
+          "code_local_pairs": 3,
+          "fanout_pairs": 1,
+          "schema_pairs": 1,
+          "command_timeout_seconds": 180
+        },
+        "million": {
+          "qualifying": true,
+          "standard_case_gate": true,
+          "expected_min_lines": 1000000,
+          "binding_samples": 5,
+          "state_pairs": 1,
+          "code_local_pairs": 1,
+          "fanout_pairs": 1,
+          "schema_pairs": 1,
+          "command_timeout_seconds": 300
+        }
+      }
+    },
+    "sandbox_showcase": {
+      "project": "examples/sandbox/sandbox.zornproj",
+      "showcase_script": "bench/sandbox/showcase.py",
+      "blind_driver": "bench/live-edit/driver.py",
+      "standard_seed": 1,
+      "held_out_count": 0,
+      "rows": [
+        "baseline",
+        "cold",
+        "warm"
+      ],
+      "standard_edit_cases": [
+        "car_color",
+        "person_shirt",
+        "shared_trunks",
+        "brighter_sun",
+        "cube_spin"
+      ],
+      "separate_schema_cases": [
+        "add_cube"
+      ],
+      "control_cases": [
+        "ambiguous_tree",
+        "missing_object",
+        "wrong_scope",
+        "stale_frame"
+      ],
+      "expected_unsupported_cases": [
+        "unsupported_rain"
+      ]
+    },
+    "low_effort_agent": {
+      "opt_in_required": true,
+      "game": "grid",
+      "effort": "low",
+      "seeds": [1],
+      "held_out": 0,
+      "repeat": 1,
+      "timeout_ms": 6000,
+      "cases": [
+        "wall_color",
+        "ambiguous_region",
+        "vertical_dash"
+      ],
+      "rows": [
+        "floor",
+        "skill",
+        "warm"
+      ],
+      "recommended_local_backend": "http://127.0.0.1:11434",
+      "recommended_local_model": "qwen3.5:4b",
+      "archived_reference": "bench/live-edit/prompts/agent-run-evidence.tar.gz"
+    },
+    "native_game_performance": {
+      "script": "bench/sandbox/compare.py",
+      "profile": "matched",
+      "docker_wrapper": "bench/docker/run.sh",
+      "cpu": 5,
+      "resolutions": [
+        [320, 180],
+        [640, 360],
+        [1280, 720],
+        [1920, 1080]
+      ],
+      "compilers": [
+        "gcc",
+        "clang"
+      ],
+      "archived_reference": "bench/sandbox/reference/matched-report.json"
+    }
+  }
+}
