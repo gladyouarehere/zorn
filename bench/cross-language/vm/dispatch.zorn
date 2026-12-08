@@ -1,0 +1,167 @@
+// The guest code is decoded once; each timed step matches a payload enum.
+enum Instruction {
+    Halt,
+    Push(i64),
+    Drop,
+    Dup,
+    Swap,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Jmp(i64),
+    Jz(i64),
+    Jnz(i64),
+    Load(i64),
+    Store(i64),
+    Call(i64),
+    Ret,
+    Aload,
+    Astore,
+    And,
+    Or,
+    Xor,
+    Shl,
+    Shr,
+    Neg,
+    Nop,
+}
+struct Pair { left: usize, right: usize, }
+enum Expression { Leaf(i64), Add(Pair), Sub(Pair), Mul(Pair), }
+struct Machine {
+    codes: [u32; 512], args: [i64; 512], length: usize, mode: u32,
+    code: [Instruction; 512], tree: [Expression; 511],
+    stack: [i64; 1024], memory: [i64; 128], registers: [i64; 512],
+    returns: [usize; 64], sp: usize, pc: usize, depth: usize, steps: u64,
+    running: bool, ast_result: i64, ast_visits: u64,
+}
+cell dispatch { state: Machine; caps: []; }
+fn dispatch.init() -> Machine {
+    return Machine {
+        codes: [0u32; 512], args: [0i64; 512], length: 0, mode: 0,
+        code: [Instruction::Halt; 512], tree: [Expression::Leaf(0); 511],
+        stack: [0i64; 1024], memory: [0i64; 128], registers: [0i64; 512],
+        returns: [0usize; 64], sp: 0, pc: 0, depth: 0, steps: 0,
+        running: false, ast_result: 0, ast_visits: 0,
+    };
+}
+fn prepare(inout m: Machine) -> void {
+    for i in 0usize..m.length {
+        let op: u32 = m.codes[i];
+        let arg: i64 = m.args[i];
+        if op == 0 { m.code[i] = Instruction::Halt; }
+        else if op == 1 { m.code[i] = Instruction::Push(arg); }
+        else if op == 2 { m.code[i] = Instruction::Drop; }
+        else if op == 3 { m.code[i] = Instruction::Dup; }
+        else if op == 4 { m.code[i] = Instruction::Swap; }
+        else if op == 5 { m.code[i] = Instruction::Add; }
+        else if op == 6 { m.code[i] = Instruction::Sub; }
+        else if op == 7 { m.code[i] = Instruction::Mul; }
+        else if op == 8 { m.code[i] = Instruction::Div; }
+        else if op == 9 { m.code[i] = Instruction::Mod; }
+        else if op == 10 { m.code[i] = Instruction::Eq; }
+        else if op == 11 { m.code[i] = Instruction::Ne; }
+        else if op == 12 { m.code[i] = Instruction::Lt; }
+        else if op == 13 { m.code[i] = Instruction::Le; }
+        else if op == 14 { m.code[i] = Instruction::Gt; }
+        else if op == 15 { m.code[i] = Instruction::Ge; }
+        else if op == 16 { m.code[i] = Instruction::Jmp(arg); }
+        else if op == 17 { m.code[i] = Instruction::Jz(arg); }
+        else if op == 18 { m.code[i] = Instruction::Jnz(arg); }
+        else if op == 19 { m.code[i] = Instruction::Load(arg); }
+        else if op == 20 { m.code[i] = Instruction::Store(arg); }
+        else if op == 21 { m.code[i] = Instruction::Call(arg); }
+        else if op == 22 { m.code[i] = Instruction::Ret; }
+        else if op == 23 { m.code[i] = Instruction::Aload; }
+        else if op == 24 { m.code[i] = Instruction::Astore; }
+        else if op == 25 { m.code[i] = Instruction::And; }
+        else if op == 26 { m.code[i] = Instruction::Or; }
+        else if op == 27 { m.code[i] = Instruction::Xor; }
+        else if op == 28 { m.code[i] = Instruction::Shl; }
+        else if op == 29 { m.code[i] = Instruction::Shr; }
+        else if op == 30 { m.code[i] = Instruction::Neg; }
+        else if op == 31 { m.code[i] = Instruction::Nop; }
+        else { assert false; }
+    }
+    for i in 0usize..511usize {
+        if i >= 255 {
+            m.tree[i] = Expression::Leaf(cast<i64>(i % 7 + 1));
+        } else {
+            let pair: Pair = Pair { left: 2 * i + 1, right: 2 * i + 2 };
+            if i >= 127 && i % 3 == 2 { m.tree[i] = Expression::Mul(pair); }
+            else if i % 2 == 0 { m.tree[i] = Expression::Add(pair); }
+            else { m.tree[i] = Expression::Sub(pair); }
+        }
+    }
+}
+fn push(inout m: Machine, value: i64) -> void { m.stack[m.sp] = value; m.sp += 1; }
+fn pop(inout m: Machine) -> i64 { assert m.sp > 0; m.sp -= 1; return m.stack[m.sp]; }
+fn run(inout m: Machine) -> void {
+    for i in 0usize..128usize { m.memory[i] = 0; }
+    for i in 0usize..512usize { m.registers[i] = 0; }
+    m.sp = 0; m.pc = 0; m.depth = 0; m.steps = 0; m.running = true;
+    while m.running {
+        assert m.pc < m.length;
+        let instruction: Instruction = m.code[m.pc];
+        m.pc += 1; m.steps += 1;
+        assert m.steps <= 10000000;
+        match instruction {
+            Instruction::Halt => { m.running = false; },
+            Instruction::Push(arg) => { push(inout m, arg); },
+            Instruction::Drop => { let _ignored: i64 = pop(inout m); },
+            Instruction::Dup => { assert m.sp > 0; let x: i64 = m.stack[m.sp - 1]; push(inout m, x); },
+            Instruction::Swap => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, y); push(inout m, x); },
+            Instruction::Add => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x + y); },
+            Instruction::Sub => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x - y); },
+            Instruction::Mul => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x * y); },
+            Instruction::Div => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x / y); },
+            Instruction::Mod => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x % y); },
+            Instruction::Eq => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, cast<i64>(x == y)); },
+            Instruction::Ne => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, cast<i64>(x != y)); },
+            Instruction::Lt => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, cast<i64>(x < y)); },
+            Instruction::Le => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, cast<i64>(x <= y)); },
+            Instruction::Gt => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, cast<i64>(x > y)); },
+            Instruction::Ge => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, cast<i64>(x >= y)); },
+            Instruction::Jmp(arg) => { m.pc = cast<usize>(arg); },
+            Instruction::Jz(arg) => { let x: i64 = pop(inout m); if x == 0 { m.pc = cast<usize>(arg); } },
+            Instruction::Jnz(arg) => { let x: i64 = pop(inout m); if x != 0 { m.pc = cast<usize>(arg); } },
+            Instruction::Load(arg) => { let x: i64 = m.registers[m.depth * 8 + cast<usize>(arg)]; push(inout m, x); },
+            Instruction::Store(arg) => { let x: i64 = pop(inout m); m.registers[m.depth * 8 + cast<usize>(arg)] = x; },
+            Instruction::Call(arg) => { let x: i64 = pop(inout m); m.returns[m.depth] = m.pc; m.depth += 1; assert m.depth < 64; let base: usize = m.depth * 8; for i in 0usize..8usize { m.registers[base + i] = 0; } m.registers[base] = x; m.pc = cast<usize>(arg); },
+            Instruction::Ret => { assert m.depth > 0; m.depth -= 1; m.pc = m.returns[m.depth]; },
+            Instruction::Aload => { let index: usize = cast<usize>(pop(inout m)); let x: i64 = m.memory[index]; push(inout m, x); },
+            Instruction::Astore => { let x: i64 = pop(inout m); let index: usize = cast<usize>(pop(inout m)); m.memory[index] = x; },
+            Instruction::And => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x & y); },
+            Instruction::Or => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x | y); },
+            Instruction::Xor => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x ^ y); },
+            Instruction::Shl => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x << cast<u32>(y)); },
+            Instruction::Shr => { let y: i64 = pop(inout m); let x: i64 = pop(inout m); push(inout m, x >> cast<u32>(y)); },
+            Instruction::Neg => { let x: i64 = pop(inout m); push(inout m, 0 - x); },
+            Instruction::Nop => {  },
+        }
+    }
+    assert m.depth == 0 && m.sp == 0;
+}
+fn evaluate(inout m: Machine, index: usize) -> i64 {
+    m.ast_visits += 1;
+    let expr: Expression = m.tree[index];
+    match expr {
+        Expression::Leaf(value) => { return value; },
+        Expression::Add(pair) => { let a: i64 = evaluate(inout m, pair.left); let b: i64 = evaluate(inout m, pair.right); return a + b; },
+        Expression::Sub(pair) => { let a: i64 = evaluate(inout m, pair.left); let b: i64 = evaluate(inout m, pair.right); return a - b; },
+        Expression::Mul(pair) => { let a: i64 = evaluate(inout m, pair.left); let b: i64 = evaluate(inout m, pair.right); return a * b; },
+    }
+}
+fn dispatch.step(inout m: Machine, _dt: f64) -> void {
+    if m.mode == 0 { prepare(inout m); }
+    else if m.mode == 1 { run(inout m); }
+    else if m.mode == 2 { m.ast_visits = 0; m.ast_result = evaluate(inout m, 0); }
+    else { assert false; }
+}
