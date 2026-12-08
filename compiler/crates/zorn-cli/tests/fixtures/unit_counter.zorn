@@ -2,6 +2,7 @@ extern "C" fn zorn_log_str(in text: str) caps [log] -> void;
 
 struct State { count: i64, step_size: i64 }
 struct Ends { low: i64, high: u64 }
+struct Triple { count: i64, a: u64, b: i64, c: i64 }
 struct HandleArgs { items: [Option<Handle<i64>>; 1] }
 
 cell unitcounter {
@@ -32,6 +33,11 @@ fn unitcounter.add(inout s: State, delta: i64) -> i64 { s.count += delta; return
 fn unitcounter.logged(in s: State) caps [log] -> i64 { zorn_log_str(in "repl"); return s.count; }
 fn unitcounter.quiet(in s: State) -> void { }
 fn unitcounter.ends(in s: State, low: i64, high: u64) -> Ends { return Ends { low: low, high: high }; }
+fn unitcounter.triple(in s: State, a: u64, b: i64, c: i64) -> Triple {
+    return Triple { count: s.count, a: a, b: b, c: c };
+}
+fn unitcounter.fail(in s: State, n: i64) -> i64 { assert n == s.count; return n; }
+fn unitcounter.wait(in s: State, n: i64) -> i64 { while n != s.count { } return n; }
 fn unitcounter.put(inout s: State, value: Option<Ends>) -> void {
     if is_some(value) { let ends = unwrap(value); s.count = ends.low; }
 }

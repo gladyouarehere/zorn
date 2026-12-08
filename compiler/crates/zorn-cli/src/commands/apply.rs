@@ -103,7 +103,7 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let grants = args.list("--grant");
     let params = patch::params(args, &grants)?;
     let (_, mut client) = connect(ctx, args)?;
-    let live = verify::fetch_live(&mut client)?;
+    let live = zorn_cli::parameterized_call::fetch_live(&mut client)?;
     check_base(args, &live.ir_hash)?;
     let emit = args.get("--emit-patch");
     let mut inputs = Vec::new();

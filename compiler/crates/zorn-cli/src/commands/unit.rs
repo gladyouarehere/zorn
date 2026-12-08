@@ -6,7 +6,7 @@ use zorn_codegen_c::{BuildOptions, build_unit};
 use zorn_syntax::Diagnostic;
 use serde_json::json;
 
-use super::{Command, connect, verify};
+use super::{Command, connect};
 use crate::args::{Args, Spec};
 use crate::client::Client;
 use crate::output::{Ctx, Failure, Outcome, Success};
@@ -45,7 +45,7 @@ fn run(ctx: &mut Ctx, args: &Args, kind: UnitKind) -> Outcome {
         Failure::diagnostics(&ctx.diagnostics)
     })?;
     let (_, mut client) = connect(ctx, args)?;
-    let live = verify::fetch_live(&mut client)?;
+    let live = zorn_cli::parameterized_call::fetch_live(&mut client)?;
     let checked = match kind {
         UnitKind::Eval => check_eval(&live.ir, source),
         UnitKind::Exec => check_exec(&live.ir, source, args.get("--returns")),
@@ -71,6 +71,21 @@ pub(super) fn submit(ctx: &mut Ctx, client: &mut Client, live: &Live,
     if let Some(ms) = deadline { params["deadline_ms"] = json!(ms); }
     // The value keeps the host's bytes: struct fields in declaration order (DESIGN.md §8.7).
     let (reply, raw) = client.call_keeping(method, params, "value")?;
+    let human = match (&raw, reply.get("value")) {
+        (Some(raw), _) => raw.get().to_string(),
+        (None, Some(v)) => v.to_string(),
+        (None, None) => "applied".into(),
+    };
+    Ok(Success::with_human(reply, human).keeping("value", raw))
+}
+
+pub(super) fn submit_parameterized(ctx: &mut Ctx, client: &mut Client, live: &Live,
+    name: &str, values: &[zorn_cli::parameterized_call::Argument], deadline: Option<u32>) -> Outcome {
+    let prepared = zorn_cli::parameterized_call::PreparedCall::prepare_live(ctx, client, live, name)?;
+    let result = prepared.run(client, values, deadline);
+    let release = prepared.release(client);
+    let (reply, raw) = result?;
+    release?;
     let human = match (&raw, reply.get("value")) {
         (Some(raw), _) => raw.get().to_string(),
         (None, Some(v)) => v.to_string(),
