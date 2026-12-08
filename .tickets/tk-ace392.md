@@ -1,16 +1,13 @@
 ---
 id: tk-ace392
 type: bug
-status: open
+status: done
 priority: high
 title: Enforce retained-frame and last-accepted guards at mutation dispatch
 created_at: 2026-12-08T07:42:32Z
-updated_at: 2026-12-08T09:21:17Z
+updated_at: 2026-12-08T09:49:53Z
 created_by: swarm/omp
 model: openai-codex/gpt-6.1-terra
-workspace_branch: agent/tk-ace392-omp
-handoff_reason: released
-handoff_by: swarm/omp
 tags: sandbox-showcase, live-edit-loop
 depends_on: tk-627f38, tk-288af1, tk-e266da, tk-249c81
 ---
@@ -45,3 +42,30 @@ This is a prerequisite of tk-64093b; do not make it depend on that ticket.
 - 2026-12-08T09:02:23Z [swarm/omp] note: Parallel prerequisite slices: tk-e266da owns the host protocol and A107 admission; tk-249c81 owns the Rust gate responder and caller migration. Both use a private inherited seqpacket channel, nonce/status/sequence handshake and the host observation_watermark RPC. Integrate and verify them together; neither isolated branch alone proves atomic frame edits.
 - 2026-12-08T09:02:23Z [swarm/omp] release: Blocked on tk-e266da and tk-249c81; no code changes made in this workspace. See the protocol comment and integrate both slices before closing.
 - 2026-12-08T09:21:17Z [swarm/omp] updated
+- 2026-12-08T09:26:40Z [swarm/omp] claimed (ttl=30m)
+- 2026-12-08T09:27:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:28:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:29:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:30:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:31:40Z [swarm/omp] heartbeat (ttl=45m)
+- 2026-12-08T09:31:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:32:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:33:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:34:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:35:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:36:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:37:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:38:27Z [swarm/omp] note: Implemented fail-closed raw watermarks after native-signal taint and kept the frontend gate alive while dispatch is queued. Added state/producer dispatch-loss and sandbox watermark races; targeted verification is running. Work remains uncommitted on agent/tk-ace392-omp.
+- 2026-12-08T09:38:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:39:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:40:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:41:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:42:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:43:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:44:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:45:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:46:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:47:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:48:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:49:41Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T09:49:53Z [swarm/omp] done: Implemented in dc0a0fa9acd082a756a6a1a3f7ead4c1e5e4aa2a. Checks passed: make -j4 build-compiler; targeted test_unit frame_gate and tainted_frame plus test_window with gcc, clang and ASan/UBSan; cargo test -p zorn-cli --lib observation_edit::gate::tests; cargo test -p zorn-cli --test observation_edits; navigation_cli rollback and restart tests; sh tests/e2e/linux-language/frame-pick.sh; sh tests/e2e/linux-language/sandbox-frame-association.sh. Full suites and fuzz gates not run.
