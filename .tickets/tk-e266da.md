@@ -1,19 +1,13 @@
 ---
 id: tk-e266da
 type: task
-status: in_progress
+status: done
 priority: high
 title: Add host-side atomic observation guard and window watermark
 created_at: 2026-12-08T09:02:18Z
-updated_at: 2026-12-08T09:03:15Z
+updated_at: 2026-12-08T09:13:31Z
 created_by: swarm/omp
 model: openai-codex/gpt-6.1-terra
-claimed_by: swarm/omp-host-guard
-claimed_host: host-8e5fd4159b34
-claim_token: 7ca7932f
-claimed_at: 2026-12-08T09:02:18Z
-lease_until: 2026-12-08T09:47:18Z
-workspace_branch: agent/tk-e266da-omp
 tags: live-edit-loop, sandbox-showcase
 depends_on: tk-627f38, tk-288af1
 ---
@@ -31,3 +25,4 @@ Verification: build and run the focused runtime guard test you add, plus any dir
 ## Log
 - 2026-12-08T09:02:18Z [swarm/omp] created
 - 2026-12-08T09:02:18Z [swarm/omp-host-guard] claimed (ttl=45m)
+- 2026-12-08T09:13:31Z [swarm/omp-host-guard] done: Integrated 406c3b4b3722754d179f96cc064066d4fa1f62a6. Passed focused runtime test_unit frame_gate and test_window on combined base. Deferred shared gates: tk-e28c72 (make test-compiler), tk-23151d (make test), tk-a917ac (make asan), tk-6600d0 (make test-managed profiles), tk-c86e2b (runtime test/asan/compiler matrix), tk-742736 (make fuzz-smoke).
