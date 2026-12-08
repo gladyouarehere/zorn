@@ -1,6 +1,11 @@
 """Resource limits and parked repair through the two production endpoints."""
 
+import base64
+import hashlib
+import json
+from pathlib import Path
 import secrets
+import socket
 import time
 
 from boundary import proposal
@@ -162,3 +167,180 @@ def run(g):
             and g.agent("inspect")["result"]["host_status"] == "running"
             and count >= 4 and state(g, "count")["value"] > count and state(g, "step_size") == speed
             and g.facts() == repaired and receipt(g, repair_receipt) == repair_receipt)
+
+
+def bridge(g, negotiate=True):
+    script = """
+import json, os, sys
+f = os.fdopen(int(os.environ['AGENT_FD']), 'r+b', buffering=0)
+for line in sys.stdin.buffer:
+    f.write(line)
+    reply = f.readline(16 << 20)
+    if not reply: break
+    sys.stdout.buffer.write(reply)
+    sys.stdout.buffer.flush()
+"""
+    proc = g.process("agent", ["/usr/bin/python3", "-I", "-u", "-c", script])
+    def call(method, params, version=3):
+        frame = {"v": version, "id": "limits", "method": method, "params": params}
+        proc.stdin.write(json.dumps(frame, separators=(",", ":")) + "\n")
+        proc.stdin.flush()
+        reply = json.loads(proc.stdout.readline())
+        if reply.get("id") != "limits" or reply.get("v") != version:
+            raise RuntimeError(f"uncorrelated wire transfer reply: {reply}")
+        return reply
+    if negotiate:
+        reply = call("negotiate", {"versions": [3]}, version=2)
+        if reply.get("result") != {"version": 3}:
+            raise RuntimeError(f"wire 3 negotiation failed: {reply}")
+    return proc, call
+
+
+def close_bridge(proc):
+    proc.stdin.close()
+    proc.wait(timeout=10)
+    proc.stdout.close()
+    proc.stderr.close()
+    if proc.returncode:
+        raise RuntimeError(f"wire transfer client exited {proc.returncode}")
+
+
+def desc(data):
+    return {"length": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def open_patch(call, base, artifact, **extra):
+    return call("patch_open", {"base_commit": base[0], "base_ir_hash": base[1],
+                               "patch": artifact, **extra})
+
+
+def send(call, token, data):
+    for offset in range(0, len(data), 65536):
+        part = data[offset:offset + 65536]
+        chunk = {"offset": offset, **desc(part), "data": base64.b64encode(part).decode()}
+        reply = call("put_chunk", {"transfer_id": token, "chunk": chunk})
+        if reply.get("result", {}).get("next_offset") != offset + len(part):
+            raise RuntimeError(f"large patch chunk rejected at {offset}: {reply}")
+
+
+def large_transfers(g):
+    """Negative wire-3 transfers, against the same real two-UID deployment."""
+    vector = json.loads((Path(__file__).resolve().parents[2] /
+                         "projects/managed-large-contract/vectors.json").read_text())["large_source"]
+    trivia = b"/// " + vector["prefix"].encode().removeprefix(b"// ").strip() * (2 * vector["repeat"]) + b"\n"
+    journals = [Path(g.store, name) for name in ("control/ledger.ndjson", "cell/journal.ndjson")]
+    staging = Path(g.runtime, "transfers")
+
+    def files():
+        return {str(p.relative_to(g.store)) for p in Path(g.store).rglob("*") if p.is_file()}
+
+    def snapshot(call):
+        info = call("inspect", {})["result"]
+        return ((info["commit_id"], info["ir_hash"], info["granted"], info["state_type_hash"]),
+                tuple(p.read_bytes() for p in journals), files())
+
+
+    def error(reply, code, **details):
+        value = reply.get("error", {})
+        return value.get("code") == code and all(value.get("details", {}).get(k) == v for k, v in details.items())
+
+    with g.phase("wire-3 operator transfer quota"):
+        g.stop_daemon()
+        g.demo.large_env["ZORN_MANAGED_TRANSFER_STORAGE"] = str(MIB)
+        g.start_daemon(initial=False)
+        proc, call = bridge(g)
+        before = snapshot(call)
+        refusal = open_patch(call, before[0], desc(trivia))
+        g.check("operator storage quota rejects large reservation",
+                error(refusal, "E_TRANSFER_LIMIT", resource="storage", limit=MIB)
+                and snapshot(call) == before and not list(staging.iterdir()))
+        close_bridge(proc)
+        g.stop_daemon()
+        del g.demo.large_env["ZORN_MANAGED_TRANSFER_STORAGE"]
+        g.start_daemon(initial=False)
+
+    with g.phase("wire-3 rejected transfers"):
+        proc, call = bridge(g)
+        before = snapshot(call)
+        base = before[0]
+        data = (f"patch work_queue base #{base[1]} {{\n".encode() + trivia + b"}\n")
+        artifact = desc(data)
+        g.check("negative transfer exceeds legacy ceiling", artifact["length"] > MIB)
+
+        foreign = open_patch(call, base, artifact, cell="another_cell")
+        g.check("agent cannot reference another cell", error(foreign, "E_BAD_REQUEST")
+                and snapshot(call) == before and not list(staging.iterdir()))
+
+        token = open_patch(call, base, artifact)["result"]["transfer_id"]
+        send(call, token, data[:65536])
+        incomplete = call("put_seal", {"transfer_id": token})
+        g.check("interrupted upload retains only its accepted prefix",
+                error(incomplete, "E_TRANSFER_STATE", reason="incomplete", next_offset=65536))
+        commits = lambda: [json.loads(row) for row in journals[1].read_bytes().splitlines()
+                           if json.loads(row).get("type") == "commit"]
+        old_commits = commits()
+        objects = lambda: {p.name for p in Path(g.store, "control/objects").iterdir()}
+        old_objects = objects()
+        g.daemon["agent_end"].shutdown(socket.SHUT_RDWR)
+        close_bridge(proc)
+        g.stop_daemon()
+        g.start_daemon(initial=False)
+        proc, call = bridge(g)
+        after_restart = snapshot(call)
+        missing = call("put_status", {"transfer_id": token})
+        g.check("disconnected upload is discarded on issuer restart",
+                error(missing, "E_TRANSFER_STATE", reason="unknown_transfer")
+                and not list(staging.iterdir()) and after_restart[0] == before[0]
+                and commits() == old_commits and objects() == old_objects
+                and after_restart[1][0] == before[1][0])
+        before = after_restart
+        base = before[0]
+
+        wrong = {**artifact, "sha256": "0" * 64}
+        token = open_patch(call, base, wrong)["result"]["transfer_id"]
+        send(call, token, data)
+        bad = call("put_seal", {"transfer_id": token})
+        missing = call("put_status", {"transfer_id": token})
+        g.check("bad whole-object digest discards large upload",
+                error(bad, "E_TRANSFER_INVALID", reason="digest")
+                and error(missing, "E_TRANSFER_STATE", reason="unknown_transfer")
+                and not list(staging.iterdir()) and snapshot(call) == before)
+
+        stale = (base[0] - 1, base[1])
+        token = open_patch(call, stale, artifact)["result"]["transfer_id"]
+        send(call, token, data)
+        g.check("stale upload seals", call("put_seal", {"transfer_id": token})["result"]["artifact"] == artifact)
+        nonce = secrets.token_hex(16)
+        rejected = call("submit", {"transfer_id": token, "nonce": nonce})
+        request = {"zorn": "proposal/v1", "cell": "work_queue", "base_commit": stale[0],
+                   "base_ir_hash": stale[1], "source": data.decode(), "nonce": nonce}
+        proposal_id = hashlib.sha256(json.dumps(request, ensure_ascii=False, sort_keys=True,
+                                                separators=(",", ":")).encode()).hexdigest()
+        unknown = call("proposal", {"proposal_id": proposal_id})
+        g.check("stale commit rejected even with current hash and creates no receipt",
+                error(rejected, "E_PATCH_STALE_BASE", base_commit=stale[0], base_ir_hash=base[1],
+                      commit_id=base[0], ir_hash=base[1])
+                and error(unknown, "E_BAD_REQUEST", reason="unknown_proposal"))
+        call("transfer_close", {"transfer_id": token})
+        g.check("stale upload changes no journal or generation",
+                not list(staging.iterdir()) and snapshot(call) == before)
+
+        cap = (f"patch work_queue base #{base[1]} {{\n".encode() + trivia + b"caps: [clock];\n}\n")
+        token = open_patch(call, base, desc(cap))["result"]["transfer_id"]
+        send(call, token, cap)
+        call("put_seal", {"transfer_id": token})
+        pending = call("submit", {"transfer_id": token, "nonce": secrets.token_hex(16)})["result"]
+        ref = {"proposal_id": pending["proposal_id"]}
+        denied = g.operator_call("deny", ref, rc=4)["error"]
+        receipt = call("proposal", ref)["result"]
+        call("transfer_close", {"transfer_id": token})
+        after = snapshot(call)
+        g.check("operator denies large capability proposal without grant or generation",
+                pending["status"] == "pending" and denied["code"] == "E_CAP_NOT_GRANTED"
+                and receipt["status"] == "denied" and after[0] == before[0]
+                and after[1][1] == before[1][1]
+                and after[2] - before[2] == {"control/objects/" + desc(cap)["sha256"]}
+                and before[2] <= after[2]
+                and Path(g.store, "control/objects", desc(cap)["sha256"]).read_bytes() == cap
+                and not list(staging.iterdir()))
+        close_bridge(proc)

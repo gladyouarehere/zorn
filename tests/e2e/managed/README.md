@@ -62,6 +62,10 @@ Expected states, FIFO orders and hashes come from the independent oracle in `tes
 - a same-IR repair and an operator `restart` each make the old base stale: the repair through a new `commit_id` with the same `ir_hash`, the relaunch through a new target for the same commit;
 - an oversized navigation line is refused without correlation.
 
+`large_program` uses a project above 8 MiB and a canonical seed and first patch each larger than 1 MiB. It runs before the wire 2 controls, in a fresh wire 3 store. The agent edits the live cell twice without restarting it, then checks the acknowledged commits after reopening the store. Refusal cases cover an operator-set transfer quota, interruption, a bad digest, a stale commit, denied authority and a reference outside the delegated cell.
+
+The JSON report's `large_phases` records elapsed nanoseconds and peak **sampled** RSS in bytes for the launcher and its descendants (summed RSS includes shared pages; sampling every 50 ms can miss short peaks). `agent_wire_bytes` counts both directions on the delegated stream, including LF; `max_agent_message_bytes` is the largest observed NDJSON line excluding LF. Zero means no delegated traffic in that phase, not zero private host or worker traffic. Object byte counts refer to the unencoded files, not their base64 transport.
+
 The JSON report lists each completed scenario under `scenarios`.
 
 Each invocation emits one JSON report with `ok`, `host`, the names and count of passed checks, and an error on failure. Missing isolation or an unqualified host fails the gate; nothing is counted as skipped. Standalone `make test-e2e` does not run this gate.
