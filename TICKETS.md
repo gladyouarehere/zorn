@@ -21,7 +21,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a51df9](.tickets/tk-a51df9.md) | open | medium | task | Load a 3D model into the running sandbox |  |
 | [tk-fece9e](.tickets/tk-fece9e.md) | open | medium | task | Measure production live-edit phases without a parallel microbenchmark |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
-| [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-2d3087](.tickets/tk-2d3087.md) | open | low | bug | running&#95;host&#95;and&#95;restart can find the ticking cell parked on a loaded host |  |
 
 ## Closed tickets
@@ -437,4 +436,5 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-7d6a15](.tickets/tk-7d6a15.md) | done | low | bug | providers/sound/build/ is not git-ignored and is left untracked after make test |  |
 | [tk-7f848c](.tickets/tk-7f848c.md) | done | low | bug | Replace hardcoded clang 23.1.3 patch version check in bench/steady/steady.py |  |
 | [tk-15a252](.tickets/tk-15a252.md) | done | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
+| [tk-672424](.tickets/tk-672424.md) | done | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-76484b](.tickets/tk-76484b.md) | done | low | bug | Wire 3 managed build test can miss its 10 s build-job wall deadline on a loaded host |  |
