@@ -108,6 +108,10 @@ taskset -pc $$
 ./bench/docker/run.sh --cpu 5 --pmu -- \
   python3 -IB bench/cross-language/graph/graph_bench.py --cpu 5 --counters
 
+# Run filter, group-by and hash-join queries over 1M and 10M rows with cache counters
+./bench/docker/run.sh --cpu 5 --pmu -- \
+  python3 -IB bench/cross-language/columnar/columnar_bench.py --cpu 5 --counters > columnar-run.json
+
 # Run dense GEMM, FFT and software graphics across all ten implementations
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/numeric/bench.py --cpu 5 --rounds 1 > numeric-run.json
