@@ -261,3 +261,107 @@ tar -xzf bench/live-edit/grid_cases/native-baseline.tar.gz -C "$evidence"
 git show d735ac0:bench/live-edit/score.py >"$evidence/score.py"
 python3 "$evidence/score.py" "$evidence/plan.json" "$evidence/trace.json"
 ```
+
+## Large-corpus scaling profile
+
+The scaling runner uses the seeded, connected game in
+[`corpus.py`](corpus-seeds/README.md), separately from the Grid Runner trials:
+
+```sh
+make build-compiler
+python3 -m unittest discover -s bench/live-edit -p 'test_scale*.py'
+python3 bench/live-edit/scale_run.py --profile smoke --output /tmp/scale-smoke.json
+python3 bench/live-edit/scale_run.py --profile million --output /tmp/scale-million.json
+```
+
+`smoke` selects the small project; `million` runs small, 100k and million in
+that order. The latter is resource-intensive and is not part of normal CI.
+Neither tier is silently reduced if a compiler or resource limit is reached.
+The generator digest, seed, classes, route order, one-second effect budget and
+per-command timeout are frozen before the run. `--timeout` selects that timeout
+before freezing; it does not change the score budget. The optional output file
+is atomically updated after each tier, so earlier evidence survives an
+interrupted large run.
+
+Each generated program, reference index and actual replay workload is pinned by
+digest before either live route. The report also compares those digests with the
+seed recipe. At revision `c55218a`, that recipe predates the language rename and
+does not match the generated corpus (tk-87c54f); it is not a correctness oracle
+for that revision.
+
+Both routes receive an upper-crystal request for the game's initial room, so a
+managed observer can see its effect without injecting privileged inputs. The
+lower-corridor replay remains the corpus's seeded sibling. Their public replay
+digest is recorded separately from the original corpus workload digest.
+
+The report uses `zorn.live-edit-scale/v1`, with the frozen plan and its SHA-256,
+source and binary digests, monotonic clock domain, platform, and one result per
+route and tier. A successful edit must have an independently observed effect;
+an unsupported, refused, failed, unobserved or late trial stays in the
+eligible denominator. Stale-base and resource-pressure controls score a
+correct refusal separately. A route reports its missing evidence and limits
+rather than converting them to zero. A nonzero exit means at least one route
+did not complete.
+
+The managed small tier uses the legacy wire-2 profile. Larger tiers use wire 3
+with an 8 GiB worker address-space limit, 1 GiB job scratch, and the frozen
+per-command wall deadline. Its transfer reservation budget is at least twice
+the job scratch budget; the isolated store is capped at twice job scratch.
+The exact limits are in each route's plan. Wire 3 uploads bounded, hashed
+patch chunks, seals them before verification and submission, and releases the
+transfer afterward; the report records upload time separately. A pressure
+control requests one byte beyond the transfer budget without allocating that
+artifact.
+
+Fixture generation also builds the corpus's own reference index. Its
+`fixture_index_ns` is **not** the production navigation index build time.
+Route stages distinguish the first production navigation from a warm query
+and a query following a published edit. Cold means a new application index,
+not an OS page-cache flush. Resource samples report logical scratch-file bytes
+and the summed RSS of the launcher and its visible descendants; shared pages
+can be counted more than once, detached processes and files outside the
+scratch directory are excluded, and short peaks can fall between samples.
+The generated project and local route use private `/var/tmp/zs-*` storage;
+the managed route uses a separate private `/var/tmp` workspace and a
+quota-limited tmpfs store.
+The local route drives scheduled wait inputs and logical game frames at a
+100 ms cadence, with a 250 ms stall threshold. These measure input-queue and
+logical-frame pacing on the original cell, not physical window presentation.
+Counts are unknown when a route cannot observe them.
+
+As in [`latency/OWNED.md`](../latency/OWNED.md), verification, C generation,
+C compilation, snapshot clone, migration, publication and full
+request-to-observation time are different boundaries. Do not equate an
+end-to-end CLI or managed submission duration with any one of those phases.
+When the production path does not expose a phase boundary, the route reports
+it as unavailable; the isolated owned-state microbenchmark remains separate.
+
+### Recorded scaling run
+
+The [evidence archive](scale-results/linux-2026-12-08.tar.gz) retains full
+JSON reports from one x86-64 Linux workstation. The three-tier profile used
+the earlier managed-worker budget; the final smoke and the two separate managed
+100k and million attempts used the larger frozen budget documented above.
+These are different plans, not a paired timing comparison. The one-second
+score threshold was unchanged.
+
+| Corpus | Observed result |
+|---|---|
+| 1,041 lines | Final smoke: four local edits and three supported managed edits produced the requested effects. Local stale-base and quota controls and managed stale-base control passed. None of the eight eligible effects finished within one second. |
+| 110,200 lines | The earlier profile checked and built the complete local program. State, local-body and fanout edits succeeded in 75.21 s, 192.36 s and 196.45 s; migration hit the 120 s command limit. Cold and warm navigation took 29.14 s and 5.64 s. |
+| 1,100,299 lines | The earlier profile checked the complete program in 88.33 s; the local native build hit the 120 s command limit before a live session. |
+
+Both expanded-budget managed attempts hit the 120 s bootstrap deadline, so
+their edits and pressure controls were not observed. The earlier 100k managed
+attempt stopped at its smaller 64 MiB transfer budget. The 100k and million
+tiers' sampled process-tree RSS peaks in that earlier profile were 4.75 GB and
+15.55 GB respectively. These samples exclude detached processes and may miss
+short peaks. See the archived plans and reports for transfer counts, index
+costs, logical-frame observations and every unsuccessful trial.
+
+The [wire-3 small-fixture check](scale-results/linux-wire3-smoke-2026-12-08.tar.gz)
+uses the large-tier managed budget on the small corpus to exercise the protocol
+without presenting it as a large-tier timing result. Local-body, fanout and
+migration edits produced the requested effects on one managed host; stale-base
+and transfer-quota controls were refused. Managed state mutation remains
+unsupported. The archive also includes the separate standard smoke report.
