@@ -239,6 +239,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ce826b](.tickets/tk-ce826b.md) | done | high | task | Exercise sandbox confirmed-frame edits on a real host |  |
 | [tk-463885](.tickets/tk-463885.md) | done | high | bug | Reject stale strict frames before checking changed owners |  |
 | [tk-5ba7c2](.tickets/tk-5ba7c2.md) | done | high | bug | Make Haiku complete the pinned Grid Runner live-edit trials |  |
+| [tk-73de7f](.tickets/tk-73de7f.md) | done | high | bug | Accept sandbox capture metadata that actually fits the mailbox |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
