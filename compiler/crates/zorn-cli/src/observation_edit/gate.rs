@@ -205,7 +205,7 @@ mod tests {
         use crate::observation_edit::{Session, StateBindings, SCHEMA};
 
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        for watermark in [Some(17), Some(18), None] {
+        for case in 0..7 {
             let path = std::env::temp_dir().join(format!("zorn-gate-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
             let listener = UnixListener::bind(&path).unwrap();
             let server = std::thread::spawn(move || {
@@ -219,12 +219,19 @@ mod tests {
                     let method = request["method"].as_str().unwrap();
                     methods.push(method.to_string());
                     let response = match method {
-                        "inspect" => json!({"v":1,"id":request["id"],"ok":true,"result":{"generation":1,"ir_hash":"a".repeat(64)}}),
+                        "inspect" => json!({"v":1,"id":request["id"],"ok":true,"result":{
+                            "generation": if case == 3 && methods.len() == 3 { 2 } else { 1 }, "ir_hash":"a".repeat(64)}}),
                         "observation_watermark" => {
                             assert_eq!(request["params"], json!({"base_ir_hash":"a".repeat(64),"base_generation":1}));
-                            match watermark {
-                                Some(sequence) => json!({"v":1,"id":request["id"],"ok":true,"result":{"sequence":sequence}}),
-                                None => json!({"v":1,"id":request["id"],"ok":false,"error":{"code":"E_UNAVAILABLE","message":"closed","details":{}}}),
+                            if case == 4 { break; }
+                            match case {
+                                0 => json!({"v":1,"id":request["id"],"ok":true,"result":{"sequence":17}}),
+                                1 => json!({"v":1,"id":request["id"],"ok":true,"result":{"sequence":18}}),
+                                2 => json!({"v":1,"id":request["id"],"ok":false,"error":{"code":"E_NAVIGATION_STALE_SELECTION","message":"closed","details":{"reason":"frame"}}}),
+                                3 => json!({"v":1,"id":request["id"],"ok":false,"error":{"code":"E_UNIT_STALE_BASE","message":"base changed","details":{}}}),
+                                5 => json!({"v":1,"id":request["id"],"ok":false,"error":{"code":"E_INTERNAL","message":"host error","details":{}}}),
+                                6 => json!({"v":1,"id":request["id"],"ok":true,"result":{}}),
+                                _ => unreachable!(),
                             }
                         }
                         _ => panic!("unexpected method {method}"),
@@ -241,11 +248,24 @@ mod tests {
             req.frame = frames.present([1, 1], [0; 3], &[draw], Some(&req.base)).unwrap();
             let mut strict = Strict { frames, sequence: Ok(Some(17)) };
             let request = json!({"schema":SCHEMA,"base":req.base,"frame":req.frame,"select":{"role":"fill"}});
-            let located = session.locate(&mut strict, &serde_json::to_vec(&request).unwrap(), |_| true).unwrap();
-            assert_eq!(located["status"], if watermark == Some(17) { "unsupported" } else { "frame_missed" });
+            let located = session.locate(&mut strict, &serde_json::to_vec(&request).unwrap(), |_| true);
+            match case {
+                0 => assert_eq!(located.unwrap()["status"], "unsupported"),
+                1 | 2 => assert_eq!(located.unwrap()["status"], "frame_missed"),
+                3 => {
+                    let error = located.unwrap_err();
+                    assert_eq!(error.code, "E_NAVIGATION_STALE_BASE");
+                    assert_eq!(error.details["expected"]["generation"], 1);
+                    assert_eq!(error.details["actual"]["generation"], 2);
+                }
+                4 | 6 => assert_eq!(located.unwrap_err().code, "E_TRANSPORT"),
+                5 => assert_eq!(located.unwrap_err().code, "E_INTERNAL"),
+                _ => unreachable!(),
+            }
             drop(session);
             drop(client);
-            assert_eq!(server.join().unwrap(), ["inspect", "observation_watermark"]);
+            let expected = if case == 3 { vec!["inspect", "observation_watermark", "inspect"] } else { vec!["inspect", "observation_watermark"] };
+            assert_eq!(server.join().unwrap(), expected);
             std::fs::remove_file(path).unwrap();
         }
     }

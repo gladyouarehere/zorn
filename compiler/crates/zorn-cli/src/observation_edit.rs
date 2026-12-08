@@ -565,9 +565,15 @@ impl<'a> Session<'a> {
             let sequence = frames.guard_sequence(&req.frame, &req.base);
             let valid = match sequence {
                 Ok(None) => true,
-                Ok(Some(seq)) if seq != 0 => self.client.call("observation_watermark", json!({
+                Ok(Some(seq)) if seq != 0 => match self.client.call("observation_watermark", json!({
                     "base_ir_hash": req.base.ir_hash, "base_generation": req.base.generation,
-                })).ok().and_then(|v| v["sequence"].as_u64()) == Some(seq),
+                })) {
+                    Ok(reply) => reply["sequence"].as_u64().ok_or_else(|| EditError::new(
+                        "E_TRANSPORT", "the observation watermark reply has no sequence", json!({"method": "observation_watermark"}),
+                    ))? == seq,
+                    Err(error) if error.code == "E_NAVIGATION_STALE_SELECTION" && error.details["reason"] == "frame" => false,
+                    Err(error) => return Err(self.restate_base(&req.base, error.into())),
+                },
                 _ => false,
             };
             if !valid { located = Located::empty(&req.base, "frame_missed"); }
@@ -658,7 +664,7 @@ impl<'a> Session<'a> {
         .map_err(|e| self.restate_base(&req.base, e))
     }
 
-    /// A host stale-base refusal of a guarded edit is reported with the observed base.
+    /// Report a moved base with its current identity.
     fn restate_base(&mut self, pinned: &Base, error: EditError) -> EditError {
         if matches!(error.code.as_str(), "E_UNIT_STALE_BASE" | "E_PATCH_STALE_BASE") {
             // A patch text anchored to another hash is the patch's own error, not a moved base.
