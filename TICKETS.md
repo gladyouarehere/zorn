@@ -14,7 +14,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-dc4d07](.tickets/tk-dc4d07.md) | open | high | task | Start the 3D sandbox world with named entities, a day sky and a keyboard camera |  |
-| [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-68368f](.tickets/tk-68368f.md) | open | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change |  |
 | [tk-ed5024](.tickets/tk-ed5024.md) | open | medium | task | Measure low-effort agents on blind natural-language edits against the deterministic control |  |
 | [tk-f35f70](.tickets/tk-f35f70.md) | open | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
@@ -34,6 +33,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-7e301b](.tickets/tk-7e301b.md) | open | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
 | [tk-a51df9](.tickets/tk-a51df9.md) | open | medium | task | Load a 3D model into the running sandbox |  |
 | [tk-7120db](.tickets/tk-7120db.md) | open | medium | bug | E&#95;UNKNOWN&#95;FIELD span lands on the next line when a doc comment follows a field in assert() |  |
+| [tk-a346e1](.tickets/tk-a346e1.md) | open | medium | task | Measure Zorn fdatasync group commit in the B+ tree WAL benchmark once a files sync import exists |  |
+| [tk-64463f](.tickets/tk-64463f.md) | open | medium | improvement | zorn&#95;clock&#95;now&#95;ns advances in 1 ms steps, so Zorn programs cannot time sub-millisecond work |  |
 | [tk-1585b7](.tickets/tk-1585b7.md) | open | medium | bug | Avoid rebuilding an unchanged compiler on repeated benchmark-container invocations |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
@@ -382,6 +383,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-e5d941](.tickets/tk-e5d941.md) | done | medium | task | Add process spawn, pipe streaming, poll fan-in, and Unix RPC throughput benchmark |  |
 | [tk-ebd23a](.tickets/tk-ebd23a.md) | done | medium | task | Add benchmark history tracker, regression alert dashboard, and Linux aarch64 portability benchmark target |  |
 | [tk-025c77](.tickets/tk-025c77.md) | done | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
+| [tk-2c6ff2](.tickets/tk-2c6ff2.md) | done | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-3515ae](.tickets/tk-3515ae.md) | done | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
 | [tk-3c5f06](.tickets/tk-3c5f06.md) | done | medium | task | Build a Language Server Protocol (LSP) prototype reusing zorn-syntax and zorn-check |  |
 | [tk-3cfb02](.tickets/tk-3cfb02.md) | done | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
