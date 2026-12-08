@@ -18,7 +18,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
 | [tk-57c2fe](.tickets/tk-57c2fe.md) | open | medium | task | Add bytecode VM interpreter and AST evaluator dispatch benchmark across languages |  |
 | [tk-5905de](.tickets/tk-5905de.md) | open | medium | task | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
-| [tk-7ef1c2](.tickets/tk-7ef1c2.md) | open | medium | task | Add binary wire-protocol codec benchmark (MessagePack, CBOR, Protobuf varint, WebSocket framing) |  |
 | [tk-7f4ee3](.tickets/tk-7f4ee3.md) | open | medium | improvement | Add differential compiler verification comparing GCC vs Clang generated cells across the full conformance corpus |  |
 | [tk-b95675](.tickets/tk-b95675.md) | open | medium | task | Add regex NFA/DFA state-machine and lexer/tokenizer benchmark suite across languages |  |
 | [tk-dda221](.tickets/tk-dda221.md) | open | medium | task | Add durable store journal inspector and time-travel state diff tool |  |
@@ -395,6 +394,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-3cfb02](.tickets/tk-3cfb02.md) | done | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
 | [tk-4570b7](.tickets/tk-4570b7.md) | done | medium | task | Add canonical source formatter (zorn fmt) built on zorn-syntax |  |
 | [tk-6f3d64](.tickets/tk-6f3d64.md) | done | medium | task | Add game AI search and cellular-automata benchmark (alpha-beta pruning, MCTS, Game of Life) |  |
+| [tk-7ef1c2](.tickets/tk-7ef1c2.md) | done | medium | task | Add binary wire-protocol codec benchmark (MessagePack, CBOR, Protobuf varint, WebSocket framing) |  |
 | [tk-5ea4eb](.tickets/tk-5ea4eb.md) | done | medium | bug | Explicitly reject excess client connections in providers/sound/sound.c when CLIENTS&#95;MAX is reached |  |
 | [tk-9361ca](.tickets/tk-9361ca.md) | done | medium | bug | Propagate ASan builds to providers and perf.sh under make asan and guard redundant rebuilds in E2E scripts |  |
 | [tk-2c3eb8](.tickets/tk-2c3eb8.md) | done | medium | bug | Fix suite-level skip diagnostics in tests/e2e/run.sh and add sound-playback preflight checks to release.sh |  |
