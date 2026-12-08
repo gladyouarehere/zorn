@@ -237,6 +237,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-adca99](.tickets/tk-adca99.md) | done | high | bug | Translate commit hashes cited in tracked files to the rewritten history |  |
 | [tk-450fb3](.tickets/tk-450fb3.md) | done | high | improvement | Run targeted checks per ticket; keep the full gates for core areas |  |
 | [tk-87c54f](.tickets/tk-87c54f.md) | done | high | bug | Regenerate seeded live-edit corpus digests after the language rename |  |
+| [tk-6a7f38](.tickets/tk-6a7f38.md) | done | high | task | Confirm raw framebuffer presentations with depth-tested observation evidence |  |
 | [tk-de9680](.tickets/tk-de9680.md) | done | high | task | Guard scoped edits of named sandbox objects and float materials |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
