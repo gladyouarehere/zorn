@@ -127,6 +127,7 @@ fn seed_inspect_verify_and_commit_ordinary_and_layout_changing_patches() {
     let checked = d.ok("verify", verify.clone());
     assert_eq!(checked["added_caps"], json!([]));
     assert_ne!(checked["ir_hash"], info["ir_hash"]);
+    assert_eq!(d.ok("verify", verify.clone()), checked);
     assert!(d.count() >= 0);
     let id = proposal_id(&step3, "counter");
     let unknown = d.agent("proposal", json!({"proposal_id": id}));
@@ -160,6 +161,7 @@ fn seed_inspect_verify_and_commit_ordinary_and_layout_changing_patches() {
     let mut competing = step3.clone();
     competing["nonce"] = json!(f.nonce());
     assert_eq!(error_code(&d.agent("submit", competing)), "E_PATCH_STALE_BASE");
+    assert_eq!(error_code(&d.agent("verify", verify)), "E_PATCH_STALE_BASE");
     let repair = d.proposal(&mut f, RESET);
     let same = d.ok("submit", repair.clone());
     assert_eq!(same["status"], "committed", "{same}");
@@ -230,6 +232,89 @@ fn seed_inspect_verify_and_commit_ordinary_and_layout_changing_patches() {
     assert_eq!((error["error"]["code"].as_str(), code), (Some("E_STORE_LOCKED"), 4), "{error}");
     assert_eq!(first.inspect()["status"], "ready");
     first.stop();
+}
+
+#[cfg(feature = "bench-managed")]
+#[test]
+fn managed_warm_verification_reuses_certificates_end_to_end() {
+    if !sandbox() { return; }
+    let counts = |daemon: &Daemon| {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let line = {
+                let text = daemon.stderr.lock().unwrap();
+                text.rsplit_once('\n').and_then(|(complete, _)| complete.lines().rev()
+                    .find_map(|line| line.strip_prefix("zorn_reuse ").map(str::to_owned)))
+            };
+            if let Some(line) = line {
+                let mut values = line.split_whitespace();
+                return (values.next().unwrap().parse::<bool>().unwrap(), values.next().unwrap().parse::<usize>().unwrap(),
+                    values.next().unwrap().parse::<usize>().unwrap(), values.next().unwrap().parse::<usize>().unwrap());
+            }
+            assert!(Instant::now() < deadline, "missing reuse report");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    for wire in ["2", "3"] {
+        let mut f = Fixture::new();
+        let seed = f.write("counter.zorn", COUNTER);
+        let args = ["--initial", seed.to_str().unwrap()];
+        let mut cold = launch_with_env(&f, "counter", "cold-store", "cold-run", &args,
+            &[("ZORN_CACHE", "off"), ("ZORN_MANAGED_WIRE", wire)]).unwrap();
+        let mut warm = launch_with_env(&f, "counter", "warm-store", "warm-run", &args,
+            &[("ZORN_CACHE", "on"), ("ZORN_MANAGED_WIRE", wire)]).unwrap();
+        let mut verify = cold.proposal(&mut f, STEP3);
+        verify.as_object_mut().unwrap().remove("nonce");
+        let checked = cold.ok("verify", verify.clone());
+        assert_eq!(warm.ok("verify", verify), checked);
+        let cold_counts = counts(&cold);
+        assert!(!cold_counts.0 && cold_counts.3 == 0, "wire {wire} cold path");
+        let warm_counts = counts(&warm);
+        assert!(warm_counts.0 && warm_counts.3 > 0, "wire {wire} warm path");
+        assert_eq!(warm_counts.1, warm_counts.2 + warm_counts.3, "wire {wire} unit counts");
+        cold.stop();
+        warm.stop();
+    }
+}
+
+#[test]
+fn cold_and_warm_managed_patches_have_the_same_probation_outcomes() {
+    if !sandbox() { return; }
+    let mut f = Fixture::new();
+    let seed = f.write("counter.zorn", COUNTER);
+    let args = ["--initial", seed.to_str().unwrap()];
+    let mut cold = launch_with_env(&f, "counter", "cold-store", "cold-run", &args, &[("ZORN_CACHE", "off")]).unwrap();
+    let mut warm = launch_with_env(&f, "counter", "warm-store", "warm-run", &args, &[("ZORN_CACHE", "on")]).unwrap();
+    let original = head(&mut cold);
+    assert_eq!(head(&mut warm), original);
+
+    for (patch, code, rolled_back) in [(BAD_MIGRATION, "E_INVARIANT_VIOLATION", false), (OVERFLOW, "E_PROBATION_TRAP", true)] {
+        let proposal = cold.proposal(&mut f, patch);
+        let a = cold.ok("submit", proposal.clone());
+        let b = warm.ok("submit", proposal);
+        for result in [&a, &b] {
+            assert_eq!(result["status"], "failed");
+            assert_eq!(result["error"]["code"], code);
+            assert_eq!(result["error"]["details"]["rolled_back"], rolled_back);
+        }
+        assert_eq!(head(&mut cold), original);
+        assert_eq!(head(&mut warm), original);
+    }
+
+    let proposal = cold.proposal(&mut f, STEP3);
+    let mut verify = proposal.clone();
+    verify.as_object_mut().unwrap().remove("nonce");
+    let checked = cold.ok("verify", verify.clone());
+    assert_eq!(warm.ok("verify", verify.clone()), checked);
+    let a = cold.ok("submit", proposal.clone());
+    let b = warm.ok("submit", proposal);
+    assert_eq!(a, b);
+    assert_eq!(a["status"], "committed");
+    assert_eq!(head(&mut cold), head(&mut warm));
+    assert_eq!(error_code(&cold.agent("verify", verify.clone())), "E_PATCH_STALE_BASE");
+    assert_eq!(error_code(&warm.agent("verify", verify)), "E_PATCH_STALE_BASE");
+    cold.stop();
+    warm.stop();
 }
 
 #[test]

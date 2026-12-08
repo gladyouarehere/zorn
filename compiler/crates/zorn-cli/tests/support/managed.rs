@@ -77,7 +77,7 @@ pub(super) struct Daemon {
     child: Child,
     pub(super) agent: BufReader<UnixStream>,
     pub(super) operator: PathBuf,
-    stderr: Arc<Mutex<String>>,
+    pub(super) stderr: Arc<Mutex<String>>,
     next: u64,
 }
 
