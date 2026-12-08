@@ -11,15 +11,12 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-13b10c](.tickets/tk-13b10c.md) | open | high | task | Land the showcase edits on the moving sandbox without pausing its frames |  |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-5b5e38](.tickets/tk-5b5e38.md) | open | high | task | Add a deterministic 3D math library to stdlib |  |
 | [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-dc4d07](.tickets/tk-dc4d07.md) | open | high | task | Start the 3D sandbox world with named entities, a day sky and a keyboard camera |  |
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
-| [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Build a Language Server Protocol (LSP) prototype reusing zorn-syntax and zorn-check |  |
-| [tk-3cfb02](.tickets/tk-3cfb02.md) | open | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
-| [tk-4570b7](.tickets/tk-4570b7.md) | open | medium | task | Add canonical source formatter (zorn fmt) built on zorn-syntax |  |
+| [tk-3cfb02](.tickets/tk-3cfb02.md) | in_progress | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages | swarm/codex until 2026-12-08T04:21:15Z |
 | [tk-57c2fe](.tickets/tk-57c2fe.md) | open | medium | task | Add bytecode VM interpreter and AST evaluator dispatch benchmark across languages |  |
 | [tk-5905de](.tickets/tk-5905de.md) | open | medium | task | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
 | [tk-6f3d64](.tickets/tk-6f3d64.md) | open | medium | task | Add game AI search and cellular-automata benchmark (alpha-beta pruning, MCTS, Game of Life) |  |
@@ -48,6 +45,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-7e301b](.tickets/tk-7e301b.md) | open | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
 | [tk-a51df9](.tickets/tk-a51df9.md) | open | medium | task | Load a 3D model into the running sandbox |  |
 | [tk-7120db](.tickets/tk-7120db.md) | open | medium | bug | E&#95;UNKNOWN&#95;FIELD span lands on the next line when a doc comment follows a field in assert() |  |
+| [tk-1585b7](.tickets/tk-1585b7.md) | open | medium | bug | Avoid rebuilding an unchanged compiler on repeated benchmark-container invocations |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-76484b](.tickets/tk-76484b.md) | open | low | bug | Wire 3 managed build test can miss its 10 s build-job wall deadline on a loaded host |  |
@@ -254,8 +252,10 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-f1dead](.tickets/tk-f1dead.md) | done | high | task | Reconcile and publish completed work from the divergent release branches |  |
 | [tk-dabdbc](.tickets/tk-dabdbc.md) | done | high | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
 | [tk-b640f3](.tickets/tk-b640f3.md) | done | high | bug | Window provider refuses a protocol 2 open when the host publishes its first frame before the child validates the arena |  |
+| [tk-5b5e38](.tickets/tk-5b5e38.md) | done | high | task | Add a deterministic 3D math library to stdlib |  |
 | [tk-791259](.tickets/tk-791259.md) | done | high | task | Rename the language to Zorn everywhere |  |
 | [tk-adca99](.tickets/tk-adca99.md) | done | high | bug | Translate commit hashes cited in tracked files to the rewritten history |  |
+| [tk-450fb3](.tickets/tk-450fb3.md) | done | high | improvement | Run targeted checks per ticket; keep the full gates for core areas |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
@@ -393,6 +393,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-e5d941](.tickets/tk-e5d941.md) | done | medium | task | Add process spawn, pipe streaming, poll fan-in, and Unix RPC throughput benchmark |  |
 | [tk-ebd23a](.tickets/tk-ebd23a.md) | done | medium | task | Add benchmark history tracker, regression alert dashboard, and Linux aarch64 portability benchmark target |  |
 | [tk-025c77](.tickets/tk-025c77.md) | done | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
+| [tk-3c5f06](.tickets/tk-3c5f06.md) | done | medium | task | Build a Language Server Protocol (LSP) prototype reusing zorn-syntax and zorn-check |  |
+| [tk-4570b7](.tickets/tk-4570b7.md) | done | medium | task | Add canonical source formatter (zorn fmt) built on zorn-syntax |  |
 | [tk-5ea4eb](.tickets/tk-5ea4eb.md) | done | medium | bug | Explicitly reject excess client connections in providers/sound/sound.c when CLIENTS&#95;MAX is reached |  |
 | [tk-9361ca](.tickets/tk-9361ca.md) | done | medium | bug | Propagate ASan builds to providers and perf.sh under make asan and guard redundant rebuilds in E2E scripts |  |
 | [tk-2c3eb8](.tickets/tk-2c3eb8.md) | done | medium | bug | Fix suite-level skip diagnostics in tests/e2e/run.sh and add sound-playback preflight checks to release.sh |  |

@@ -1,0 +1,50 @@
+/// A stateless seeded integer hash. All overflow is explicitly modular.
+pub fn hash(seed: u32, x: u32, y: u32) -> u32 {
+    let mut h = seed ^ wrapping_mul(x, 0x9e3779b9u32) ^ wrapping_mul(y, 0x85ebca6bu32);
+    h = h ^ (h >> 16);
+    h = wrapping_mul(h, 0x7feb352du32);
+    h = h ^ (h >> 15);
+    h = wrapping_mul(h, 0x846ca68bu32);
+    return h ^ (h >> 16);
+}
+/// A reproducible value in [0, 1), using the high 24 hash bits.
+pub fn random(seed: u32, x: u32, y: u32) -> f32 {
+    return cast<f32>(hash(seed, x, y) >> 8) * (1.0f32 / 16777216.0f32);
+}
+struct GridCoordinate { index: u32, fraction: f32 }
+fn grid_coordinate(x: f32) -> GridCoordinate {
+    if x >= -16777216.0 && x <= 16777216.0 {
+        let mut n = cast<i64>(x);
+        if cast<f64>(n) > cast<f64>(x) { n = n - 1; }
+        return GridCoordinate { index: truncate<u32>(n), fraction: cast<f32>(cast<f64>(x) - cast<f64>(n)) };
+    }
+    // Every larger finite binary32 value is integral. Form its low 32 bits
+    // from its exact significand without an out-of-range float-to-int cast.
+    let mut m = abs64(cast<f64>(x));
+    let mut exponent = 0i32;
+    while m >= 2.0 { m = m * 0.5; exponent = exponent + 1; }
+    let significand = cast<u32>(m * 8388608.0);
+    let shift = exponent - 23;
+    let mut index = 0u32;
+    if shift < 32 { index = significand << cast<u32>(shift); }
+    if x < 0.0 { index = wrapping_sub(0u32, index); }
+    return GridCoordinate { index: index, fraction: 0.0 };
+}
+fn fade(x: f32) -> f32 { return x * x * (3.0 - 2.0 * x); }
+fn lerp(a: f32, b: f32, t: f32) -> f32 { return a + (b - a) * t; }
+
+/// Smooth 2D value noise in [0, 1]. The lattice wraps every 2^32 units.
+/// Every finite binary32 coordinate is accepted; nonfinite coordinates return NaN.
+pub fn noise2(seed: u32, x: f32, y: f32) -> f32 {
+    if !finite(x) { return x - x; }
+    if !finite(y) { return y - y; }
+    let gx = grid_coordinate(x);
+    let gy = grid_coordinate(y);
+    let xx = gx.index;
+    let yy = gy.index;
+    let u = fade(gx.fraction);
+    let v = fade(gy.fraction);
+    let a = lerp(random(seed, xx, yy), random(seed, wrapping_add(xx, 1), yy), u);
+    let b = lerp(random(seed, xx, wrapping_add(yy, 1)), random(seed, wrapping_add(xx, 1), wrapping_add(yy, 1)), u);
+    return lerp(a, b, v);
+}

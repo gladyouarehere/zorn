@@ -76,6 +76,12 @@ zorn run hello.zorn >"$work/hello.out"
 cat "$work/hello.out"
 ```
 
+`zorn fmt hello.zorn` prints canonical source with comments preserved; add `--write` to update
+the file or `--check` to test it without writing. With `--json --check`, a canonical file reports
+`result.canonical: true` and an empty `result.edits` array. A different file exits 1 with
+`E_FMT_DIFF`: `error.details.edits` contains one replacement with `start` and `end` as half-open
+UTF-8 byte offsets into the original file and `replacement` as the text to insert.
+
 ### Build a command-line tool
 
 The [word counter](examples/word-count/) is written in Zorn. Package and install it beside the toolchain, then use it from the fresh directory. Both inputs produce `apple<TAB>1` and `café<TAB>2`. The missing file exits 1 with an error.
@@ -319,7 +325,7 @@ and the operator's is `zorn --json operator --socket "$RUNTIME/operator.sock" re
 
 ## Architecture & Implementation Stack (v0.1)
 
-- **Compiler, verifier & CLI (`compiler/`):** Rust workspace (`zorn-syntax`, `zorn-ir`, `zorn-check`, `zorn-codegen-c`, `zorn-cli`).
+- **Compiler, verifier & CLI (`compiler/`):** Rust workspace (`zorn-syntax`, `zorn-ir`, `zorn-check`, `zorn-codegen-c`, `zorn-cli`). A [language server prototype](compiler/crates/zorn-cli/LSP.md) provides editor diagnostics and navigation for local projects.
 - **Runtime (`runtime/`):** pure C17, zero dependencies: allocation domains, generational arenas, the trap guard with safepoints and a deadline watchdog, a reflective state walker (JSON, paths, clone, checkpoints), the swap state machine with probation and parking, a Unix-socket control plane, and a durable generation store.
 - **Code generation:** deterministic, UB-free C17 compiled by the system `cc` into a content-addressed Cell Bundle; every layout is proven with `_Static_assert`. C17 remains the v0.3 backend. [Admission criteria for an alternative](DESIGN.md#102-choosing-what-follows).
 

@@ -1,0 +1,1 @@
+{"format":"zorn.project/v2","name":"math3d","sources":["scalar.zorn","vector.zorn","matrix.zorn","quaternion.zorn","noise.zorn"]}
