@@ -624,6 +624,67 @@ fn stale_generation_and_frames_are_refused_without_mutation() {
 }
 
 #[test]
+fn scene_guard_pins_the_exact_presentation() {
+    let Some((_t, mut f)) = live() else { return };
+    let (base, first) = f.render();
+    let select = json!({"role": "fill_color", "at": {"x": 1, "y": 1}});
+    let first_request = request(&base, &first, select.clone());
+    let first_located = f.locate(&first_request);
+    assert_eq!(first_located["guard"]["frame"], json!(first));
+    let frame_only = zorn_cli::observation_edit::select_frame(
+        &mut f.frames, &serde_json::to_vec(&first_request).unwrap(), &base, |_| true,
+    ).unwrap();
+    assert_eq!(frame_only["guard"]["frame"], json!(first));
+
+    let (same_base, second) = f.render();
+    assert_eq!(same_base, base);
+    assert_ne!(first, second);
+    let second_request = request(&base, &second, select.clone());
+    let second_located = f.locate(&second_request);
+    assert_eq!(first_located["target"], second_located["target"]);
+    for key in ["base", "select", "object", "owner", "current"] {
+        assert_eq!(first_located["guard"][key], second_located["guard"][key], "{key}");
+    }
+    assert_eq!(second_located["guard"]["frame"], json!(second));
+
+    let edit = edit_from(&first_request, &first_located, "instance", json!({"value": 10}));
+    let before = f.snapshot();
+    let mut substituted = edit.clone();
+    substituted["frame"] = json!(second);
+    let e = f.edit(&substituted).unwrap_err();
+    assert_eq!(code(&e), ("E_BAD_REQUEST", Some("guard")), "{e:?}");
+    let mut unpinned = edit.clone();
+    unpinned["guard"].as_object_mut().unwrap().remove("frame");
+    let e = f.edit(&unpinned).unwrap_err();
+    assert_eq!(e.code, "E_BAD_REQUEST", "{e:?}");
+    let mut wrong_window = edit.clone();
+    wrong_window["guard"]["frame"]["window"] = json!("another-window");
+    let e = f.edit(&wrong_window).unwrap_err();
+    assert_eq!(code(&e), ("E_BAD_REQUEST", Some("guard")), "{e:?}");
+    assert_eq!(f.snapshot(), before, "invalid guards make no change");
+
+    // A newer presentation alone does not invalidate the original.
+    f.edit(&edit).unwrap();
+    let before_eviction = f.snapshot();
+    let mut latest = second;
+    for _ in 0..8 {
+        latest = f.render().1;
+    }
+    assert_eq!(f.locate(&first_request)["status"], "frame_missed");
+    let e = f.edit(&edit).unwrap_err();
+    assert_eq!(code(&e), ("E_NAVIGATION_STALE_SELECTION", Some("frame")), "{e:?}");
+    let latest_request = request(&base, &latest, select);
+    let latest_located = f.locate(&latest_request);
+    assert_eq!(first_located["target"], latest_located["target"]);
+    substituted["frame"] = json!(latest);
+    let e = f.edit(&substituted).unwrap_err();
+    assert_eq!(code(&e), ("E_BAD_REQUEST", Some("guard")), "{e:?}");
+    assert_eq!(f.snapshot(), before_eviction, "eviction and substitution make no change");
+    f.edit(&edit_from(&latest_request, &latest_located, "instance", json!({"value": 77}))).unwrap();
+    assert_eq!(f.value("pieces[0].tint"), json!(77));
+}
+
+#[test]
 fn unsupported_ambiguous_and_managed_cases_make_no_change() {
     let Some((t, mut f)) = live() else { return };
     // An unattributed draw in the selected region leaves the candidate set unknown, and an object
@@ -657,7 +718,7 @@ fn unsupported_ambiguous_and_managed_cases_make_no_change() {
     assert_eq!((v["status"].as_str(), v["reason"].as_str()), (Some("unsupported"), Some("no_space_binding")), "{v}");
     let mut edit = banner_select.clone();
     edit["scope"] = json!("instance");
-    edit["guard"] = json!({"base": base, "select": banner_select["select"], "object": {"space": "banners", "index": 0, "gen": 1},
+    edit["guard"] = json!({"base": base, "frame": frame, "select": banner_select["select"], "object": {"space": "banners", "index": 0, "gen": 1},
         "owner": v["target"]["owner"], "current": null});
     edit["change"] = json!({"value": 1});
     let e = f.edit(&edit).unwrap_err();
@@ -681,7 +742,7 @@ fn unsupported_ambiguous_and_managed_cases_make_no_change() {
     managed.commit_id = Some(12);
     let mut proposal = request(&managed, &frame, json!({"role": "glow_color"}));
     proposal["scope"] = json!("producer");
-    proposal["guard"] = json!({"base": managed, "select": proposal["select"], "object": {"space": "fx", "index": 0, "gen": 1},
+    proposal["guard"] = json!({"base": managed, "frame": frame, "select": proposal["select"], "object": {"space": "fx", "index": 0, "gen": 1},
         "owner": {"kind": "producer", "function": {"kind": "function", "name": "shade"}}, "current": null});
     proposal["change"] = json!({"patch": "patch scene base #00 {}"});
     let e = f.edit(&proposal).unwrap_err();
