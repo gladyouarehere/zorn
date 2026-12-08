@@ -26,6 +26,7 @@
 
 #define ZORN_WINDOW_RECEIVER
 #include "frame.h"
+#include "zorn_store.h"
 #include <stdatomic.h>
 
 #define CLIENTS_MAX 16
@@ -46,6 +47,7 @@ typedef struct {
     bool mouse;
     SDL_SpinLock event_lock;
     SDL_atomic_t redraw;
+    SDL_atomic_t closed;
     /* The last poll wakeup, for the trace: its monotonic time and poll's result (0: timeout). */
     _Atomic uint64_t wake_ns;
     _Atomic int wake_fds;
@@ -216,6 +218,7 @@ static int SDLCALL forward_event(void *data, SDL_Event *event)
             }
         } else if (event->window.event == SDL_WINDOWEVENT_CLOSE) {
             type = WINDOW_CLOSE;
+            SDL_AtomicSet(&peer->closed, 1);
             sent = send_event(fd, type, 0, 0);
         } else if (event->window.event == SDL_WINDOWEVENT_EXPOSED ||
                    event->window.event == SDL_WINDOWEVENT_RESTORED
@@ -298,6 +301,68 @@ typedef struct {
     zorn_window_frame_msg_t last;
     unsigned char *pixels;
 } frame_display_t;
+
+typedef struct {
+    uint64_t latest;
+    uint8_t digest[32];
+    struct {
+        uint32_t header[PRESENT_WORDS];
+        uint8_t evidence[40];
+    } recent[PRESENTATIONS_MAX];
+} raw_view_t;
+
+static void raw_view_close(raw_view_t **view, zorn_window_rx_t *rx)
+{
+    if (*view) {
+        free(*view);
+        *view = NULL;
+    }
+    if (rx->view_fd >= 0) close(rx->view_fd);
+    rx->view_fd = -1;
+}
+
+static void raw_digest(const unsigned char *pixels, size_t length, uint8_t digest[32])
+{
+    zorn_sha256_t sha;
+    zorn_sha256_init(&sha);
+    zorn_sha256_update(&sha, pixels, length);
+    zorn_sha256_final(&sha, digest);
+}
+
+static void raw_record(raw_view_t *view, SDL_Window *window, SDL_Surface *surface,
+                       const zorn_window_frame_msg_t *frame, int before_w, int before_h)
+{
+    uint64_t id = ++view->latest;
+    size_t index = id % PRESENTATIONS_MAX;
+    int w, h;
+    SDL_GetWindowSize(window, &w, &h);
+    if (w <= 0 || h <= 0 || w != before_w || h != before_h) w = h = 0;
+    const uint32_t header[PRESENT_WORDS] = {
+        (uint32_t)id, (uint32_t)(id >> 32), frame->width, frame->height, (uint32_t)w, (uint32_t)h,
+        (uint32_t)surface->w, (uint32_t)surface->h, 0, 0,
+        (uint32_t)surface->w, (uint32_t)surface->h, 40
+    };
+    memcpy(view->recent[index].header, header, sizeof header);
+    memcpy(view->recent[index].evidence, &frame->seq, sizeof frame->seq);
+    memcpy(view->recent[index].evidence + sizeof frame->seq, view->digest, sizeof view->digest);
+}
+
+static bool raw_view_query(int fd, const raw_view_t *view)
+{
+    uint32_t request[2], missed[PRESENT_WORDS] = {0};
+    if (recv(fd, request, sizeof request, MSG_DONTWAIT | MSG_TRUNC) != (ssize_t)sizeof request) return false;
+    uint64_t id = (uint64_t)request[1] << 32 | request[0];
+    if (!id) id = view->latest;
+    if (!id || id > view->latest || view->latest - id >= PRESENTATIONS_MAX)
+        return send(fd, missed, sizeof missed, MSG_DONTWAIT | MSG_NOSIGNAL) == (ssize_t)sizeof missed;
+    size_t index = id % PRESENTATIONS_MAX;
+    struct iovec vec[] = {
+        {(void *)view->recent[index].header, sizeof view->recent[index].header},
+        {(void *)view->recent[index].evidence, sizeof view->recent[index].evidence}
+    };
+    const struct msghdr message = {.msg_iov = vec, .msg_iovlen = 2};
+    return sendmsg(fd, &message, MSG_DONTWAIT | MSG_NOSIGNAL) == (ssize_t)(sizeof missed + 40);
+}
 
 /* SDL window surfaces can use a CPU buffer, a backing texture and buffered
  * backend drawables. Charge four 32-bit images, allowing for pitch padding. */
@@ -467,7 +532,7 @@ static void serve_scene_open(int fd)
 
 static void serve(int fd, size_t slot)
 {
-    struct pollfd fds[] = {{fd, POLLIN, 0}, {-1, POLLIN, 0}};
+    struct pollfd fds[] = {{fd, POLLIN, 0}, {-1, POLLIN, 0}, {-1, POLLIN, 0}};
     if (poll(fds, 1, -1) <= 0 || fds[0].revents != POLLIN) return;
     /* A scene open (scene.inc, its own single-packet protocol) is told apart by
      * its first word without taking any descriptor it carries. Every other
@@ -488,6 +553,9 @@ static void serve(int fd, size_t slot)
 
     SDL_Window *window = open_window(fd, rx.width, rx.height, false);
     if (window) {
+        raw_view_t *view = rx.view_fd >= 0 ? calloc(1, sizeof *view) : NULL;
+        if (rx.view_fd >= 0 && !view) raw_view_close(&view, &rx);
+        fds[2].fd = rx.view_fd;
         frame_display_t present = {.slot = slot, .arena = rx.capacity};
         SDL_Surface *surface;
         int failed = get_drawable(window, &present, &surface);
@@ -501,7 +569,7 @@ static void serve(int fd, size_t slot)
             fds[1].fd = x11_display_fd(window);
             while (!failed) {
                 /* Periodic pumping also services SDL work without X11 readiness. */
-                int ready = poll(fds, 2, 16);
+                int ready = poll(fds, 3, 16);
                 if (ready < 0) {
                     if (errno == EINTR) continue;
                     break;
@@ -513,6 +581,17 @@ static void serve(int fd, size_t slot)
                 if (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
                 SDL_PumpEvents();
                 if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+                if (view && SDL_AtomicGet(&peer.closed)) {
+                    raw_view_close(&view, &rx);
+                    fds[2].fd = -1;
+                    fds[2].revents = 0;
+                }
+                if (fds[2].revents &&
+                    (!(fds[2].revents & POLLIN) || (fds[2].revents & (POLLERR | POLLHUP | POLLNVAL)) ||
+                     !raw_view_query(rx.view_fd, view))) {
+                    raw_view_close(&view, &rx);
+                    fds[2].fd = -1;
+                }
                 bool frame_ready = (fds[0].revents & POLLIN) != 0;
                 if (frame_ready) {
                     uint32_t type = 0;
@@ -563,8 +642,19 @@ static void serve(int fd, size_t slot)
                     if (got) {
                         uint64_t received_ns = trace_fd >= 0 ? monotonic_ns() : 0;
                         uint64_t presented[2] = {0, 0};
+                        int before_w = 0, before_h = 0;
+                        if (view) SDL_GetWindowSize(window, &before_w, &before_h);
+                        uint8_t digest[32];
+                        if (view) raw_digest(pixels, (size_t)frame.length, digest);
                         failed = present_frame(window, surface, &present, &frame, pixels, presented);
                         if (!failed) {
+                            if (view) {
+                                memcpy(view->digest, digest, sizeof digest);
+                                if (view->latest == UINT64_MAX) {
+                                    raw_view_close(&view, &rx);
+                                    fds[2].fd = -1;
+                                } else raw_record(view, window, surface, &frame, before_w, before_h);
+                            }
                             zorn_window_rx_release(&rx, frame.seq);
                             ++frames;
                             if (trace_fd >= 0) trace_frame(&peer, frames, frame.width, frame.height, received_ns, presented);
@@ -572,11 +662,22 @@ static void serve(int fd, size_t slot)
                         continue;
                     }
                 }
-                if (redraw) failed = draw_frame(window, surface, &present.last, present.pixels, NULL);
+                if (redraw) {
+                    int before_w = 0, before_h = 0;
+                    if (view) SDL_GetWindowSize(window, &before_w, &before_h);
+                    failed = draw_frame(window, surface, &present.last, present.pixels, NULL);
+                    if (!failed && view && present.pixels) {
+                        if (view->latest == UINT64_MAX) {
+                            raw_view_close(&view, &rx);
+                            fds[2].fd = -1;
+                        } else raw_record(view, window, surface, &present.last, before_w, before_h);
+                    }
+                }
             }
             SDL_SetEventFilter(NULL, NULL);
             (void)SDL_SetRelativeMouseMode(SDL_FALSE);
         }
+        raw_view_close(&view, &rx);
         if (failed) (void)send_event(fd, WINDOW_ERROR, (uint32_t)failed, 0);
         free(present.pixels);
         SDL_DestroyWindow(window);

@@ -89,7 +89,7 @@ impl FrameSource for RecordedFrames {
         }
         match self.retained.iter().find(|(present, _, _)| *present == frame.present) {
             Some((_, size, Some(evidence))) if &evidence.base == base => {
-                Lookup::Found(ObservedFrame { size: *size, evidence: evidence.clone() })
+                Lookup::Found(ObservedFrame { size: *size, evidence: evidence.clone(), pixels: None })
             }
             _ => Lookup::Missed,
         }

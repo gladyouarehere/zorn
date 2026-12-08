@@ -204,7 +204,8 @@ C
 san_flags=
 [ "${ZORN_E2E_SANITIZE:-0}" = 0 ] || san_flags='-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1'
 ${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror $san_flags \
-    $(pkg-config --cflags sdl2) "$root/providers/window/window.c" "$E2E_TMP/unsupported.c" \
+    -I"$root/runtime/include" $(pkg-config --cflags sdl2) \
+    "$root/providers/window/window.c" "$root/runtime/src/sha256.c" "$E2E_TMP/unsupported.c" \
     -Wl,--wrap=SDL_SetRelativeMouseMode -o "$E2E_TMP/window-unsupported" \
     $(pkg-config --libs sdl2) || e2e_fail 'build unsupported-mode provider'
 ZORN_WINDOW_SOCKET=$E2E_TMP/unsupported.sock
