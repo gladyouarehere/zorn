@@ -1,0 +1,166 @@
+import math3d;
+import render;
+
+struct Window { unused: u8 }
+extern "C" fn zorn_window_open(width: u32, height: u32) caps [window] -> Handle<Window>;
+extern "C" fn zorn_window_next(h: Handle<Window>) caps [window] -> i64;
+extern "C" fn zorn_window_present(h: Handle<Window>, in pixels: Bytes, width: u32, height: u32) caps [window] -> i64;
+extern "C" fn zorn_window_close(h: Handle<Window>) caps [window] -> bool;
+
+struct Transform { position: math3d::Vec3, rotation: math3d::Vec3, scale: math3d::Vec3 }
+enum Mesh { Terrain, Box, Cylinder, Sphere }
+enum MaterialId { Terrain, House, Trunk, Leaves, Car, Person, Sun }
+struct Material { base_color: math3d::Vec3, emissive: f32 }
+struct Materials {
+    terrain: Material, house: Material, trunk: Material, leaves: Material,
+    car: Material, person: Material, sun: Material,
+}
+struct Path { center: math3d::Vec3, radius: f32, phase: f32 }
+struct Entity {
+    name: String, transform: Transform, mesh: Mesh, material: MaterialId, material_override: Option<Material>,
+    speed: f32, path: Path,
+}
+struct World {
+    terrain: Entity, house: Entity,
+    tree_a_trunk: Entity, tree_a_crown: Entity, tree_b_trunk: Entity, tree_b_crown: Entity,
+    car: Entity, person: Entity, sun: Entity,
+    materials: Materials, time_of_day: f32,
+}
+struct Camera { position: math3d::Vec3, yaw: f32, pitch: f32, velocity: math3d::Vec3 }
+struct Keys { w: bool, a: bool, s: bool, d: bool, up: bool, down: bool, left: bool, right: bool, r: bool, f: bool }
+struct Sandbox {
+    window: Handle<Window>, image: render::Frame, world: World, camera: Camera, keys: Keys,
+    window_width: u32, window_height: u32, frames: u64, display_error: i64, closed: bool,
+}
+cell sandbox { state: Sandbox; caps: [window]; }
+
+fn vec(x: f32, y: f32, z: f32) -> math3d::Vec3 { return math3d::Vec3 { x: x, y: y, z: z }; }
+fn material(r: f32, g: f32, b: f32, emissive: f32) -> Material {
+    return Material { base_color: vec(r, g, b), emissive: emissive };
+}
+fn entity(move name: String, mesh: Mesh, material_id: MaterialId, position: math3d::Vec3, scale: math3d::Vec3) -> Entity {
+    return Entity { name: move name, transform: Transform { position: position, rotation: vec(0.0, 0.0, 0.0), scale: scale },
+        mesh: mesh, material: material_id, material_override: None, speed: 0.0, path: Path { center: position, radius: 0.0, phase: 0.0 } };
+}
+fn initial_world() -> World {
+    let mut world = World {
+        terrain: entity(string_from("terrain"), Mesh::Terrain, MaterialId::Terrain, vec(0.0, -0.7, 0.0), vec(1.0, 1.0, 1.0)),
+        house: entity(string_from("house"), Mesh::Box, MaterialId::House, vec(-3.2, 0.8, -5.0), vec(2.4, 2.2, 2.4)),
+        tree_a_trunk: entity(string_from("tree_a_trunk"), Mesh::Cylinder, MaterialId::Trunk, vec(-6.0, 0.3, -2.0), vec(0.5, 2.2, 0.5)),
+        tree_a_crown: entity(string_from("tree_a_crown"), Mesh::Sphere, MaterialId::Leaves, vec(-6.0, 2.0, -2.0), vec(2.0, 2.0, 2.0)),
+        tree_b_trunk: entity(string_from("tree_b_trunk"), Mesh::Cylinder, MaterialId::Trunk, vec(5.5, 0.3, -7.0), vec(0.5, 2.2, 0.5)),
+        tree_b_crown: entity(string_from("tree_b_crown"), Mesh::Sphere, MaterialId::Leaves, vec(5.5, 2.0, -7.0), vec(2.0, 2.0, 2.0)),
+        car: entity(string_from("car"), Mesh::Box, MaterialId::Car, vec(3.8, 0.1, -3.0), vec(1.5, 0.7, 0.9)),
+        person: entity(string_from("person"), Mesh::Cylinder, MaterialId::Person, vec(-0.2, 0.5, -2.0), vec(0.5, 1.4, 0.5)),
+        sun: entity(string_from("sun"), Mesh::Sphere, MaterialId::Sun, vec(0.0, 16.0, -12.0), vec(1.8, 1.8, 1.8)),
+        materials: Materials {
+            terrain: material(0.27, 0.55, 0.23, 0.0), house: material(0.72, 0.47, 0.30, 0.0),
+            trunk: material(0.38, 0.20, 0.10, 0.0), leaves: material(0.15, 0.52, 0.18, 0.0),
+            car: material(0.84, 0.12, 0.09, 0.0), person: material(0.25, 0.34, 0.82, 0.0),
+            sun: material(1.0, 0.88, 0.40, 1.0),
+        },
+        time_of_day: 0.25,
+    };
+    world.car.speed = 0.45;
+    world.car.path = Path { center: vec(1.8, 0.1, -3.0), radius: 2.0, phase: 0.0 };
+    world.person.speed = 0.8;
+    world.person.path = Path { center: vec(-1.0, 0.5, -2.0), radius: 0.8, phase: 0.0 };
+    world.sun.speed = 0.002;
+    return move world;
+}
+
+fn sandbox.init() caps [window] -> Sandbox {
+    return Sandbox {
+        window: zorn_window_open(320, 180), image: render::default_frame(), world: initial_world(),
+        camera: Camera { position: vec(0.0, 3.0, 10.0), yaw: 0.0, pitch: -0.15, velocity: vec(0.0, 0.0, 0.0) },
+        keys: Keys { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false, r: false, f: false },
+        window_width: 320, window_height: 180, frames: 0, display_error: 0, closed: false,
+    };
+}
+
+fn close_window(inout s: Sandbox) caps [window] -> void {
+    zorn_window_close(s.window);
+    s.closed = true;
+}
+fn set_key(inout keys: Keys, key: i64, pressed: bool) -> void {
+    if key == 26 { keys.w = pressed; }
+    else if key == 4 { keys.a = pressed; }
+    else if key == 22 { keys.s = pressed; }
+    else if key == 7 { keys.d = pressed; }
+    else if key == 82 { keys.up = pressed; }
+    else if key == 81 { keys.down = pressed; }
+    else if key == 80 { keys.left = pressed; }
+    else if key == 79 { keys.right = pressed; }
+    else if key == 21 { keys.r = pressed; }
+    else if key == 9 { keys.f = pressed; }
+}
+fn read_events(inout s: Sandbox) caps [window] -> void {
+    for _i in 0usize..64usize {
+        let event = zorn_window_next(s.window);
+        if event <= 0 {
+            if event != -11 { s.display_error = event; close_window(inout s); }
+            break;
+        }
+        let kind = event >> 48u32;
+        let a = (event >> 24u32) & 16777215;
+        let b = event & 16777215;
+        if kind == 1 || kind == 2 { set_key(inout s.keys, a, kind == 1); }
+        else if kind == 3 { s.window_width = cast<u32>(a); s.window_height = cast<u32>(b); }
+        else if kind == 4 { close_window(inout s); break; }
+        else if kind == 5 { s.display_error = -a; close_window(inout s); break; }
+    }
+}
+fn move_camera(inout camera: Camera, in keys: Keys, dt: f32) -> void {
+    if keys.left { camera.yaw -= 1.2 * dt; }
+    if keys.right { camera.yaw += 1.2 * dt; }
+    if keys.up { camera.pitch += 1.2 * dt; }
+    if keys.down { camera.pitch -= 1.2 * dt; }
+    if camera.pitch > 1.4 { camera.pitch = 1.4; }
+    if camera.pitch < -1.4 { camera.pitch = -1.4; }
+    let mut forward = 0.0f32;
+    let mut side = 0.0f32;
+    let mut vertical = 0.0f32;
+    if keys.w { forward += 1.0; }
+    if keys.s { forward -= 1.0; }
+    if keys.d { side += 1.0; }
+    if keys.a { side -= 1.0; }
+    if keys.r { vertical += 1.0; }
+    if keys.f { vertical -= 1.0; }
+    let yaw_sin = math3d::sin(camera.yaw);
+    let yaw_cos = math3d::cos(camera.yaw);
+    let target = math3d::vec3_scale(math3d::vec3_normalize(vec(side * yaw_cos + forward * yaw_sin, vertical, side * yaw_sin - forward * yaw_cos)), 4.0);
+    let mut blend = dt * 8.0;
+    if blend > 1.0 { blend = 1.0; }
+    camera.velocity = math3d::vec3_add(camera.velocity, math3d::vec3_scale(math3d::vec3_sub(target, camera.velocity), blend));
+    camera.position = math3d::vec3_add(camera.position, math3d::vec3_scale(camera.velocity, dt));
+}
+fn move_on_path(inout e: Entity, dt: f32) -> void {
+    e.path.phase += e.speed * dt;
+    if e.path.phase >= 6.28318530718 { e.path.phase -= 6.28318530718; }
+    if e.path.phase < 0.0 { e.path.phase += 6.28318530718; }
+    e.transform.position.x = e.path.center.x + e.path.radius * math3d::cos(e.path.phase);
+    e.transform.position.z = e.path.center.z + e.path.radius * math3d::sin(e.path.phase);
+    e.transform.rotation.y = -e.path.phase;
+}
+fn update_world(inout world: World, dt: f32) -> void {
+    move_on_path(inout world.car, dt);
+    move_on_path(inout world.person, dt);
+    world.time_of_day += world.sun.speed * dt;
+    if world.time_of_day >= 1.0 { world.time_of_day -= 1.0; }
+    if world.time_of_day < 0.0 { world.time_of_day += 1.0; }
+    let angle = (world.time_of_day - 0.25) * 6.28318530718;
+    world.sun.transform.position = vec(-16.0 * math3d::sin(angle), 16.0 * math3d::cos(angle), -12.0);
+}
+fn sandbox.step(inout s: Sandbox, dt: f64) caps [window] -> void {
+    if s.closed { return; }
+    read_events(inout s);
+    if s.closed { return; }
+    let elapsed = cast<f32>(dt);
+    move_camera(inout s.camera, in s.keys, elapsed);
+    update_world(inout s.world, elapsed);
+    draw_world(inout s.image, in s.world, s.camera);
+    let result = zorn_window_present(s.window, in s.image.rgba, cast<u32>(s.image.width), cast<u32>(s.image.height));
+    if result == 0 { s.frames += 1; }
+    else if result != -11 { s.display_error = result; close_window(inout s); }
+}
+fn sandbox.destroy(inout s: Sandbox) caps [window] -> void { if !s.closed { close_window(inout s); } }

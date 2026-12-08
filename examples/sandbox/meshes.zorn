@@ -1,0 +1,168 @@
+import render;
+import math3d;
+
+struct DrawContext {
+    transform: Transform, camera: Camera, sun: math3d::Vec3, material: Material,
+    sx: f32, cx: f32, sy: f32, cy: f32, sz: f32, cz: f32,
+    yaw_s: f32, yaw_c: f32, pitch_s: f32, pitch_c: f32,
+}
+
+fn point(x: f32, y: f32, z: f32) -> math3d::Vec3 {
+    return math3d::Vec3 { x: x, y: y, z: z };
+}
+
+fn world_point(in d: DrawContext, p: math3d::Vec3) -> math3d::Vec3 {
+    let x = p.x * d.transform.scale.x;
+    let y = p.y * d.transform.scale.y;
+    let z = p.z * d.transform.scale.z;
+    let y1 = y * d.cx - z * d.sx;
+    let z1 = y * d.sx + z * d.cx;
+    let x2 = x * d.cy + z1 * d.sy;
+    let z2 = -x * d.sy + z1 * d.cy;
+    return point(x2 * d.cz - y1 * d.sz + d.transform.position.x,
+        x2 * d.sz + y1 * d.cz + d.transform.position.y, z2 + d.transform.position.z);
+}
+
+fn view_point(in d: DrawContext, p: math3d::Vec3) -> math3d::Vec3 {
+    let q = math3d::vec3_sub(p, d.camera.position);
+    let x = d.yaw_c * q.x + d.yaw_s * q.z;
+    let z = -d.yaw_s * q.x + d.yaw_c * q.z;
+    return point(x, d.pitch_c * q.y - d.pitch_s * z, d.pitch_s * q.y + d.pitch_c * z);
+}
+
+fn clamp_unit(x: f32) -> f32 {
+    if x < 0.0 { return 0.0; }
+    if x > 1.0 { return 1.0; }
+    return x;
+}
+
+fn surface(inout image: render::Frame, in d: DrawContext, a: math3d::Vec3, b: math3d::Vec3, c: math3d::Vec3, id: u32) -> void {
+    let wa = world_point(in d, a);
+    let wb = world_point(in d, b);
+    let wc = world_point(in d, c);
+    let normal = math3d::vec3_normalize(math3d::vec3_cross(math3d::vec3_sub(wb, wa), math3d::vec3_sub(wc, wa)));
+    let center = math3d::vec3_scale(math3d::vec3_add(math3d::vec3_add(wa, wb), wc), 0.33333333);
+    let light = math3d::vec3_normalize(math3d::vec3_sub(d.sun, center));
+    let daylight = clamp_unit(d.sun.y * 0.12 + 0.15);
+    let diffuse = clamp_unit(math3d::vec3_dot(normal, light));
+    let shade = clamp_unit(0.16 + daylight * (0.18 + 0.66 * diffuse) + d.material.emissive);
+    let color = math3d::vec3_scale(d.material.base_color, shade);
+    // Gouraud's unit +Z normal bypasses the rasterizer's view-space light.
+    let n = point(0.0, 0.0, 1.0);
+    render::triangle(inout image,
+        render::Vertex { position: view_point(in d, wa), normal: n },
+        render::Vertex { position: view_point(in d, wb), normal: n },
+        render::Vertex { position: view_point(in d, wc), normal: n }, color, id, true);
+}
+
+fn quad(inout image: render::Frame, in d: DrawContext, a: math3d::Vec3, b: math3d::Vec3, c: math3d::Vec3, e: math3d::Vec3, id: u32) -> void {
+    surface(inout image, in d, a, b, c, id);
+    surface(inout image, in d, a, c, e, id);
+}
+
+fn draw_box(inout image: render::Frame, in d: DrawContext, id: u32) -> void {
+    let p = [point(-0.5,-0.5,-0.5), point(0.5,-0.5,-0.5), point(0.5,0.5,-0.5), point(-0.5,0.5,-0.5),
+        point(-0.5,-0.5,0.5), point(0.5,-0.5,0.5), point(0.5,0.5,0.5), point(-0.5,0.5,0.5)];
+    quad(inout image, in d, p[4], p[5], p[6], p[7], id);
+    quad(inout image, in d, p[1], p[0], p[3], p[2], id);
+    quad(inout image, in d, p[5], p[1], p[2], p[6], id);
+    quad(inout image, in d, p[0], p[4], p[7], p[3], id);
+    quad(inout image, in d, p[7], p[6], p[2], p[3], id);
+    quad(inout image, in d, p[0], p[1], p[5], p[4], id);
+}
+
+fn draw_cylinder(inout image: render::Frame, in d: DrawContext, id: u32) -> void {
+    for i in 0u32..12u32 {
+        let a = cast<f32>(i) * 0.5235987756;
+        let b = cast<f32>(i + 1) * 0.5235987756;
+        let x0 = 0.5 * math3d::cos(a); let z0 = 0.5 * math3d::sin(a);
+        let x1 = 0.5 * math3d::cos(b); let z1 = 0.5 * math3d::sin(b);
+        let p0 = point(x0, -0.5, z0); let p1 = point(x0, 0.5, z0);
+        let p2 = point(x1, 0.5, z1); let p3 = point(x1, -0.5, z1);
+        quad(inout image, in d, p0, p1, p2, p3, id);
+        surface(inout image, in d, point(0.0, 0.5, 0.0), p2, p1, id);
+        surface(inout image, in d, point(0.0, -0.5, 0.0), p0, p3, id);
+    }
+}
+
+fn sphere_point(lat: f32, lon: f32) -> math3d::Vec3 {
+    let r = 0.5 * math3d::cos(lat);
+    return point(r * math3d::cos(lon), 0.5 * math3d::sin(lat), r * math3d::sin(lon));
+}
+
+fn draw_sphere(inout image: render::Frame, in d: DrawContext, id: u32) -> void {
+    for row in 0u32..8u32 {
+        let lat0 = -1.5707963268 + cast<f32>(row) * 0.3926990817;
+        let lat1 = -1.5707963268 + cast<f32>(row + 1) * 0.3926990817;
+        for col in 0u32..12u32 {
+            let lon0 = cast<f32>(col) * 0.5235987756;
+            let lon1 = cast<f32>(col + 1) * 0.5235987756;
+            quad(inout image, in d, sphere_point(lat0, lon0), sphere_point(lat1, lon0),
+                sphere_point(lat1, lon1), sphere_point(lat0, lon1), id);
+        }
+    }
+}
+
+fn terrain_point(x: f32, z: f32) -> math3d::Vec3 {
+    return point(x, (math3d::noise2(17, x * 0.16, z * 0.16) - 0.5) * 0.6, z);
+}
+
+fn draw_terrain(inout image: render::Frame, in d: DrawContext, id: u32) -> void {
+    for z in 0u32..24u32 {
+        for x in 0u32..24u32 {
+            let x0 = cast<f32>(x) - 12.0; let z0 = cast<f32>(z) - 12.0;
+            quad(inout image, in d, terrain_point(x0, z0), terrain_point(x0, z0 + 1.0),
+                terrain_point(x0 + 1.0, z0 + 1.0), terrain_point(x0 + 1.0, z0), id);
+        }
+    }
+}
+
+fn draw_entity(inout image: render::Frame, in entity: Entity, in materials: Materials, camera: Camera, sun: math3d::Vec3, id: u32) -> void {
+    let mut material = materials.terrain;
+    if entity.material == MaterialId::House { material = materials.house; }
+    else if entity.material == MaterialId::Trunk { material = materials.trunk; }
+    else if entity.material == MaterialId::Leaves { material = materials.leaves; }
+    else if entity.material == MaterialId::Car { material = materials.car; }
+    else if entity.material == MaterialId::Person { material = materials.person; }
+    else if entity.material == MaterialId::Sun { material = materials.sun; }
+    match entity.material_override {
+        Some(override_material) => { material = override_material; },
+        None => {},
+    }
+    let r = entity.transform.rotation;
+    let d = DrawContext { transform: entity.transform, camera: camera, sun: sun, material: material,
+        sx: math3d::sin(r.x), cx: math3d::cos(r.x), sy: math3d::sin(r.y), cy: math3d::cos(r.y),
+        sz: math3d::sin(r.z), cz: math3d::cos(r.z), yaw_s: math3d::sin(camera.yaw), yaw_c: math3d::cos(camera.yaw),
+        pitch_s: math3d::sin(camera.pitch), pitch_c: math3d::cos(camera.pitch) };
+    if entity.mesh == Mesh::Terrain { draw_terrain(inout image, in d, id); }
+    else if entity.mesh == Mesh::Box { draw_box(inout image, in d, id); }
+    else if entity.mesh == Mesh::Cylinder { draw_cylinder(inout image, in d, id); }
+    else { draw_sphere(inout image, in d, id); }
+}
+
+fn draw_world(inout image: render::Frame, in world: World, camera: Camera) -> void {
+    render::clear(inout image);
+    let sun = world.sun.transform.position;
+    let daylight = clamp_unit(sun.y * 0.12 + 0.15);
+    for y in 0usize..image.height {
+        let t = cast<f32>(y) / cast<f32>(image.height);
+        let red = (0.015 + daylight * (0.20 + 0.25 * t)) * 255.0;
+        let green = (0.025 + daylight * (0.35 + 0.25 * t)) * 255.0;
+        let blue = (0.07 + daylight * (0.55 + 0.23 * t)) * 255.0;
+        for x in 0usize..image.width {
+            let p = (y * image.width + x) * 4;
+            bytes_set(inout image.rgba, p, cast<u8>(red));
+            bytes_set(inout image.rgba, p + 1, cast<u8>(green));
+            bytes_set(inout image.rgba, p + 2, cast<u8>(blue));
+        }
+    }
+    draw_entity(inout image, in world.terrain, in world.materials, camera, sun, 1);
+    draw_entity(inout image, in world.house, in world.materials, camera, sun, 2);
+    draw_entity(inout image, in world.tree_a_trunk, in world.materials, camera, sun, 3);
+    draw_entity(inout image, in world.tree_a_crown, in world.materials, camera, sun, 4);
+    draw_entity(inout image, in world.tree_b_trunk, in world.materials, camera, sun, 5);
+    draw_entity(inout image, in world.tree_b_crown, in world.materials, camera, sun, 6);
+    draw_entity(inout image, in world.car, in world.materials, camera, sun, 7);
+    draw_entity(inout image, in world.person, in world.materials, camera, sun, 8);
+    draw_entity(inout image, in world.sun, in world.materials, camera, sun, 9);
+}
