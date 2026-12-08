@@ -327,7 +327,8 @@ quota-limited tmpfs store.
 The local route drives scheduled wait inputs and logical game frames at a
 100 ms cadence, with a 250 ms stall threshold. These measure input-queue and
 logical-frame pacing on the original cell, not physical window presentation.
-Counts are unknown when a route cannot observe them.
+Queue calls rejected as stale before execution are retried without resetting the
+schedule. Counts are unknown when a route cannot observe them.
 
 The opt-in production trace brackets verification, C generation, and the complete native builder
 inside the CLI or confined worker. C compilation/build is the builder interval with C generation

@@ -20,6 +20,76 @@ def pacing_counts(scheduled, completed, cadence, threshold, cursor, expected_cur
     return missed, max(0, missed - 1) + (cursor != expected_cursor)
 
 
+def _monitored(command, trial, target, operation, settings, timeout):
+    monitor_started = time.monotonic_ns()
+    stop, ready = threading.Event(), threading.Event()
+    evidence = {"kind": "logical_game_frames", "samples": [], "error": None}
+    cadence = settings["logical_frame_cadence_ns"]
+    threshold = settings["logical_frame_stall_ns"]
+
+    def queue_waits(room):
+        retried_after_stop = False
+        while True:
+            try:
+                corpus.queue(command, target, room, False, ("wait",) * corpus.QUEUE_LENGTH)
+                return
+            except corpus.ToolFailure as error:
+                # A stale unit is rejected before the queue executes.
+                if error.evidence.get("code") != "E_UNIT_STALE_BASE" or retried_after_stop:
+                    raise
+                retried_after_stop = stop.is_set()
+
+    def watch():
+        try:
+            scene = corpus.snapshot(command, target)
+            room = scene["room"]
+            queue_waits(room)
+            cursor = 0
+            scheduled = time.monotonic_ns()
+            ready.set()
+            while not stop.is_set():
+                if cursor == corpus.QUEUE_LENGTH:
+                    queue_waits(room)
+                    cursor = 0
+                corpus.tick(command, target, 1)
+                actual = command("state", target, "--path", "cursor")["value"]
+                frame = corpus.snapshot(command, target)
+                completed = time.monotonic_ns()
+                missed, dropped = pacing_counts(scheduled, completed, cadence, threshold, actual, cursor + 1)
+                evidence["samples"].append({"scheduled_ns": scheduled, "completed_ns": completed,
+                                            "cursor": actual, "expected_cursor": cursor + 1,
+                                            "missed_frames": missed, "dropped_inputs": dropped,
+                                            "frame_sha256": corpus.digest(frame["frame"])})
+                cursor += 1
+                scheduled += cadence * max(1, missed)
+                stop.wait(max(0, scheduled - time.monotonic_ns()) / 1_000_000_000)
+        except (corpus.ToolFailure, ValueError, OSError, KeyError) as error:
+            evidence["error"] = error.evidence if isinstance(error, corpus.ToolFailure) else {"message": str(error)}
+            ready.set()
+
+    thread = threading.Thread(target=watch)
+    thread.start()
+    try:
+        if not ready.wait(timeout * 3):
+            evidence["error"] = {"message": "logical monitor setup exceeded its deadline"}
+        submit_started = time.monotonic_ns()
+        try:
+            return operation()
+        finally:
+            trial["submission_ns"] = time.monotonic_ns() - submit_started
+    finally:
+        stop.set()
+        thread.join()
+        trial["submission_with_monitor_ns"] = time.monotonic_ns() - monitor_started
+        samples = evidence["samples"]
+        if samples and evidence["error"] is None:
+            trial["missed_frames"] = sum(s["missed_frames"] for s in samples)
+            trial["dropped_inputs"] = sum(s["dropped_inputs"] for s in samples)
+        elif evidence["error"] is None:
+            evidence["error"] = {"message": "mutation ended before a logical-frame sample completed"}
+        trial["logical_monitor"] = evidence
+
+
 def run_local(project, scratch, manifest, replays, *, timeout):
     project, scratch = Path(project), Path(scratch)
     plan = {"workload_sha256": manifest["workload_sha256"],
@@ -147,61 +217,7 @@ def run_local(project, scratch, manifest, replays, *, timeout):
                      error=error.evidence if isinstance(error, corpus.ToolFailure) else {"message": str(error)})
 
     def monitored(trial, target, operation):
-        monitor_started = time.monotonic_ns()
-        stop, ready = threading.Event(), threading.Event()
-        evidence = {"kind": "logical_game_frames", "samples": [], "error": None}
-        cadence = plan["settings"]["logical_frame_cadence_ns"]
-        threshold = plan["settings"]["logical_frame_stall_ns"]
-
-        def watch():
-            try:
-                scene = corpus.snapshot(command, target)
-                room = scene["room"]
-                corpus.queue(command, target, room, False, ("wait",) * corpus.QUEUE_LENGTH)
-                cursor = 0
-                scheduled = time.monotonic_ns()
-                ready.set()
-                while not stop.is_set():
-                    if cursor == corpus.QUEUE_LENGTH:
-                        corpus.queue(command, target, room, False, ("wait",) * corpus.QUEUE_LENGTH)
-                        cursor = 0
-                    corpus.tick(command, target, 1)
-                    actual = command("state", target, "--path", "cursor")["value"]
-                    frame = corpus.snapshot(command, target)
-                    completed = time.monotonic_ns()
-                    missed, dropped = pacing_counts(scheduled, completed, cadence, threshold, actual, cursor + 1)
-                    evidence["samples"].append({"scheduled_ns": scheduled, "completed_ns": completed,
-                                                "cursor": actual, "expected_cursor": cursor + 1,
-                                                "missed_frames": missed, "dropped_inputs": dropped,
-                                                "frame_sha256": corpus.digest(frame["frame"])})
-                    cursor += 1
-                    scheduled += cadence * max(1, missed)
-                    stop.wait(max(0, scheduled - time.monotonic_ns()) / 1_000_000_000)
-            except (corpus.ToolFailure, ValueError, OSError, KeyError) as error:
-                evidence["error"] = error.evidence if isinstance(error, corpus.ToolFailure) else {"message": str(error)}
-                ready.set()
-
-        thread = threading.Thread(target=watch)
-        thread.start()
-        try:
-            if not ready.wait(timeout * 3):
-                evidence["error"] = {"message": "logical monitor setup exceeded its deadline"}
-            submit_started = time.monotonic_ns()
-            try:
-                return operation()
-            finally:
-                trial["submission_ns"] = time.monotonic_ns() - submit_started
-        finally:
-            stop.set()
-            thread.join()
-            trial["submission_with_monitor_ns"] = time.monotonic_ns() - monitor_started
-            samples = evidence["samples"]
-            if samples and evidence["error"] is None:
-                trial["missed_frames"] = sum(s["missed_frames"] for s in samples)
-                trial["dropped_inputs"] = sum(s["dropped_inputs"] for s in samples)
-            elif evidence["error"] is None:
-                evidence["error"] = {"message": "mutation ended before a logical-frame sample completed"}
-            trial["logical_monitor"] = evidence
+        return _monitored(command, trial, target, operation, plan["settings"], timeout)
 
     def snippet(target, kind, name):
         response = command("query", target, "snippet", kind, name, "--index-dir", index)["response"]
