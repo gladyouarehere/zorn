@@ -591,7 +591,7 @@ counters measure different things. The report labels each scope:
 | Rust | Global allocator `alloc`/`alloc_zeroed`, `realloc` and `dealloc` calls, and the bytes requested | — |
 | Go | `runtime.MemStats` deltas: `Mallocs`, `Frees`, `TotalAlloc`, GC cycles and pause time, including runtime-internal allocations | — |
 | Java | Bytes allocated by the workload thread (`ThreadMXBean`), and JVM-wide collector count and time | JFR `jdk.ObjectAllocationOutsideTLAB` events on the workload thread with `-XX:-UseTLAB`, so that every heap allocation is an event; objects removed by escape analysis do not allocate |
-| Node.js | Delta of V8's `total_allocated_bytes` | V8 heap-profiler allocation tracking: objects and bytes allocated inside the invocation, including objects collected before the snapshot. Allocation folding is disabled in this process (`--no-turbo-allocation-folding --maglev-allocation-folding=0`), because folded objects count once and the count otherwise depends on tier-up timing; escape analysis stays enabled |
+| Node.js | Delta of V8's `total_allocated_bytes` | V8 heap-profiler allocation tracking: objects and bytes allocated inside the invocation, including objects collected before the snapshot. The profile uses `--disable-optimizing-compilers` to avoid a V8 allocation-tracker crash during deoptimization; the baseline compiler remains enabled, so its counts can differ from the normally optimized timed process |
 | Python | Cyclic garbage collector runs | CPython RAW, MEM and OBJ allocator calls, reported separately; nested calls can appear in more than one domain, so they must not be added |
 
 The profiles run after the timed rounds, with the same warmup, in separate
