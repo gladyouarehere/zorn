@@ -47,6 +47,8 @@ class ResultContractTests(unittest.TestCase):
                         {"result": bench.packed(1), "result_final": bench.packed(1),
                          "allocation_objects": [3, 4], "allocation_bytes": [8]},
                         {"result": bench.packed(15), "result_final": bench.packed(1),
+                         "allocation_objects": [3], "allocation_bytes": [8]},
+                        {"result": bench.packed(1), "result_final": bench.packed(15),
                          "allocation_objects": [3], "allocation_bytes": [8]}):
             command = [sys.executable, "-c", "print(" + repr(json.dumps(payload)) + ")"]
             with self.subTest(payload=payload), self.assertRaises(ValueError):
@@ -118,6 +120,31 @@ class HavlakTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stdout, "")
 
+    def test_node_profile_requires_startup_flags(self):
+        flag = "--disable-optimizing-compilers"
+        driver = [HERE / "havlak.js", "--profile", self.upstream / "benchmarks/JavaScript", "1", "0", "1"]
+        for supplied in ([], ["--no-disable-optimizing-compilers"],
+                         [flag, "--no-disable-optimizing-compilers"], [flag, flag]):
+            with self.subTest(flags=supplied):
+                result = subprocess.run(["node", *supplied, *map(str, driver)], capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("profile requires Node startup flag", result.stderr)
+
+    def test_node_profile_rejects_bad_oracles(self):
+        with tempfile.TemporaryDirectory(prefix="havlak-bad-oracle-") as directory:
+            (Path(directory) / "havlak.js").write_text(
+                "class Havlak {}\nclass LoopTesterApp { main() { return [0, 0]; } }\n"
+                "exports.newInstance = () => new Havlak();\n", encoding="utf-8")
+            for warmup in ("0", "1"):
+                with self.subTest(warmup=warmup):
+                    result = subprocess.run(
+                        ["node", "--disable-optimizing-compilers", str(HERE / "havlak.js"), "--profile",
+                         directory, "1", warmup, "1"], capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("Havlak oracle mismatch", result.stderr)
+
     def test_all_seven_implementations_report_latency_allocations_and_rss(self):
         command = [sys.executable, "-IB", str(HERE / "havlak_bench.py"), str(self.upstream),
                    "--zorn", str(self.cli), "--inner", "1", "--rounds", "1", "--samples", "1",
@@ -157,11 +184,14 @@ class HavlakTests(unittest.TestCase):
         self.assertGreater(
             report["implementations"]["Node.js (upstream)"]["runs"][0]["allocations"][0]["v8_allocated_bytes"], 0)
         self.assertEqual(set(report["profiles"]), set(bench.PROFILES))
+        self.assertIn("--disable-optimizing-compilers", report["profile_scope"]["Node.js (upstream)"])
         for name, profile in report["profiles"].items():
             with self.subTest(profile=name):
                 fields = bench.PROFILES[name][0]
                 self.assertEqual(len(profile["samples"]), 1)
                 self.assertGreater(profile["samples"][0][fields[0]], 100000)
+                if name != "Python (upstream)":
+                    self.assertGreater(profile["samples"][0]["allocation_bytes"], 0)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 // Copyright 2011 Google Inc., Apache-2.0; see AWFY-LICENSE.md).
 //
 // Timed mode:   node havlak.js UPSTREAM_JS_DIR INNER WARMUP SAMPLES
-// Profile mode: node havlak.js --profile UPSTREAM_JS_DIR INNER WARMUP SAMPLES
+// Profile mode: node --disable-optimizing-compilers havlak.js --profile UPSTREAM_JS_DIR INNER WARMUP SAMPLES
 // The upstream file is compiled in place, with one appended export line, so
 // its relative requires resolve to the upstream benchmark.js and som.js.
 'use strict';
@@ -162,11 +162,8 @@ async function profiledInvocation(inner) {
   return { result, ...invocationAllocations(JSON.parse(chunks.join(''))) };
 }
 
-// The trace tree records one node count per heap allocation. Optimized code
-// folds several objects into one allocation, so with folding on the count
-// depends on when TurboFan and Maglev tier up and varies between samples.
-// Escape analysis stays on, so eliminated objects are not counted.
-const PROFILE_V8_FLAGS = ['--no-turbo-allocation-folding', '--maglev-allocation-folding=0'];
+// V8 allocation tracking can crash while an optimized frame is deoptimized.
+const PROFILE_V8_FLAG = '--disable-optimizing-compilers';
 
 async function profile(inner, warmup, samples) {
   const objects = [], bytes = [];
@@ -180,7 +177,7 @@ async function profile(inner, warmup, samples) {
     const counted = await profiledInvocation(inner);
     last = packChecked(counted.result, inner);
     if (warmup === 0 && i === 0) first = last;
-    if (!(counted.objects > 0)) throw new Error('no allocations recorded under invocation()');
+    if (!(counted.objects > 0 && counted.bytes > 0)) throw new Error('no allocations recorded under invocation()');
     objects.push(counted.objects);
     bytes.push(counted.bytes);
     const ms = Number((process.hrtime.bigint() - started) / 1000000n);
@@ -197,7 +194,12 @@ async function main() {
   const [inner, warmup, samples] = args.slice(1).map(parseCount);
   if (samples < 1) throw usage('SAMPLES must be at least 1');
   if (!EXPECTED_LOOPS.has(inner)) throw usage(`no oracle result for INNER ${inner}`);
-  if (profiled) for (const flag of PROFILE_V8_FLAGS) v8.setFlagsFromString(flag);
+  if (profiled) {
+    const flags = process.execArgv.filter(flag => /disable[-_]optimizing[-_]compilers/.test(flag));
+    if (flags.length !== 1 || flags[0] !== PROFILE_V8_FLAG) {
+      throw usage(`profile requires Node startup flag ${PROFILE_V8_FLAG}`);
+    }
+  }
   LoopTesterApp = loadLoopTesterApp(args[0]);
   const output = profiled ? await profile(inner, warmup, samples) : timed(inner, warmup, samples);
   process.stdout.write(`${JSON.stringify(output)}\n`);

@@ -40,6 +40,13 @@ The wrapper tags the image by Dockerfile hash and builds it on first use. Instal
 Add new runtimes and SDKs to `bench/docker/Dockerfile` so they are available
 for container tests and timed runs.
 
+The Node.js 26.14.0 Havlak allocation profiler has intermittently exited with
+SIGSEGV. A symbolized core shows V8's allocation tracker reading a JavaScript
+frame while deoptimization materializes an object. The profile therefore runs
+with `--disable-optimizing-compilers`, which leaves the baseline compiler on;
+its allocation counts can differ from the normally optimized timed process.
+Direct `havlak.js --profile` invocations must pass that flag before the script.
+
 ## Commands
 
 ```sh
