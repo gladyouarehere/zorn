@@ -11,13 +11,13 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
-| [tk-627f38](.tickets/tk-627f38.md) | in_progress | high | task | Capture sandbox ID evidence at the exact raw-frame submission | swarm/omp until 2026-12-08T07:21:58Z |
 | [tk-ace392](.tickets/tk-ace392.md) | open | high | bug | Enforce retained-frame and last-accepted guards at mutation dispatch |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-44e6d6](.tickets/tk-44e6d6.md) | open | medium | bug | Restore the locked benchmark helper build in the container |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
+| [tk-eb5cef](.tickets/tk-eb5cef.md) | open | medium | bug | Accept bounded LEA stack-pointer frame allocations in native qualification |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
 ## Closed tickets
@@ -234,6 +234,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ef7f6d](.tickets/tk-ef7f6d.md) | done | high | improvement | Meet the sandbox repeated-pick response latency budget |  |
 | [tk-4ee6cd](.tickets/tk-4ee6cd.md) | done | high | task | Add checked parameter inputs for reusable pure call units |  |
 | [tk-288af1](.tickets/tk-288af1.md) | done | high | task | Support guarded point edits from confirmed raster-frame evidence |  |
+| [tk-627f38](.tickets/tk-627f38.md) | done | high | task | Capture sandbox ID evidence at the exact raw-frame submission |  |
 | [tk-d8a391](.tickets/tk-d8a391.md) | done | high | bug | Guard scene-based producer patches against stale object lifetimes |  |
 | [tk-e25399](.tickets/tk-e25399.md) | done | high | bug | Pin the exact rectangular-scene frame in edit guards |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
