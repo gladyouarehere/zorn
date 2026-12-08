@@ -608,6 +608,24 @@ impl Rpc {
         base_ir_hash: &Hash, ir_hash: &Hash, added_caps: &[String]) -> io::Result<Result<PatchCommitted, RpcError>>
     {
         self.require_wire3()?;
+        #[cfg(feature = "bench-managed")]
+        if let Some(target) = std::env::var_os("ZORN_BENCH_PATCH_TICK") {
+            let target: u64 = target.to_string_lossy().parse().map_err(data_error)?;
+            let start = Instant::now();
+            loop {
+                let inspect: Value = self.call("inspect", json!({"brief": true}))?;
+                let tick = inspect["tick"].as_u64().ok_or_else(|| invalid("missing benchmark tick"))?;
+                let tick_ms = inspect["timing"]["tick_ms"].as_u64()
+                    .ok_or_else(|| invalid("missing benchmark tick interval"))?;
+                if inspect["status"] != "running" || tick > target {
+                    return Err(invalid("running host missed the benchmark patch tick"));
+                }
+                if tick == target { break; }
+                let delay = (target - tick).saturating_mul(tick_ms).saturating_sub(30).clamp(1, 1000);
+                std::thread::sleep(Duration::from_millis(delay));
+            }
+            eprintln!("bench sync_ns {}", start.elapsed().as_nanos());
+        }
         self.call_checked("patch", json!({"transfer_id": transfer_id, "proposal_id": proposal_id,
             "base_commit": base_commit, "base_ir_hash": base_ir_hash, "ir_hash": ir_hash, "added_caps": added_caps}))
     }
