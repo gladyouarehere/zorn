@@ -15,7 +15,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-dc4d07](.tickets/tk-dc4d07.md) | open | high | task | Start the 3D sandbox world with named entities, a day sky and a keyboard camera |  |
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
-| [tk-5905de](.tickets/tk-5905de.md) | open | medium | task | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
 | [tk-b95675](.tickets/tk-b95675.md) | open | medium | task | Add regex NFA/DFA state-machine and lexer/tokenizer benchmark suite across languages |  |
 | [tk-dda221](.tickets/tk-dda221.md) | open | medium | task | Add durable store journal inspector and time-travel state diff tool |  |
 | [tk-bdebb2](.tickets/tk-bdebb2.md) | open | medium | task | Measure high-resolution frame pacing, copies and stalls during a live edit |  |
@@ -392,6 +391,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-3cfb02](.tickets/tk-3cfb02.md) | done | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
 | [tk-4570b7](.tickets/tk-4570b7.md) | done | medium | task | Add canonical source formatter (zorn fmt) built on zorn-syntax |  |
 | [tk-57c2fe](.tickets/tk-57c2fe.md) | done | medium | task | Add bytecode VM interpreter and AST evaluator dispatch benchmark across languages |  |
+| [tk-5905de](.tickets/tk-5905de.md) | done | medium | task | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
 | [tk-6f3d64](.tickets/tk-6f3d64.md) | done | medium | task | Add game AI search and cellular-automata benchmark (alpha-beta pruning, MCTS, Game of Life) |  |
 | [tk-7ef1c2](.tickets/tk-7ef1c2.md) | done | medium | task | Add binary wire-protocol codec benchmark (MessagePack, CBOR, Protobuf varint, WebSocket framing) |  |
 | [tk-7f4ee3](.tickets/tk-7f4ee3.md) | done | medium | improvement | Add differential compiler verification comparing GCC vs Clang generated cells across the full conformance corpus |  |
