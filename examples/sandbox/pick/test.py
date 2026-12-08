@@ -249,6 +249,40 @@ assert pick(frame, -1, 0)['status'] == 'Outside'
 assert pick(frame, 320, 0)['status'] == 'Outside'
 assert pick(frame + 1, 0, 0)['status'] == 'Stale'
 
+# The shared material stops owning a color when an instance override is rendered.
+trunk_index = values.index(trunk_id)
+execute('state.world.car.material_override = Some(material(1.0, 0.0, 0.0, 0.0)); '
+        f'state.world.{trunk_name}.material_override = Some(material(0.0, 0.0, 1.0, 0.0));')
+assert pick(frame, car_index % 320, car_index // 320) == car
+assert pick(frame, trunk_index % 320, trunk_index // 320) == trunk
+tick()
+frame = state('frames')
+values = ids(320, 180)
+car_index, trunk_index = values.index(7), values.index(trunk_id)
+overridden_car = at(frame, values, 320, 7, 'Car', 'car', 'state.world.car', '', 'surface')
+overridden_trunk = at(frame, values, 320, trunk_id, trunk['object']['entity'], trunk_name,
+                      'state.world.' + trunk_name, '', 'surface')
+for obj in (overridden_car, overridden_trunk):
+    assert obj['object']['override_active'] and obj['object']['instance_color']
+    assert not obj['object']['shared_color']
+listing = call('visible', frame)
+assert not listing['objects'][7]['shared_color'] and not listing['objects'][trunk_id]['shared_color']
+
+execute('state.world.car.material_override = None; '
+        f'state.world.{trunk_name}.material_override = None;')
+assert pick(frame, car_index % 320, car_index // 320) == overridden_car
+assert pick(frame, trunk_index % 320, trunk_index // 320) == overridden_trunk
+tick()
+frame = state('frames')
+values = ids(320, 180)
+for ident, expected, name, shared in (
+    (7, 'Car', 'car', 'car'),
+    (trunk_id, trunk['object']['entity'], trunk_name, 'trunk'),
+):
+    restored = at(frame, values, 320, ident, expected, name, 'state.world.' + name,
+                  'state.world.materials.' + shared + '.base_color', 'surface')
+    assert restored['object']['shared_color'] and not restored['object']['override_active']
+
 # Names are snapshots of accepted frames, including a UTF-8 character split across pages.
 before_motion = state('world.car.transform.position')
 name = 'a' * 127 + '🙂' + 'b' * 25

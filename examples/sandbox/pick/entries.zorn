@@ -95,7 +95,7 @@ fn entity_object(id: u32, in entity: Entity) -> PickObject {
     else if entity.material == MaterialId::Person { object.material = PickMaterial::Person; }
     else { object.material = PickMaterial::Sun; }
     match entity.material_override {
-        Some(_material) => { object.override_active = true; },
+        Some(_material) => { object.override_active = true; object.shared_color = false; },
         None => {},
     }
     return object;
@@ -224,7 +224,7 @@ fn pick_at(in s: Sandbox, frame: u64, x: i64, y: i64) -> PickResult {
     if id != 0 {
         string_push_str(inout path, ".material_override");
         result.instance_path = pick_text(in path);
-        result.shared_path = pick_text(in material_path(result.object.material));
+        if result.object.shared_color { result.shared_path = pick_text(in material_path(result.object.material)); }
         result.producer = pick_text(in string_from("surface"));
     } else {
         result.producer = pick_text(in string_from("draw_world"));
