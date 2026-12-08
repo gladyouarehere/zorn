@@ -19,7 +19,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-44e6d6](.tickets/tk-44e6d6.md) | open | medium | bug | Restore the locked benchmark helper build in the container |  |
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
-| [tk-545f09](.tickets/tk-545f09.md) | open | medium | task | Qualify 30 paired managed 50000-line local edits |  |
+| [tk-545f09](.tickets/tk-545f09.md) | in_progress | medium | task | Qualify 30 paired managed 50000-line local edits | swarm/omp until 2026-12-08T09:41:42Z |
 | [tk-719352](.tickets/tk-719352.md) | open | medium | task | Run the standalone conformance and E2E gate after managed reuse |  |
 | [tk-86ac5b](.tickets/tk-86ac5b.md) | open | medium | task | Run the root sanitizer gate after managed verifier reuse |  |
 | [tk-a3faa0](.tickets/tk-a3faa0.md) | open | medium | task | Run the compiler release gate after managed verifier reuse |  |
