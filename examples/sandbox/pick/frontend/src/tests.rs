@@ -40,6 +40,7 @@ fn exact_slot_is_immutable_and_requires_attestation_and_confirmation() {
     assert_eq!(c.submissions[0].snapshot.metadata.materials.get(), r#"{"car":{"r":1, "g":2}}"#);
     let frame = FrameId { window: c.view.window_id().into(), present: 1 };
     assert!(c.snapshot(&frame, &base).is_none());
+    assert_eq!(c.guard_sequence(&frame, &base), Err(()));
     slot(&c, &base, 2, &[8]);
     assert!(c.collect(&base, |_, _| Some(None)));
     assert_eq!(c.submissions[0].snapshot.ids, [0, 7]);
@@ -73,7 +74,7 @@ fn metadata_needs_matching_provider_digest_and_disappears_on_loss() {
     let server = std::thread::spawn(move || {
         let fd = peer.as_raw_fd();
         let digest: [u8; 32] = Sha256::digest([255u8; 8]).into();
-        for request in 0..5 {
+        for request in 0..6 {
             let mut input = [0u8; 8];
             assert_eq!(unsafe { libc::recv(fd, input.as_mut_ptr().cast(), input.len(), 0) }, 8);
             let words: [u32; 13] = [1, 0, 2, 1, 2, 1, 2, 1, 0, 0, 2, 1, 40];
@@ -87,8 +88,10 @@ fn metadata_needs_matching_provider_digest_and_disappears_on_loss() {
     assert!(c.latest(&base).is_none());
     let frame = c.latest(&base).unwrap().frame;
     let saved = c.snapshot(&frame, &base).unwrap().clone();
+    assert_eq!(c.guard_sequence(&frame, &base), Ok(Some(1)));
     server.join().unwrap();
     assert!(c.snapshot(&frame, &base).is_none());
+    assert_eq!(c.guard_sequence(&frame, &base), Err(()));
     assert_eq!(saved.ids, [0, 7]);
 }
 

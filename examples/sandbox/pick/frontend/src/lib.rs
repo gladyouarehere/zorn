@@ -269,6 +269,10 @@ impl FrameSource for Capture {
         }
         self.view.lookup(frame, base)
     }
+
+    fn guard_sequence(&mut self, frame: &FrameId, base: &Base) -> Result<Option<u64>, ()> {
+        self.snapshot(frame, base).map(|s| Some(s.sequence)).ok_or(())
+    }
 }
 
 fn known_id(id: u32, metadata: &Metadata) -> bool {

@@ -8,7 +8,10 @@
 //! requester supplies only JSON: no file, line, object ID, socket or native path.
 
 mod apply;
+mod gate;
 mod json;
+
+pub use gate::FrameGate;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -559,6 +562,17 @@ impl<'a> Session<'a> {
         }
         let mut located = self.select(frames, &req)?;
         if located.status == "ok" {
+            let sequence = frames.guard_sequence(&req.frame, &req.base);
+            let valid = match sequence {
+                Ok(None) => true,
+                Ok(Some(seq)) if seq != 0 => self.client.call("observation_watermark", json!({
+                    "base_ir_hash": req.base.ir_hash, "base_generation": req.base.generation,
+                })).ok().and_then(|v| v["sequence"].as_u64()) == Some(seq),
+                _ => false,
+            };
+            if !valid { located = Located::empty(&req.base, "frame_missed"); }
+        }
+        if located.status == "ok" {
             self.enrich(&mut located, &req.select.role)?;
         }
         Ok(located.json(&req))
@@ -568,6 +582,7 @@ impl<'a> Session<'a> {
     pub fn edit(
         &mut self,
         frames: &mut dyn FrameSource,
+        gate: &mut FrameGate,
         request: &[u8],
         authorized: impl FnOnce(&str) -> bool,
     ) -> Result<Value, EditError> {
@@ -625,8 +640,8 @@ impl<'a> Session<'a> {
                 if !same_value(&current.value, &guard.current) {
                     return Err(EditError::stale_selection("owner"));
                 }
-                current.value = guard.current;
-                apply::state_edit(self.client, self.bindings, &req.base, &target, scope, &current, located.material.as_ref(), &value)
+                current.value = guard.current.clone();
+                apply::state_edit(self.client, self.bindings, &req.base, &target, scope, &current, located.material.as_ref(), &value, gate, frames, &req, &guard)
                     .map(|mut result| {
                         result["target"] = target.json();
                         result
@@ -634,7 +649,7 @@ impl<'a> Session<'a> {
             }
             Change::Patch(patch) => {
                 let Some(Owner::Producer { function }) = located.owner() else { unreachable!("producer scope") };
-                apply::producer_edit(self.client, &req.base, &function.name, &patch).map(|mut result| {
+                apply::producer_edit(self.client, &req.base, &function.name, &patch, gate, frames, &req, &guard).map(|mut result| {
                     result["target"] = target.json();
                     result
                 })

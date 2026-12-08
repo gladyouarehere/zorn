@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use zorn_cli::client::Client;
 use zorn_cli::navigation_index::{Base, Def, DefKind};
 use zorn_cli::navigation_resolver;
-use zorn_cli::observation_edit::{EditError, MaterialBinding, NamedObjectBinding, OwnerCheck, Session, SpaceBinding, StateBindings, material_revision, SCHEMA};
+use zorn_cli::observation_edit::{EditError, FrameGate, MaterialBinding, NamedObjectBinding, OwnerCheck, Session, SpaceBinding, StateBindings, material_revision, SCHEMA};
 use zorn_cli::window_scene::{Binding, Bounds, Drawable, FrameId, FrameSource, Lookup, ObjectId, Owner, RecordedFrames};
 use serde_json::{Value, json};
 
@@ -116,11 +116,20 @@ impl Tmp {
     }
 
     /// Starts the scene detached. `None` when the host's profile is not admitted.
-    fn start(&self) -> Option<PathBuf> {
+    fn start(&self) -> Option<(PathBuf, FrameGate)> {
         let file = self.path("scene.zorn");
-        let (code, v) = self.cli(&["run", file.to_str().unwrap(), "--detach"]);
+        let mut command = Command::new(BIN);
+        command.arg("--json").args(["run", file.to_str().unwrap(), "--detach"])
+            .env("ZORN_RUNTIME_DIR", self.dir.join("rt"))
+            .env("XDG_CACHE_HOME", self.dir.join("xdg"))
+            .current_dir(&self.dir).stdin(Stdio::null());
+        let (gate, host_endpoint) = FrameGate::channel(&mut command).unwrap();
+        let out = command.output().unwrap();
+        drop(host_endpoint);
+        let code = out.status.code();
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         if v["ok"] == json!(true) {
-            return Some(PathBuf::from(v["result"]["socket"].as_str().unwrap()));
+            return Some((PathBuf::from(v["result"]["socket"].as_str().unwrap()), gate));
         }
         assert_ne!(v["error"]["code"], "E_HOST_NOT_FOUND", "build the host first (make -C runtime) or set $ZORN_HOST: {v}");
         assert_eq!((code, v["error"]["code"].as_str()), (Some(4), Some("E_TARGET_UNSUPPORTED")), "{v}");
@@ -151,6 +160,7 @@ impl Drop for Tmp {
 struct Frontend {
     socket: PathBuf,
     app: Client,
+    gate: FrameGate,
     target: String,
     frames: RecordedFrames,
     bindings: StateBindings,
@@ -164,7 +174,7 @@ fn state(client: &mut Client, path: &str) -> (Value, String) {
 }
 
 impl Frontend {
-    fn new(t: &Tmp, socket: PathBuf, opted_in: bool) -> Frontend {
+    fn new(t: &Tmp, socket: PathBuf, gate: FrameGate, opted_in: bool) -> Frontend {
         let mut app = Client::connect(&socket).unwrap();
         let target = navigation_resolver::target_id(&app).unwrap();
         let u8_hash = state(&mut app, "pieces[0].tint").0["type_hash"].as_str().unwrap().to_string();
@@ -181,6 +191,7 @@ impl Frontend {
         Frontend {
             socket,
             app,
+            gate,
             target,
             frames: RecordedFrames::new("play-1", opted_in).unwrap(),
             bindings,
@@ -253,23 +264,23 @@ impl Frontend {
         self.render_with(&[])
     }
 
-    fn session<R>(&mut self, f: impl FnOnce(&mut Session, &mut RecordedFrames) -> R) -> R {
+    fn session<R>(&mut self, f: impl FnOnce(&mut Session, &mut RecordedFrames, &mut FrameGate) -> R) -> R {
         let mut client = Client::connect(&self.socket).unwrap();
         let mut session = Session::new(&mut client, &self.bindings, Some(self.store.clone())).unwrap();
         assert_eq!(session.target(), self.target, "one host incarnation");
-        f(&mut session, &mut self.frames)
+        f(&mut session, &mut self.frames, &mut self.gate)
     }
 
     fn locate(&mut self, request: &Value) -> Value {
         let bytes = serde_json::to_vec(request).unwrap();
-        let result = self.session(|s, frames| s.locate(frames, &bytes, |w| w == "play-1")).unwrap();
+        let result = self.session(|s, frames, _| s.locate(frames, &bytes, |w| w == "play-1")).unwrap();
         check_located(&result);
         result
     }
 
     fn edit(&mut self, request: &Value) -> Result<Value, EditError> {
         let bytes = serde_json::to_vec(request).unwrap();
-        self.session(|s, frames| s.edit(frames, &bytes, |w| w == "play-1"))
+        self.session(|s, frames, gate| s.edit(frames, gate, &bytes, |w| w == "play-1"))
     }
 
     fn value(&mut self, path: &str) -> Value {
@@ -344,8 +355,8 @@ fn wait_for(f: &mut Frontend, path: &str, want: Value) {
 
 fn live() -> Option<(Tmp, Frontend)> {
     let t = Tmp::new("oe");
-    let socket = t.start()?;
-    let f = Frontend::new(&t, socket, true);
+    let (socket, gate) = t.start()?;
+    let f = Frontend::new(&t, socket, gate, true);
     Some((t, f))
 }
 
@@ -647,15 +658,18 @@ fn recyclable_producer_is_refused_even_during_a_cell_thread_reuse() {
             assert_eq!(status, Some(0), "{reply}");
             result
         }
+        fn guard_sequence(&mut self, frame: &FrameId, base: &Base) -> Result<Option<u64>, ()> {
+            self.frames.guard_sequence(frame, base)
+        }
     }
 
     f.exec(&t, "state.pieces[1].gen = 2u64;");
     let before = f.snapshot();
     let socket = f.socket.to_str().unwrap().to_owned();
     let bytes = serde_json::to_vec(&edit).unwrap();
-    let error = f.session(|s, frames| {
+    let error = f.session(|s, frames, gate| {
         let mut racing = ReuseDuringLookup { frames, tmp: &t, socket };
-        s.edit(&mut racing, &bytes, |w| w == "play-1")
+        s.edit(&mut racing, gate, &bytes, |w| w == "play-1")
     }).unwrap_err();
     assert_eq!(code(&error), ("E_EDIT_UNSUPPORTED", Some("producer_lifetime")));
     let after = f.snapshot();
@@ -685,7 +699,7 @@ fn stale_generation_and_frames_are_refused_without_mutation() {
     assert_eq!(e.code, "E_NAVIGATION_STALE_BASE", "{e:?}");
     assert_eq!(e.details["expected"], json!(base));
     assert_eq!(e.details["actual"]["generation"], json!(base.generation + 1));
-    let e = f.session(|s, frames| s.locate(frames, &serde_json::to_vec(&select).unwrap(), |_| true)).unwrap_err();
+    let e = f.session(|s, frames, _| s.locate(frames, &serde_json::to_vec(&select).unwrap(), |_| true)).unwrap_err();
     assert_eq!(e.code, "E_NAVIGATION_STALE_BASE");
     assert_eq!(f.snapshot(), before);
 
@@ -826,9 +840,9 @@ fn unsupported_ambiguous_and_managed_cases_make_no_change() {
 
     // Unauthorized windows and malformed requests are refused before any lookup.
     let bytes = serde_json::to_vec(&select).unwrap();
-    let e = f.session(|s, frames| s.locate(frames, &bytes, |_| false)).unwrap_err();
+    let e = f.session(|s, frames, _| s.locate(frames, &bytes, |_| false)).unwrap_err();
     assert_eq!(e.code, "E_NAVIGATION_DENIED");
-    let e = f.session(|s, frames| s.locate(frames, br#"{"schema":"zorn.observation-edit/v1"}"#, |_| true)).unwrap_err();
+    let e = f.session(|s, frames, _| s.locate(frames, br#"{"schema":"zorn.observation-edit/v1"}"#, |_| true)).unwrap_err();
     assert_eq!(e.code, "E_BAD_REQUEST");
 
     // A managed base only yields a source proposal for the managed path.
@@ -849,7 +863,8 @@ fn unsupported_ambiguous_and_managed_cases_make_no_change() {
     assert_eq!(f.snapshot(), before, "none of these changed the program or state");
 
     // A window without semantic observations reports an unsupported renderer.
-    let mut raw = Frontend::new(&t, f.socket.clone(), false);
+    let (unused_gate, _) = FrameGate::channel(&mut Command::new(BIN)).unwrap();
+    let mut raw = Frontend::new(&t, f.socket.clone(), unused_gate, false);
     let (base, frame) = raw.render();
     let v = raw.locate(&request(&base, &frame, json!({"role": "fill_color"})));
     assert_eq!(v["status"], "unsupported_renderer", "{v}");
@@ -896,7 +911,7 @@ const NAMES: [&str; 4] = ["car", "tree_a", "tree_b", "other"];
 fn named_live() -> Option<(Tmp, Frontend)> {
     let t = Tmp::new("named");
     std::fs::write(t.path("scene.zorn"), NAMED_SCENE).unwrap();
-    let socket = t.start()?;
+    let (socket, gate) = t.start()?;
     let mut app = Client::connect(&socket).unwrap();
     let target = navigation_resolver::target_id(&app).unwrap();
     let mut bindings = StateBindings::default();
@@ -920,7 +935,7 @@ fn named_live() -> Option<(Tmp, Frontend)> {
     }
     let u8_hash = state(&mut app, "world.car.material_override").0["type_hash"].as_str().unwrap().into();
     let f = Frontend {
-        socket, app, target, frames: RecordedFrames::new("play-1", true).unwrap(),
+        socket, app, target, gate, frames: RecordedFrames::new("play-1", true).unwrap(),
         bindings, store: t.path("nav"), u8_hash,
     };
     Some((t, f))
