@@ -14,6 +14,11 @@ The example opens a `zorn` window. Its `window_demo` cell keeps the last input e
 [DESIGN.md §10.6.16](../../DESIGN.md#10616-linux-windows-and-keyboard-input-a77) specifies input, readiness and resource lifetime; [§10.6.17](../../DESIGN.md#10617-window-frames-a78) specifies drawing. Startup is asynchronous; an open handle does not guarantee that the display accepted the window. Closing the window does not stop the cell.
 Use `zorn_window_watch` with `zorn_poll_next` and `zorn_poll_wait` to wake an idle cell without blocking its stack.
 
+`zorn_window_next` also reports mouse position (kind 6), relative motion (7), button down/up (8/9), wheel (10), and relative-mode results (11). Positions use window pixels, the same coordinate system as resize; a position event precedes each button event. Position, delta and wheel fields are signed 24-bit values: subtract `16777216` from a field at least `8388608`. Wheel values count integral steps, positive right/up. Key event encodings are unchanged.
+
+Declare `extern "C" fn zorn_window_relative(h: Handle<Window>, enabled: bool) caps [window] -> i64;` to request or release relative mouse mode. Zero means the request was queued, not that it succeeded. Read kind 11: `a` is the requested mode and `b` is zero on success or a positive errno, including `ENOTSUP` if the backend refuses. A failed request keeps the previous mode. Relative mode ends on window close; rollback cannot undo an already applied request. See the [event and replay contract](../../DESIGN.md#10617-window-frames-a78-a89).
+
+
 Run `compiler/target/debug/zorn run examples/render.zorn --tick-ms 16 --grant window` to draw a four-color sprite. Frames are tightly packed RGBA byte buffers of any size that fits one `Bytes` value, scaled to the current window size. Each window owns a sealed shared-memory arena ([`frame.h`](frame.h)): a frame is copied into it whole and announced with a small fixed-size message, so a native 4K or 8K frame needs neither a large socket packet nor a large stack object. `ZORN_WINDOW_FRAME_BUDGET` (host, bytes per window, default 256 MiB) and `ZORN_WINDOW_PROVIDER_BUDGET` (provider, all windows, default 4 GiB) bound the queued payloads; a full queue returns `-EAGAIN` so the next step can retry, and a frame larger than the whole window budget returns `-ENOSPC`.
 
 The raw window path converts the full source into drawable tiles and updates the complete surface in one call.
@@ -29,6 +34,7 @@ The provider budget covers the queued arena, retained image, drawable storage an
 Start the provider with `--trace FILE` to append one JSON line per forwarded event and displayed frame with `CLOCK_MONOTONIC` timestamps; the application benchmark uses them to attribute input-to-visible latency ([stages](../../bench/LINUX-APPLICATIONS.md#game-pipeline-stages)).
 
 Run `sh tests/e2e/linux-language/window.sh` from the repository root to exercise the provider on a virtual X11 display; the test needs Xvfb and XTest development files.
+Run `sh tests/e2e/linux-language/window-mouse.sh` to exercise mouse input and relative mode on a private X11 display.
 Run `sh tests/e2e/linux-language/render.sh` to check native pixels at 4K, 8K and 9001×257, scaling from a 20001-pixel source, resize redraw, and live editing on private Xvfb.
 Run `sh tests/e2e/linux-language/frame-transport.sh` to check 4K and 8K payloads byte for byte, backpressure, recovery and resource release; `make -C providers/window check` runs the transport's unit checks.
 
