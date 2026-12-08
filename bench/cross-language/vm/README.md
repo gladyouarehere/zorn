@@ -32,7 +32,7 @@ dirty status, tool versions, source and fixture hashes and bundle identity.
 The four deterministic programs are assembled to `(opcode, immediate)` pairs
 before timing. Code is limited to 512 instructions. Values are signed i64,
 with an operand stack of 1024 values, 128 array elements, and 64 call frames
-with eight locals each. The initial stack, array and locals are zeroed. `PUSH`
+with eight locals each. The operand stack starts empty; the array and locals are zeroed. `PUSH`
 uses the immediate. Binary operations pop the right operand then the left and
 push their result; comparisons push 0 or 1. `LOAD`/`STORE` address a local in
 the current frame. Branches use absolute instruction indexes, and conditional
