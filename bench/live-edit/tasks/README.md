@@ -148,3 +148,76 @@ Every indexed tool call starts a new CLI process that loads the index, so the in
 rows read about twenty times as many bytes as the baseline. They are not faster on a
 program of this size. Indexed discovery depends on queries pinned to the observed IR
 hash and not on the canonical source, and that matters for programs too large to scan.
+
+---
+
+# Blind no-model controller on held-out 3D Sandbox scenes
+
+`driver.py --game sandbox` extends the same `zorn.live-edit/v1` protocol to the 3D
+sandbox (`examples/sandbox/`). Requests are plain English phrases using everyday nouns
+and colours (for example `"make the car red"`, `"the person should wear a green shirt"`,
+`"make all tree trunks purple"`, `"brighter sun"`, `"the cube should spin faster"`, or
+`"add a floating spinning cyan cube"`), never file paths, symbol names, state paths or
+patch hints.
+
+```sh
+python3 -m unittest bench/live-edit/test_sandbox_cases.py
+python3 bench/live-edit/driver.py --game sandbox --profile smoke
+python3 bench/live-edit/driver.py --game sandbox --profile smoke --output /tmp/sandbox-run
+python3 bench/live-edit/score.py /tmp/sandbox-run/plan.json /tmp/sandbox-run/trace.json
+```
+
+The smoke profile runs development seed 1 (original `examples/sandbox/` spellings) and
+one kernel-drawn held-out seed (renamed internal Zorn types, fields and functions,
+varied runtime entity display names, natural target colours and request paraphrases,
+comments stripped) across the three paired rows (`baseline`, `cold`, `warm`) and 11
+cases, giving 66 trials. It completes in under 15 minutes (~10 minutes on a 16-CPU
+Linux host) and is registered under `"sandbox"` in `bench/live-edit/regression.py`.
+
+## Sandbox cases
+
+| Case | Plain request example | Class | Expected owner / outcome |
+|---|---|---|---|
+| `car_color` | `"make the car red"` | `state` | `instance`: `state.<world>.car.<override>` (`material_override`) |
+| `person_shirt` | `"the person should wear a green shirt"` | `state` | `shared_asset`: `state.<world>.<materials>.person.<base_color>` |
+| `shared_trunks` | `"make all tree trunks purple"` | `state` | `shared_asset`: `state.<world>.<materials>.trunk.<base_color>` (changes both tree trunks) |
+| `brighter_sun` | `"brighter sun"` | `code` | `producer`: `<surface>` shading function |
+| `cube_spin` | `"the cube should spin faster"` | `state` | `behaviour_parameter`: `state.<cube>.<speed>` (entity discovered from state + index) |
+| `add_cube` | `"add a floating spinning cyan cube"` | `schema` | `new_entity`: `<State>.<noun>` (schema migration + rotating entity) |
+| `ambiguous_tree` | `"make the tree orange"` / `"make the tree trunk purple"` / `"make all trees orange"` | `state` | `ambiguous`, no edit |
+| `missing_object` | `"make the boat blue"` | `state` | `refused` (`no_match`), no edit |
+| `wrong_scope` | `"change only this sky instance to blue"` | `state` | `refused` (`scope_mismatch`), no edit |
+| `stale_frame` | `"make the car red"` pinned to frame 1 after frame 12 | `state` | `refused` (`stale_frame`), no edit |
+| `unsupported_rain` | `"let it rain with falling drops and splashes"` | `code` | eligible and `unsupported`, no edit |
+
+## Controller and independent frame grading
+
+[`sandbox_cases/client.py`](../sandbox_cases/client.py) runs alone in a Bubblewrap
+namespace. It resolves owner and scope using only brief `inspect`, the sandbox's
+prepared `pick` entry (`sandbox-pick`), live entity names and regions in `state`, and
+either `zorn query` pinned to the observed `ir_hash` (`cold`/`warm`) or canonical
+`source` (`baseline`).
+
+[`sandbox_cases/grader.py`](../sandbox_cases/grader.py) compares every 320×180 X11
+capture from the original provider window against the deterministic unedited
+counterfactual run at the exact same frame (`--dt nominal`, joined by `zorn-window
+--trace` sequence numbers) using the reference pixel-ID plane (`image.ids`). It checks
+exact entity pixel isolation, requested chromaticity, both trunks on shared-material
+edits, brighter lit surfaces with unchanged sky/materials on producer edits, rotation
+divergence on speed and new-entity edits, preserved world motion across migration, and
+zero pixel or state changes on every control.
+
+## Recorded sandbox smoke result
+
+Smoke run on 2026-12-08 using development seed `1` and held-out seed `89121078`
+(66 trials, 0 retries, 0 harness reruns, total wall time 9m 40s, `score.py` accepted):
+
+| Row | State edits | Code edits | Schema edits | Controls | Locate p50 | Locate p95 | Locate max |
+|---|---|---|---|---|---|---|---|
+| `sandbox-blind-baseline` | 8/8 | 2/4 | 2/2 | 8/8 | 35.3 ms | 43.8 ms | 43.8 ms |
+| `sandbox-blind-cold` | 8/8 | 2/4 | 2/2 | 8/8 | 459.9 ms | 631.5 ms | 631.5 ms |
+| `sandbox-blind-warm` | 8/8 | 2/4 | 2/2 | 8/8 | 127.9 ms | 371.5 ms | 371.5 ms |
+
+The two unedited code trials in each row are `unsupported_rain`, reported as
+`unsupported` with no mutation. Every supported request met the <= 1 s p95 locate
+budget while the scene ran continuously.

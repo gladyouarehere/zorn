@@ -22,7 +22,7 @@ ROOT = HERE.parents[1]
 FIXTURES = HERE / "fixtures"
 SCHEMA = "zorn.live-edit-regression/v1"
 # Each registered game supplies a driver implementing the frozen plan/trace protocol.
-GAMES = {"grid": "bench/live-edit/driver.py"}
+GAMES = {"grid": "bench/live-edit/driver.py", "sandbox": "bench/live-edit/driver.py"}
 SIZES = ((320, 200), (1920, 1080), (3840, 2160), (7680, 4320))
 STAGES = ("host_accepted", "provider_presented", "image_observed")
 

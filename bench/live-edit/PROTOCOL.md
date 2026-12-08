@@ -49,7 +49,7 @@ its artifacts.
 
 | Mode | Work |
 |---|---|
-| `structured` | No model. A deterministic editor receives a typed blind request and uses the ordinary discovery and verified-edit paths. The [blind controller driver](tasks/README.md) runs this row on held-out Grid Runner scene variants, pairing indexed and baseline discovery. |
+| `structured` | No model. A deterministic editor receives a blind request and uses the ordinary discovery and verified-edit paths. The [blind controller driver](tasks/README.md) runs this row on held-out Grid Runner and 3D Sandbox scene variants, pairing indexed and baseline discovery. |
 | `agent` | Low-effort agent. The editor receives a blind natural-language request in a fresh context. Model wait, inference and tool calls occur inside the interval. Use paired scene and replay seeds when comparing against the structured row. |
 | `throughput` | Fixed native game workload. Run the same replay and output checks in Zorn and native reference engines on the same recorded CPU. Report verified work per second by implementation. |
 

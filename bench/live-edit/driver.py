@@ -759,7 +759,7 @@ class Run:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--game", choices=["grid"], default="grid")
+    parser.add_argument("--game", choices=["grid", "sandbox"], default="grid")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--profile", choices=sorted(PROFILES))
     mode.add_argument("--self-test", action="store_true")
@@ -768,6 +768,9 @@ def main():
     parser.add_argument("--rows", default=",".join(name for name, _ in ROWS))
     parser.add_argument("--output", type=Path, help="new directory for the frozen plan and observations")
     args = parser.parse_args()
+    if args.game == "sandbox":
+        from sandbox_cases.runner import run_cli
+        return run_cli(args)
     if args.self_test:
         suite = unittest.defaultTestLoader.discover(str(HERE), pattern="test_blind_driver.py")
         return 0 if unittest.TextTestRunner().run(suite).wasSuccessful() else 1
