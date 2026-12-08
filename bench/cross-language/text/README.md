@@ -60,7 +60,7 @@ controls are host code using the runtime helpers: `validate-only`,
 allocation, the copy into its untouched pages, and the destroy). Each process
 warms up for 3 steps before timing. Minor faults are read outside the timer.
 
-[`attribution-run.json`](attribution-run.json) (revision `eca6188`, CPU 4,
+[`attribution-run.json`](attribution-run.json) (revision `eca6188`, rebased as `a409de5` with the same runtime, compiler and benchmark files; CPU 4,
 GCC 16.2.1, 5 rounds × 15 samples) gives these medians for valid 256 KiB input
 in µs:
 
