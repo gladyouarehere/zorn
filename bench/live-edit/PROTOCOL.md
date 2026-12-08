@@ -332,3 +332,26 @@ request-to-observation time are different boundaries. Do not equate an
 end-to-end CLI or managed submission duration with any one of those phases.
 When the production path does not expose a phase boundary, the route reports
 it as unavailable; the isolated owned-state microbenchmark remains separate.
+
+### Recorded scaling run
+
+The [evidence archive](scale-results/linux-2026-12-08.tar.gz) retains full
+JSON reports from one x86-64 Linux workstation. The three-tier profile used
+the earlier managed-worker budget; the final smoke and the two separate managed
+100k and million attempts used the larger frozen budget documented above.
+These are different plans, not a paired timing comparison. The one-second
+score threshold was unchanged.
+
+| Corpus | Observed result |
+|---|---|
+| 1,041 lines | Final smoke: four local edits and three supported managed edits produced the requested effects. Local stale-base and quota controls and managed stale-base control passed. None of the eight eligible effects finished within one second. |
+| 110,200 lines | The earlier profile checked and built the complete local program. State, local-body and fanout edits succeeded in 75.21 s, 192.36 s and 196.45 s; migration hit the 120 s command limit. Cold and warm navigation took 29.14 s and 5.64 s. |
+| 1,100,299 lines | The earlier profile checked the complete program in 88.33 s; the local native build hit the 120 s command limit before a live session. |
+
+Both expanded-budget managed attempts hit the 120 s bootstrap deadline, so
+their edits and pressure controls were not observed. The earlier 100k managed
+attempt stopped at its smaller 64 MiB transfer budget. The 100k and million
+tiers' sampled process-tree RSS peaks in that earlier profile were 4.75 GB and
+15.55 GB respectively. These samples exclude detached processes and may miss
+short peaks. See the archived plans and reports for transfer counts, index
+costs, logical-frame observations and every unsuccessful trial.
