@@ -1,0 +1,62 @@
+pub struct Vec2 { x: f32, y: f32 }
+pub struct Vec3 { x: f32, y: f32, z: f32 }
+pub struct Vec4 { x: f32, y: f32, z: f32, w: f32 }
+
+pub fn vec2_add(a: Vec2, b: Vec2) -> Vec2 { return Vec2 { x: a.x + b.x, y: a.y + b.y }; }
+pub fn vec2_sub(a: Vec2, b: Vec2) -> Vec2 { return Vec2 { x: a.x - b.x, y: a.y - b.y }; }
+pub fn vec2_scale(a: Vec2, s: f32) -> Vec2 { return Vec2 { x: a.x * s, y: a.y * s }; }
+pub fn vec2_dot(a: Vec2, b: Vec2) -> f32 { return a.x * b.x + a.y * b.y; }
+/// The oriented 2D cross product is the scalar determinant.
+pub fn vec2_cross(a: Vec2, b: Vec2) -> f32 { return a.x * b.y - a.y * b.x; }
+fn vec2_length64(a: Vec2) -> f64 {
+    let x = cast<f64>(a.x); let y = cast<f64>(a.y);
+    return sqrt64(x * x + y * y);
+}
+pub fn vec2_length(a: Vec2) -> f32 { return cast<f32>(vec2_length64(a)); }
+pub fn vec2_normalize(a: Vec2) -> Vec2 {
+    let n = vec2_length64(a);
+    if n == 0.0 { return Vec2 { x: 0.0, y: 0.0 }; }
+    return Vec2 { x: cast<f32>(cast<f64>(a.x) / n), y: cast<f32>(cast<f64>(a.y) / n) };
+}
+
+pub fn vec3_add(a: Vec3, b: Vec3) -> Vec3 { return Vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }; }
+pub fn vec3_sub(a: Vec3, b: Vec3) -> Vec3 { return Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
+pub fn vec3_scale(a: Vec3, s: f32) -> Vec3 { return Vec3 { x: a.x * s, y: a.y * s, z: a.z * s }; }
+pub fn vec3_dot(a: Vec3, b: Vec3) -> f32 { return a.x * b.x + a.y * b.y + a.z * b.z; }
+pub fn vec3_cross(a: Vec3, b: Vec3) -> Vec3 {
+    return Vec3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+}
+fn vec3_length64(a: Vec3) -> f64 {
+    let x = cast<f64>(a.x); let y = cast<f64>(a.y); let z = cast<f64>(a.z);
+    return sqrt64(x * x + y * y + z * z);
+}
+pub fn vec3_length(a: Vec3) -> f32 { return cast<f32>(vec3_length64(a)); }
+pub fn vec3_normalize(a: Vec3) -> Vec3 {
+    let n = vec3_length64(a);
+    if n == 0.0 { return Vec3 { x: 0.0, y: 0.0, z: 0.0 }; }
+    return Vec3 { x: cast<f32>(cast<f64>(a.x) / n), y: cast<f32>(cast<f64>(a.y) / n), z: cast<f32>(cast<f64>(a.z) / n) };
+}
+
+pub fn vec4_add(a: Vec4, b: Vec4) -> Vec4 { return Vec4 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w }; }
+pub fn vec4_sub(a: Vec4, b: Vec4) -> Vec4 { return Vec4 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w }; }
+pub fn vec4_scale(a: Vec4, s: f32) -> Vec4 { return Vec4 { x: a.x * s, y: a.y * s, z: a.z * s, w: a.w * s }; }
+pub fn vec4_dot(a: Vec4, b: Vec4) -> f32 { return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; }
+/// The oriented 4D cross product of three vectors: dot(result, d) = det(a,b,c,d).
+pub fn vec4_cross(a: Vec4, b: Vec4, c: Vec4) -> Vec4 {
+    let x = -(a.y * (b.z * c.w - b.w * c.z) - a.z * (b.y * c.w - b.w * c.y) + a.w * (b.y * c.z - b.z * c.y));
+    let y = a.x * (b.z * c.w - b.w * c.z) - a.z * (b.x * c.w - b.w * c.x) + a.w * (b.x * c.z - b.z * c.x);
+    let z = -(a.x * (b.y * c.w - b.w * c.y) - a.y * (b.x * c.w - b.w * c.x) + a.w * (b.x * c.y - b.y * c.x));
+    let w = a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x);
+    return Vec4 { x: x, y: y, z: z, w: w };
+}
+fn vec4_length64(a: Vec4) -> f64 {
+    let x = cast<f64>(a.x); let y = cast<f64>(a.y); let z = cast<f64>(a.z); let w = cast<f64>(a.w);
+    return sqrt64(x * x + y * y + z * z + w * w);
+}
+pub fn vec4_length(a: Vec4) -> f32 { return cast<f32>(vec4_length64(a)); }
+pub fn vec4_normalize(a: Vec4) -> Vec4 {
+    let n = vec4_length64(a);
+    if n == 0.0 { return Vec4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 }; }
+    return Vec4 { x: cast<f32>(cast<f64>(a.x) / n), y: cast<f32>(cast<f64>(a.y) / n),
+        z: cast<f32>(cast<f64>(a.z) / n), w: cast<f32>(cast<f64>(a.w) / n) };
+}

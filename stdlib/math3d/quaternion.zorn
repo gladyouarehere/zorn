@@ -1,0 +1,50 @@
+/// Quaternion x,y,z,w; the identity is (0,0,0,1).
+pub struct Quat { x: f32, y: f32, z: f32, w: f32 }
+
+pub fn quat_axis_angle(axis: Vec3, angle: f32) -> Quat {
+    if !finite(angle) {
+        let invalid = angle - angle;
+        return Quat { x: invalid, y: invalid, z: invalid, w: invalid };
+    }
+    let n = vec3_normalize(axis);
+    if vec3_length64(axis) == 0.0 { return Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }; }
+    let s = sin(angle * 0.5);
+    return Quat { x: n.x * s, y: n.y * s, z: n.z * s, w: cos(angle * 0.5) };
+}
+pub fn quat_mul(a: Quat, b: Quat) -> Quat {
+    return Quat { x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+        y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+        w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z };
+}
+/// Rotate by a unit quaternion.
+pub fn quat_rotate(q: Quat, v: Vec3) -> Vec3 {
+    let xyz = Vec3 { x: q.x, y: q.y, z: q.z };
+    let t = vec3_scale(vec3_cross(xyz, v), 2.0);
+    return vec3_add(v, vec3_add(vec3_scale(t, q.w), vec3_cross(xyz, t)));
+}
+fn quat_dot(a: Quat, b: Quat) -> f32 { return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; }
+fn quat_scale(a: Quat, s: f32) -> Quat { return Quat { x: a.x * s, y: a.y * s, z: a.z * s, w: a.w * s }; }
+fn quat_add(a: Quat, b: Quat) -> Quat { return Quat { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w }; }
+fn quat_normalize(a: Quat) -> Quat {
+    let v = vec4_normalize(Vec4 { x: a.x, y: a.y, z: a.z, w: a.w });
+    return Quat { x: v.x, y: v.y, z: v.z, w: v.w };
+}
+/// Normalized shortest-path linear interpolation of unit quaternions.
+pub fn quat_nlerp(a: Quat, b: Quat, t: f32) -> Quat {
+    let mut end = b;
+    if quat_dot(a, b) < 0.0 { end = quat_scale(b, -1.0); }
+    return quat_normalize(quat_add(quat_scale(a, 1.0 - t), quat_scale(end, t)));
+}
+/// Shortest-path spherical interpolation of unit quaternions.
+pub fn quat_slerp(a: Quat, b: Quat, t: f32) -> Quat {
+    let mut end = b;
+    let mut d = quat_dot(a, b);
+    if d < 0.0 { end = quat_scale(b, -1.0); d = -d; }
+    if d > 0.9995 { return quat_nlerp(a, end, t); }
+    let theta = atan2(cast<f32>(sqrt64(1.0 - cast<f64>(d) * cast<f64>(d))), d);
+    let denominator = sin(theta);
+    let left = sin((1.0 - t) * theta) / denominator;
+    let right = sin(t * theta) / denominator;
+    return quat_normalize(quat_add(quat_scale(a, left), quat_scale(end, right)));
+}

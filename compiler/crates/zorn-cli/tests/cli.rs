@@ -305,6 +305,8 @@ fn fmt_check_write_and_print() {
     let ugly = t.write("ugly.zorn", "struct S{x:u8,}\n");
     let v = t.json(&["fmt", ugly.to_str().unwrap(), "--check"], 1);
     assert_eq!(error_code(&v), "E_FMT_DIFF");
+    assert_eq!(v["error"]["details"]["canonical"], json!(false));
+    assert_eq!(v["error"]["details"]["edits"].as_array().unwrap().len(), 1);
     assert_eq!(std::fs::read(&ugly).unwrap(), b"struct S{x:u8,}\n", "--check must not rewrite a noncanonical file");
     let v = t.json(&["fmt", ugly.to_str().unwrap()], 0);
     let text = v["result"]["text"].as_str().unwrap().to_string();
@@ -317,13 +319,51 @@ fn fmt_check_write_and_print() {
         assert_eq!(std::fs::read_to_string(&ugly).unwrap(), text);
         assert_eq!(std::fs::metadata(&ugly).unwrap().permissions().mode() & 0o777, mode);
     }
-    t.json(&["fmt", ugly.to_str().unwrap(), "--check"], 0);
+    let checked = t.json(&["fmt", ugly.to_str().unwrap(), "--check"], 0);
+    assert_eq!(checked["result"]["edits"], json!([]));
     assert_eq!(std::fs::read(&ugly).unwrap(), text.as_bytes(), "--check must not rewrite a canonical file");
     let v = t.json(&["fmt", fixture("counter.zorn").to_str().unwrap(), "--check"], 0);
     assert_eq!(v["result"]["canonical"], json!(true));
     // Text mode prints only the formatted program on stdout.
     let run = t.run(&["fmt", ugly.to_str().unwrap()]);
     assert_eq!(run.stdout, text);
+}
+
+#[test]
+fn fmt_check_reports_a_utf8_safe_edit_that_reproduces_the_output() {
+    let t = Tmp::new("fmt-edits");
+    for (index, source) in [
+        "// café\nstruct S{x:u8,}\n// τέλος\n",
+        "struct S { x: u8, } // λ",
+        "// 🌿\n",
+        "  // 雪\n",
+    ].into_iter().enumerate() {
+        let file = t.write(&format!("{index}.zorn"), source);
+        let path = file.to_str().unwrap();
+        let formatted = t.json(&["fmt", path], 0)["result"]["text"].as_str().unwrap().to_string();
+        if source == formatted { continue; }
+        let reply = t.json(&["fmt", path, "--check"], 1);
+        assert_eq!(error_code(&reply), "E_FMT_DIFF");
+        let edits = reply["error"]["details"]["edits"].as_array().unwrap();
+        let [edit] = edits.as_slice() else { panic!("expected one replacement: {edits:?}") };
+        let start = edit["start"].as_u64().unwrap() as usize;
+        let end = edit["end"].as_u64().unwrap() as usize;
+        assert!(start <= end && source.is_char_boundary(start) && source.is_char_boundary(end));
+        let mut applied = source.to_string();
+        applied.replace_range(start..end, edit["replacement"].as_str().unwrap());
+        assert_eq!(applied, formatted);
+        assert_eq!(std::fs::read_to_string(file).unwrap(), source);
+    }
+}
+
+#[test]
+fn fmt_prints_even_an_empty_canonical_file_verbatim() {
+    let t = Tmp::new("fmt-empty");
+    let file = t.write("empty.zorn", "");
+    let path = file.to_str().unwrap();
+    let canonical = t.json(&["fmt", path], 0)["result"]["text"].as_str().unwrap().to_string();
+    assert_eq!(canonical, "");
+    assert_eq!(t.run(&["fmt", path]).stdout, canonical);
 }
 
 #[test]

@@ -1,0 +1,553 @@
+[
+  {
+    "id": 1,
+    "jsonrpc": "2.0",
+    "result": {
+      "capabilities": {
+        "definitionProvider": true,
+        "documentSymbolProvider": true,
+        "hoverProvider": true,
+        "positionEncoding": "utf-16",
+        "textDocumentSync": {
+          "change": 1,
+          "openClose": true,
+          "save": true
+        },
+        "workspaceSymbolProvider": true
+      },
+      "serverInfo": {
+        "name": "zorn-lsp",
+        "version": "1.0.0"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/helpers.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [
+        {
+          "code": "W_CAP_UNUSED",
+          "data": {
+            "details": {
+              "capability": "log",
+              "function": "math::double"
+            },
+            "fixes": []
+          },
+          "message": "math::double does not use capability log",
+          "range": {
+            "end": {
+              "character": 35,
+              "line": 0
+            },
+            "start": {
+              "character": 32,
+              "line": 0
+            }
+          },
+          "severity": 2,
+          "source": "zorn"
+        }
+      ],
+      "uri": "file://$ROOT/lib/math.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/main.zorn"
+    }
+  },
+  {
+    "id": 2,
+    "jsonrpc": "2.0",
+    "result": {
+      "range": {
+        "end": {
+          "character": 13,
+          "line": 0
+        },
+        "start": {
+          "character": 7,
+          "line": 0
+        }
+      },
+      "uri": "file://$ROOT/lib/math.zorn"
+    }
+  },
+  {
+    "id": 3,
+    "jsonrpc": "2.0",
+    "result": {
+      "contents": {
+        "kind": "plaintext",
+        "value": "fn math::double(u32) caps [log] -> u32"
+      }
+    }
+  },
+  {
+    "id": 4,
+    "jsonrpc": "2.0",
+    "result": {
+      "range": {
+        "end": {
+          "character": 9,
+          "line": 1
+        },
+        "start": {
+          "character": 8,
+          "line": 1
+        }
+      },
+      "uri": "file://$ROOT/helpers.zorn"
+    }
+  },
+  {
+    "id": 5,
+    "jsonrpc": "2.0",
+    "result": {
+      "contents": {
+        "kind": "plaintext",
+        "value": "u32"
+      },
+      "range": {
+        "end": {
+          "character": 12,
+          "line": 2
+        },
+        "start": {
+          "character": 11,
+          "line": 2
+        }
+      }
+    }
+  },
+  {
+    "id": 6,
+    "jsonrpc": "2.0",
+    "result": [
+      {
+        "kind": 12,
+        "location": {
+          "range": {
+            "end": {
+              "character": 13,
+              "line": 0
+            },
+            "start": {
+              "character": 7,
+              "line": 0
+            }
+          },
+          "uri": "file://$ROOT/lib/math.zorn"
+        },
+        "name": "math::double"
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "jsonrpc": "2.0",
+    "result": [
+      {
+        "kind": 12,
+        "location": {
+          "range": {
+            "end": {
+              "character": 9,
+              "line": 0
+            },
+            "start": {
+              "character": 3,
+              "line": 0
+            }
+          },
+          "uri": "file://$ROOT/helpers.zorn"
+        },
+        "name": "helper"
+      }
+    ]
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/helpers.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [
+        {
+          "code": "W_CAP_UNUSED",
+          "data": {
+            "details": {
+              "capability": "log",
+              "function": "math::double"
+            },
+            "fixes": []
+          },
+          "message": "math::double does not use capability log",
+          "range": {
+            "end": {
+              "character": 35,
+              "line": 0
+            },
+            "start": {
+              "character": 32,
+              "line": 0
+            }
+          },
+          "severity": 2,
+          "source": "zorn"
+        }
+      ],
+      "uri": "file://$ROOT/lib/math.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [
+        {
+          "code": "E_TYPE_MISMATCH",
+          "data": {
+            "details": {
+              "expected": "u32",
+              "found": "bool"
+            },
+            "fixes": [
+              {
+                "description": "Convert explicitly with cast<u32>",
+                "replacement": "cast<u32>(",
+                "span": {
+                  "col": 41,
+                  "end": 304,
+                  "end_col": 41,
+                  "end_line": 7,
+                  "file": "$ROOT/main.zorn",
+                  "line": 7,
+                  "start": 304
+                }
+              },
+              {
+                "description": "Convert explicitly with cast<u32>",
+                "replacement": ")",
+                "span": {
+                  "col": 45,
+                  "end": 308,
+                  "end_col": 45,
+                  "end_line": 7,
+                  "file": "$ROOT/main.zorn",
+                  "line": 7,
+                  "start": 308
+                }
+              }
+            ]
+          },
+          "message": "Expected u32, found bool",
+          "range": {
+            "end": {
+              "character": 45,
+              "line": 6
+            },
+            "start": {
+              "character": 41,
+              "line": 6
+            }
+          },
+          "severity": 1,
+          "source": "zorn"
+        }
+      ],
+      "uri": "file://$ROOT/main.zorn",
+      "version": 1
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/helpers.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/lib/math.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [
+        {
+          "code": "E_PARSE_UNEXPECTED_TOKEN",
+          "data": {
+            "details": {
+              "expected": [
+                "identifier"
+              ],
+              "found": "end of input"
+            },
+            "fixes": []
+          },
+          "message": "Expected identifier, found end of input",
+          "range": {
+            "end": {
+              "character": 6,
+              "line": 0
+            },
+            "start": {
+              "character": 6,
+              "line": 0
+            }
+          },
+          "severity": 1,
+          "source": "zorn"
+        }
+      ],
+      "uri": "file://$ROOT/main.zorn",
+      "version": 2
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/helpers.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [
+        {
+          "code": "W_CAP_UNUSED",
+          "data": {
+            "details": {
+              "capability": "log",
+              "function": "math::double"
+            },
+            "fixes": []
+          },
+          "message": "math::double does not use capability log",
+          "range": {
+            "end": {
+              "character": 35,
+              "line": 0
+            },
+            "start": {
+              "character": 32,
+              "line": 0
+            }
+          },
+          "severity": 2,
+          "source": "zorn"
+        }
+      ],
+      "uri": "file://$ROOT/lib/math.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/main.zorn",
+      "version": 3
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/helpers.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [
+        {
+          "code": "W_UNUSED_PARAM",
+          "data": {
+            "details": {
+              "name": "value"
+            },
+            "fixes": []
+          },
+          "message": "value is never used",
+          "range": {
+            "end": {
+              "character": 19,
+              "line": 0
+            },
+            "start": {
+              "character": 14,
+              "line": 0
+            }
+          },
+          "severity": 2,
+          "source": "zorn"
+        },
+        {
+          "code": "W_CAP_UNUSED",
+          "data": {
+            "details": {
+              "capability": "log",
+              "function": "math::double"
+            },
+            "fixes": []
+          },
+          "message": "math::double does not use capability log",
+          "range": {
+            "end": {
+              "character": 35,
+              "line": 0
+            },
+            "start": {
+              "character": 32,
+              "line": 0
+            }
+          },
+          "severity": 2,
+          "source": "zorn"
+        },
+        {
+          "code": "E_TYPE_MISMATCH",
+          "data": {
+            "details": {
+              "expected": "u32",
+              "found": "bool"
+            },
+            "fixes": [
+              {
+                "description": "Convert explicitly with cast<u32>",
+                "replacement": "cast<u32>(",
+                "span": {
+                  "col": 12,
+                  "end": 57,
+                  "end_col": 12,
+                  "end_line": 2,
+                  "file": "$ROOT/lib/math.zorn",
+                  "line": 2,
+                  "start": 57
+                }
+              },
+              {
+                "description": "Convert explicitly with cast<u32>",
+                "replacement": ")",
+                "span": {
+                  "col": 16,
+                  "end": 61,
+                  "end_col": 16,
+                  "end_line": 2,
+                  "file": "$ROOT/lib/math.zorn",
+                  "line": 2,
+                  "start": 61
+                }
+              }
+            ]
+          },
+          "message": "Expected u32, found bool",
+          "range": {
+            "end": {
+              "character": 15,
+              "line": 1
+            },
+            "start": {
+              "character": 11,
+              "line": 1
+            }
+          },
+          "severity": 1,
+          "source": "zorn"
+        }
+      ],
+      "uri": "file://$ROOT/lib/math.zorn",
+      "version": 4
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/main.zorn",
+      "version": 3
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/helpers.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [
+        {
+          "code": "W_CAP_UNUSED",
+          "data": {
+            "details": {
+              "capability": "log",
+              "function": "math::double"
+            },
+            "fixes": []
+          },
+          "message": "math::double does not use capability log",
+          "range": {
+            "end": {
+              "character": 35,
+              "line": 0
+            },
+            "start": {
+              "character": 32,
+              "line": 0
+            }
+          },
+          "severity": 2,
+          "source": "zorn"
+        }
+      ],
+      "uri": "file://$ROOT/lib/math.zorn"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "textDocument/publishDiagnostics",
+    "params": {
+      "diagnostics": [],
+      "uri": "file://$ROOT/main.zorn",
+      "version": 3
+    }
+  }
+]

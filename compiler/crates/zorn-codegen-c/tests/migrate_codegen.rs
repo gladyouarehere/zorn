@@ -273,6 +273,69 @@ fn patch_corpus_sanitized() {
     corpus(cc(), true);
 }
 
+#[test]
+#[ignore = "run explicitly via make test-diff-cc"]
+fn differential_key_patches() {
+    assert!(have("gcc") && have("clang"), "both gcc and clang are required");
+    let scratch = TempDir::new("diff-patch-exports");
+    let script = scratch.path().join("exports.map");
+    std::fs::write(&script, "{ global: zorn_cell_describe; local: *; };\n").unwrap();
+    let link_flag = format!("-Wl,--version-script={}", script.display());
+    let root = repo().join("tests/conformance/patch");
+    for name in ["code_only", "added_field", "probation_trap", "migration_trap", "bytes_migration_trap"] {
+        let dir = root.join(name);
+        let base = std::fs::read_to_string(dir.join("base.zorn")).unwrap();
+        let template = std::fs::read_to_string(dir.join("patch.zorn")).unwrap();
+        let expected: Value = serde_json::from_slice(&std::fs::read(dir.join("expect.json")).unwrap()).unwrap();
+        for sanitize in [false, true] {
+            let mode = if sanitize { "ASan+UBSan" } else { "-O2" };
+            let mut observed = Vec::new();
+            for cc in ["gcc", "clang"] {
+                let mut extra = if sanitize { SANITIZE.to_vec() } else { Vec::new() };
+                if sanitize { extra.push(&link_flag); }
+                let live = live_with(&base, cc, &extra);
+                let built = patch_with(&live, &template, cc, &extra);
+                let params = with_request(&built.params, expected["request"].clone());
+                let mut cmd = std::process::Command::new("timeout");
+                cmd.arg("60s").arg(mini_host(sanitize)).arg(&live.so)
+                    .arg("--ticks").arg(expected["ticks_before"].as_u64().unwrap_or(0).to_string())
+                    .arg("--patch").arg(params.to_string());
+                if sanitize {
+                    cmd.env("ASAN_OPTIONS", "detect_leaks=1:abort_on_error=1");
+                    cmd.env("UBSAN_OPTIONS", "halt_on_error=1:print_stacktrace=1");
+                }
+                let run = cmd.output().expect("run mini host");
+                let stderr = String::from_utf8_lossy(&run.stderr);
+                assert!(run.status.success() && !stderr.contains("AddressSanitizer") &&
+                        !stderr.contains("LeakSanitizer") && !stderr.contains("runtime error:"),
+                        "{name} [{cc} {mode}]: mini host exited {}: {stderr}", run.status);
+                // These workloads emit no stdout. The single JSON report must be the whole stream.
+                assert!(run.stdout.starts_with(b"{\"before\":"), "{name} [{cc} {mode}]: unexpected stdout: {:?}", run.stdout);
+                let out: Value = serde_json::from_slice(&run.stdout).expect("mini host JSON report");
+                let p = &out["patches"][0];
+                let apply = &expected["apply"];
+                if apply["ok"] == true {
+                    assert_eq!(p["reply"]["ok"], true, "{name} [{cc} {mode}]: {out}");
+                    assert!(subset(&apply["state_after"], &p["state"]["result"]["value"]), "{name} [{cc} {mode}]: {out}");
+                } else {
+                    assert_eq!(p["reply"]["error"]["code"], apply["error"], "{name} [{cc} {mode}]: {out}");
+                    assert_eq!(p["reply"]["error"]["details"]["rolled_back"], apply["rolled_back"], "{name} [{cc} {mode}]: {out}");
+                    assert_eq!(p["state"]["result"]["value"], out["before"]["result"]["value"], "{name} [{cc} {mode}]: {out}");
+                }
+                if built.report.manifest.migration.is_some() {
+                    assert_eq!(p["old_digest_before"], p["old_digest_after"], "{name} [{cc} {mode}]: migration modified old state");
+                }
+                // Raw state digests include allocator addresses. Compare the reflected state,
+                // complete patch reply (including fault site), and whether the old state is live.
+                observed.push(json!({"before": out["before"], "reply": p["reply"], "state": p["state"], "stderr": run.stderr,
+                                     "old_state_is_live": p["old_state_is_live"]}));
+            }
+            assert_eq!(observed[0], observed[1], "{name} [{mode}]: GCC and Clang observations differ");
+        }
+        eprintln!("differential patch: {name} matched with GCC and Clang, plain and ASan+UBSan");
+    }
+}
+
 // ----- slot-preserving arena migration ------------------------------------------------------------
 
 const CELLS: &str = "\
