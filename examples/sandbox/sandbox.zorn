@@ -29,8 +29,10 @@ struct World {
 struct Camera { position: math3d::Vec3, yaw: f32, pitch: f32, velocity: math3d::Vec3 }
 struct Keys { w: bool, a: bool, s: bool, d: bool, up: bool, down: bool, left: bool, right: bool, r: bool, f: bool }
 struct Sandbox {
-    window: Handle<Window>, image: render::Frame, world: World, camera: Camera, keys: Keys,
-    window_width: u32, window_height: u32, frames: u64, display_error: i64, closed: bool,
+    window: Handle<Window>, image: render::Frame, pending_image: render::Frame, world: World, camera: Camera, keys: Keys,
+    pick_regions: [PickRegion; 10], pick_objects: [PickObject; 10], pick_names: [String; 10], pending_names: [String; 10],
+    window_width: u32, window_height: u32, render_width: u32, render_height: u32,
+    frames: u64, display_error: i64, closed: bool,
 }
 cell sandbox { state: Sandbox; caps: [window]; }
 
@@ -71,10 +73,12 @@ fn initial_world() -> World {
 
 fn sandbox.init() caps [window] -> Sandbox {
     return Sandbox {
-        window: zorn_window_open(320, 180), image: render::default_frame(), world: initial_world(),
+        window: zorn_window_open(320, 180), image: render::default_frame(), pending_image: render::default_frame(), world: initial_world(),
         camera: Camera { position: vec(0.0, 3.0, 10.0), yaw: 0.0, pitch: -0.15, velocity: vec(0.0, 0.0, 0.0) },
         keys: Keys { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false, r: false, f: false },
-        window_width: 320, window_height: 180, frames: 0, display_error: 0, closed: false,
+        pick_regions: [empty_region(); 10], pick_objects: [pick_object(0); 10], pick_names: empty_names(), pending_names: empty_names(),
+        window_width: 320, window_height: 180, render_width: 320, render_height: 180,
+        frames: 0, display_error: 0, closed: false,
     };
 }
 
@@ -158,9 +162,23 @@ fn sandbox.step(inout s: Sandbox, dt: f64) caps [window] -> void {
     let elapsed = cast<f32>(dt);
     move_camera(inout s.camera, in s.keys, elapsed);
     update_world(inout s.world, elapsed);
-    draw_world(inout s.image, in s.world, s.camera);
-    let result = zorn_window_present(s.window, in s.image.rgba, cast<u32>(s.image.width), cast<u32>(s.image.height));
-    if result == 0 { s.frames += 1; }
+    if s.render_width == 0 || s.render_height == 0 { return; }
+    if s.pending_image.width != cast<usize>(s.render_width) || s.pending_image.height != cast<usize>(s.render_height) {
+        s.pending_image = render::frame(cast<usize>(s.render_width), cast<usize>(s.render_height));
+    }
+    draw_world(inout s.pending_image, in s.world, s.camera);
+    let regions = accepted_regions(in s.pending_image);
+    let objects = world_objects(in s.world);
+    snapshot_names(inout s.pending_names, in s.world);
+    assert s.frames != 18446744073709551615u64;
+    let result = zorn_window_present(s.window, in s.pending_image.rgba, cast<u32>(s.pending_image.width), cast<u32>(s.pending_image.height));
+    if result == 0 {
+        swap(inout s.image, inout s.pending_image);
+        s.pick_regions = regions;
+        s.pick_objects = objects;
+        swap(inout s.pick_names, inout s.pending_names);
+        s.frames += 1;
+    }
     else if result != -11 { s.display_error = result; close_window(inout s); }
 }
 fn sandbox.destroy(inout s: Sandbox) caps [window] -> void { if !s.closed { close_window(inout s); } }
