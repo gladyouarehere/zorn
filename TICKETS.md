@@ -16,7 +16,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
 | [tk-719352](.tickets/tk-719352.md) | open | medium | task | Run the standalone conformance and E2E gate after managed reuse |  |
-| [tk-86ac5b](.tickets/tk-86ac5b.md) | open | medium | task | Run the root sanitizer gate after managed verifier reuse |  |
 | [tk-1c04b2](.tickets/tk-1c04b2.md) | open | medium | bug | Link the capture runtime into the benchmark harness checks |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
@@ -432,6 +431,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-eb5cef](.tickets/tk-eb5cef.md) | done | medium | bug | Accept bounded LEA stack-pointer frame allocations in native qualification |  |
 | [tk-545f09](.tickets/tk-545f09.md) | cancelled | medium | task | Qualify 30 paired managed 50000-line local edits |  |
 | [tk-64d8d1](.tickets/tk-64d8d1.md) | done | medium | task | Run the normal-host managed release gate after verifier reuse |  |
+| [tk-86ac5b](.tickets/tk-86ac5b.md) | done | medium | task | Run the root sanitizer gate after managed verifier reuse |  |
 | [tk-a3faa0](.tickets/tk-a3faa0.md) | cancelled | medium | task | Run the compiler release gate after managed verifier reuse |  |
 | [tk-cff5bd](.tickets/tk-cff5bd.md) | cancelled | medium | task | Run the sanitizer-host managed release gate after verifier reuse |  |
 | [tk-06f7c9](.tickets/tk-06f7c9.md) | cancelled | medium | task | Run paired native performance qualification after sandbox capture |  |
