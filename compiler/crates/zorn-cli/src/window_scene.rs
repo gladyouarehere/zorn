@@ -7,6 +7,8 @@
 
 mod query;
 mod record;
+mod pixel;
+mod raw;
 mod transport;
 
 use std::collections::BTreeSet;
@@ -22,6 +24,7 @@ use crate::navigation_index::{Base, Def};
 
 pub use query::VisibleDrawable;
 pub use record::RecordedFrames;
+pub use raw::{RawFrameEvidence, RawFrameView};
 
 const FRAME_DIM_MAX: u32 = 128;
 const EVIDENCE_MAX: usize = 32768;
@@ -378,9 +381,25 @@ pub struct ObservedDraw {
 pub struct ObservedFrame {
     size: [u32; 2],
     evidence: Evidence,
+    pixels: Option<Arc<pixel::Pixels>>,
 }
 
 impl ObservedFrame {
+    pub(super) fn base(&self) -> &Base {
+        &self.evidence.base
+    }
+
+    pub(crate) fn is_pixel(&self) -> bool {
+        self.pixels.is_some()
+    }
+
+    fn visible_bindings(&self, at: Option<Point>) -> Vec<Option<&Binding>> {
+        if let Some(pixels) = &self.pixels {
+            return pixels.visible_bindings(self.size, at);
+        }
+        self.evidence.visible(self.size, at).into_iter().map(|draw| draw.binding.as_ref()).collect()
+    }
+
     /// The framebuffer size in pixels.
     pub fn size(&self) -> [u32; 2] {
         self.size
@@ -397,6 +416,9 @@ impl ObservedFrame {
 
     /// Draws with proven visible coverage somewhere in the frame, in draw order.
     pub fn visible_draws(&self) -> Vec<ObservedDraw> {
+        if let Some(pixels) = &self.pixels {
+            return pixels.visible_draws(self.size);
+        }
         self.evidence
             .visible(self.size, None)
             .into_iter()
@@ -406,6 +428,9 @@ impl ObservedFrame {
 
     /// Draws with proven visible coverage at `at`, from the topmost down.
     pub fn draws_at(&self, at: Point) -> Vec<ObservedDraw> {
+        if let Some(pixels) = &self.pixels {
+            return pixels.draws_at(self.size, at);
+        }
         self.evidence
             .contributors(at)
             .map(|(_, draw)| Self::observed(draw))
@@ -450,7 +475,7 @@ impl FrameSource for FrameView {
             return Lookup::Unsupported;
         }
         match self.frame_evidence(frame, base) {
-            Some((size, evidence)) => Lookup::Found(ObservedFrame { size, evidence }),
+            Some((size, evidence)) => Lookup::Found(ObservedFrame { size, evidence, pixels: None }),
             None => Lookup::Missed,
         }
     }

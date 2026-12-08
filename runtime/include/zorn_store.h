@@ -4,7 +4,8 @@
 /* Durable generation store, journal and state checkpoints (DESIGN.md §7.8).
  * Runtime-internal. Every function runs on the cell thread unless noted.
  *
- *   src/zornstate.c  digests (SHA-256, CRC-32) and the ZRSTATE1 checkpoint codec
+ *   src/sha256.c   SHA-256 digest
+ *   src/zornstate.c  CRC-32 and the ZRSTATE1 checkpoint codec
  *   src/store.c    store directory, journal, publication, recovery and the
  *                  zorn-host extension (--store, --restore, --checkpoint-every) */
 

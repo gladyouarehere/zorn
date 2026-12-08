@@ -4,6 +4,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#define ZORN_WINDOW_RECEIVER
 
 #include "frame.h"
 
@@ -182,6 +190,62 @@ static void frame_checks(void)
     CHECK(zorn_window_check_frame(&k8, zorn_window_capacity(67108864), 6) == -EPROTO);
 }
 
+static void observed_open(void)
+{
+    int arena = memfd_create("frame-test", MFD_ALLOW_SEALING);
+    CHECK(arena >= 0);
+    if (arena < 0) return;
+    const uint64_t capacity = ZORN_WINDOW_ALIGN;
+    CHECK(ftruncate(arena, (off_t)(ZORN_WINDOW_ARENA_HEADER + capacity)) == 0);
+    CHECK(fcntl(arena, F_ADD_SEALS, ZORN_WINDOW_ARENA_SEALS) == 0);
+    zorn_window_arena_t *header = mmap(NULL, ZORN_WINDOW_ARENA_HEADER, PROT_READ | PROT_WRITE,
+                                       MAP_SHARED, arena, 0);
+    CHECK(header != MAP_FAILED);
+    if (header == MAP_FAILED) { close(arena); return; }
+    header->magic = ZORN_WINDOW_ARENA_MAGIC;
+    header->protocol = ZORN_WINDOW_PROTOCOL;
+    header->capacity = capacity;
+    for (int test = 0; test < 3; ++test) {
+        int transport[2], view[2];
+        if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, transport) < 0) { CHECK(false); break; }
+        if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, view) < 0) {
+            CHECK(false); close(transport[0]); close(transport[1]); break;
+        }
+        zorn_window_open_msg_t request = {
+            test == 2 ? ZORN_WINDOW_OPEN : ZORN_WINDOW_OBSERVED_OPEN, 1, 1, ZORN_WINDOW_PROTOCOL
+        };
+        int descriptors[] = {arena, view[0]};
+        size_t bytes = (test == 1 ? 1u : 2u) * sizeof(int);
+        _Alignas(struct cmsghdr) unsigned char control[CMSG_SPACE(sizeof descriptors)] = {0};
+        struct iovec vec = {&request, sizeof request};
+        struct msghdr msg = {.msg_iov = &vec, .msg_iovlen = 1,
+                             .msg_control = control, .msg_controllen = CMSG_SPACE(bytes)};
+        struct cmsghdr *c = CMSG_FIRSTHDR(&msg);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(bytes);
+        memcpy(CMSG_DATA(c), descriptors, bytes);
+        CHECK(sendmsg(transport[0], &msg, 0) == (ssize_t)sizeof request);
+        zorn_window_rx_t rx = {0};
+        int result = zorn_window_rx_open(transport[1], capacity, &rx);
+        CHECK(result == (test == 0 ? 0 : EPROTO));
+        if (!result) {
+            CHECK(rx.view_fd >= 0);
+            close(view[0]);
+            view[0] = -1;
+            zorn_window_rx_close(&rx);
+            char byte;
+            CHECK(recv(view[1], &byte, 1, MSG_DONTWAIT) == 0);
+        }
+        if (view[0] >= 0) close(view[0]);
+        close(view[1]);
+        close(transport[0]);
+        close(transport[1]);
+    }
+    munmap(header, ZORN_WINDOW_ARENA_HEADER);
+    close(arena);
+}
+
 int main(void)
 {
     geometry();
@@ -189,6 +253,7 @@ int main(void)
     budget_vectors();
     ring_model();
     frame_checks();
+    observed_open();
     if (failures) return 1;
     puts("PASS frame-test: geometry, budgets, ring reservation and descriptor checks");
     return 0;
