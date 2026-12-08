@@ -42,4 +42,5 @@ done
 e2e_start "$root/examples/sandbox/sandbox.zornproj" --paused --tick-ms 100 --grant window
 python3 "$root/examples/sandbox/pick/test.py" "$ZORN" "$E2E_ID" "$E2E_SOCKET" "$E2E_TMP/x11" "$xvfb_pid" "$provider_pid" "$E2E_TMP" "$root/compiler/target/debug/sandbox-pick" || e2e_fail "accepted-frame picking failed: $(cat "$E2E_TMP/provider.log")"
 e2e_stop "$E2E_ID"
+python3 "$root/examples/sandbox/pick/observe_test.py" "$ZORN" "$root/compiler/target/debug/sandbox-observe" "$root/examples/sandbox/sandbox.zornproj" || e2e_fail "confirmed-frame picking failed: $(cat "$E2E_TMP/provider.log")"
 e2e_assert_clean
