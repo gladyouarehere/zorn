@@ -1,19 +1,117 @@
-#define _XOPEN_SOURCE 700
+#define _GNU_SOURCE
 #ifdef __linux__
+#include "zorn_capture.h"
 #include "zorn_host_base.h"
 #include "zorn_platform.h"
 #include "zorn_resource.h"
 
 #include <assert.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 /* The window provider owns this resource kind in providers/window/client.inc. */
 #define WINDOW_KIND 0x57494e01u
+#include "../../providers/window/frame.h"
 
-int main(void)
+static void watermark_child(void)
 {
+    const char *grants[] = {"window"};
+    zorn_fnptr_t slot;
+    const zorn_import_t imports[] = {
+        {"zorn_window_open", "fn zorn_window_open(u32, u32) caps [window] -> Handle<Window>", "window"},
+        {"zorn_window_present", "fn zorn_window_present(Handle<Window>, in Bytes, u32, u32) caps [window] -> i64", "window"},
+        {"zorn_window_close", "fn zorn_window_close(Handle<Window>) caps [window] -> bool", "window"},
+    };
+    assert(zorn_platform_resolve(&imports[0], 1, grants, 1, false, &slot, NULL));
+    zorn_handle_t (*open_window)(zorn_ctx_t *, uint32_t, uint32_t) =
+        (zorn_handle_t (*)(zorn_ctx_t *, uint32_t, uint32_t))slot;
+    assert(zorn_platform_resolve(&imports[1], 1, grants, 1, false, &slot, NULL));
+    int64_t (*present)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *, uint32_t, uint32_t) =
+        (int64_t (*)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *, uint32_t, uint32_t))slot;
+    assert(zorn_platform_resolve(&imports[2], 1, grants, 1, false, &slot, NULL));
+    bool (*close_window)(zorn_ctx_t *, zorn_handle_t) = (bool (*)(zorn_ctx_t *, zorn_handle_t))slot;
+    zorn_resources_t table = {0}, other = {0};
+    zorn_ctx_host_t host = {.resources = &table};
+    zorn_ctx_t ctx = {.host = &host};
+    zorn_handle_t h = open_window(&ctx, 1, 1);
+    assert(zorn_resource_token(h));
+    int server = accept(atoi(getenv("ZORN_TEST_LISTENER")), NULL, NULL);
+    assert(server >= 0);
+    uint64_t seq;
+    assert(zorn_window_observation_watermark(&table, &seq) && seq == 0);
+    assert(!zorn_window_observation_watermark(&other, &seq));
+    unsigned char rgba[4] = {0};
+    zorn_bytes_t pixels = {rgba, 4, 4};
+    assert(present(&ctx, h, &pixels, 1, 1) == 0);
+    assert(zorn_window_observation_watermark(&table, &seq) && seq == 1);
+    assert(present(&ctx, h, &pixels, 1, 1) == -EAGAIN);
+    assert(zorn_window_observation_watermark(&table, &seq) && seq == 1);
+    int arena = zorn_resource_aux_fd(&ctx, WINDOW_KIND, h);
+    uint64_t done = 1;
+    assert(pwrite(arena, &done, sizeof(done), offsetof(zorn_window_arena_t, done)) == sizeof(done));
+    zorn_resources_begin(&table);
+    assert(present(&ctx, h, &pixels, 1, 1) == 0);
+    zorn_resources_finish(&table, false);
+    assert(zorn_window_observation_watermark(&table, &seq) && seq == 2);
+    zorn_resources_begin(&table);
+    assert(close_window(&ctx, h));
+    assert(!zorn_window_observation_watermark(&table, &seq));
+    zorn_resources_finish(&table, false);
+    assert(zorn_window_observation_watermark(&table, &seq) && seq == 2);
+    assert(close_window(&ctx, h));
+    assert(!zorn_window_observation_watermark(&table, &seq));
+    zorn_resources_destroy(&table);
+    close(server);
+}
+
+static void watermark_test(void)
+{
+    char dir[] = "/tmp/zorn-window-test-XXXXXX";
+    assert(mkdtemp(dir));
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    assert(snprintf(addr.sun_path, sizeof(addr.sun_path), "%s/window.sock", dir) > 0);
+    int listener = socket(AF_UNIX, SOCK_SEQPACKET, 0), obs[2];
+    assert(listener >= 0 && bind(listener, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+    assert(listen(listener, 1) == 0 && socketpair(AF_UNIX, SOCK_SEQPACKET, 0, obs) == 0);
+    int capture = memfd_create("capture", MFD_ALLOW_SEALING);
+    assert(capture >= 0 && ftruncate(capture, 128 + ZORN_CAPTURE_META_MAX + ZORN_CAPTURE_PLANE_MAX) == 0);
+    assert(fcntl(capture, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) == 0);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (!pid) {
+        char number[32];
+        assert(setenv("ZORN_WINDOW_SOCKET", addr.sun_path, 1) == 0);
+        assert(setenv("ZORN_WINDOW_FRAME_BUDGET", "65536", 1) == 0);
+        snprintf(number, sizeof(number), "%d", listener);
+        assert(setenv("ZORN_TEST_LISTENER", number, 1) == 0);
+        snprintf(number, sizeof(number), "%d", obs[0]);
+        assert(setenv("ZORN_WINDOW_OBSERVATION_FD", number, 1) == 0);
+        snprintf(number, sizeof(number), "%d", capture);
+        assert(setenv("ZORN_WINDOW_CAPTURE_FD", number, 1) == 0);
+        execl("/proc/self/exe", "test_window", "watermark", (char *)NULL);
+        _exit(127);
+    }
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    close(listener); close(obs[0]); close(obs[1]); close(capture);
+    assert(unlink(addr.sun_path) == 0 && rmdir(dir) == 0);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 1 && !strcmp(argv[1], "watermark")) {
+        watermark_child();
+        return 0;
+    }
+    watermark_test();
     const zorn_import_t wanted = {
         "zorn_window_next", "fn zorn_window_next(Handle<Window>) caps [window] -> i64", "window"};
     const char *grants[] = {"window"};

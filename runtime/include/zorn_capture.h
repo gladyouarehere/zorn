@@ -56,5 +56,7 @@ void zorn_capture_end(bool success, uint64_t generation, const char *ir_hash);
 int zorn_window_capture_fd(void);
 void zorn_window_capture_forget(void *resources);
 bool zorn_window_capture_matches(void *resources, zorn_handle_t window);
+/* Cell-thread lookup of the opted-in live window's last successfully queued frame. */
+bool zorn_window_observation_watermark(void *resources, uint64_t *sequence);
 
 #endif

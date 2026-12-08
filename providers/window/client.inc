@@ -104,8 +104,14 @@ int zorn_window_capture_fd(void) { return window_capture_descriptor; }
 ZORN_SERVICE bool zorn_window_capture_matches(void *resources, zorn_handle_t h)
 {
     uint64_t token = ((uint64_t)h.gen << 32) | h.index;
-    return atomic_load_explicit(&window_observed_resources, memory_order_acquire) == resources &&
-           atomic_load_explicit(&window_observed_handle, memory_order_relaxed) == token && token != 0;
+    if (atomic_load_explicit(&window_observed_resources, memory_order_acquire) != resources ||
+        atomic_load_explicit(&window_observed_handle, memory_order_relaxed) != token ||
+        !zorn_resource_token(h)) return false;
+    zorn_resources_t *table = resources;
+    unsigned index = h.index - ZORN_RESOURCE_INDEX_BASE;
+    if (index >= table->high) return false;
+    zorn_resource_slot_t *slot = &table->slots[index];
+    return slot->kind == ZORN_RESOURCE_WINDOW && slot->gen == h.gen && !slot->closing;
 }
 
 ZORN_SERVICE void zorn_window_capture_forget(void *resources)
@@ -113,6 +119,25 @@ ZORN_SERVICE void zorn_window_capture_forget(void *resources)
     void *expected = resources;
     (void)atomic_compare_exchange_strong_explicit(&window_observed_resources, &expected, NULL,
                                                    memory_order_acq_rel, memory_order_relaxed);
+}
+
+bool zorn_window_observation_watermark(void *resources, uint64_t *sequence)
+{
+    if (window_capture_descriptor < 0 || fcntl(window_capture_descriptor, F_GETFD) < 0 ||
+        atomic_load_explicit(&window_observed_resources, memory_order_acquire) != resources)
+        return false;
+    uint64_t token = atomic_load_explicit(&window_observed_handle, memory_order_relaxed);
+    zorn_handle_t h = {(uint32_t)token, (uint32_t)(token >> 32)};
+    zorn_resources_t *table = resources;
+    unsigned index = h.index - ZORN_RESOURCE_INDEX_BASE;
+    if (!zorn_resource_token(h) || index >= table->high) return false;
+    zorn_resource_slot_t *slot = &table->slots[index];
+    if (slot->kind != ZORN_RESOURCE_WINDOW || slot->gen != h.gen || slot->closing ||
+        slot->fd < 0 || slot->aux_fd < 0) return false;
+    struct pollfd ready = {slot->fd, 0, 0};
+    if (poll(&ready, 1, 0) < 0 || (ready.revents & (POLLHUP | POLLERR | POLLNVAL))) return false;
+    return pread(slot->aux_fd, sequence, sizeof(*sequence), offsetof(zorn_window_arena_t, seq)) ==
+           (ssize_t)sizeof(*sequence);
 }
 
 /* A new, sealed arena for one window: its header names the protocol and the
@@ -417,7 +442,8 @@ ZORN_SERVICE static int64_t zorn_window_watch(zorn_ctx_t *ctx, zorn_handle_t h, 
 ZORN_SERVICE static bool zorn_window_close(zorn_ctx_t *ctx, zorn_handle_t h)
 {
     void *resources = ((zorn_ctx_host_t *)ctx->host)->resources;
-    if (zorn_window_capture_matches(resources, h)) zorn_window_capture_forget(resources);
+    if (!((zorn_resources_t *)resources)->trial && zorn_window_capture_matches(resources, h))
+        zorn_window_capture_forget(resources);
     return zorn_resource_close(ctx, ZORN_RESOURCE_WINDOW, h);
 }
 #else
@@ -425,6 +451,8 @@ int zorn_window_capture_fd(void) { return -1; }
 void zorn_window_capture_forget(void *resources) { (void)resources; }
 bool zorn_window_capture_matches(void *resources, zorn_handle_t h)
 { (void)resources; (void)h; return false; }
+bool zorn_window_observation_watermark(void *resources, uint64_t *sequence)
+{ (void)resources; (void)sequence; return false; }
 ZORN_SERVICE static zorn_handle_t zorn_window_open(zorn_ctx_t *ctx, uint32_t width, uint32_t height)
 { (void)ctx; (void)width; (void)height; return (zorn_handle_t){0}; }
 ZORN_SERVICE static int64_t zorn_window_next(zorn_ctx_t *ctx, zorn_handle_t h)

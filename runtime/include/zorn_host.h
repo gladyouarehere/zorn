@@ -280,6 +280,9 @@ bool zorn_host_param_string(const zorn_host_req_t *req, zorn_host_reply_t *reply
  * or names the active generation; otherwise replies `code` with both generations and returns false. */
 bool zorn_host_check_base_generation(const zorn_host_t *host, const zorn_host_req_t *req,
                                    zorn_host_reply_t *reply, const char *code);
+/* Parse an optional standalone guard and perform its cell-thread handshake. */
+bool zorn_host_guard_nonce(const zorn_host_req_t *req, zorn_host_reply_t *reply, bool allowed, uint64_t *nonce);
+bool zorn_host_frame_gate(zorn_host_t *host, uint64_t nonce, zorn_host_error_t *err);
 
 /* ---- Building blocks for units and the store ------------------------------ */
 
