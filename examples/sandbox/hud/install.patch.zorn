@@ -1,0 +1,240 @@
+patch sandbox base #{{ir_hash}} {
+    struct Sandbox {
+        window: Handle<Window>, image: render::Frame, pending_image: render::Frame, world: World, camera: Camera, keys: Keys,
+        pick_regions: [PickRegion; 10], pick_objects: [PickObject; 10], pick_names: [String; 10], pending_names: [String; 10],
+        window_width: u32, window_height: u32, render_width: u32, render_height: u32,
+        frames: u64, display_error: i64, closed: bool,
+        hud_ids: [u32; 12], hud_times_ms: [u64; 12], hud_count: u32,
+    }
+    migrate Sandbox#{{type_hash:Sandbox}} -> Sandbox (old) {
+        return Sandbox { hud_ids: [0; 12], hud_times_ms: [0; 12], hud_count: 0, ..old };
+    }
+    fn sandbox.init() caps [window] -> Sandbox {
+        return Sandbox {
+            window: zorn_window_open(320, 180), image: render::default_frame(), pending_image: render::default_frame(), world: initial_world(),
+            camera: Camera { position: vec(0.0, 3.0, 10.0), yaw: 0.0, pitch: -0.15, velocity: vec(0.0, 0.0, 0.0) },
+            keys: Keys { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false, r: false, f: false },
+            pick_regions: [empty_region(); 10], pick_objects: [pick_object(0); 10], pick_names: empty_names(), pending_names: empty_names(),
+            window_width: 320, window_height: 180, render_width: 320, render_height: 180,
+            frames: 0, display_error: 0, closed: false,
+            hud_ids: [0; 12], hud_times_ms: [0; 12], hud_count: 0,
+        };
+    }
+    enum PickStatus { Ready, NoFrame, Stale, Outside, Closed, Occluded }
+    fn accepted_regions(in image: render::Frame) -> [PickRegion; 10] {
+        let mut regions = [empty_region(); 10];
+        for y in 0usize..image.height {
+            for x in 0usize..image.width {
+                let id = cast<usize>(image.ids[y * image.width + x]);
+                if id == 10 { continue; }
+                if !regions[id].visible {
+                    regions[id] = PickRegion { visible: true, x: x, y: y, width: 1, height: 1 };
+                } else {
+                    if x < regions[id].x { regions[id].width += regions[id].x - x; regions[id].x = x; }
+                    if y < regions[id].y { regions[id].height += regions[id].y - y; regions[id].y = y; }
+                    if x >= regions[id].x + regions[id].width { regions[id].width = x - regions[id].x + 1; }
+                    if y >= regions[id].y + regions[id].height { regions[id].height = y - regions[id].y + 1; }
+                }
+            }
+        }
+        return regions;
+    }
+    fn sandbox.pick(in s: Sandbox, frame: u64, x: i64, y: i64) -> PickResult {
+        let empty = pick_text(in string_new());
+        let mut result = PickResult { status: pick_status(s.closed, s.frames, frame), accepted_frame: s.frames,
+            width: s.image.width, height: s.image.height, object: pick_object(0), region: empty_region(),
+            name: accepted_name(in s, frame, 0, 0), entity_path: empty, instance_path: empty,
+            shared_path: empty, producer: empty };
+        if result.status != PickStatus::Ready { return result; }
+        if x < 0 || y < 0 || cast<u64>(x) >= cast<u64>(s.image.width) || cast<u64>(y) >= cast<u64>(s.image.height) {
+            result.status = PickStatus::Outside;
+            return result;
+        }
+        let id = s.image.ids[cast<usize>(y) * s.image.width + cast<usize>(x)];
+        if id == 10 { result.status = PickStatus::Occluded; return result; }
+        result.object = s.pick_objects[cast<usize>(id)];
+        result.region = s.pick_regions[cast<usize>(id)];
+        result.name = accepted_name(in s, frame, id, 0);
+        let mut path = entity_path(id);
+        result.entity_path = pick_text(in path);
+        if id != 0 {
+            string_push_str(inout path, ".material_override");
+            result.instance_path = pick_text(in path);
+            result.shared_path = pick_text(in material_path(result.object.material));
+            result.producer = pick_text(in string_from("surface"));
+        } else {
+            result.producer = pick_text(in string_from("draw_world"));
+        }
+        return result;
+    }
+    fn parallel_sun_ambient() -> f32 { return 0.16; }
+    fn surface(inout image: render::Frame, in d: DrawContext, a: math3d::Vec3, b: math3d::Vec3, c: math3d::Vec3, id: u32) -> void {
+        let wa = world_point(in d, a);
+        let wb = world_point(in d, b);
+        let wc = world_point(in d, c);
+        let normal = math3d::vec3_normalize(math3d::vec3_cross(math3d::vec3_sub(wb, wa), math3d::vec3_sub(wc, wa)));
+        let center = math3d::vec3_scale(math3d::vec3_add(math3d::vec3_add(wa, wb), wc), 0.33333333);
+        let light = math3d::vec3_normalize(math3d::vec3_sub(d.sun, center));
+        let daylight = clamp_unit(d.sun.y * 0.12 + 0.15);
+        let diffuse = clamp_unit(math3d::vec3_dot(normal, light));
+        let shade = clamp_unit(parallel_sun_ambient() + daylight * (0.18 + 0.66 * diffuse) + d.material.emissive);
+        let color = math3d::vec3_scale(d.material.base_color, shade);
+        // Gouraud's unit +Z normal bypasses the rasterizer's view-space light.
+        let n = point(0.0, 0.0, 1.0);
+        render::triangle(inout image,
+            render::Vertex { position: view_point(in d, wa), normal: n },
+            render::Vertex { position: view_point(in d, wb), normal: n },
+            render::Vertex { position: view_point(in d, wc), normal: n }, color, id, true);
+    }
+    fn hud_glyph(c: u32) -> [u32; 7] {
+        if c == 48 { return [14, 17, 19, 21, 25, 17, 14]; }
+        if c == 49 { return [4, 12, 4, 4, 4, 4, 14]; }
+        if c == 50 { return [14, 17, 1, 2, 4, 8, 31]; }
+        if c == 51 { return [30, 1, 1, 14, 1, 1, 30]; }
+        if c == 52 { return [2, 6, 10, 18, 31, 2, 2]; }
+        if c == 53 { return [31, 16, 16, 30, 1, 1, 30]; }
+        if c == 54 { return [14, 16, 16, 30, 17, 17, 14]; }
+        if c == 55 { return [31, 1, 2, 4, 8, 8, 8]; }
+        if c == 56 { return [14, 17, 17, 14, 17, 17, 14]; }
+        if c == 57 { return [14, 17, 17, 15, 1, 1, 14]; }
+        if c == 65 { return [14, 17, 17, 31, 17, 17, 17]; }
+        if c == 66 { return [30, 17, 17, 30, 17, 17, 30]; }
+        if c == 67 { return [14, 17, 16, 16, 16, 17, 14]; }
+        if c == 68 { return [30, 17, 17, 17, 17, 17, 30]; }
+        if c == 69 { return [31, 16, 16, 30, 16, 16, 31]; }
+        if c == 70 { return [31, 16, 16, 30, 16, 16, 16]; }
+        if c == 71 { return [14, 17, 16, 23, 17, 17, 15]; }
+        if c == 72 { return [17, 17, 17, 31, 17, 17, 17]; }
+        if c == 73 { return [14, 4, 4, 4, 4, 4, 14]; }
+        if c == 75 { return [17, 18, 20, 24, 20, 18, 17]; }
+        if c == 76 { return [16, 16, 16, 16, 16, 16, 31]; }
+        if c == 77 { return [17, 27, 21, 21, 17, 17, 17]; }
+        if c == 78 { return [17, 25, 21, 19, 17, 17, 17]; }
+        if c == 79 { return [14, 17, 17, 17, 17, 17, 14]; }
+        if c == 82 { return [30, 17, 17, 30, 20, 18, 17]; }
+        if c == 83 { return [15, 16, 16, 14, 1, 1, 30]; }
+        if c == 84 { return [31, 4, 4, 4, 4, 4, 4]; }
+        if c == 85 { return [17, 17, 17, 17, 17, 17, 14]; }
+        if c == 86 { return [17, 17, 17, 17, 17, 10, 4]; }
+        if c == 90 { return [31, 1, 2, 4, 8, 16, 31]; }
+        return [0; 7];
+    }
+    fn hud_label(id: u32) -> [u32; 10] {
+        if id == 1 { return [67, 65, 82, 0, 0, 0, 0, 0, 0, 0]; }
+        if id == 2 { return [83, 72, 73, 82, 84, 0, 0, 0, 0, 0]; }
+        if id == 3 { return [83, 85, 78, 0, 0, 0, 0, 0, 0, 0]; }
+        if id == 4 { return [72, 79, 85, 83, 69, 0, 0, 0, 0, 0]; }
+        if id == 5 { return [76, 69, 65, 86, 69, 83, 0, 0, 0, 0]; }
+        if id == 6 { return [84, 82, 85, 78, 75, 0, 0, 0, 0, 0]; }
+        if id == 7 { return [71, 82, 79, 85, 78, 68, 0, 0, 0, 0]; }
+        if id == 8 { return [72, 73, 76, 76, 83, 0, 0, 0, 0, 0]; }
+        if id == 9 { return [67, 65, 82, 0, 83, 73, 90, 69, 0, 0]; }
+        if id == 10 { return [72, 79, 85, 83, 69, 0, 83, 73, 90, 69]; }
+        if id == 11 { return [67, 79, 78, 70, 76, 73, 67, 84, 0, 65]; }
+        if id == 12 { return [67, 79, 78, 70, 76, 73, 67, 84, 0, 66]; }
+        return [0; 10];
+    }
+    fn hud_char(inout image: render::Frame, x: usize, y: usize, c: u32) -> void {
+        let glyph = hud_glyph(c);
+        for row in 0usize..7usize {
+            if y + row >= image.height { break; }
+            for col in 0usize..5usize {
+                if x + col >= image.width { break; }
+                if (glyph[row] & (1u32 << cast<u32>(4usize - col))) != 0 {
+                    let p = ((y + row) * image.width + x + col) * 4;
+                    bytes_set(inout image.rgba, p, 255);
+                    bytes_set(inout image.rgba, p + 1, 255);
+                    bytes_set(inout image.rgba, p + 2, 255);
+                }
+            }
+        }
+    }
+    fn hud_probe(in world: World, id: u32) -> math3d::Vec3 {
+        if id == 1 { return world.materials.car.base_color; }
+        if id == 2 { return world.materials.person.base_color; }
+        if id == 4 { return world.materials.house.base_color; }
+        if id == 5 { return world.materials.leaves.base_color; }
+        if id == 6 { return world.materials.trunk.base_color; }
+        if id == 7 { return world.materials.terrain.base_color; }
+        let mut v = 0.0f32;
+        if id == 3 { v = parallel_sun_ambient(); }
+        else if id == 8 { v = (terrain_point(0.0, 0.0).y + 1.0) * 0.5; }
+        else if id == 9 { v = world.car.transform.scale.y / 4.0; }
+        else if id == 10 { v = world.house.transform.scale.y / 4.0; }
+        else { v = world.house.transform.scale.z / 4.0; }
+        return vec(v, v, v);
+    }
+    fn draw_hud(inout image: render::Frame, in ids: [u32; 12], in times: [u64; 12], count: u32, in world: World) -> void {
+        for i in 0usize..12usize {
+            if cast<u32>(i) >= count { break; }
+            let y = 4usize + i * 10usize;
+            for dy in 0usize..9usize {
+                if y + dy >= image.height { break; }
+                for x in 4usize..146usize {
+                    if x >= image.width { break; }
+                    let pixel = (y + dy) * image.width + x;
+                    let p = pixel * 4;
+                    bytes_set(inout image.rgba, p, 0);
+                    bytes_set(inout image.rgba, p + 1, 0);
+                    bytes_set(inout image.rgba, p + 2, 0);
+                    image.depth[pixel] = 1.0;
+                    image.ids[pixel] = 10;
+                }
+            }
+            for dy in 1usize..8usize {
+                if 5usize >= image.width || y + dy >= image.height { break; }
+                let p = ((y + dy) * image.width + 5usize) * 4;
+                bytes_set(inout image.rgba, p + 1, 255);
+                bytes_set(inout image.rgba, p + 2, 255);
+            }
+            let label = hud_label(ids[i]);
+            for j in 0usize..10usize { hud_char(inout image, 8usize + j * 6usize, y + 1usize, label[j]); }
+            let probe = hud_probe(in world, ids[i]);
+            for dy in 1usize..8usize {
+                if y + dy >= image.height { break; }
+                for x in 70usize..73usize {
+                    if x >= image.width { break; }
+                    let p = ((y + dy) * image.width + x) * 4;
+                    bytes_set(inout image.rgba, p, cast<u8>(clamp_unit(probe.x) * 255.0));
+                    bytes_set(inout image.rgba, p + 1, cast<u8>(clamp_unit(probe.y) * 255.0));
+                    bytes_set(inout image.rgba, p + 2, cast<u8>(clamp_unit(probe.z) * 255.0));
+                }
+            }
+            let mut value = times[i];
+            for j in 0usize..10usize {
+                hud_char(inout image, 128usize - j * 6usize, y + 1usize, cast<u32>(value % 10u64) + 48u32);
+                value = value / 10u64;
+                if value == 0 { break; }
+            }
+            hud_char(inout image, 134usize, y + 1usize, 77);
+            hud_char(inout image, 140usize, y + 1usize, 83);
+        }
+    }
+    fn sandbox.step(inout s: Sandbox, dt: f64) caps [window] -> void {
+        if s.closed { return; }
+        read_events(inout s);
+        if s.closed { return; }
+        let elapsed = cast<f32>(dt);
+        move_camera(inout s.camera, in s.keys, elapsed);
+        update_world(inout s.world, elapsed);
+        if s.render_width == 0 || s.render_height == 0 { return; }
+        if s.pending_image.width != cast<usize>(s.render_width) || s.pending_image.height != cast<usize>(s.render_height) {
+            s.pending_image = render::frame(cast<usize>(s.render_width), cast<usize>(s.render_height));
+        }
+        draw_world(inout s.pending_image, in s.world, s.camera);
+        draw_hud(inout s.pending_image, in s.hud_ids, in s.hud_times_ms, s.hud_count, in s.world);
+        let regions = accepted_regions(in s.pending_image);
+        let objects = world_objects(in s.world);
+        snapshot_names(inout s.pending_names, in s.world);
+        assert s.frames != 18446744073709551615u64;
+        let result = zorn_window_present(s.window, in s.pending_image.rgba, cast<u32>(s.pending_image.width), cast<u32>(s.pending_image.height));
+        if result == 0 {
+            swap(inout s.image, inout s.pending_image);
+            s.pick_regions = regions;
+            s.pick_objects = objects;
+            swap(inout s.pick_names, inout s.pending_names);
+            s.frames += 1;
+        }
+        else if result != -11 { s.display_error = result; close_window(inout s); }
+    }
+}
