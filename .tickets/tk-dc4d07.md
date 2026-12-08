@@ -1,11 +1,11 @@
 ---
 id: tk-dc4d07
 type: task
-status: open
+status: done
 priority: high
 title: Start the 3D sandbox world with named entities, a day sky and a keyboard camera
 created_at: 2026-12-07T22:51:11Z
-updated_at: 2026-12-08T00:51:34Z
+updated_at: 2026-12-08T05:07:03Z
 created_by: claude
 tags: sandbox-showcase, game
 depends_on: tk-2d1b0c
@@ -51,3 +51,27 @@ Keep the sandbox original: no names, assets, levels or look of an existing game.
 ## Log
 - 2026-12-07T22:51:11Z [claude] created
 - 2026-12-08T00:51:34Z [claude] updated
+- 2026-12-08T04:46:07Z [swarm/omp] claimed (ttl=30m)
+- 2026-12-08T04:47:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:48:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:49:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:50:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:51:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:51:51Z [swarm/omp] heartbeat (ttl=45m)
+- 2026-12-08T04:52:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:53:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:54:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:55:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:56:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:57:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:58:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:59:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T05:00:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T05:01:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T05:02:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T05:03:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T05:04:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T05:05:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T05:05:58Z [swarm/omp] note: Implemented in 54093e68378b2720fc253c5b13d0c3edf80d13b0 and integrated to Codeberg main. Focused sh tests/e2e/linux-language/sandbox.sh passed: daylight, native X11 pixels, all camera keys, instance/shared material edits, resize and clean launcher shutdown; 1.596 ms median / 2.036 ms p95, and 62.67 displayed fps at 320x180. GitHub main diverged concurrently; reconciliation is in progress before closure. Full make test not run.
+- 2026-12-08T05:06:08Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T05:07:03Z [swarm/omp] done: Implemented in 54093e68378b2720fc253c5b13d0c3edf80d13b0, integrated on primary Codeberg main. Focused sandbox.sh passes: native X11 input, animation, day lighting, isolated material edits, resize and clean close; 62.67 displayed fps at 320x180. GitHub main diverged concurrently and still needs a non-force two-parent merge. Full make test was not run.
