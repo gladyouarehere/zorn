@@ -91,7 +91,7 @@ pub fn mini_host(sanitize: bool) -> PathBuf {
         if sanitize { cmd.args(SANITIZE); }
         cmd.arg("-I").arg(root.join("runtime/include"));
         cmd.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/mini_host.c"));
-        for src in ["guard", "domain", "arena", "bytes", "reflect", "json", "platform", "resource", "host"] {
+        for src in ["guard", "domain", "arena", "bytes", "reflect", "json", "platform", "resource", "host", "capture"] {
             cmd.arg(root.join(format!("runtime/src/{src}.c")));
         }
         cmd.arg(root.join("providers/event/event.c"));
