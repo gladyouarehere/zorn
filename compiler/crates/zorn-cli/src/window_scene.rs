@@ -367,12 +367,12 @@ fn compose(
         Ok((pixels, evidence))
 }
 
-/// One draw of an observed frame, as the renderer recorded it.
+/// A proven visible contribution. Raw pixel IDs do not establish draw geometry or color.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObservedDraw {
-    pub bounds: Bounds,
-    pub rgba: [u8; 4],
-    pub opaque: bool,
+    pub bounds: Option<Bounds>,
+    pub rgba: Option<[u8; 4]>,
+    pub opaque: Option<bool>,
     pub binding: Option<Binding>,
 }
 
@@ -407,9 +407,9 @@ impl ObservedFrame {
 
     fn observed(draw: &DrawEvidence) -> ObservedDraw {
         ObservedDraw {
-            bounds: draw.bounds,
-            rgba: draw.rgba,
-            opaque: draw.opaque,
+            bounds: Some(draw.bounds),
+            rgba: Some(draw.rgba),
+            opaque: Some(draw.opaque),
             binding: draw.binding.clone(),
         }
     }

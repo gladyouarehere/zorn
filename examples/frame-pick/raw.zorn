@@ -5,16 +5,24 @@ extern "C" fn zorn_window_relative(h: Handle<Window>, enabled: bool) caps [windo
 extern "C" fn zorn_window_close(h: Handle<Window>) caps [window] -> bool;
 
 struct Piece { tint: u8 }
+struct Material { fill: u8, shine: u8 }
+struct Entity { uses_shared: bool, material_override: Option<Material> }
+struct Slot { gen: u64, tint: u8 }
 struct RawScene {
     window: Handle<Window>, pixels: Bytes, ids: Seq<u32>, piece: Piece,
+    front: Entity, shared: Material, slots: [Slot; 1],
     width: u32, height: u32, sent: u64, last: i64,
 }
 cell raw_pick { state: RawScene; caps: [window]; }
 
 fn raw_pick.init() caps [window] -> RawScene {
     return RawScene { window: zorn_window_open(320, 180), pixels: bytes_new(), ids: seq_new(),
-        piece: Piece { tint: 1 }, width: 0, height: 0, sent: 0, last: 0 };
+        piece: Piece { tint: 1 }, front: Entity { uses_shared: true, material_override: None },
+        shared: Material { fill: 255, shine: 0 }, slots: [Slot { gen: 1, tint: 10 }],
+        width: 0, height: 0, sent: 0, last: 0 };
 }
+
+fn shade(value: u8) -> u8 { return value; }
 
 // Draw back to front by depth, not by submission order; id 3 is fully hidden.
 fn raw_pick.setup(inout s: RawScene, width: u32, height: u32, phase: u32) -> void {
@@ -23,6 +31,12 @@ fn raw_pick.setup(inout s: RawScene, width: u32, height: u32, phase: u32) -> voi
     swap(inout s.ids, inout ids);
     let w = cast<usize>(width);
     let h = cast<usize>(height);
+    let mut front_fill = 0u8;
+    if s.front.uses_shared { front_fill = s.shared.fill; }
+    match s.front.material_override {
+        Some(material) => { front_fill = material.fill; },
+        None => {},
+    }
     let shift = cast<usize>(phase % 3) * (w / 16);
     for y in 0..h {
         for x in 0..w {
@@ -41,7 +55,7 @@ fn raw_pick.setup(inout s: RawScene, width: u32, height: u32, phase: u32) -> voi
             let mut red = 0u8;
             let mut green = 0u8;
             if id == 1 { red = 255; }
-            if id == 2 { green = 255; }
+            if id == 2 { green = shade(front_fill); }
             if id == 3 { red = 255; green = 255; }
             bytes_push(inout s.pixels, red);
             bytes_push(inout s.pixels, green);

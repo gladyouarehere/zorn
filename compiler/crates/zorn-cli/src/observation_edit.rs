@@ -24,7 +24,7 @@ use crate::navigation_index::{
 use crate::navigation_resolver;
 use crate::output::Failure;
 use crate::window_scene::{
-    Bounds, FrameId, FrameSource, Lookup, ObjectId, ObservedDraw, ObservedFrame, Owner, Point,
+    Bounds, FrameId, FrameSource, Lookup, ObjectId, ObservedFrame, Owner, Point,
 };
 
 /// The request schema of DESIGN.md §8.8.2.
@@ -329,8 +329,8 @@ fn parse_request(bytes: &[u8]) -> Result<Request, Refusal> {
 struct Candidate {
     object: Option<ObjectId>,
     owner: Option<Owner>,
-    bounds: Bounds,
-    rgba: [u8; 4],
+    bounds: Option<Bounds>,
+    rgba: Option<[u8; 4]>,
 }
 
 impl Candidate {
@@ -858,7 +858,7 @@ fn select_frame_pinned(frames: &mut dyn FrameSource, req: &Request, current: &Ba
         Lookup::Missed => return Ok(Located::empty(&req.base, "frame_missed")),
         Lookup::Found(observed) => observed,
     };
-    if observed.is_pixel() {
+    if observed.is_pixel() && req.select.at.is_none() {
         return Ok(Located::empty(&req.base, "unsupported"));
     }
     let mut located = match req.select.at {
@@ -906,7 +906,8 @@ fn select_at(frames: &mut dyn FrameSource, observed: &ObservedFrame, req: &Reque
     let candidate = |row: &Value| -> Option<Candidate> {
         let object: ObjectId = serde_json::from_value(row["object"].clone()).ok()?;
         let owner: Owner = serde_json::from_value(row["owner"].clone()).ok()?;
-        let draw = draws.iter().find(|d| d.binding.as_ref().is_some_and(|b| b.object == object && b.role == req.select.role))?;
+        let draw = draws.iter().find(|d| d.binding.as_ref().is_some_and(|b|
+            b.object == object && b.role == req.select.role && b.owner.as_ref() == Some(&owner)))?;
         Some(Candidate { object: Some(object), owner: Some(owner), bounds: draw.bounds, rgba: draw.rgba })
     };
     let candidates: Vec<Candidate> = result["items"].as_array().into_iter().flatten().filter_map(candidate).collect();
@@ -918,9 +919,6 @@ fn select_at(frames: &mut dyn FrameSource, observed: &ObservedFrame, req: &Reque
     Ok(located)
 }
 
-fn color_matches(draw: &ObservedDraw, color: Option<([u8; 3], Option<u8>)>) -> bool {
-    color.is_none_or(|(rgb, alpha)| draw.rgba[..3] == rgb && alpha.is_none_or(|a| draw.rgba[3] == a))
-}
 
 /// Role, color, region and object filters over the draws proven visible somewhere in the frame.
 fn select_filtered(observed: &ObservedFrame, req: &Request) -> Located {
@@ -928,7 +926,12 @@ fn select_filtered(observed: &ObservedFrame, req: &Request) -> Located {
     let mut unknown = Vec::new();
     let mut objects: BTreeMap<ObjectId, (Candidate, BTreeSet<String>, bool)> = BTreeMap::new();
     for draw in observed.visible_draws() {
-        if !color_matches(&draw, req.select.color) || !req.select.region.is_none_or(|r| r.contains(draw.bounds, size)) {
+        let (Some(bounds), Some(rgba)) = (draw.bounds, draw.rgba) else {
+            return Located::empty(&req.base, "unsupported");
+        };
+        let color_matches = req.select.color.is_none_or(|(rgb, alpha)|
+            rgba[..3] == rgb && alpha.is_none_or(|a| rgba[3] == a));
+        if !color_matches || !req.select.region.is_none_or(|r| r.contains(bounds, size)) {
             continue;
         }
         let Some(binding) = &draw.binding else {
@@ -944,7 +947,7 @@ fn select_filtered(observed: &ObservedFrame, req: &Request) -> Located {
         let entry = objects.entry(binding.object.clone()).or_insert_with(|| {
             (Candidate { object: Some(binding.object.clone()), owner: None, bounds: draw.bounds, rgba: draw.rgba }, BTreeSet::new(), false)
         });
-        entry.0.bounds = union(entry.0.bounds, draw.bounds);
+        entry.0.bounds = Some(union(entry.0.bounds.expect("scene bounds"), bounds));
         entry.0.rgba = draw.rgba;
         match &binding.owner {
             Some(owner) => {

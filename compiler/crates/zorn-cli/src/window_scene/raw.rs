@@ -37,12 +37,13 @@ pub struct RawFrameEvidence {
 
 impl RawFrameEvidence {
     /// Validate and prepare one published render before submitting its pixels.
-    /// The ID plane and bindings must come from the same render and published base.
+    /// Each ID has an unattributed entry or nonempty roles for one object. Both
+    /// planes and all bindings must come from the same render and published base.
     pub fn prepare(
         size: [u32; 2],
         rgba: Vec<u8>,
         ids: Vec<u32>,
-        bindings: Vec<Option<Binding>>,
+        bindings: Vec<Option<Vec<Binding>>>,
         base: &Base,
     ) -> Option<Self> {
         // Count metadata without allocating an unbounded JSON buffer.
@@ -61,7 +62,7 @@ impl RawFrameEvidence {
         if planes > 16 * 1024 * 1024 { return None; }
         let bytes = planes.checked_add(metadata.0)?;
         let digest = Sha256::digest(&rgba).into();
-        let evidence = ObservedFrame::from_pixels(size, base.clone(), ids, bindings, rgba)?;
+        let evidence = ObservedFrame::from_pixels(size, base.clone(), ids, bindings, &rgba)?;
         Some(Self { digest, bytes, evidence })
     }
 }
