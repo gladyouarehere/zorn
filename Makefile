@@ -29,6 +29,15 @@ test-runtime:
 test-compiler: build-runtime
 	cd compiler && $(CARGO) test --workspace --locked
 
+# Compare generated cells and live workloads across both C compiler families.
+.PHONY: test-diff-cc
+test-diff-cc:
+	@command -v gcc >/dev/null && command -v clang >/dev/null || { echo 'test-diff-cc: gcc and clang are both required' >&2; exit 1; }
+	cd compiler && $(CARGO) build --locked -p zorn-cli --bin zorn
+	cd compiler && $(CARGO) test --locked -p zorn-codegen-c --test diff_cc -- --ignored --nocapture
+	cd compiler && $(CARGO) test --locked -p zorn-codegen-c --test migrate_codegen differential_key_patches -- --ignored --nocapture
+	python3 -IB tests/verification/diff_cc_e2e.py
+
 test-e2e:
 ifneq ($(wildcard tests/e2e/run.sh),)
 test-e2e: all

@@ -1,5 +1,53 @@
 # Release verification
 
+## GCC and Clang differential verification
+
+Run `make test-diff-cc` from the repository root. It requires GCC, Clang, `cc`,
+Python 3, GNU `timeout`, binutils, Cargo and Make; both C compilers must support
+ASan and UBSan. Missing compilers, unsupported sanitizer or stack profiles,
+build failures, timeouts, sanitizer reports and behavioral differences all fail
+the target. This is a separate verification target, not a release qualification.
+It builds the debug CLI and four isolated runtime hosts under
+`runtime/build/diff-cc/`. `DIFF_CC_JOBS` controls the number of corpus workers
+and host build jobs (default 4). Allow several minutes, especially for a cold
+build or on a busy machine. `CARGO_TARGET_DIR` selects the Cargo build output.
+
+The runner discovers every `.zorn` file in `tests/conformance/run/`. For each
+fixture it compares GCC and Clang at `-O2`, then compares instrumented builds at
+`-O1` with ASan and UBSan. Each result includes stdout, stderr, the complete
+unpaginated reflected state, status, tick count and the entire trap record,
+including code, function, line, column and expression. It also checks each
+fixture's annotated expectations; agreement alone is not a pass. The sanitized
+cells use a test-only unqualified build and mini host. A linker script hides
+Clang's ASan metadata exports without disabling sanitizer instrumentation.
+Both compilers also build both generations of five patch workloads at `-O2`,
+with and without ASan/UBSan: a code-only edit, a schema change, probation
+rollback, a trapping migration and a trapping byte-buffer migration. The
+in-process host compares the reflected state and complete patch reply, including
+fault sites, and checks that migration leaves the old allocation unchanged.
+
+The real host exercises text and binary run-once output and output before a trap,
+then the live counter's code patch, probation rollback, successful migration and rejected
+migration. It compares the complete reflected states and fault records for GCC
+and Clang. Each C compiler builds both an optimized host and an ASan/UBSan host;
+the cells loaded by these hosts use the normal qualified, unsanitized build
+profile. The separate mini-host runs instrument the generated cells themselves.
+
+A real deadline can arrive at different safepoints and retain different
+partial writes (§7.4–7.5). For fixtures expecting `TRAP_DEADLINE`, the
+differential mini host delivers the same deadline at the eighth safepoint in
+each build, so state and trap location can be compared exactly. The regular
+conformance tests still exercise the actual wall-clock watchdog. Fixtures with
+a deadline but no expected timeout use their ordinary deadline.
+
+On failure, the target names the fixture, compiler and build mode and prints the
+build error or both observations. E2E failures include the command and captured
+output. Set `ZORN_KEEP_TEST_DIRS=1` to retain the mini-host bundles under
+`compiler/target/tmp/zorn-codegen-tests/` for inspection. Host builds remain in
+their ignored build directories; with `CARGO_TARGET_DIR` the retained bundles
+are under its `tmp/zorn-codegen-tests/` instead. Temporary live-host directories
+are removed.
+
 ## Product version 1.0.0
 
 **Decision: the product version is 1.0.0.** The workspace version in `compiler/Cargo.toml` and the compiler crate entries of `compiler/Cargo.lock` and `bench/latency/Cargo.lock` move from 0.6.0 to 1.0.0 ([tk-6094ee](../../.tickets/tk-6094ee.md)). This numbers the qualified Linux 1.0 line; it is not another release qualification. Runtime ABI remains 1 (`ZORN_RT_ABI_VERSION`), managed wire remains 2, and the checkpoint, cell-journal and control-ledger formats are unchanged. No file under `runtime/` changed. No language feature, CLI option, diagnostic or wire method was added.
