@@ -17,6 +17,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
 | [tk-719352](.tickets/tk-719352.md) | open | medium | task | Run the standalone conformance and E2E gate after managed reuse |  |
 | [tk-86ac5b](.tickets/tk-86ac5b.md) | open | medium | task | Run the root sanitizer gate after managed verifier reuse |  |
+| [tk-1c04b2](.tickets/tk-1c04b2.md) | open | medium | bug | Link the capture runtime into the benchmark harness checks |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
 ## Closed tickets
