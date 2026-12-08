@@ -1,6 +1,6 @@
 {
   "schema": "zorn.live-edit/v1",
-  "plan_sha256": "3d613d257681b9b01521895682c3153684587fcddb15c7838fe6ca9ef67a1249",
+  "plan_sha256": "e557455f5306fc2d896b6baef8afa167746d5fb6097f9a6b1680f3a6ee7dd779",
   "clock": {
     "source": "CLOCK_MONOTONIC",
     "domain": "synthetic-boot"
