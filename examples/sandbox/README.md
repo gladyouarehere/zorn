@@ -38,6 +38,14 @@ an entity's `material` to select another shared material, or set its
 to change that instance alone. Source edits
 can be applied to the live project with the usual `zorn apply` workflow.
 
+`zorn call sandbox visible FRAME` lists depth-tested regions, and
+`zorn call sandbox pick FRAME X Y` identifies one pixel's object and property
+paths. `FRAME` is the current `frames` state value; older values return
+`Stale`. Names and paths are UTF-8 bytes in the result, with additional name
+pages available from `pick_name`. These entries describe the last frame accepted
+into the window queue, not a confirmed presentation; they do not enable guarded
+visual edits.
+
 Run the private-display acceptance test with:
 
 ```sh
