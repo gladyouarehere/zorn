@@ -129,7 +129,10 @@ ZORN_SERVICE static int64_t zorn_window_next(zorn_ctx_t *ctx, zorn_handle_t h)
     if (fd < 0) return -EBADF;
     uint32_t event[3];
     long n = syscall(SYS_recvfrom, fd, event, sizeof event, MSG_DONTWAIT | MSG_TRUNC, NULL, NULL);
-    if (n < 0) return -(int64_t)errno;
+    /* A reset can precede packets queued before the provider closed. */
+    if (n < 0 && errno == ECONNRESET)
+        n = syscall(SYS_recvfrom, fd, event, sizeof event, MSG_DONTWAIT | MSG_TRUNC, NULL, NULL);
+    if (n < 0) return errno == ECONNRESET || errno == ENOTCONN ? -EPIPE : -(int64_t)errno;
     if (!n) return -EPIPE;
     if (n != (long)sizeof event || event[0] < 1 || event[0] > 5 ||
         event[1] > 0xffffffu || event[2] > 0xffffffu ||
