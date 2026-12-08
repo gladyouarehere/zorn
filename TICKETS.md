@@ -18,6 +18,14 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-44e6d6](.tickets/tk-44e6d6.md) | open | medium | bug | Restore the locked benchmark helper build in the container |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
 | [tk-eb5cef](.tickets/tk-eb5cef.md) | open | medium | bug | Accept bounded LEA stack-pointer frame allocations in native qualification |  |
+| [tk-06f7c9](.tickets/tk-06f7c9.md) | open | medium | task | Run paired native performance qualification after sandbox capture |  |
+| [tk-210698](.tickets/tk-210698.md) | open | medium | task | Run the benchmark container test suite after sandbox capture |  |
+| [tk-23151d](.tickets/tk-23151d.md) | open | medium | task | Run the full release gate after sandbox capture |  |
+| [tk-6600d0](.tickets/tk-6600d0.md) | open | medium | task | Run both managed release profiles after sandbox capture |  |
+| [tk-742736](.tickets/tk-742736.md) | open | medium | task | Run reflection and RPC fuzz-smoke after sandbox capture |  |
+| [tk-a917ac](.tickets/tk-a917ac.md) | open | medium | task | Run the full sanitizer gate after sandbox capture |  |
+| [tk-c86e2b](.tickets/tk-c86e2b.md) | open | medium | task | Run the runtime compiler matrix after sandbox capture |  |
+| [tk-e28c72](.tickets/tk-e28c72.md) | open | medium | task | Run the compiler workspace gate after sandbox capture |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
 ## Closed tickets

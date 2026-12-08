@@ -1,0 +1,24 @@
+---
+id: tk-a917ac
+type: task
+status: open
+priority: medium
+title: Run the full sanitizer gate after sandbox capture
+created_at: 2026-12-08T08:48:57Z
+updated_at: 2026-12-08T08:48:57Z
+created_by: swarm/omp
+tags: verification
+depends_on: tk-627f38
+---
+
+## Context
+The full sanitizer gate was deferred after sandbox capture commit 512a2c37b337; its focused ASan/UBSan native sandbox test passed.
+
+## Acceptance
+The full sanitizer gate completes on a revision containing that commit without ASan, UBSan or leak findings and without counting skipped required cases as passes. Record the tested revision and results.
+
+## Verification
+`make asan`
+
+## Log
+- 2026-12-08T08:48:57Z [swarm/omp] created
