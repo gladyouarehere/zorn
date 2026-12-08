@@ -181,6 +181,8 @@ pub struct FnLower<'p, 'a> {
     /// The first loop/repeat can share the entry poll only when nothing observable precedes it.
     entry_loop: Option<usize>,
     entry_repeat: Option<usize>,
+    /// Sequence headers read once per chunk of a pure counted loop: (lvalue, snapshot temporary).
+    seq_snaps: Vec<(String, String)>,
 }
 
 /// A parameter of a lowered body, with its C declaration.
@@ -195,7 +197,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         FnLower { prog, func: func.into(), drops, out: String::new(), indent: 1, next_temp: 1, next_label: 1,
             scopes: vec![Vec::new()], loops: Vec::new(), ret: Ret::Void, migration: None,
             slot_scopes: vec![HashMap::new()], mutation: 0, range_bounds: Vec::new(),
-            entry_loop: None, entry_repeat: None }
+            entry_loop: None, entry_repeat: None, seq_snaps: Vec::new() }
     }
 
     /// The body of a user conversion `void zorn_m_<n>(zorn_ctx_t *ctx, const Old *v_<old>, New *zorn_ret)`:
@@ -549,10 +551,13 @@ impl<'p, 'a> FnLower<'p, 'a> {
     /// `h` (DESIGN.md §7.4): the outer loop polls once per chunk of at most `STRIP_ITERS`
     /// iterations, and the inner loop updates `i` even on `continue`. `break` leaves both loops
     /// through the break label of the outer one.
-    fn strip_open(&mut self, site: u32, ty: &str, tag: &str, i: &str, h: &str, entry_poll: bool) -> (usize, bool) {
+    fn strip_open(&mut self, site: u32, ty: &str, tag: &str, i: &str, h: &str, entry_poll: bool,
+        chunk: Option<&ChunkBody<'_>>) -> (usize, bool)
+    {
         let label = self.chunk_open(site, entry_poll);
         self.line(&format!("if (!({i} < {h})) break;"));
         let e = self.let_temp(ty, &format!("zorn_strip_end_{tag}({i}, {h}, {STRIP_ITERS}u)"));
+        if let Some(chunk) = chunk { self.chunk_prologue(chunk, i, &e); }
         self.open(&format!("for (; {i} < {e}; {i} = zorn_wrapping_add_{tag}({i}, 1)) {{"));
         (label, true)
     }
@@ -620,7 +625,9 @@ impl<'p, 'a> FnLower<'p, 'a> {
     /// Opens a counted loop whose constant trip count is at most `STRIP_ITERS`: one poll before
     /// the loop and none on its back-edge (DESIGN.md §7.4). An enclosing loop therefore still
     /// polls at least once per iteration of its own.
-    fn short_open(&mut self, site: u32, tag: &str, i: &str, h: &str, entry_poll: bool) -> (usize, bool) {
+    fn short_open(&mut self, site: u32, tag: &str, i: &str, h: &str, entry_poll: bool,
+        chunk: Option<&ChunkBody<'_>>) -> (usize, bool)
+    {
         // As in `loop_open`: a write later in the body can invalidate a preheader fact.
         self.forget_slots();
         if entry_poll {
@@ -628,6 +635,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         } else {
             self.line(&format!("zorn_safepoint(ctx, {site}u);"));
         }
+        if let Some(chunk) = chunk { self.chunk_prologue(chunk, i, h); }
         let label = self.next_label;
         self.next_label += 1;
         self.loops.push((format!("zorn_g_brk{label}"), false));
@@ -722,8 +730,10 @@ impl<'p, 'a> FnLower<'p, 'a> {
                         self.loop_close(label);
                     }
                 } else {
-                    let label = if short { self.short_open(site, tag, &i, &h, entry_poll) }
-                        else { self.strip_open(site, &ty, tag, &i, &h, entry_poll) };
+                    let chunk = self.chunk_body(name, &ty, body);
+                    let snaps = self.seq_snaps.len();
+                    let label = if short { self.short_open(site, tag, &i, &h, entry_poll, chunk.as_ref()) }
+                        else { self.strip_open(site, &ty, tag, &i, &h, entry_poll, chunk.as_ref()) };
                     let c = self.c_ty(&ty);
                     self.line(&format!("{c} {} = {i};", names::local(name)));
                     self.scopes.push(Vec::new());
@@ -737,6 +747,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                     if upper.is_some() { self.range_bounds.pop(); }
                     self.scopes.pop();
                     self.counted_close(label);
+                    self.seq_snaps.truncate(snaps);
                 }
             }
             ForIter::Handles(place) => {
@@ -751,7 +762,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                     self.let_temp("u32", &format!("{a}->high"))
                 };
                 let i = self.let_temp("u32", "0u");
-                let label = self.strip_open(site, "u32", "u32", &i, &n, false);
+                let label = self.strip_open(site, "u32", "u32", &i, &n, false, None);
                 // A sequence containing the arena may move between iterations. Retain the
                 // evaluated indices and watermark, then resolve the current element at each visit.
                 if relocatable {
@@ -781,6 +792,284 @@ impl<'p, 'a> FnLower<'p, 'a> {
             }
         }
         self.close("}");
+    }
+
+    // ----- chunks of pure counted loops ----------------------------------------------------------
+
+    /// Facts about the body of `for name in lo..hi` that let each chunk read its sequence headers
+    /// once and, when the chunk is proved free of traps, run without per-element checks. `None`
+    /// when the body can change a header: it calls, moves, builds or stores aggregates, or nests
+    /// loops, matches or returns.
+    fn chunk_body<'b>(&mut self, name: &str, ty: &str, body: &'b Block) -> Option<ChunkBody<'b>> {
+        if !body.kind.iter().all(|s| self.pure_stmt(s)) { return None; }
+        let mut seqs: Vec<&'b Expr> = Vec::new();
+        for s in &body.kind {
+            stmt_exprs(s, &mut |e| if let ExprKind::Index(base, _) = &e.kind && field_path(base)
+                && !seqs.iter().any(|x| std::ptr::eq(*x, base.as_ref())) { seqs.push(base) });
+        }
+        seqs.retain(|base| self.ct().try_layout(&self.ty(base)).is_some_and(|l| l.kind == "seq"));
+        if seqs.is_empty() { return None; }
+        let fast = (ty == "usize").then(|| self.fast_body(name, body, &seqs)).flatten();
+        Some(ChunkBody { name: name.into(), body, seqs, fast })
+    }
+
+    /// No statement can write a sequence header, release storage or poll.
+    fn pure_stmt(&mut self, s: &Stmt) -> bool {
+        match &s.kind {
+            StmtKind::Let { ty, value, .. } => {
+                let ty = match ty { Some(t) => self.written(t), None => self.ty(value) };
+                !self.ct().is_aggregate(&ty) && pure_expr(value)
+            }
+            StmtKind::Assign { place, value, .. } => {
+                let ty = self.ty(place);
+                !self.ct().is_aggregate(&ty) && !self.ct().try_layout(&ty).is_some_and(|t| t.kind == "handle")
+                    && is_place(place) && pure_expr(place) && pure_expr(value)
+            }
+            StmtKind::If { cond, then, otherwise } => {
+                pure_expr(cond) && then.kind.iter().all(|s| self.pure_stmt(s)) && match otherwise {
+                    None => true,
+                    Some(Else::If(s)) => self.pure_stmt(s),
+                    Some(Else::Block(b)) => b.kind.iter().all(|s| self.pure_stmt(s)),
+                }
+            }
+            StmtKind::Assert(e) => pure_expr(e),
+            StmtKind::Break | StmtKind::Continue => true,
+            _ => false,
+        }
+    }
+
+    /// The accesses of a body that can run unchecked once its chunk is proved: scalar lets and
+    /// stores, floating-point arithmetic and comparisons, and sequence elements indexed by
+    /// `j`, `inv + j` or `j + inv`, where `inv` adds and multiplies `usize` literals and locals
+    /// that the body never writes. Nothing else in it can trap.
+    fn fast_body<'b>(&mut self, var: &str, body: &'b Block, seqs: &[&'b Expr]) -> Option<Vec<Access<'b>>> {
+        let mut written = vec![var.to_string()];
+        for s in &body.kind {
+            match &s.kind {
+                StmtKind::Let { name, .. } => written.push(name.clone()),
+                StmtKind::Assign { place, .. } => written.extend(place_root(place).map(str::to_string)),
+                _ => return None,
+            }
+        }
+        let mut f = FastScan { var, written: &written, seqs, accesses: Vec::new(), ok: true };
+        for s in &body.kind {
+            match &s.kind {
+                StmtKind::Let { value, .. } => self.fast_expr(&mut f, value),
+                StmtKind::Assign { place, op, value } => {
+                    let ty = self.ty(place);
+                    match op {
+                        AssignOp::Set => {}
+                        AssignOp::Compound(BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div)
+                            if names::is_float(&ty) => {}
+                        AssignOp::Compound(_) => return None,
+                    }
+                    self.fast_expr(&mut f, value);
+                    match &place.kind {
+                        ExprKind::Name(n) if n != var && self.lookup(n).lv.starts_with("v_") => {}
+                        ExprKind::Index(..) => self.fast_access(&mut f, place),
+                        _ => return None,
+                    }
+                }
+                _ => return None,
+            }
+        }
+        // Each access adds a few comparisons to the chunk's guard.
+        (f.ok && f.accesses.len() <= 8).then_some(f.accesses)
+    }
+
+    fn fast_expr<'b>(&mut self, f: &mut FastScan<'_, 'b>, e: &'b Expr) {
+        let ty = self.ty(e);
+        if self.ct().is_aggregate(&ty) { f.ok = false; return; }
+        match &e.kind {
+            ExprKind::Integer(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Name(_) => {}
+            _ if scalar_literal(e) => {}
+            ExprKind::Field(..) if field_path(e) => {}
+            ExprKind::Index(..) => self.fast_access(f, e),
+            ExprKind::Binary(op, l, r) => {
+                let operand = self.ty(l);
+                let float = names::is_float(&operand) && matches!(op, BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div);
+                let compare = relation(*op).is_some() && !self.ct().try_layout(&operand).is_some_and(|t| t.kind == "handle");
+                if !(float || compare) { f.ok = false; return; }
+                self.fast_expr(f, l);
+                self.fast_expr(f, r);
+            }
+            ExprKind::Unary(UnaryOp::Neg, inner) if names::is_float(&ty) => self.fast_expr(f, inner),
+            ExprKind::Unary(UnaryOp::Not, inner) => self.fast_expr(f, inner),
+            _ => f.ok = false,
+        }
+    }
+
+    fn fast_access<'b>(&mut self, f: &mut FastScan<'_, 'b>, e: &'b Expr) {
+        let ExprKind::Index(base, idx) = &e.kind else { f.ok = false; return };
+        let elem = self.ty(e);
+        if !f.seqs.iter().any(|s| std::ptr::eq(*s, base.as_ref())) || self.ct().is_aggregate(&elem) || self.ty(idx) != "usize" {
+            f.ok = false;
+            return;
+        }
+        let is_var = |x: &Expr| matches!(&x.kind, ExprKind::Name(n) if n == f.var);
+        let inv = match &idx.kind {
+            _ if is_var(idx) => None,
+            ExprKind::Binary(BinaryOp::Add, l, r) if is_var(r) => Some(l.as_ref()),
+            ExprKind::Binary(BinaryOp::Add, l, r) if is_var(l) => Some(r.as_ref()),
+            _ => { f.ok = false; return; }
+        };
+        if let Some(inv) = inv && !self.invariant(f, inv) { f.ok = false; return; }
+        f.accesses.push(Access { index: e, base, inv });
+    }
+
+    fn invariant(&mut self, f: &FastScan<'_, '_>, e: &Expr) -> bool {
+        if self.ty(e) != "usize" { return false; }
+        match &e.kind {
+            ExprKind::Integer(_) => true,
+            ExprKind::Name(n) => !f.written.contains(n) && self.lookup(n).lv.starts_with("v_"),
+            ExprKind::Binary(BinaryOp::Add | BinaryOp::Mul, l, r) => self.invariant(f, l) && self.invariant(f, r),
+            _ => false,
+        }
+    }
+
+    /// Emitted at the start of each chunk `[i, e)`, after its poll: snapshots of the headers, and
+    /// when the body qualifies, a guarded copy of the chunk without per-element checks. The guard
+    /// proves, without trapping, every index evaluation and bounds check of the whole chunk; the
+    /// copy then leaves `i == e`. Otherwise the original checked loop that follows runs the chunk
+    /// and traps exactly where it always did.
+    fn chunk_prologue(&mut self, chunk: &ChunkBody<'_>, i: &str, e: &str) {
+        let mut snaps = HashMap::new();
+        for base in &chunk.seqs {
+            let plan = self.plan(base);
+            let lv = self.resolve(&plan);
+            let snap = match self.seq_snaps.iter().find(|(l, _)| *l == lv) {
+                Some((_, t)) => t.clone(),
+                None => {
+                    let t = self.temp();
+                    let bty = self.ty(base);
+                    let c = self.c_ty(&bty);
+                    self.line(&format!("const {c} {t} = {lv};"));
+                    self.seq_snaps.push((lv, t.clone()));
+                    t
+                }
+            };
+            snaps.insert(*base as *const Expr as usize, snap);
+        }
+        let Some(accesses) = &chunk.fast else { return };
+        let one = names::int_const("usize", 1).unwrap();
+        let last = self.let_temp("usize", &format!("zorn_wrapping_sub_usize({e}, {one})"));
+        let ok = self.let_temp("bool", &format!("({i} < {e})"));
+        let mut bases = HashMap::new();
+        for a in accesses {
+            let snap = snaps[&(a.base as *const Expr as usize)].clone();
+            let len = self.let_temp("usize", &format!("{snap}.len"));
+            let base = match a.inv {
+                None => None,
+                Some(inv) => {
+                    let (v, fits) = self.guard_value(inv);
+                    self.line(&format!("{ok} = {ok} && {fits} && {last} < {len} && {v} < zorn_wrapping_sub_usize({len}, {last});"));
+                    Some(v)
+                }
+            };
+            if base.is_none() { self.line(&format!("{ok} = {ok} && {last} < {len};")); }
+            bases.insert(a.index as *const Expr as usize, (snap, base));
+        }
+        self.open(&format!("if ({ok}) {{"));
+        self.open(&format!("for (; {i} < {e}; {i} = zorn_wrapping_add_usize({i}, 1)) {{"));
+        self.scopes.push(Vec::new());
+        let j = names::local(&chunk.name);
+        self.line(&format!("size_t {j} = {i};"));
+        self.bind(&chunk.name, j.clone(), "usize");
+        self.open("{");
+        self.scopes.push(Vec::new());
+        for s in &chunk.body.kind { self.fast_stmt(s, &j, &bases); }
+        self.scopes.pop();
+        self.close("}");
+        self.scopes.pop();
+        self.close("}");
+        self.close("}");
+    }
+
+    /// The value of an invariant index part, wrapping, and whether no checked step overflows.
+    fn guard_value(&mut self, e: &Expr) -> (String, String) {
+        match &e.kind {
+            ExprKind::Binary(op, l, r) => {
+                let (a, fa) = self.guard_value(l);
+                let (b, fb) = self.guard_value(r);
+                let zero = names::int_const("usize", 0).unwrap();
+                let (fits, v) = if *op == BinaryOp::Add {
+                    (format!("({fa} && {fb} && {a} <= zorn_wrapping_sub_usize(SIZE_MAX, {b}))"),
+                     format!("zorn_wrapping_add_usize({a}, {b})"))
+                } else {
+                    // The divisor is nonzero where the quotient is evaluated.
+                    (format!("({fa} && {fb} && ({b} == {zero} || {a} <= zorn_div_usize(ctx, SIZE_MAX, {b}, 0u)))"),
+                     format!("zorn_wrapping_mul_usize({a}, {b})"))
+                };
+                let fits = self.let_temp("bool", &fits);
+                (self.let_temp("usize", &v), fits)
+            }
+            _ => (self.value(e, false), "true".into()),
+        }
+    }
+
+    fn fast_stmt(&mut self, s: &Stmt, j: &str, bases: &HashMap<usize, (String, Option<String>)>) {
+        match &s.kind {
+            StmtKind::Let { name, ty, value, .. } => {
+                let ty = match ty { Some(t) => self.written(t), None => self.ty(value) };
+                let v = self.fast_value(value, j, bases);
+                let local = names::local(name);
+                let c = self.c_ty(&ty);
+                self.line(&format!("{c} {local} = {v};"));
+                self.bind(name, local, &ty);
+            }
+            StmtKind::Assign { place, op, value } => {
+                let ty = self.ty(place);
+                let v = self.fast_value(value, j, bases);
+                let lv = self.fast_place(place, j, bases);
+                match op {
+                    AssignOp::Set => self.line(&format!("{lv} = {v};")),
+                    AssignOp::Compound(op) => {
+                        let p = self.temp();
+                        let c = self.c_ty(&ty);
+                        self.line(&format!("{c} *{p} = &({lv});"));
+                        let r = self.binary_op(*op, &ty, &format!("(*{p})"), &v, 0);
+                        self.line(&format!("*{p} = {r};"));
+                    }
+                }
+            }
+            _ => self.prog.fail("statement outside a fast chunk".into()),
+        }
+    }
+
+    fn fast_place(&mut self, e: &Expr, j: &str, bases: &HashMap<usize, (String, Option<String>)>) -> String {
+        match bases.get(&(e as *const Expr as usize)) {
+            Some((snap, base)) => {
+                let ety = self.ty(e);
+                let c = self.c_ty(&ety);
+                let idx = match base { Some(b) => format!("zorn_wrapping_add_usize({b}, {j})"), None => j.into() };
+                // The guard proved `idx < len` for the whole chunk.
+                format!("(({c} *){snap}.data)[{idx}]")
+            }
+            None => { let plan = self.plan(e); self.resolve(&plan) }
+        }
+    }
+
+    fn fast_value(&mut self, e: &Expr, j: &str, bases: &HashMap<usize, (String, Option<String>)>) -> String {
+        let ty = self.ty(e);
+        match &e.kind {
+            ExprKind::Index(..) => { let lv = self.fast_place(e, j, bases); self.let_temp(&ty, &lv) }
+            ExprKind::Binary(op, l, r) => {
+                let operand = self.ty(l);
+                let a = self.fast_value(l, j, bases);
+                let b = self.fast_value(r, j, bases);
+                let expr = self.binary_op(*op, &operand, &a, &b, 0);
+                self.let_temp(&ty, &expr)
+            }
+            ExprKind::Unary(UnaryOp::Neg, inner) if !scalar_literal(e) => {
+                let v = self.fast_value(inner, j, bases);
+                self.let_temp(&ty, &format!("-({v})"))
+            }
+            ExprKind::Unary(UnaryOp::Not, inner) => {
+                let v = self.fast_value(inner, j, bases);
+                self.let_temp(&ty, &format!("!{v}"))
+            }
+            _ => self.value(e, false),
+        }
     }
 
     fn match_stmt(&mut self, s: &Stmt, value: &Expr, arms: &[MatchArm], body_start: usize) {
@@ -1002,6 +1291,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
                     } else { format!("{cur}.e[{idx}]") };
                 }
                 Proj::Seq { idx, elem, site } => {
+                    // The same check on a header that cannot have changed since its chunk began.
+                    if let Some((_, snap)) = self.seq_snaps.iter().rev().find(|(lv, _)| *lv == cur) { cur = snap.clone(); }
                     let t = self.temp();
                     let c = self.c_ty(elem);
                     self.line(&format!("{c} *{t} = ({c} *)zorn_seq_at(ctx, &({cur}), {idx}, sizeof({c}), {site}u);"));
@@ -1225,8 +1516,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let i = self.let_temp("usize", "0u");
         let h = format!("{count}u");
         let site = self.site(&e.span);
-        let label = if count <= STRIP_ITERS { self.short_open(site, "usize", &i, &h, false) }
-            else { self.strip_open(site, "usize", "usize", &i, &h, false) };
+        let label = if count <= STRIP_ITERS { self.short_open(site, "usize", &i, &h, false, None) }
+            else { self.strip_open(site, "usize", "usize", &i, &h, false, None) };
         self.line(&format!("{dest}.e[{i}] = {value};"));
         self.counted_close(label);
     }
@@ -1676,6 +1967,76 @@ pub fn mutates(e: &Expr) -> bool {
         _ => {}
     });
     found
+}
+
+/// A counted loop body whose chunks read sequence headers once (see `FnLower::chunk_body`).
+struct ChunkBody<'b> {
+    name: String,
+    body: &'b Block,
+    /// Sequence places `x.f.g` (a name and fields only) indexed in the body.
+    seqs: Vec<&'b Expr>,
+    /// Every access of a body that can run without per-element checks once its chunk is proved.
+    fast: Option<Vec<Access<'b>>>,
+}
+
+/// `base[inv + j]`, `base[j + inv]` or `base[j]` (`inv` is `None`).
+struct Access<'b> {
+    index: &'b Expr,
+    base: &'b Expr,
+    inv: Option<&'b Expr>,
+}
+
+struct FastScan<'s, 'b> {
+    var: &'s str,
+    written: &'s [String],
+    seqs: &'s [&'b Expr],
+    accesses: Vec<Access<'b>>,
+    ok: bool,
+}
+
+/// A name followed by fields only: storage of the root, never of a sequence or arena element.
+fn field_path(e: &Expr) -> bool {
+    match &e.kind { ExprKind::Name(_) => true, ExprKind::Field(b, _) => field_path(b), _ => false }
+}
+
+/// No call, transfer, migration or aggregate construction: evaluating it reads and checks only.
+fn pure_expr(e: &Expr) -> bool {
+    let mut pure = true;
+    zorn_ir::visit_exprs(e, |x| match &x.kind {
+        ExprKind::Integer(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Name(_) | ExprKind::Field(..)
+        | ExprKind::Index(..) | ExprKind::Binary(..) | ExprKind::Unary(..) | ExprKind::Cast { .. } => {}
+        _ => pure = false,
+    });
+    pure
+}
+
+/// Visits every expression of a statement of a pure body.
+fn stmt_exprs<'b>(s: &'b Stmt, f: &mut impl FnMut(&'b Expr)) {
+    let mut each = |e: &'b Expr| visit_all(e, f);
+    match &s.kind {
+        StmtKind::Let { value, .. } | StmtKind::Assert(value) => each(value),
+        StmtKind::Assign { place, value, .. } => { each(place); each(value); }
+        StmtKind::If { cond, then, otherwise } => {
+            each(cond);
+            for s in &then.kind { stmt_exprs(s, f); }
+            match otherwise {
+                Some(Else::If(s)) => stmt_exprs(s, f),
+                Some(Else::Block(b)) => for s in &b.kind { stmt_exprs(s, f); },
+                None => {}
+            }
+        }
+        _ => {}
+    }
+}
+
+fn visit_all<'b>(e: &'b Expr, f: &mut impl FnMut(&'b Expr)) {
+    f(e);
+    match &e.kind {
+        ExprKind::Field(b, _) | ExprKind::Unary(_, b) => visit_all(b, f),
+        ExprKind::Index(a, b) | ExprKind::Binary(_, a, b) => { visit_all(a, f); visit_all(b, f); }
+        ExprKind::Cast { value, .. } => visit_all(value, f),
+        _ => {}
+    }
 }
 
 fn entry_bound(e: &Expr) -> bool {
