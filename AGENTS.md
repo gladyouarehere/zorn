@@ -55,6 +55,19 @@ If a proposed feature violates any of the 10 Core Principles or touches an Expli
 
 ---
 
+## Comparative benchmarks: improve the language, not the program
+
+**The agent who measures Zorn against another language or implementation must also try to make the same, unchanged Zorn program faster.** This applies to every comparative performance benchmark, not just C or `fast-bench`, even when Zorn is already ahead. A timing report, a new benchmark adapter, or a follow-up ticket is not a substitute for the attempt.
+
+1. Establish a checked baseline in the [benchmark container](bench/docker/README.md). Find a hot path and name the cost you expect to remove. Implement a general change in the **shipped compiler, code generator, verifier-backed lowering, or native runtime** that benefits ordinary programs using the same operation.
+2. Keep the Zorn source, algorithm, inputs, work count, peer implementation, flags, timing boundaries and independent correctness oracle fixed. Do not rewrite an example or Zorn library, special-case a benchmark in the compiler, weaken a safety check, or move work outside the timer to win.
+3. Run focused correctness and edge-case tests for the changed production path. Measure before and after on the same core with the same peer; use the [short comparison loop](bench/README.md#short-loop-one-checked-case-against-c) before a wider run. Record the base and candidate revisions or patch, test commands, checksum, absolute times, paired ratios and their spread. Confirm a win on a different program using the same path.
+4. Integrate only a correct, reproducible improvement. Reject a slower, noisy or unsafe candidate and try the next evidence-backed mechanism. If no safe win remains, record the attempted diff, results and blocker, then release the ticket open for the owner's decision. **A measured gap alone is never `done`.**
+
+Every new comparative benchmark ticket must include this loop in its acceptance criteria and name the production path and its tests in `## Owned Files`. Do not split measurement and the first implementation attempt between agents.
+
+---
+
 ## Tests that involve an agent
 
 Whenever a test, benchmark or qualification simulates an agent working with Zorn (blind natural-language edits, the agent rows of [the live-edit benchmark](bench/live-edit/PROTOCOL.md), agent usability), the agent is Claude Haiku 5.5 (`claude-haiku-5-5`) through Claude Code at low effort, in a fresh session. The language, tools, diagnostics and documentation must be good enough for Haiku to succeed. Never switch to a stronger model, such as Fable 5.2 at maximum effort, to make a run pass. A Haiku failure is a finding about Zorn's environment and is filed as a bug. Other models may run as extra rows but never replace Haiku as the reported result.
