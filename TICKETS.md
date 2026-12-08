@@ -13,6 +13,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-ace392](.tickets/tk-ace392.md) | open | high | bug | Enforce retained-frame and last-accepted guards at mutation dispatch |  |
 | [tk-b48760](.tickets/tk-b48760.md) | in_progress | high | bug | Link sandbox capture runtime into benchmark hosts | swarm/omp until 2026-12-08T09:28:49Z |
+| [tk-249c81](.tickets/tk-249c81.md) | in_progress | high | task | Connect observation-edit sessions to the atomic frame gate | swarm/omp-cli-guard until 2026-12-08T09:47:18Z |
+| [tk-e266da](.tickets/tk-e266da.md) | in_progress | high | task | Add host-side atomic observation guard and window watermark | swarm/omp-host-guard until 2026-12-08T09:47:18Z |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-44e6d6](.tickets/tk-44e6d6.md) | in_progress | medium | bug | Restore the locked benchmark helper build in the container | swarm/omp until 2026-12-08T09:28:42Z |
