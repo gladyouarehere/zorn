@@ -1,11 +1,11 @@
 ---
 id: tk-a3faa0
 type: task
-status: open
+status: cancelled
 priority: medium
 title: Run the compiler release gate after managed verifier reuse
 created_at: 2026-12-08T08:47:58Z
-updated_at: 2026-12-08T08:47:58Z
+updated_at: 2026-12-08T09:34:57Z
 created_by: swarm/omp
 depends_on: tk-a486d1
 ---
@@ -17,3 +17,4 @@ depends_on: tk-a486d1
 
 ## Log
 - 2026-12-08T08:47:58Z [swarm/omp] created
+- 2026-12-08T09:34:57Z [owner] cancel: Cancelled by owner decision: full gates and performance qualifications no longer run per change; they run once at the end on main, and failures found there are filed as bug tickets.

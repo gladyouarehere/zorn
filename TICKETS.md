@@ -18,16 +18,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-545f09](.tickets/tk-545f09.md) | in_progress | medium | task | Qualify 30 paired managed 50000-line local edits | swarm/omp until 2026-12-08T09:55:42Z |
 | [tk-719352](.tickets/tk-719352.md) | open | medium | task | Run the standalone conformance and E2E gate after managed reuse |  |
 | [tk-86ac5b](.tickets/tk-86ac5b.md) | open | medium | task | Run the root sanitizer gate after managed verifier reuse |  |
-| [tk-a3faa0](.tickets/tk-a3faa0.md) | open | medium | task | Run the compiler release gate after managed verifier reuse |  |
-| [tk-cff5bd](.tickets/tk-cff5bd.md) | open | medium | task | Run the sanitizer-host managed release gate after verifier reuse |  |
-| [tk-06f7c9](.tickets/tk-06f7c9.md) | open | medium | task | Run paired native performance qualification after sandbox capture |  |
-| [tk-210698](.tickets/tk-210698.md) | open | medium | task | Run the benchmark container test suite after sandbox capture |  |
-| [tk-23151d](.tickets/tk-23151d.md) | open | medium | task | Run the full release gate after sandbox capture |  |
-| [tk-6600d0](.tickets/tk-6600d0.md) | open | medium | task | Run both managed release profiles after sandbox capture |  |
-| [tk-742736](.tickets/tk-742736.md) | open | medium | task | Run reflection and RPC fuzz-smoke after sandbox capture |  |
-| [tk-a917ac](.tickets/tk-a917ac.md) | open | medium | task | Run the full sanitizer gate after sandbox capture |  |
-| [tk-c86e2b](.tickets/tk-c86e2b.md) | open | medium | task | Run strict runtime verification after sandbox picking |  |
-| [tk-e28c72](.tickets/tk-e28c72.md) | open | medium | task | Run the compiler workspace gate after sandbox capture |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
 ## Closed tickets
@@ -441,6 +431,16 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-5ba5fd](.tickets/tk-5ba5fd.md) | done | medium | bug | Prevent benchmark discovery from shadowing the sandbox package |  |
 | [tk-eb5cef](.tickets/tk-eb5cef.md) | done | medium | bug | Accept bounded LEA stack-pointer frame allocations in native qualification |  |
 | [tk-64d8d1](.tickets/tk-64d8d1.md) | done | medium | task | Run the normal-host managed release gate after verifier reuse |  |
+| [tk-a3faa0](.tickets/tk-a3faa0.md) | cancelled | medium | task | Run the compiler release gate after managed verifier reuse |  |
+| [tk-cff5bd](.tickets/tk-cff5bd.md) | cancelled | medium | task | Run the sanitizer-host managed release gate after verifier reuse |  |
+| [tk-06f7c9](.tickets/tk-06f7c9.md) | cancelled | medium | task | Run paired native performance qualification after sandbox capture |  |
+| [tk-210698](.tickets/tk-210698.md) | cancelled | medium | task | Run the benchmark container test suite after sandbox capture |  |
+| [tk-23151d](.tickets/tk-23151d.md) | cancelled | medium | task | Run the full release gate after sandbox capture |  |
+| [tk-6600d0](.tickets/tk-6600d0.md) | cancelled | medium | task | Run both managed release profiles after sandbox capture |  |
+| [tk-742736](.tickets/tk-742736.md) | cancelled | medium | task | Run reflection and RPC fuzz-smoke after sandbox capture |  |
+| [tk-a917ac](.tickets/tk-a917ac.md) | cancelled | medium | task | Run the full sanitizer gate after sandbox capture |  |
+| [tk-c86e2b](.tickets/tk-c86e2b.md) | cancelled | medium | task | Run strict runtime verification after sandbox picking |  |
+| [tk-e28c72](.tickets/tk-e28c72.md) | cancelled | medium | task | Run the compiler workspace gate after sandbox capture |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
