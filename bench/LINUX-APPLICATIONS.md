@@ -179,6 +179,75 @@ The traces cost the window provider one `write` per forwarded event, after sendi
 client frame, after `SDL_UpdateWindowSurface` returned. The host `inspect` between movements lies outside
 the measured interval.
 
+## Native frame pacing through a code edit
+
+This is a throughput workload, separate from the single-frame functional checks in
+`tests/e2e/linux-language/render.sh`. It uses Linux, Xvfb (with `-fakescreenfps`),
+X11/XTest development headers and the SDL2 software window provider. From the root:
+
+```sh
+make -C runtime && make -C providers/window
+(cd compiler && cargo build --locked -p zorn-cli --bin zorn)
+python3 bench/live-edit/frame-pacing-tests.py
+python3 bench/live-edit/frame-pacing.py --profile smoke > smoke.json
+# Schedule separately on the machine to qualify:
+python3 bench/live-edit/frame-pacing.py --profile native-4k-8k > native.json
+```
+
+Smoke uses 320×200 for 64 refresh slots. The scheduled profile gives each of
+320×200, 1920×1080, 3840×2160 and 7680×4320 the same 120 slots. Each resolution
+runs four fresh sessions: idle or a real code-only `patch`, each with the inspector
+off or one `inspect --brief` RPC per tick. The driver requests one step per
+absolute 60 Hz slot, skipping elapsed slots instead of issuing catch-up bursts.
+Xvfb's nominal refresh is fixed at 60 Hz; there is no physical scanout or GPU claim.
+Compare on the same recorded CPU/affinity, SDL version and ambient load.
+
+The cell prepares a native RGBA pattern once. Each step changes one pixel to
+encode the next accepted frame number, the code version and the number of Right
+presses consumed, then offers the **entire** buffer. One verified warm-up frame
+is excluded. Four XTest press/release pairs run independently of host progress;
+the patch CLI starts a quarter of the way through the run. The same pinned
+window must show the requested phase and final input count. The X11 observer
+reads adjacent pixels at all four corners and the center, with the marker
+unchanged across readback. A scaled texture cannot satisfy these checks.
+
+JSON distinguishes accepted host sequence numbers (sampled after a tick;
+`tick_reply_ns` is an upper bound on acceptance), provider frames (receipt,
+surface submit and present-return timestamps), and distinct correct X11 images.
+All timestamps use `CLOCK_MONOTONIC`. Intervals use nearest rank; a missed
+deadline is a refresh slot with no new frame **at that stage**, including empty
+start/end slots. Later bursts cannot repay a miss. The largest patch-time gap
+is the longest consecutive-frame interval intersecting CLI invocation through
+completion, or `null` without observations bracketing the edit.
+
+The ring budget is one native payload rounded to 64 KiB, not the production
+default queue depth. One successful enqueue therefore establishes the exact peak
+queued **payload** bytes; `backpressure` counts `-EAGAIN` offers. Source-accounted
+traffic per displayed frame is two full payload copies (host to arena, arena
+to retained image) plus one full drawable conversion. Internal SDL/X11 copies
+are unknown, not zero. Patch snapshots and initialization are not per-frame copies.
+`missed_target` reports a measured miss, not success at 60 Hz. Incomplete
+evidence or unavailable prerequisites produce `missing_proof` and a nonzero
+exit; timing misses alone do not fail the collection command.
+
+**Measured example, not a release qualification.** At `8596099` with this
+benchmark added, an Intel Core Ultra 7 255H (Linux 7.3.6, SDL 2.32.74,
+one-minute load 5.80–7.04 at trial start) produced the following **independently
+observed** counts over 120 slots. All 16 trials verified the native pixel
+pattern and all four inputs. Counts include an already-queued last frame that
+can arrive after the measurement window; the deadline metric does not.
+
+| Native size | Idle / inspector off | Idle / on | Edit / off | Edit / on | Largest edit gap, off / on |
+|---|---:|---:|---:|---:|---:|
+| 320×200 | 120 | 120 | 120 | 120 | 17.32 / 17.54 ms |
+| 1920×1080 | 120 | 120 | 118 | 120 | 28.45 / 18.38 ms |
+| 3840×2160 | 91 | 92 | 109 | 99 | 31.62 / 31.98 ms |
+| 7680×4320 | 27 | 29 | 26 | 21 | 85.15 / 145.90 ms |
+
+Neither 4K nor 8K sustained 60 Hz in any condition. At 8K with an edit and
+inspection, 72 offers hit backpressure and 99 refresh slots lacked a distinct
+correct image. The queue held at most one 132,710,400-byte payload.
+
 ## Byte-buffer initialization
 
 The HTTP parser initializes an 8,192-byte request buffer by repeatedly appending a literal byte.
