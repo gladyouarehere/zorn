@@ -14,7 +14,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ace392](.tickets/tk-ace392.md) | open | high | bug | Enforce retained-frame and last-accepted guards at mutation dispatch |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
-| [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
 | [tk-44e6d6](.tickets/tk-44e6d6.md) | open | medium | bug | Restore the locked benchmark helper build in the container |  |
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
 | [tk-eb5cef](.tickets/tk-eb5cef.md) | open | medium | bug | Accept bounded LEA stack-pointer frame allocations in native qualification |  |
@@ -425,6 +424,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6b3944](.tickets/tk-6b3944.md) | done | medium | bug | al-codegen-c: E&#95;CC&#95;FAILED 'no stack-usage entry' for a GCC .constprop.isra clone of a checked function |  |
 | [tk-98f75a](.tickets/tk-98f75a.md) | done | medium | bug | process broker refuses starts and loses child exit statuses (-EBUSY/-ECONNRESET/-EPIPE) under rapid start/reap |  |
 | [tk-bb8995](.tickets/tk-bb8995.md) | done | medium | bug | zorn&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
+| [tk-2bd77f](.tickets/tk-2bd77f.md) | done | medium | task | Compare the sandbox renderer with a matched C implementation |  |
 | [tk-66972f](.tickets/tk-66972f.md) | done | medium | task | Deliver mouse motion, buttons and wheel through the window capability |  |
 | [tk-7e301b](.tickets/tk-7e301b.md) | done | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
 | [tk-a51df9](.tickets/tk-a51df9.md) | done | medium | task | Load a 3D model into the running sandbox |  |
