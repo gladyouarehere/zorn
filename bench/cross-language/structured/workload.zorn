@@ -1,0 +1,191 @@
+// A flat, owned tree: child and sibling indices never escape the state domain.
+enum Kind { Text(u32), Array(u32) }
+struct Node { kind: Kind, next: u32 }
+struct Tree { nodes: Seq<Node>, strings: Seq<String>, root: u32, pos: usize }
+struct State { input: Bytes, format: u32, mode: u32, tree: Tree, output: String }
+cell structured { state: State; caps: []; }
+
+fn empty_tree() -> Tree {
+    return Tree { nodes: seq_new(), strings: seq_new(), root: 0, pos: 0 };
+}
+fn structured.init() -> State {
+    return State { input: bytes_new(), format: 0, mode: 0, tree: empty_tree(), output: string_new() };
+}
+
+fn take(in b: Bytes, inout t: Tree) -> u8 {
+    assert t.pos < bytes_len(in b);
+    let c = bytes_get(in b, t.pos);
+    t.pos += 1;
+    return c;
+}
+fn expect(in b: Bytes, inout t: Tree, c: u8) -> void { assert take(in b, inout t) == c; }
+fn space(in b: Bytes, inout t: Tree) -> void {
+    while t.pos < bytes_len(in b) {
+        let c = bytes_get(in b, t.pos);
+        if c != 32 && c != 9 && c != 10 && c != 13 { break; }
+        t.pos += 1;
+    }
+}
+fn xml_tag(in b: Bytes, inout t: Tree, tag: u32) -> void {
+    expect(in b, inout t, 60);
+    if tag >= 2 { expect(in b, inout t, 47); }
+    if tag == 0 || tag == 2 {
+        expect(in b, inout t, 97); expect(in b, inout t, 114);
+        expect(in b, inout t, 114); expect(in b, inout t, 97);
+        expect(in b, inout t, 121);
+    } else {
+        expect(in b, inout t, 115); expect(in b, inout t, 116);
+        expect(in b, inout t, 114); expect(in b, inout t, 105);
+        expect(in b, inout t, 110); expect(in b, inout t, 103);
+    }
+    expect(in b, inout t, 62);
+}
+fn entity(in b: Bytes, inout t: Tree) -> u32 {
+    let c = take(in b, inout t);
+    if c == 97 {
+        let d = take(in b, inout t);
+        if d == 109 { expect(in b, inout t, 112); expect(in b, inout t, 59); return 38; }
+        assert d == 112;
+        expect(in b, inout t, 111); expect(in b, inout t, 115);
+        expect(in b, inout t, 59); return 39;
+    }
+    if c == 108 { expect(in b, inout t, 116); expect(in b, inout t, 59); return 60; }
+    if c == 103 { expect(in b, inout t, 116); expect(in b, inout t, 59); return 62; }
+    assert c == 113;
+    expect(in b, inout t, 117); expect(in b, inout t, 111);
+    expect(in b, inout t, 116); expect(in b, inout t, 59); return 34;
+}
+fn text_value(in b: Bytes, inout t: Tree, format: u32) -> String {
+    let mut result = string_new();
+    if format == 2 { xml_tag(in b, inout t, 1); } else { expect(in b, inout t, 34); }
+    while true {
+        let c = take(in b, inout t);
+        if format == 2 && c == 60 { t.pos -= 1; break; }
+        if format != 2 && c == 34 { break; }
+        let mut value = cast<u32>(c);
+        if format == 2 && c == 38 {
+            value = entity(in b, inout t);
+        } else if format != 2 && c == 92 {
+            let e = take(in b, inout t);
+            if e == 110 { value = 10; }
+            else if e == 116 { value = 9; }
+            else if e == 114 { value = 13; }
+            else { assert e == 34 || e == 92; value = cast<u32>(e); }
+        } else {
+            assert c >= 32 && c < 127 || (format == 2 && (c == 9 || c == 10 || c == 13));
+        }
+        string_push_char(inout result, value);
+    }
+    if format == 2 { xml_tag(in b, inout t, 3); }
+    return move result;
+}
+fn value(in b: Bytes, inout t: Tree, format: u32) -> u32 {
+    space(in b, inout t);
+    assert t.pos < bytes_len(in b);
+    let c = bytes_get(in b, t.pos);
+    let mut is_array = c == 91;
+    if format == 3 { is_array = c == 40; }
+    if format == 2 {
+        assert c == 60 && t.pos + 1 < bytes_len(in b);
+        is_array = bytes_get(in b, t.pos + 1) == 97;
+    }
+    let index = cast<u32>(seq_len(in t.nodes));
+    if !is_array {
+        let text = text_value(in b, inout t, format);
+        let text_index = cast<u32>(seq_len(in t.strings));
+        seq_push(inout t.strings, move text);
+        seq_push(inout t.nodes, Node { kind: Kind::Text(text_index), next: 4294967295 });
+        return index;
+    }
+    seq_push(inout t.nodes, Node { kind: Kind::Array(4294967295), next: 4294967295 });
+    if format == 2 { xml_tag(in b, inout t, 0); } else { t.pos += 1; }
+    let mut first = 4294967295u32;
+    let mut previous = 4294967295u32;
+    while true {
+        let before_space = t.pos;
+        space(in b, inout t);
+        assert t.pos < bytes_len(in b);
+        let next = bytes_get(in b, t.pos);
+        if (format <= 1 && next == 93) || (format == 3 && next == 41) ||
+            (format == 2 && next == 60 && t.pos + 1 < bytes_len(in b) && bytes_get(in b, t.pos + 1) == 47) {
+            break;
+        }
+        if previous != 4294967295 && format == 3 { assert t.pos > before_space; }
+        if previous != 4294967295 && format <= 1 { expect(in b, inout t, 44); }
+        let child = value(in b, inout t, format);
+        if first == 4294967295 { first = child; } else { t.nodes[cast<usize>(previous)].next = child; }
+        previous = child;
+    }
+    if format == 2 { xml_tag(in b, inout t, 2); } else { t.pos += 1; }
+    t.nodes[cast<usize>(index)].kind = Kind::Array(first);
+    return index;
+}
+fn parse(in b: Bytes, format: u32) -> Tree {
+    let mut t = empty_tree();
+    assert format <= 3;
+    space(in b, inout t);
+    if format == 0 {
+        expect(in b, inout t, 118); expect(in b, inout t, 97);
+        expect(in b, inout t, 108); expect(in b, inout t, 117);
+        expect(in b, inout t, 101); space(in b, inout t);
+        expect(in b, inout t, 61);
+    }
+    t.root = value(in b, inout t, format);
+    space(in b, inout t);
+    assert t.pos == bytes_len(in b);
+    return move t;
+}
+
+fn write_text(in s: String, inout out: String, format: u32) -> void {
+    if format == 2 { string_push_str(inout out, "<string>"); }
+    else { string_push_str(inout out, "\""); }
+    for i in 0..string_len(in s) {
+        let c = string_byte(in s, i);
+        if format == 2 && c == 38 { string_push_str(inout out, "&amp;"); }
+        else if format == 2 && c == 60 { string_push_str(inout out, "&lt;"); }
+        else if format == 2 && c == 62 { string_push_str(inout out, "&gt;"); }
+        else if format != 2 && c == 34 { string_push_str(inout out, "\\\""); }
+        else if format != 2 && c == 92 { string_push_str(inout out, "\\\\"); }
+        else if format != 2 && c == 10 { string_push_str(inout out, "\\n"); }
+        else if format != 2 && c == 9 { string_push_str(inout out, "\\t"); }
+        else if format != 2 && c == 13 { string_push_str(inout out, "\\r"); }
+        else { string_push_char(inout out, cast<u32>(c)); }
+    }
+    if format == 2 { string_push_str(inout out, "</string>"); }
+    else { string_push_str(inout out, "\""); }
+}
+fn write_value(in t: Tree, index: u32, inout out: String, format: u32) -> void {
+    match t.nodes[cast<usize>(index)].kind {
+        Kind::Text(i) => { write_text(in t.strings[cast<usize>(i)], inout out, format); }
+        Kind::Array(first) => {
+            if format == 2 { string_push_str(inout out, "<array>"); }
+            else if format == 3 { string_push_str(inout out, "("); }
+            else { string_push_str(inout out, "["); }
+            let mut child = first;
+            let mut before = false;
+            while child != 4294967295 {
+                if before && format <= 1 { string_push_str(inout out, ","); }
+                else if before && format == 3 { string_push_str(inout out, " "); }
+                write_value(in t, child, inout out, format);
+                child = t.nodes[cast<usize>(child)].next;
+                before = true;
+            }
+            if format == 2 { string_push_str(inout out, "</array>"); }
+            else if format == 3 { string_push_str(inout out, ")"); }
+            else { string_push_str(inout out, "]"); }
+        }
+    }
+}
+fn structured.step(inout s: State, dt: f64) -> void {
+    if s.mode == 0 {
+        s.tree = parse(in s.input, s.format);
+    } else {
+        let mut out = string_new();
+        let mut format = s.format;
+        if s.mode == 2 { format = 3; }
+        if format == 0 { string_push_str(inout out, "value="); }
+        write_value(in s.tree, s.tree.root, inout out, format);
+        string_push_str(inout out, "\n");
+        s.output = move out;
+    }
+}

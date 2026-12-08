@@ -133,6 +133,12 @@ taskset -pc $$
 ```
 
 ```sh
+# Parse and serialize nested TOML, YAML, XML and S-expressions in seven languages
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/structured_bench.py --cpu 5 > structured-report.json
+```
+
+```sh
 # Cold startup, artifact/bundle size, and clean/incremental compile times (50 & 2,000 LOC)
 ./bench/docker/run.sh --cpu 5 -- \
   python3 -IB bench/cross-language/startup_size_compile_bench.py --cpu 5 > startup-size-compile.json

@@ -1,6 +1,6 @@
 # Benchmarks (`bench/`)
 
-For **cross-language** measurements and adapter tests, use [the shared Docker environment](docker/README.md): `bench/docker/run.sh test`. The native suite below is separate.
+For **cross-language** measurements and adapter tests, use [the shared Docker environment](docker/README.md) and run the checks for the changed workload. The native suite below is separate.
 
 What the design claims and what it costs (ticket tk-fe5ae0): the steady-state overhead of
 traps, safepoints and stack checks, the fixed cost of a guarded tick, patch latency broken
@@ -30,6 +30,8 @@ ticket (see RESULTS.md).
 
 The [cross-language ECS simulation](cross-language/ecs/README.md) compares tick latency
 and peak memory for 100,000 and 1,000,000 entities in the shared benchmark container.
+The [structured-format benchmark](cross-language/structured/README.md) checks complete
+tree round trips and measures parsing and serialization across seven languages.
 
 ## Parts
 
