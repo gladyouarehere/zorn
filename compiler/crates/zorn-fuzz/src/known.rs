@@ -40,6 +40,11 @@ pub const KNOWN_ISSUES: &[KnownIssue] = &[
         reproducer: "pattern-type-mismatch-across-lines.zorn", ticket: "tk-25ce0f" },
     KnownIssue { targets: SPAN_TARGETS, key: "span-coordinates E_UNKNOWN_NAME",
         reproducer: "qualified-call-across-lines.zorn", ticket: "tk-25ce0f" },
+    // tk-7120db: when a doc comment and a line break follow a field projection inside `assert(...)`,
+    // the projection's span runs on to the `)` on the next line, and `tail` takes the field name from
+    // that end line. A field name longer than the end column saturates the column at 0.
+    KnownIssue { targets: SPAN_TARGETS, key: "span-coordinates E_UNKNOWN_FIELD",
+        reproducer: "field-doc-comment-across-lines.zorn", ticket: "tk-7120db" },
 ];
 
 /// The known issue a finding of `target` with `key` belongs to.
