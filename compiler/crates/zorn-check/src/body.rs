@@ -657,7 +657,7 @@ impl<'a> Body<'a> {
                 (Pattern::Variant(n, v), _) => {
                     let case = self.pattern_variant(arm, n, v, &ty, &mut valid);
                     if case.is_some() && let Some(declared) = self.type_model(&ty).payload(&n.name, v).map(Ty::spelling) {
-                        self.report("E_VARIANT_PAYLOAD", &arm_pattern(arm, n, v), format!("{}::{v} carries a {declared} payload; match it with {}::{v}(x) or {}::{v}(_)", n.name, n.name, n.name),
+                        self.report("E_VARIANT_PAYLOAD", arm.part(2).unwrap_or(&arm.span), format!("{}::{v} carries a {declared} payload; match it with {}::{v}(x) or {}::{v}(_)", n.name, n.name, n.name),
                             json!({"enum": n.name, "variant": v, "payload": declared}));
                     }
                     case
@@ -667,7 +667,7 @@ impl<'a> Body<'a> {
                     if case.is_some() {
                         match self.type_model(&ty).payload(&n.name, v).cloned() {
                             None => {
-                                self.report("E_VARIANT_PAYLOAD", &arm_pattern(arm, n, v), format!("{}::{v} is a unit variant; match it without parentheses", n.name),
+                                self.report("E_VARIANT_PAYLOAD", arm.part(2).unwrap_or(&arm.span), format!("{}::{v} is a unit variant; match it without parentheses", n.name),
                                     json!({"enum": n.name, "variant": v, "payload": null}));
                             }
                             Some(p) if binder.is_some() && !consuming && !self.is_copy(&p) => {
@@ -723,22 +723,19 @@ impl<'a> Body<'a> {
     }
 
     fn pattern_variant(&mut self, arm: &zorn_syntax::MatchArm, n: &NamedType, v: &str, ty: &Ty, valid: &mut bool) -> Option<String> {
-        let hash_len = n.hash.as_ref().map_or(0, |h| h.len() + 1);
-        let pattern = offset(&arm.span, 0, n.name.len() + hash_len + 2 + v.len());
-        let name_span = arm.part(0).cloned().unwrap_or_else(|| offset(&arm.span, 0, n.name.len()));
-        let enum_ty = self.variant_type(n, &name_span);
+        let pattern = arm.part(2).unwrap_or(&arm.span);
+        let enum_ty = self.variant_type(n, arm.part(0).unwrap_or(&arm.span));
         if enum_ty.is_error() || ty.is_error() { *valid &= !enum_ty.is_error(); return None; }
         if !self.same_type(&enum_ty, ty) {
             *valid = false;
-            self.report("E_TYPE_MISMATCH", &pattern, format!("Pattern of {} does not match {}", enum_ty.spelling(), ty.spelling()),
+            self.report("E_TYPE_MISMATCH", pattern, format!("Pattern of {} does not match {}", enum_ty.spelling(), ty.spelling()),
                 json!({"expected": ty.spelling(), "found": enum_ty.spelling()}));
             return None;
         }
         let variants = self.enum_variants(&n.name, n.hash.is_some()).cloned().unwrap_or_default();
         if !variants.iter().any(|x| x == v) {
             *valid = false;
-            let span = offset(&arm.span, n.name.len() + hash_len + 2, v.len());
-            self.report("E_UNKNOWN_VARIANT", &span, format!("{} has no variant {v}", n.name),
+            self.report("E_UNKNOWN_VARIANT", arm.part(1).unwrap_or(&arm.span), format!("{} has no variant {v}", n.name),
                 json!({"enum": n.name, "variant": v, "variants": variants}));
             return None;
         }
@@ -1128,7 +1125,7 @@ impl<'a> Body<'a> {
         let ty = self.variant_type(n, e.part(0).unwrap_or(&e.span));
         if ty.is_error() { return Ty::Error; }
         let Some(variants) = self.enum_variants(&n.name, n.hash.is_some()).cloned() else {
-            self.report("E_UNKNOWN_VARIANT", &tail(&e.span, v.len()), format!("{} is not an enum", n.name),
+            self.report("E_UNKNOWN_VARIANT", e.part(1).unwrap_or(&e.span), format!("{} is not an enum", n.name),
                 json!({"enum": n.name, "variant": v, "variants": []}));
             return Ty::Error;
         };
@@ -1139,7 +1136,7 @@ impl<'a> Body<'a> {
             }
             return ty;
         }
-        self.report("E_UNKNOWN_VARIANT", &tail(&e.span, v.len()), format!("{} has no variant {v}", n.name),
+        self.report("E_UNKNOWN_VARIANT", e.part(1).unwrap_or(&e.span), format!("{} has no variant {v}", n.name),
             json!({"enum": n.name, "variant": v, "variants": variants}));
         Ty::Error
     }
@@ -1148,20 +1145,19 @@ impl<'a> Body<'a> {
     /// argument, so an owned place must be moved (§10.6.3).
     fn variant_payload(&mut self, e: &Expr, n: &NamedType, v: &str, inner: &'a Expr) -> Ty {
         let ty = self.variant_type(n, e.part(0).unwrap_or(&e.span));
-        let hash_len = n.hash.as_ref().map_or(0, |h| h.len() + 1);
-        let variant_span = offset(&e.span, n.name.len() + hash_len + 2, v.len());
+        let variant_span = e.part(1).unwrap_or(&e.span);
         let variants = if ty.is_error() { None } else { self.enum_variants(&n.name, n.hash.is_some()).cloned() };
         let known = variants.as_ref().is_some_and(|vs| vs.iter().any(|x| x == v));
         let payload = if known { self.type_model(&ty).payload(&n.name, v).cloned() } else { None };
         let found = self.value(inner, payload.as_ref(), STORE);
         if ty.is_error() { return Ty::Error; }
         let Some(variants) = variants else {
-            self.report("E_UNKNOWN_VARIANT", &variant_span, format!("{} is not an enum", n.name),
+            self.report("E_UNKNOWN_VARIANT", variant_span, format!("{} is not an enum", n.name),
                 json!({"enum": n.name, "variant": v, "variants": []}));
             return Ty::Error;
         };
         if !known {
-            self.report("E_UNKNOWN_VARIANT", &variant_span, format!("{} has no variant {v}", n.name),
+            self.report("E_UNKNOWN_VARIANT", variant_span, format!("{} has no variant {v}", n.name),
                 json!({"enum": n.name, "variant": v, "variants": variants}));
             return Ty::Error;
         }
@@ -1535,9 +1531,7 @@ impl<'a> Body<'a> {
         let builtin = q.member.is_none() && BUILTINS.contains(&name.as_str());
         let callee = if builtin { None } else { self.model.functions.get(&name).cloned() };
         if !builtin && callee.is_none() {
-            // Point at the callee itself; a qualified name may contain trivia, so it keeps the call.
-            let span = if q.member.is_none() { head(&e.span, name.len()) } else { e.span.clone() };
-            self.report("E_UNKNOWN_NAME", &span, format!("Unknown function {name}"), json!({"name": name}));
+            self.report("E_UNKNOWN_NAME", e.part(args.len()).unwrap_or(&e.span), format!("Unknown function {name}"), json!({"name": name}));
             self.failed_call_args(args);
             return Ty::Error;
         }
@@ -1751,7 +1745,7 @@ impl<'a> Body<'a> {
             "arg" => self.inferred(Ty::Bytes, &e.span),
             "exit" => {
                 if !self.main {
-                    self.report("E_EXIT_OUTSIDE_MAIN", &head(&e.span, name.len()),
+                    self.report("E_EXIT_OUTSIDE_MAIN", e.part(args.len()).unwrap_or(&e.span),
                         "exit can only end the main block; return a status to the main block instead",
                         json!({"function": name}));
                 }
@@ -1876,22 +1870,6 @@ pub(crate) fn at(span: &Span, end: bool) -> Span {
 /// From the start of `from` to the start of `to`.
 fn between(from: &Span, to: &Span) -> Span {
     Span { end: to.start, end_line: to.line, end_col: to.col, ..from.clone() }
-}
-
-/// The `Name::V` part of an arm's variant pattern.
-fn arm_pattern(arm: &zorn_syntax::MatchArm, n: &NamedType, v: &str) -> Span {
-    offset(&arm.span, 0, n.name.len() + n.hash.as_ref().map_or(0, |h| h.len() + 1) + 2 + v.len())
-}
-
-/// `len` ASCII characters starting `chars` after the start of a single-line token sequence.
-fn offset(span: &Span, chars: usize, len: usize) -> Span {
-    Span { start: span.start + chars, end: span.start + chars + len, col: span.col + chars, end_line: span.line,
-        end_col: span.col + chars + len, ..span.clone() }
-}
-
-/// The first `len` ASCII characters of a span, such as the callee name of a call.
-pub(crate) fn head(span: &Span, len: usize) -> Span {
-    Span { end: span.start + len, end_line: span.line, end_col: span.col + len, ..span.clone() }
 }
 
 /// The last `len` ASCII characters of a span, such as the field name of a projection.
