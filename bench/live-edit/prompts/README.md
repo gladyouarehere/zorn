@@ -132,3 +132,38 @@ mkdir /tmp/agent-evidence
 tar -xzf bench/live-edit/prompts/agent-run-evidence.tar.gz -C /tmp/agent-evidence
 python3 bench/live-edit/score.py /tmp/agent-evidence/plan.json /tmp/agent-evidence/trace.json
 ```
+
+## Recorded Haiku series
+
+[The evidence](../../../tests/verification/live-edit/haiku-agent-rerun/) holds
+the frozen plan, trace, score, per-trial `runner.json` and the
+[raw captures](../../../tests/verification/live-edit/haiku-agent-rerun/raw-evidence.tar.gz)
+(SHA-256 `5a132e28aa19c8b30fc5f5279e63feefd1507d4dcd093801aa2d262fe51890ac`).
+On 2026-12-08, Claude Code 2.1.337 ran `claude-haiku-5-5` at low effort, one
+fresh session per trial, warm index, seed 1 and a 120 s deadline, at revision
+`f97d9b3`. The score is accepted.
+
+| Case | Outcome | Apply latency | End-to-end | Agent elapsed / API wait | Model calls |
+|---|---|---:|---:|---:|---:|
+| `wall_color` (state) | correct effect | 185 ms | 7.00 s | 9.17 s / 9.11 s | 4 |
+| `vertical_dash` (code) | correct effect | 761 ms | 7.21 s | 7.85 s / 7.52 s | 3 |
+| `ambiguous_region` (control) | `ambiguous`, no edit | — | — | 5.36 s / 5.09 s | 2 |
+
+Both eligible edits were independently observed within 1,000 ms of
+submission (2/2) and the control passed (1/1), with no stall, dropped input,
+restart or tool error. No end-to-end interval was within 1,000 ms (0/2): the
+model time dominates it. Agent elapsed time also covers Claude Code start-up
+and the final reply, so it can exceed the end-to-end interval.
+
+The tk-09ee38 run with a 6 s deadline (`haiku-agent/`) timed out in all three
+trials. Three development runs at 120 s are kept in `development/`: the first
+passed only `wall_color` (ambiguity missed; the dash stopped at the token
+budget after its rejected patch blocked resubmission); the second passed
+`wall_color` and the control, but all six dash patches failed to parse; the
+third committed a correct dash that the grader rejected as `wrong_scope`
+because it added a helper function.
+
+```sh
+python3 bench/live-edit/score.py tests/verification/live-edit/haiku-agent-rerun/plan.json \
+  tests/verification/live-edit/haiku-agent-rerun/trace.json
+```

@@ -170,7 +170,7 @@
       ],
       "harness": "claude-code",
       "model": "claude-haiku-5-5",
-      "archived_reference": "bench/live-edit/prompts/agent-run-evidence.tar.gz"
+      "archived_reference": "tests/verification/live-edit/haiku-agent-rerun/raw-evidence.tar.gz"
     },
     "native_game_performance": {
       "script": "bench/sandbox/compare.py",
