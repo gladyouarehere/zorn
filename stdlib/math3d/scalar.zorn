@@ -1,0 +1,213 @@
+// All polynomial evaluation is in f64; converting the result to f32 rounds once.
+// Functions in this file do not call host imports or cast an unchecked float to an integer.
+
+fn finite(x: f32) -> bool {
+    return x == x && x <= 3.4028234663852886e38f32 && x >= -3.4028234663852886e38f32;
+}
+
+fn abs64(x: f64) -> f64 {
+    if x < 0.0 { return -x; }
+    return x;
+}
+
+fn sqrt64(x: f64) -> f64 {
+    if x != x || x == 0.0 { return x; }
+    if x < 0.0 { return (x - x) / (x - x); }
+    if x > 1e300 { return x; }
+    let mut a = x;
+    let mut scale = 1.0f64;
+    while a >= 4.0 {
+        a = a * 0.25;
+        scale = scale * 2.0;
+    }
+    while a < 1.0 {
+        a = a * 4.0;
+        scale = scale * 0.5;
+    }
+    let mut r = (a + 1.0) * 0.5;
+    let mut iteration = 0u32;
+    while iteration < 6 { r = (r + a / r) * 0.5; iteration = iteration + 1; }
+    return r * scale;
+}
+
+// For large binary32 inputs, multiply their exact 24-bit significand by a
+// 192-bit fixed-point 1/(2*pi). Extract the fractional product before converting
+// to f64. The table leaves over 60 guard bits even at the largest f32 exponent.
+fn large_angle(x: f64) -> f64 {
+    let mut m = abs64(x);
+    let mut exponent = 0i32;
+    while m >= 2.0 { m = m * 0.5; exponent = exponent + 1; }
+    let significand = cast<u64>(m * 8388608.0);
+    let inverse = [0x4f10e410u32, 0x36d8a566u32, 0x7d4d3770u32,
+        0x7f09d5f4u32, 0x9391054au32, 0x28be60dbu32];
+    let mut product = [0u32; 7];
+    let mut carry = 0u64;
+    for i in 0usize..6usize {
+        let word = cast<u64>(inverse[i]) * significand + carry;
+        product[i] = truncate<u32>(word);
+        carry = word >> 32;
+    }
+    product[6] = cast<u32>(carry);
+    let binary_point = cast<u32>(215 - exponent);
+    let mut fraction = 0.0f64;
+    let mut weight = 0.5f64;
+    for i in 1u32..55u32 {
+        let bit = binary_point - i;
+        let word = product[cast<usize>(bit / 32)];
+        if (word >> (bit % 32)) & 1 != 0 { fraction = fraction + weight; }
+        weight = weight * 0.5;
+    }
+    let mut result = fraction * 6.283185307179586476925286766559;
+    if result > 3.1415926535897932384626433832795 { result = result - 6.283185307179586476925286766559; }
+    if x < 0.0 { return -result; }
+    return result;
+}
+
+// Small angles use exact binary scaling and subtraction; large f32 values use
+// the fixed-point path so that phase is not lost to a rounded multiple of pi.
+fn reduce_angle(x: f64) -> f64 {
+    if abs64(x) >= 1000.0 { return large_angle(x); }
+    let mut v = abs64(x);
+    let mut period = 6.283185307179586476925286766559f64;
+    while period <= v * 0.5 { period = period * 2.0; }
+    while period >= 6.283185307179586476925286766559 {
+        if v >= period { v = v - period; }
+        period = period * 0.5;
+    }
+    if v > 3.1415926535897932384626433832795 { v = v - 6.283185307179586476925286766559; }
+    if x < 0.0 { return -v; }
+    return v;
+}
+
+fn sin64(x: f64) -> f64 {
+    let mut v = reduce_angle(x);
+    if v > 1.5707963267948966192313216916398 { v = 3.1415926535897932384626433832795 - v; }
+    if v < -1.5707963267948966192313216916398 { v = -3.1415926535897932384626433832795 - v; }
+    let z = v * v;
+    return v * (1.0 + z * (-0.16666666666666666667 + z * (0.00833333333333333333 + z *
+        (-0.00019841269841269841 + z * (0.00000275573192239859 + z *
+        (-0.00000002505210838544 + z * (0.00000000016059043837 + z * -0.00000000000076471637)))))));
+}
+
+/// Maximum absolute error 1e-6 for all finite binary32 inputs.
+pub fn sin(x: f32) -> f32 {
+    if !finite(x) { return x - x; }
+    if x == 0.0 { return x; }
+    return cast<f32>(sin64(cast<f64>(x)));
+}
+
+/// Maximum absolute error 1e-6 for all finite binary32 inputs.
+pub fn cos(x: f32) -> f32 {
+    if !finite(x) { return x - x; }
+    return cast<f32>(sin64(reduce_angle(cast<f64>(x)) + 1.5707963267948966192313216916398));
+}
+
+fn atan64(x: f64) -> f64 {
+    let mut a = x;
+    let mut base = 0.0f64;
+    if a > 0.4142135623730950488 {
+        a = (a - 1.0) / (a + 1.0);
+        base = 0.78539816339744830961566084581988;
+    }
+    let z = a * a;
+    let mut term = a;
+    let mut sum = a;
+    let mut sign = -1.0f64;
+    for i in 1u32..19u32 {
+        term = term * z;
+        sum = sum + sign * term / cast<f64>(i * 2 + 1);
+        sign = -sign;
+    }
+    return base + sum;
+}
+
+/// Maximum absolute error 5e-7 for all finite x and y, including signed zeros.
+/// As for the other transcendental functions, a nonfinite argument returns NaN.
+pub fn atan2(y: f32, x: f32) -> f32 {
+    if !finite(x) { return x - x; }
+    if !finite(y) { return y - y; }
+    let negative_y = y < 0.0 || (y == 0.0 && 1.0f32 / y < 0.0);
+    let negative_x = x < 0.0 || (x == 0.0 && 1.0f32 / x < 0.0);
+    if y == 0.0 {
+        if negative_x {
+            if negative_y { return -3.14159265358979323846f32; }
+            return 3.14159265358979323846f32;
+        }
+        return y;
+    }
+    let ax = abs64(cast<f64>(x));
+    let ay = abs64(cast<f64>(y));
+    let mut angle = 0.0f64;
+    if ax >= ay { angle = atan64(ay / ax); }
+    else { angle = 1.57079632679489661923 - atan64(ax / ay); }
+    if negative_x { angle = 3.14159265358979323846 - angle; }
+    if negative_y { angle = -angle; }
+    return cast<f32>(angle);
+}
+
+fn exp64(x: f64) -> f64 {
+    if x > 90.0 { return 1e300 * 1e300; }
+    if x < -110.0 { return 0.0; }
+    let k = cast<i32>(x / 0.69314718055994530941723212145818);
+    let r = x - cast<f64>(k) * 0.69314718055994530941723212145818;
+    let mut sum = 1.0f64;
+    let mut term = 1.0f64;
+    for i in 1u32..18u32 {
+        term = term * r / cast<f64>(i);
+        sum = sum + term;
+    }
+    let mut n = k;
+    while n > 0 { sum = sum * 2.0; n = n - 1; }
+    while n < 0 { sum = sum * 0.5; n = n + 1; }
+    return sum;
+}
+
+/// Maximum absolute error 1e-5 for finite x in [-4, 4].
+pub fn exp(x: f32) -> f32 {
+    if !finite(x) { return x - x; }
+    return cast<f32>(exp64(cast<f64>(x)));
+}
+
+fn log64(x: f64) -> f64 {
+    let mut a = x;
+    let mut k = 0i32;
+    while a >= 2.0 { a = a * 0.5; k = k + 1; }
+    while a < 1.0 { a = a * 2.0; k = k - 1; }
+    let z = (a - 1.0) / (a + 1.0);
+    let z2 = z * z;
+    let mut term = z;
+    let mut sum = z;
+    for i in 1u32..22u32 {
+        term = term * z2;
+        sum = sum + term / cast<f64>(i * 2 + 1);
+    }
+    return 2.0 * sum + cast<f64>(k) * 0.69314718055994530941723212145818;
+}
+
+/// Maximum absolute error 2e-6 for finite x in [0.5, 2] and y in [-3, 3].
+/// Negative bases require an integral exponent; other real-domain errors yield NaN.
+pub fn pow(x: f32, y: f32) -> f32 {
+    if !finite(x) { return x - x; }
+    if !finite(y) { return y - y; }
+    if y == 0.0 { return 1.0; }
+    let mut odd = false;
+    if x < 0.0 || (x == 0.0 && 1.0f32 / x < 0.0) {
+        if y > -16777216.0 && y < 16777216.0 {
+            let integer = cast<i32>(y);
+            if cast<f32>(integer) != y {
+                if x < 0.0 { return (x - x) / (x - x); }
+            } else { odd = integer % 2 != 0; }
+        }
+    }
+    if x == 0.0 {
+        if y < 0.0 {
+            if odd { return 1.0 / x; }
+            return 1.0 / (x * x);
+        }
+        if odd { return x; }
+        return x * x;
+    }
+    let mut result = cast<f32>(exp64(cast<f64>(y) * log64(abs64(cast<f64>(x)))));
+    if odd { result = -result; }
+    return result;
+}
