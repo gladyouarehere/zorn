@@ -387,7 +387,7 @@ static void test_seq_growth(void)
     for (size_t i = 0; i < 16; i++) CHECK(((item *)s.data)[i].id == i);
 
     CHECK(zorn_domain_set_quota(d, 64 * sizeof(item)));
-    /* Cross a page boundary so growth has to allocate a new block. */
+    /* Cross a page boundary so growth must extend the mapping. */
     for (size_t i = 16; i < 33; i++) {
         item *slot = zorn_seq_append_in(d, &s, sizeof(item));
         CHECK(slot && (uintptr_t)slot % _Alignof(item) == 0);

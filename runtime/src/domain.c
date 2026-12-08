@@ -1,3 +1,6 @@
+#ifdef __linux__
+#define _GNU_SOURCE
+#endif
 #define _XOPEN_SOURCE 700
 #define _DEFAULT_SOURCE
 #include "zorn_mem.h"
@@ -8,9 +11,9 @@
 #include <unistd.h>
 
 /* Every block is its own anonymous private mapping, so the paths reachable
- * from cell code (alloc, realloc, free) call only mmap, munmap, memmove and
- * memset: no recursion, no indirect calls, and a stack bound that can be read
- * off the machine code. The header sits at the page-aligned start of the
+ * from cell code use mmap, munmap, Linux mremap, memmove and memset: no
+ * recursion or indirect calls, and a stack bound readable from machine code.
+ * The header sits at the page-aligned start of the
  * mapping and the payload follows it at offset < ZORN_MAX_OFFSET < page size,
  * so rounding a payload pointer down to the page finds its header. */
 typedef struct zorn_block {
@@ -105,6 +108,35 @@ void *zorn_domain_realloc(zorn_domain_t *domain, void *ptr, size_t size, size_t 
     if (size > SIZE_MAX - ZORN_MAX_OFFSET - page) return NULL;
     const size_t need = ZORN_MAX_OFFSET + size;
     const size_t len = need + (page - need % page) % page;
+#ifdef __linux__
+    if (block) {
+        const size_t old_cap = block->cap;
+        const size_t old_offset = block->offset;
+#if defined(ZORN_HAS_ASAN) && !defined(ZORN_SANITIZED_SERVICES)
+        void *map = mremap(block, old_cap, len, MREMAP_MAYMOVE);
+#else
+        void *map = (void *)syscall(SYS_mremap, block, old_cap, len, MREMAP_MAYMOVE);
+#endif
+        if (map != MAP_FAILED) {
+            zorn_block_t *grown = map;
+            const size_t offset = payload_offset(grown, align);
+            unsigned char *base = map;
+            if (preserved && offset != old_offset)
+                memmove(base + offset, base + old_offset, preserved);
+            /* Only the old mapping can contain stale bytes after a shrink. */
+            size_t retained = old_cap - offset;
+            if (retained > size) retained = size;
+            if (retained > preserved) memset(base + offset + preserved, 0, retained - preserved);
+            grown->cap = len;
+            grown->offset = offset;
+            grown->size = size;
+            *grown->link = grown;
+            if (grown->next) grown->next->link = &grown->next;
+            domain->bytes = base_bytes + size;
+            return base + offset;
+        }
+    }
+#endif
     void *map = ZORN_SYS_MMAP(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (map == MAP_FAILED) return NULL;
 

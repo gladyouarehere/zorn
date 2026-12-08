@@ -1,8 +1,17 @@
+#ifdef __linux__
+#define _GNU_SOURCE
+#endif
 #define _XOPEN_SOURCE 700
 #include "zorn_mem.h"
 #include <assert.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <errno.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#endif
 
 static void usage(const zorn_domain_t *domain, size_t bytes, size_t count) {
     assert(zorn_domain_bytes(domain) == bytes);
@@ -292,6 +301,77 @@ static void many_blocks(void) {
     zorn_domain_destroy(domain);
 }
 
+#ifdef __linux__
+#ifdef MAP_FIXED_NOREPLACE
+static void relocated_growth(void) {
+    const size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    zorn_domain_t *domain = zorn_domain_create(0);
+    assert(domain);
+    unsigned char *left = zorn_domain_alloc(domain, 3, 7);
+    unsigned char *block = zorn_domain_alloc(domain, page / 2, 3);
+    unsigned char *right = zorn_domain_alloc(domain, 5, 11);
+    assert(left && block && right);
+    memset(left, 0x11, 3);
+    memset(block, 0x33, page / 2);
+    memset(right, 0x55, 5);
+
+    uintptr_t base = (uintptr_t)block - (uintptr_t)block % page;
+    void *barrier = mmap((void *)(base + page), page, PROT_NONE,
+                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    assert(barrier != MAP_FAILED || errno == EEXIST);
+    block = zorn_domain_realloc(domain, block, 3 * page, 5);
+    assert(block && (uintptr_t)block % 5 == 0 && (uintptr_t)block / page != base / page);
+    filled(block, page / 2, 0x33);
+    filled(block + page / 2, 3 * page - page / 2, 0);
+    memset(block, 0x77, 3 * page);
+
+    block = zorn_domain_realloc(domain, block, page / 4, 17);
+    assert(block && (uintptr_t)block % 17 == 0);
+    block = zorn_domain_realloc(domain, block, 8 * page, 29);
+    assert(block && (uintptr_t)block % 29 == 0);
+    filled(block, page / 4, 0x77);
+    filled(block + page / 4, 8 * page - page / 4, 0);
+    filled(left, 3, 0x11);
+    filled(right, 5, 0x55);
+    if (barrier != MAP_FAILED) assert(munmap(barrier, page) == 0);
+
+    zorn_domain_keep_block(domain, left, true);
+    zorn_domain_keep_block(domain, block, true);
+    assert(zorn_domain_release_unkept(domain) == 1);
+    usage(domain, 8 * page + 3, 2);
+    zorn_domain_free(domain, block);
+    zorn_domain_free(domain, left);
+    usage(domain, 0, 0);
+    zorn_domain_destroy(domain);
+}
+#endif
+
+static void real_oom(void) {
+    zorn_domain_t *domain = zorn_domain_create(0);
+    assert(domain);
+    unsigned char *block = zorn_domain_alloc(domain, 64, 1);
+    assert(block);
+    memset(block, 0xa5, 64);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        struct rlimit limit;
+        if (getrlimit(RLIMIT_AS, &limit)) _exit(1);
+        if (limit.rlim_cur > 64 * 1024 * 1024) limit.rlim_cur = 64 * 1024 * 1024;
+        if (setrlimit(RLIMIT_AS, &limit)) _exit(2);
+        if (zorn_domain_realloc(domain, block, 256 * 1024 * 1024, 1)) _exit(3);
+        if (zorn_domain_bytes(domain) != 64 || zorn_domain_count(domain) != 1) _exit(4);
+        for (size_t i = 0; i < 64; ++i) if (block[i] != 0xa5) _exit(5);
+        zorn_domain_destroy(domain);
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(pid, &status, 0) == pid);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    zorn_domain_destroy(domain);
+}
+#endif
+
 int main(void) {
     alignments_and_destroy();
     quota_and_realloc();
@@ -301,6 +381,12 @@ int main(void) {
     multi_page();
     in_place_and_moving();
     quota_across_pages();
+#ifdef __linux__
+#ifdef MAP_FIXED_NOREPLACE
+    relocated_growth();
+#endif
+    real_oom();
+#endif
     many_blocks();
     return 0;
 }
