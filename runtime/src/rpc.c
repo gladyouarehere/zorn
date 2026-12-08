@@ -591,6 +591,12 @@ static void enqueue(zorn_rpc_t *s, conn_t *c, zorn_json_doc_t doc, uint32_t wire
         else s->qhead = r;
         s->qtail = r;
         s->queued++;
+        const char *trace = s->managed ? getenv("ZORN_PHASE_TRACE") : NULL;
+        const char *method = trace && strcmp(trace, "1") == 0
+            ? zorn_json_get_string(&doc, zorn_json_get(&doc, zorn_json_root(&doc), "method"), NULL) : NULL;
+        if (method && strcmp(method, "patch") == 0)
+            fprintf(stderr, "ZORN_PHASE {\"phase\":\"patch_queue_entry\",\"time_ns\":%llu}\n",
+                    (unsigned long long)now_ns());
         publish_pending(s);
         pthread_cond_signal(&s->cv);
         wake_cell(s);
