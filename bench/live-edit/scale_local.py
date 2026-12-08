@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import corpus
+import phase_trace
 
 
 CLASSES = ("state", "code_local", "code_fanout", "schema", "stale_base", "resource_pressure")
@@ -34,19 +35,20 @@ def run_local(project, scratch, manifest, replays, *, timeout):
                          "state_stamina": 11, "crystal_glyph": 43, "migration_field": "bench_marker",
                          "migration_value": 1, "probation_ticks": 0, "router_depth_limit": 4,
                          "stale_control": "resubmit the exact previous patch",
-                         "pressure_control": "apply current project with per-command input-byte quota"}}
+                         "pressure_control": "apply current project with per-command input-byte quota",
+                         "phase_trace": "operator-only stderr, CLOCK_MONOTONIC"}}
     report = {"mode": "local", "status": "failed",
               "stages": {name: {"status": "not_run", "duration_ns": None} for name in
                          ("check", "build", "baseline", "navigation_cold", "navigation_warm",
                           "navigation_stale", "navigation_post_edit")}, "trials": [],
               "plan": plan, "plan_sha256": corpus.digest(plan), "frozen_ns": time.monotonic_ns(),
-              "limits": {"phase_breakdown": "CLI patch and exec include verification, native build and submission; individual phases are not exposed",
+              "limits": {"phase_breakdown": "Only reached production phases are recorded; publication requires a successful receipt",
                          "bytes": "Navigation transfer is reported by the CLI; editor bytes are the actual compact UTF-8 JSON handed to the in-process editor. Other operation transfer bytes are unavailable",
                          "logical_monitor": "Scheduled wait inputs and state-frame reads measure logical game ticks, not physical presentation",
                          "affected_definitions": "Authored declarations are reported; verifier recheck counts are unavailable"},
               "metrics": {"peak_rss_bytes": None, "missed_frames": None, "dropped_inputs": None}}
     trials = {name: {"class": name, "status": "unsupported", "duration_ns": None, "correct": None,
-                     "attempted": False, "reason": "not reached", "navigation": None,
+                     "attempted": False, "reason": "not reached", "navigation": None, "phases": None,
                      "patch_bytes": None, "affected_definitions": None,
                      "missed_frames": None, "dropped_inputs": None} for name in CLASSES}
     report["trials"] = [trials[name] for name in CLASSES]
@@ -55,7 +57,7 @@ def run_local(project, scratch, manifest, replays, *, timeout):
     index = scratch / "navigation"
     runtime.mkdir(mode=0o700)
     env = dict(os.environ, ZORN_HOST=host, ZORN_RUNTIME_DIR=str(runtime), TMPDIR=str(scratch),
-               XDG_CACHE_HOME=str(scratch / "cache"))
+               XDG_CACHE_HOME=str(scratch / "cache"), ZORN_PHASE_TRACE="1")
     active = None
 
     def begin(trial):
@@ -79,9 +81,18 @@ def run_local(project, scratch, manifest, replays, *, timeout):
             except OSError as error:
                 host_info.update(peak_rss_bytes=None, peak_rss_reason=str(error), same_incarnation=None)
         started = time.monotonic_ns()
+        events = [] if args[0] == "patch" else None
+        facts = {}
+        log_path = report.get("host", {}).get("log")
         try:
-            result = corpus.cli_command(cli, args, env=env, timeout=timeout)
+            log_offset = Path(log_path).stat().st_size if events is not None and log_path else None
+        except OSError:
+            log_offset = None
+        try:
+            result = corpus.cli_command(cli, args, env=env, timeout=timeout, phase_events=events)
+            facts = result
         except corpus.ToolFailure as error:
+            facts = error.evidence.get("details", {})
             if active is not None and args[0] == "query":
                 nav = active["navigation"]
                 nav["calls"].append({"duration_ns": time.monotonic_ns() - started, "error": error.evidence})
@@ -89,6 +100,17 @@ def run_local(project, scratch, manifest, replays, *, timeout):
                 for key in ("sent_bytes", "received_bytes", "index_bytes_read", "source_bytes_read", "editor_json_bytes"):
                     nav[key] = None
             raise
+        finally:
+            if events is not None and active is not None:
+                end = time.monotonic_ns()
+                if log_offset is not None:
+                    try:
+                        events.extend(phase_trace.read_from(log_path, log_offset))
+                    except OSError:
+                        pass
+                active["phases"] = phase_trace.summarize(
+                    events, started, end, base=facts.get("base_ir_hash"), candidate=facts.get("ir_hash"),
+                    committed="new_gen" in facts)
         if active is not None and args[0] == "query":
             payload = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             nav = active["navigation"]
@@ -104,7 +126,8 @@ def run_local(project, scratch, manifest, replays, *, timeout):
         if args[0] == "run":
             pid = result["pid"]
             stat = Path(f"/proc/{pid}/stat").read_text()
-            report["host"] = {"pid": pid, "start_ticks": stat[stat.rfind(")") + 2:].split()[19]}
+            report["host"] = {"pid": pid, "start_ticks": stat[stat.rfind(")") + 2:].split()[19],
+                              "log": result.get("log")}
         return result
 
     def timed(stage, *args):
@@ -300,6 +323,8 @@ def run_local(project, scratch, manifest, replays, *, timeout):
                 local["affected_definition_count"] = 1
                 local["verifier_rechecked_count"] = None
                 receipt = monitored(local, target, lambda: command("patch", target, patch, "--probation-ticks", 0))
+                phase_trace.require(local["phases"], "verification", "c_generation", "c_compilation",
+                                    "snapshot_clone", "publication")
                 corpus.queue(command, target, replays[0].room.number, True, ("wait",))
                 corpus.tick(command, target, 1)
                 actual = corpus.snapshot(command, target)
@@ -339,6 +364,10 @@ def run_local(project, scratch, manifest, replays, *, timeout):
                 schema["affected_definition_count"] = 2
                 schema["verifier_rechecked_count"] = None
                 receipt = monitored(schema, target, lambda: command("patch", target, patch, "--probation-ticks", 0))
+                phase_trace.require(schema["phases"], "verification", "c_generation", "c_compilation",
+                                    "migration", "publication")
+                if schema["phases"]["snapshot_clone"] is not None:
+                    raise ValueError("migration unexpectedly attributed a snapshot clone")
                 after = corpus.snapshot(command, target)
                 marker = command("state", target, "--path", "bench_marker")
                 current = command("inspect", target, "--brief")
@@ -402,6 +431,8 @@ def run_local(project, scratch, manifest, replays, *, timeout):
                 patch.write_text(f"patch game base #{base['ir_hash']} {{\n{text.replace('glyph: 42', 'glyph: 43')}\n}}\n")
                 fanout["patch_bytes"] = patch.stat().st_size
                 receipt = monitored(fanout, target, lambda: command("patch", target, patch, "--probation-ticks", 0))
+                phase_trace.require(fanout["phases"], "verification", "c_generation", "c_compilation",
+                                    "snapshot_clone", "publication")
                 if receipt["base_ir_hash"] != base["ir_hash"] or receipt["ir_hash"] == base["ir_hash"]:
                     raise ValueError("patch receipt did not advance the exact base")
                 corpus.queue(command, target, replays[1].room.number, True, ("wait",))

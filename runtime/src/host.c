@@ -128,6 +128,21 @@ static uint64_t now_ns(void)
     return (uint64_t)t.tv_sec * NS_PER_SEC + (uint64_t)t.tv_nsec;
 }
 
+static bool phase_trace_enabled(void)
+{
+    const char *value = getenv("ZORN_PHASE_TRACE");
+    return value && strcmp(value, "1") == 0;
+}
+
+static void phase_trace(const char *phase, uint64_t start, uint64_t end, bool ok,
+                        const char *base, const char *candidate)
+{
+    fprintf(stderr, "ZORN_PHASE {\"phase\":\"%s\",\"start_ns\":%llu,\"end_ns\":%llu,"
+                    "\"ok\":%s,\"base_ir_hash\":\"%s\",\"ir_hash\":\"%s\"}\n",
+            phase, (unsigned long long)start, (unsigned long long)end,
+            ok ? "true" : "false", base, candidate);
+}
+
 static int64_t wall_ms(void)
 {
     struct timespec t;
@@ -1178,13 +1193,15 @@ static double nominal_dt(const zorn_host_t *host)
 typedef enum { VOTE_COMMIT, VOTE_VETO, VOTE_UNCERTAIN } vote_t;
 
 /* All vetoes first, then the single terminal participant (DESIGN.md §7.3 step 6). */
-static vote_t decide(zorn_host_t *host, const zorn_host_commit_t *c, zorn_host_error_t *err)
+static vote_t decide(zorn_host_t *host, const zorn_host_commit_t *c, zorn_host_error_t *err,
+                     uint64_t *publication_start)
 {
     for (uint32_t i = 0; i < host->cfg.observer_count; i++) {
         const zorn_host_observer_t *o = &host->cfg.observers[i];
         if (!o->on_commit) continue;
         zorn_host_error_t veto;
         zorn_host_error_init(&veto);
+        if (publication_start) *publication_start = now_ns();
         if (!o->on_commit(o->user, host, c, &veto)) {
             zorn_host_error_set(err, veto.code ? veto.code : "E_STORE_WRITE", "%s",
                               veto.message[0] ? veto.message : "commit vetoed by an observer");
@@ -1306,8 +1323,14 @@ static bool run_trial(zorn_host_t *host, trial_t *t, zorn_host_error_t *err, uin
 
     zorn_host_commit_t c;
     fill_commit(host, t, gen, seq, &prev, run->state, run->tick, ran, &c);
-    vote_t vote = decide(host, &c, err);
-    if (vote == VOTE_VETO) goto rollback;
+    bool trace = t->tr == ZORN_HOST_TR_PATCH && phase_trace_enabled();
+    uint64_t publication_start = trace ? now_ns() : 0;
+    vote_t vote = decide(host, &c, err, trace ? &publication_start : NULL);
+    if (vote == VOTE_VETO) {
+        if (trace) phase_trace("publication", publication_start, now_ns(), false,
+                               prev.code->ir_hash, t->code->ir_hash);
+        goto rollback;
+    }
     zorn_resources_finish(&host->resources, true);
 
     /* Publish: the new generation, its state and the grants, together. */
@@ -1344,6 +1367,8 @@ static bool run_trial(zorn_host_t *host, trial_t *t, zorn_host_error_t *err, uin
     bool notify = vote == VOTE_COMMIT;
     ring_push(host, prev, notify);
     host->active.entry = history_commit(host, &e, &slot, notify);
+    if (trace) phase_trace("publication", publication_start, now_ns(), vote == VOTE_COMMIT,
+                           prev.code->ir_hash, t->code->ir_hash);
     apply_snapshot_budget(host);
     host->dirty = false;
     t->code = NULL; /* the reference now belongs to the active generation */
@@ -1514,7 +1539,12 @@ static bool do_patch(zorn_host_t *host, const patch_req_t *p, zorn_host_error_t 
         return reject(host, &t, err, p->ir_hash);
     if (t.code->d->migrate) {
         t.in_place = false;
-        if (!migrate_candidate(host, &t, err)) return reject(host, &t, err, NULL);
+        bool trace = phase_trace_enabled();
+        uint64_t start = trace ? now_ns() : 0;
+        bool ok = migrate_candidate(host, &t, err);
+        if (trace) phase_trace("migration", start, now_ns(), ok,
+                               host->active.code->ir_hash, t.code->ir_hash);
+        if (!ok) return reject(host, &t, err, NULL);
     } else {
         t.in_place = true;
         if (!p->snapshot_full && p->probation > 0) {
@@ -1522,9 +1552,16 @@ static bool do_patch(zorn_host_t *host, const patch_req_t *p, zorn_host_error_t 
                               "a code-only patch with snapshot none requires probation_ticks 0");
             return reject(host, &t, err, NULL);
         }
-        if (p->snapshot_full && !inst_clone(host, host->active.code->d, &host->live, &t.snap)) {
-            zorn_host_error_set(err, "E_OOM", "cannot clone the live state");
-            return reject(host, &t, err, NULL);
+        if (p->snapshot_full) {
+            bool trace = phase_trace_enabled();
+            uint64_t start = trace ? now_ns() : 0;
+            bool ok = inst_clone(host, host->active.code->d, &host->live, &t.snap);
+            if (trace) phase_trace("snapshot_clone", start, now_ns(), ok,
+                                   host->active.code->ir_hash, t.code->ir_hash);
+            if (!ok) {
+                zorn_host_error_set(err, "E_OOM", "cannot clone the live state");
+                return reject(host, &t, err, NULL);
+            }
         }
     }
     *migrated = t.migrated;
@@ -2606,7 +2643,7 @@ static bool start_fresh(zorn_host_t *host, code_t *code, zorn_host_error_t *err)
     gen_rec_t none = {0};
     zorn_host_commit_t commit;
     fill_commit(host, &t, gen, seq, &none, live.state, 0, 0, &commit);
-    if (decide(host, &commit, err) != VOTE_COMMIT) {
+    if (decide(host, &commit, err, NULL) != VOTE_COMMIT) {
         history_release(host, &slot);
         inst_free(&live);
         return false;

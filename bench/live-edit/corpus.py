@@ -23,6 +23,7 @@ ROOT = BENCH.parent
 sys.path.insert(0, str(BENCH))
 from check_scaling import write_project_manifest
 from compiler_scaling import put
+import phase_trace
 
 SCHEMA = "zorn.live-edit-corpus/v1"
 SEEDS = Path(__file__).with_name("corpus-seeds")
@@ -532,7 +533,7 @@ class ToolFailure(Exception):
         self.limited = limited
 
 
-def cli_command(cli, args, *, env, timeout):
+def cli_command(cli, args, *, env, timeout, phase_events=None):
     verb = args[0]
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         try:
@@ -549,6 +550,9 @@ def cli_command(cli, args, *, env, timeout):
             except ProcessLookupError:
                 pass
             child.wait()
+            if phase_events is not None:
+                stderr.seek(0)
+                phase_events.extend(phase_trace.records(stderr.read().decode("utf-8", errors="replace")))
             if isinstance(error, KeyboardInterrupt):
                 raise
             raise ToolFailure(verb, "timeout", f"{verb} exceeded the command timeout",
@@ -556,7 +560,10 @@ def cli_command(cli, args, *, env, timeout):
         stdout.seek(0)
         stderr.seek(0)
         raw = stdout.read()
-        log = stderr.read(4096).decode("utf-8", errors="replace")
+        log = stderr.read().decode("utf-8", errors="replace") if phase_events is not None else stderr.read(4096).decode("utf-8", errors="replace")
+        if phase_events is not None:
+            phase_events.extend(phase_trace.records(log))
+            log = "\n".join(line for line in log.splitlines() if not line.startswith(phase_trace.PREFIX))[:4096]
     try:
         envelope = json.loads(raw)
     except (ValueError, UnicodeError):

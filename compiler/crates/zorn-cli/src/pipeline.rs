@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::fs::{File, Metadata};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,6 +17,22 @@ use serde_json::{Value, json};
 use crate::output::{Ctx, EXIT_DIAGNOSTICS, EXIT_TARGET, Failure};
 use crate::project_input::{self, InputBudget, Project};
 use crate::reuse_store::Store;
+
+fn phase_clock() -> Option<u64> {
+    let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time) } != 0 { return None; }
+    Some(time.tv_sec as u64 * 1_000_000_000 + time.tv_nsec as u64)
+}
+
+fn verification_trace(start: Option<u64>, base: &str, outcome: &PatchOutcome) {
+    let (Some(start_ns), Some(end_ns)) = (start, phase_clock()) else { return; };
+    let ok = outcome.merged.is_some() && !outcome.diagnostics.iter().any(|d| d.severity == Severity::Error);
+    let line = format!("ZORN_PHASE {}\n", json!({
+        "phase": "verification", "start_ns": start_ns, "end_ns": end_ns, "ok": ok,
+        "base_ir_hash": base, "ir_hash": outcome.merged.as_ref().map(|m| &m.ir_hash)
+    }));
+    let _ = std::io::stderr().lock().write_all(line.as_bytes());
+}
 
 /// A source file and the label its diagnostics carry.
 pub struct Source {
@@ -258,15 +274,21 @@ pub struct LiveBase {
 
 impl Live {
     pub fn verify(&self, patch: &Patch, extra_grants: &[String]) -> PatchOutcome {
-        let Some(base) = &self.base else {
-            return verify_patch(&self.ir, &self.granted, extra_grants, patch, Platform::base(), &Options::default());
+        let start = (std::env::var_os("ZORN_PHASE_TRACE").as_deref() == Some(std::ffi::OsStr::new("1")))
+            .then(phase_clock).flatten();
+        let outcome = if let Some(base) = &self.base {
+            let patch_base = PatchBase { ir: &self.ir, ir_hash: &self.ir_hash, ir_json: &base.ir_json, source: &base.source,
+                manifest: &base.manifest, certificates: base.certificates.as_ref() };
+            verify_patch_with(&patch_base, true, &self.granted, extra_grants, patch, Platform::base(), &Options::default())
+        } else {
+            verify_patch(&self.ir, &self.granted, extra_grants, patch, Platform::base(), &Options::default())
         };
-        let patch_base = PatchBase { ir: &self.ir, ir_hash: &self.ir_hash, ir_json: &base.ir_json, source: &base.source,
-            manifest: &base.manifest, certificates: base.certificates.as_ref() };
-        let outcome = verify_patch_with(&patch_base, true, &self.granted, extra_grants, patch, Platform::base(), &Options::default());
-        if let (Some(store), Some(merged), Some(certified)) = (&base.store, &outcome.merged, &outcome.certified) {
-            store.publish(&merged.ir_hash, &merged.ir_json, &merged.source, &merged.manifest, &certified.slots,
-                Some(&certified.certificates));
+        if start.is_some() { verification_trace(start, &self.ir_hash, &outcome); }
+        if let (Some(base), Some(merged), Some(certified)) = (&self.base, &outcome.merged, &outcome.certified) {
+            if let Some(store) = &base.store {
+                store.publish(&merged.ir_hash, &merged.ir_json, &merged.source, &merged.manifest, &certified.slots,
+                    Some(&certified.certificates));
+            }
         }
         outcome
     }

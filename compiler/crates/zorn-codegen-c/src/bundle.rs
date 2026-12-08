@@ -129,6 +129,21 @@ fn unsupported(message: impl Into<String>, details: serde_json::Value) -> Codege
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
+fn phase_clock() -> Option<u64> {
+    let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time) } != 0 { return None; }
+    Some(time.tv_sec as u64 * 1_000_000_000 + time.tv_nsec as u64)
+}
+
+fn phase_trace(phase: &str, start: Option<u64>, ok: bool) {
+    let (Some(start_ns), Some(end_ns)) = (start, phase_clock()) else { return; };
+    let line = format!("ZORN_PHASE {}\n", json!({
+        "phase": phase, "start_ns": start_ns, "end_ns": end_ns, "ok": ok,
+        "base_ir_hash": null, "ir_hash": null
+    }));
+    let _ = std::io::stderr().lock().write_all(line.as_bytes());
+}
+
 /// A private scratch directory, removed on drop.
 struct Scratch(PathBuf);
 
@@ -309,10 +324,24 @@ pub(crate) fn build_with(
     generator: impl FnOnce(&str) -> Result<Generated, CodegenError>,
 ) -> Result<BundleReport, CodegenError>
 {
+    let trace = std::env::var_os("ZORN_PHASE_TRACE").as_deref() == Some(std::ffi::OsStr::new("1"));
+    let build_start = trace.then(phase_clock).flatten();
+    let result = build_with_tracing(out_dir, opts, inputs, generator, trace);
+    if trace { phase_trace("c_build", build_start, result.is_ok()); }
+    result
+}
+
+fn build_with_tracing(
+    out_dir: &Path, opts: &BuildOptions, inputs: &[(PathBuf, fs::Metadata)],
+    generator: impl FnOnce(&str) -> Result<Generated, CodegenError>, trace: bool,
+) -> Result<BundleReport, CodegenError> {
     let profile = build_profile(opts)?;
+    let generation_start = trace.then(phase_clock).flatten();
     let start = Instant::now();
-    let mut generated = generator(&profile.target.triple)?;
+    let generated = generator(&profile.target.triple);
     let codegen = start.elapsed();
+    if trace { phase_trace("c_generation", generation_start, generated.is_ok()); }
+    let mut generated = generated?;
     let bundle_hash = sha256_hex(generated.c_source.as_bytes());
     let binary_name = format!("cell-{}.so", &bundle_hash[..16]);
     let native = compile(&generated.c_source, generated.fragments.take().as_ref(), &generated.checked_functions, "zorn_cell_describe", profile, opts)?;
@@ -500,4 +529,35 @@ pub(crate) fn compile(source: &str, fragments: Option<&FragmentPlan>, checked: &
     let symbols = check_symbols(&so, export, qualify)?;
     work.qualify = qualification.elapsed();
     Ok(NativeBuild { scratch, profile, flags, cc_output, stack, symbols, cache, pending, work })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generation_failure_traces_both_reached_phases() {
+        if std::env::var_os("ZORN_TEST_PHASE_CHILD").is_some() {
+            let opts = BuildOptions { cc: Some("cc".into()), ..BuildOptions::default() };
+            let result = build_with(Path::new("."), &opts, &[], |_| Err(CodegenError::new("E_INTERNAL", "generator failed", json!({}))));
+            assert!(result.is_err());
+            return;
+        }
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "bundle::tests::generation_failure_traces_both_reached_phases", "--nocapture"])
+            .env("ZORN_PHASE_TRACE", "1").env("ZORN_TEST_PHASE_CHILD", "1").output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        let events: Vec<serde_json::Value> = stderr.lines().filter_map(|s| s.strip_prefix("ZORN_PHASE "))
+            .map(|s| serde_json::from_str(s).unwrap()).collect();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0]["phase"], "c_generation");
+        assert_eq!(events[1]["phase"], "c_build");
+        for event in &events {
+            assert_eq!(event["ok"], false);
+            assert!(event["start_ns"].as_u64().unwrap() <= event["end_ns"].as_u64().unwrap());
+        }
+        assert!(events[1]["start_ns"].as_u64() <= events[0]["start_ns"].as_u64());
+        assert!(events[0]["end_ns"].as_u64() <= events[1]["end_ns"].as_u64());
+    }
 }

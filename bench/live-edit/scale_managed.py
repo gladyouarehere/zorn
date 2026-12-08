@@ -19,6 +19,9 @@ import subprocess
 import sys
 import tempfile
 import time
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import phase_trace
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / 'examples/managed-counter'
@@ -172,7 +175,8 @@ def run_managed(project, scratch, manifest, replays, *, timeout):
             'transfer_in_flight_limit': 8, 'reservation_bytes': transfer_budget + 1,
             'profile_deadline_seconds': max(120, 32 * timeout + 120),
             'room': public_replays[0]['room'], 'replays': public_replays,
-            'replay_sha256': hashlib.sha256(replay_bytes).hexdigest(), 'timeout_seconds': timeout}
+            'replay_sha256': hashlib.sha256(replay_bytes).hexdigest(), 'timeout_seconds': timeout,
+            'phase_trace': 'operator-only stderr, CLOCK_MONOTONIC'}
     plan_hash = hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(',', ':'),
                                           ensure_ascii=False).encode()).hexdigest()
     def failure(reason, status='unsupported'):
@@ -273,7 +277,7 @@ def child(config):
     class QuotaDemo(Demo):
         def operator_env(self):
             env = {**super().operator_env(), 'ZORN_MANAGED_TRANSFER_STORAGE': str(config['plan']['transfer_storage_bytes']),
-                   'ZORN_MANAGED_WIRE': str(config['wire'])}
+                   'ZORN_MANAGED_WIRE': str(config['wire']), 'ZORN_PHASE_TRACE': '1'}
             if config['wire'] == 3:
                 env.update(ZORN_MANAGED_JOB_MEMORY=str(config['plan']['job_address_space_bytes']),
                            ZORN_MANAGED_JOB_SCRATCH=str(config['plan']['job_scratch_bytes']),
@@ -327,8 +331,30 @@ def child(config):
             raise RuntimeError(f'{method}: invalid reply ({rc}): {out[-1000:]}') from error
         return reply, elapsed, rc
 
-    def successful(method, params=None):
-        reply, elapsed, rc = rpc(method, params)
+    def measured(method, params, phases, base_hash, candidate):
+        log_path = demo.daemon['log']
+        offset = Path(log_path).stat().st_size
+        start = time.monotonic_ns()
+        reply = None
+        try:
+            reply, elapsed, rc = rpc(method, params)
+            return reply, elapsed, rc
+        finally:
+            end = time.monotonic_ns()
+            try:
+                events = phase_trace.read_from(log_path, offset)
+            except OSError:
+                events = []
+            result = reply.get('result', {}) if isinstance(reply, dict) else {}
+            if not isinstance(result, dict):
+                result = {}
+            phases[method] = phase_trace.summarize(
+                events, start, end, base=base_hash, candidate=candidate or result.get('ir_hash'),
+                committed=result.get('status') == 'committed')
+
+    def successful(method, params=None, *, phases=None, base_hash=None, candidate=None):
+        reply, elapsed, rc = (measured(method, params, phases, base_hash, candidate)
+                              if phases is not None else rpc(method, params))
         if rc or not reply.get('ok'):
             raise RuntimeError(f'{method}: {json.dumps(reply)[:2000]}')
         return reply['result'], elapsed
@@ -478,6 +504,7 @@ def child(config):
         for kind in ('code_local', 'code_fanout'):
             if base is None:
                 continue
+            timings = {'verify': None, 'submit': None}
             start = time.monotonic_ns()
             try:
                 original = game_scene()
@@ -531,8 +558,13 @@ def child(config):
                 upload_started = time.monotonic_ns()
                 with patch_parameters(successful, config['wire'], base, patch) as params:
                     upload_ns = time.monotonic_ns() - upload_started if config['wire'] == 3 else None
-                    verified, verify_ns = successful('verify', params)
-                    receipt, submit_ns = successful('submit', {**params, 'nonce': secrets.token_hex(16)})
+                    verified, verify_ns = successful('verify', params, phases=timings, base_hash=base['ir_hash'])
+                    receipt, submit_ns = successful('submit', {**params, 'nonce': secrets.token_hex(16)},
+                                                    phases=timings, base_hash=base['ir_hash'],
+                                                    candidate=verified['ir_hash'])
+                phase_trace.require(timings['verify'], 'verification', commit=False)
+                phase_trace.require(timings['submit'], 'verification', 'c_generation', 'c_compilation',
+                                    'snapshot_clone', 'publication')
                 deadline = time.monotonic() + timeout
                 while True:
                     observed = game_scene()
@@ -549,11 +581,12 @@ def child(config):
                     'correct': correct, 'duration_ns': effect_ns if correct else None, 'before': original,
                     'observed': observed, 'expected_frame': expected, 'declaration': renderer,
                     'patch_upload_ns': upload_ns, 'verify_roundtrip_ns': verify_ns, 'submit_roundtrip_ns': submit_ns,
-                    'patch_bytes': len(patch.encode()), 'patch': patch, 'receipt': receipt, 'same_host': host_identity() == identity}
+                    'patch_bytes': len(patch.encode()), 'patch': patch, 'receipt': receipt, 'same_host': host_identity() == identity,
+                    'phases': timings}
                 base = next_base
             except Exception as error:
                 report['trials'][kind] = {'class': kind, 'status': 'failed', 'attempted': True,
-                                          'duration_ns': None, 'correct': None, 'reason': str(error)}
+                                          'duration_ns': None, 'correct': None, 'reason': str(error), 'phases': timings}
                 try:
                     refreshed, _ = successful('navigation_base')
                     base = refreshed['base']
@@ -562,6 +595,7 @@ def child(config):
 
         # Discover both declarations through the published index, never through corpus internals.
         schema_start = time.monotonic_ns()
+        timings = {'verify': None, 'submit': None}
         try:
             if base is None:
                 raise RuntimeError('delegated navigation unavailable')
@@ -591,11 +625,17 @@ print("patch "+c+" base #"+p["ir"]+" {\\n"+s+"\\n"+i+"\\nmigrate "+t+"#"+p["layo
             upload_started = time.monotonic_ns()
             with patch_parameters(successful, config['wire'], base, patch) as params:
                 upload_ns = time.monotonic_ns() - upload_started if config['wire'] == 3 else None
-                verified, verify_ns = successful('verify', params)
+                verified, verify_ns = successful('verify', params, phases=timings, base_hash=base['ir_hash'])
                 report['stages']['schema_verify_roundtrip'] = {'status': 'ok', 'duration_ns': verify_ns,
                                                                  'result': verified}
                 preserved_before, _ = successful('state', {'limit': 256})
-                receipt, submit_ns = successful('submit', {**params, 'nonce': secrets.token_hex(16)})
+                receipt, submit_ns = successful('submit', {**params, 'nonce': secrets.token_hex(16)},
+                                                phases=timings, base_hash=base['ir_hash'], candidate=verified['ir_hash'])
+            phase_trace.require(timings['verify'], 'verification', commit=False)
+            phase_trace.require(timings['submit'], 'verification', 'c_generation', 'c_compilation',
+                                'migration', 'publication')
+            if timings['submit']['snapshot_clone'] is not None:
+                raise ValueError('migration unexpectedly attributed a snapshot clone')
             report['stages']['schema_submit_roundtrip'] = {'status': 'ok', 'duration_ns': submit_ns,
                                                              'result': receipt}
             after, _ = successful('inspect')
@@ -617,7 +657,7 @@ print("patch "+c+" base #"+p["ir"]+" {\\n"+s+"\\n"+i+"\\nmigrate "+t+"#"+p["layo
                 'duration_ns': effect_ns if correct else None, 'correct': correct, 'attempted': True, 'state': state,
                 'preserved_state_before': preserved_before, 'preserved_state_equal': preserved, 'patch': patch,
                 'patch_upload_ns': upload_ns, 'patch_bytes': len(patch.encode()),
-                'before': base, 'after': next_base, 'same_host': same,
+                'before': base, 'after': next_base, 'same_host': same, 'phases': timings,
                 'timing_scope': 'request delivery through independent live state observation'}
             stale, stale_ns, _ = rpc('navigate', {'schema': 'zorn.navigation/v1', 'base': base, 'query': query})
             fresh, fresh_ns = navigate(next_base, query)
@@ -628,7 +668,7 @@ print("patch "+c+" base #"+p["ir"]+" {\\n"+s+"\\n"+i+"\\nmigrate "+t+"#"+p["layo
         except Exception as error:
             if base is not None and report['trials']['schema'].get('status') != 'ok':
                 report['trials']['schema'] = {'class': 'schema', 'status': 'failed', 'duration_ns': None,
-                                               'correct': None, 'attempted': True, 'reason': str(error)}
+                                               'correct': None, 'attempted': True, 'reason': str(error), 'phases': timings}
             report['trials']['stale_base']['reason'] = 'Stale-base control could not complete: ' + str(error)
 
         try:
