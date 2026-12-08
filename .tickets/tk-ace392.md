@@ -5,7 +5,7 @@ status: open
 priority: high
 title: Enforce retained-frame and last-accepted guards at mutation dispatch
 created_at: 2026-12-08T07:42:32Z
-updated_at: 2026-12-08T09:02:23Z
+updated_at: 2026-12-08T09:21:17Z
 created_by: swarm/omp
 model: openai-codex/gpt-6.1-terra
 workspace_branch: agent/tk-ace392-omp
@@ -44,3 +44,4 @@ This is a prerequisite of tk-64093b; do not make it depend on that ticket.
 - 2026-12-08T09:02:23Z [swarm/omp] updated
 - 2026-12-08T09:02:23Z [swarm/omp] note: Parallel prerequisite slices: tk-e266da owns the host protocol and A107 admission; tk-249c81 owns the Rust gate responder and caller migration. Both use a private inherited seqpacket channel, nonce/status/sequence handshake and the host observation_watermark RPC. Integrate and verify them together; neither isolated branch alone proves atomic frame edits.
 - 2026-12-08T09:02:23Z [swarm/omp] release: Blocked on tk-e266da and tk-249c81; no code changes made in this workspace. See the protocol comment and integrate both slices before closing.
+- 2026-12-08T09:21:17Z [swarm/omp] updated
