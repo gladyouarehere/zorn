@@ -42,7 +42,7 @@ case $mode in
     shell) [ "$#" = 0 ] || usage; set -- bash ;;
     test) [ "$#" = 0 ] && [ -z "$portable" ] || usage; set -- python3 -IB -c '
 import sys, unittest
-suite = unittest.defaultTestLoader.discover("bench/cross-language")
+suite = unittest.TestSuite([unittest.defaultTestLoader.discover("bench/cross-language"), unittest.defaultTestLoader.discover("bench/sandbox")])
 result = unittest.TextTestRunner(verbosity=2).run(suite)
 sys.exit(not (result.testsRun and result.wasSuccessful() and not result.skipped))' ;;
 esac
