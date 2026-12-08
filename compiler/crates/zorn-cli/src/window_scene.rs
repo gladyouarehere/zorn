@@ -459,10 +459,12 @@ pub fn query_source(
 }
 
 /// A source of retained presentations: the provider's frame view, or recorded frames.
-pub trait FrameSource {
+pub trait FrameSource: Send {
     fn window_id(&self) -> &str;
     /// The evidence of `frame` exactly, never the nearest or latest presentation.
     fn lookup(&mut self, frame: &FrameId, base: &Base) -> Lookup;
+    /// Strict sources return the confirmed raw submission sequence, or refuse uncertain evidence.
+    fn guard_sequence(&mut self, _frame: &FrameId, _base: &Base) -> Result<Option<u64>, ()> { Ok(None) }
 }
 
 impl FrameSource for FrameView {
