@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #define CLIENTS_MAX 16
+#define CONNECTIONS_MAX (CLIENTS_MAX + 1)
 #define PATH_MAX_BYTES 4096
 #define ARGV_MAX_BYTES 8192
 #define ARGS_MAX 64
@@ -139,23 +140,65 @@ static bool receive_request(int client, char *path, char *args, char **argv)
     return true;
 }
 
-static void monitor(int client, int signals)
-{
-    struct pollfd fds[3] = {{client, POLLIN, 0}, {signals, POLLIN, 0}, {-1, POLLIN, 0}};
-    int ready;
-    do ready = poll(fds, 2, -1); while (ready < 0 && errno == EINTR);
-    if (ready <= 0 || (fds[1].revents & POLLIN) || !(fds[0].revents & POLLIN)) return;
-    char path[PATH_MAX_BYTES + 1], args[ARGV_MAX_BYTES];
-    char *argv[ARGS_MAX + 2];
-    if (!receive_request(client, path, args, argv)) { (void)reply(client, -EINVAL, NULL); return; }
+typedef struct {
+    int client, error_fd, ends[3];
+    pid_t pid;
+    int status, error;
+    bool launched, started, exited;
+} process_client_t;
 
+static void reset_client(process_client_t *c)
+{
+    *c = (process_client_t){.client = -1, .error_fd = -1, .ends = {-1, -1, -1}};
+}
+
+static void disconnect_client(process_client_t *c)
+{
+    if (c->client >= 0) close(c->client);
+    if (c->error_fd >= 0) close(c->error_fd);
+    for (size_t i = 0; i < 3; ++i) if (c->ends[i] >= 0) close(c->ends[i]);
+    c->client = c->error_fd = -1;
+    for (size_t i = 0; i < 3; ++i) c->ends[i] = -1;
+    if (c->pid > 0) (void)kill(c->pid, SIGKILL);
+    else reset_client(c);
+}
+
+static void finish_client(process_client_t *c)
+{
+    if (!c->exited || (!c->started && !c->error)) return;
+    (void)reply(c->client, c->error ? c->error : c->status, NULL);
+    disconnect_client(c);
+}
+
+static void reap_children(process_client_t clients[CONNECTIONS_MAX])
+{
+    for (;;) {
+        int status;
+        pid_t child = waitpid(-1, &status, WNOHANG);
+        if (child < 0 && errno == EINTR) continue;
+        if (child <= 0) return;
+        for (size_t i = 0; i < CONNECTIONS_MAX; ++i) {
+            process_client_t *c = &clients[i];
+            if (c->pid != child) continue;
+            c->pid = 0;
+            c->exited = true;
+            c->status = WIFEXITED(status) ? 1 + WEXITSTATUS(status) :
+                        WIFSIGNALED(status) ? 256 + WTERMSIG(status) : -EIO;
+            if (c->client < 0) reset_client(c);
+            else finish_client(c);
+            break;
+        }
+    }
+}
+
+static int start_child(process_client_t *c, char *path, char **argv)
+{
     int pipes[4][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
     for (size_t i = 0; i < 4; ++i) {
         if (pipe2(pipes[i], O_CLOEXEC) < 0) {
             int error = errno;
             close_pipes(pipes);
-            (void)reply(client, -error, NULL);
-            return;
+            return -error;
         }
     }
     const int ends[] = {pipes[0][1], pipes[1][0], pipes[2][0]};
@@ -163,64 +206,43 @@ static void monitor(int client, int signals)
         if (fcntl(ends[i], F_SETFL, O_NONBLOCK) < 0) {
             int error = errno;
             close_pipes(pipes);
-            (void)reply(client, -error, NULL);
-            return;
+            return -error;
         }
     }
     pid_t child = fork();
     if (child < 0) {
         int error = errno;
         close_pipes(pipes);
-        (void)reply(client, -error, NULL);
-        return;
+        return -error;
     }
     if (!child) exec_child(pipes, path, argv);
-    close(pipes[0][0]); pipes[0][0] = -1;
-    close(pipes[1][1]); pipes[1][1] = -1;
-    close(pipes[2][1]); pipes[2][1] = -1;
-    close(pipes[3][1]); pipes[3][1] = -1;
-    fds[2].fd = pipes[3][0];
-    bool started = false;
-    for (;;) {
-        do ready = poll(fds, 3, -1); while (ready < 0 && errno == EINTR);
-        if (ready < 0) break;
-        if (fds[0].revents) break;
-        if (fds[1].revents & POLLIN) {
-            struct signalfd_siginfo info;
-            ssize_t n = read(signals, &info, sizeof info);
-            if (n != (ssize_t)sizeof info || info.ssi_signo != SIGCHLD) break;
-        }
-        if (!started && fds[2].revents) {
-            int error = 0;
-            ssize_t n;
-            do n = read(pipes[3][0], &error, sizeof error); while (n < 0 && errno == EINTR);
-            if (n != 0) {
-                (void)reply(client, n == (ssize_t)sizeof error && error > 0 ? -error : -EIO, NULL);
-                break;
-            }
-            if (!reply(client, 0, ends)) break;
-            started = true;
-            close(pipes[0][1]); pipes[0][1] = -1;
-            close(pipes[1][0]); pipes[1][0] = -1;
-            close(pipes[2][0]); pipes[2][0] = -1;
-            close(pipes[3][0]); pipes[3][0] = -1;
-            fds[2].fd = -1;
-        }
-        if (started) {
-            int status;
-            pid_t done;
-            do done = waitpid(child, &status, WNOHANG); while (done < 0 && errno == EINTR);
-            if (done == child) {
-                child = -1;
-                if (WIFEXITED(status)) (void)reply(client, 1 + WEXITSTATUS(status), NULL);
-                else if (WIFSIGNALED(status)) (void)reply(client, 256 + WTERMSIG(status), NULL);
-                break;
-            }
-            if (done < 0) break;
-        }
+    close(pipes[0][0]);
+    close(pipes[1][1]);
+    close(pipes[2][1]);
+    close(pipes[3][1]);
+    c->pid = child;
+    c->launched = true;
+    memcpy(c->ends, ends, sizeof c->ends);
+    c->error_fd = pipes[3][0];
+    return 0;
+}
+
+static void child_started(process_client_t *c)
+{
+    int error = 0;
+    ssize_t n;
+    do n = read(c->error_fd, &error, sizeof error); while (n < 0 && errno == EINTR);
+    close(c->error_fd);
+    c->error_fd = -1;
+    if (n == 0) {
+        if (!reply(c->client, 0, c->ends)) { disconnect_client(c); return; }
+        c->started = true;
+    } else {
+        c->error = n == (ssize_t)sizeof error && error > 0 ? -error : -EIO;
+        if (c->pid > 0) (void)kill(c->pid, SIGKILL);
     }
-    close_pipes(pipes);
-    kill_child(child);
+    for (size_t i = 0; i < 3; ++i) { close(c->ends[i]); c->ends[i] = -1; }
+    finish_client(c);
 }
 
 static bool socket_address(struct sockaddr_un *address, socklen_t *length)
@@ -245,52 +267,91 @@ static bool socket_address(struct sockaddr_un *address, socklen_t *length)
 
 static int serve_clients(int server, int signals)
 {
-    pid_t children[CLIENTS_MAX] = {0};
-    struct pollfd fds[] = {{signals, POLLIN, 0}, {server, POLLIN, 0}};
+    process_client_t clients[CONNECTIONS_MAX];
+    for (size_t i = 0; i < CONNECTIONS_MAX; ++i) reset_client(&clients[i]);
     int result = EXIT_SUCCESS;
     for (;;) {
-        if (poll(fds, 2, -1) < 0) {
+        size_t active = 0;
+        bool stopping = false, room = false;
+        for (size_t i = 0; i < CONNECTIONS_MAX; ++i) {
+            process_client_t *c = &clients[i];
+            if (c->pid > 0) {
+                ++active;
+                if (c->client < 0 || c->error) stopping = true;
+            } else if (c->client < 0) room = true;
+        }
+        struct pollfd fds[2 + 2 * CONNECTIONS_MAX] = {{signals, POLLIN, 0}, {room ? server : -1, POLLIN, 0}};
+        for (size_t i = 0; i < CONNECTIONS_MAX; ++i) {
+            process_client_t *c = &clients[i];
+            short events = !c->launched && active == CLIENTS_MAX && stopping ? 0 : POLLIN;
+            fds[2 + i] = (struct pollfd){c->client, events, 0};
+            fds[2 + CONNECTIONS_MAX + i] = (struct pollfd){c->error_fd, POLLIN, 0};
+        }
+        if (poll(fds, 2 + 2 * CONNECTIONS_MAX, -1) < 0) {
             if (errno == EINTR) continue;
             result = EXIT_FAILURE;
             break;
         }
         if (fds[0].revents & POLLIN) {
             struct signalfd_siginfo info;
-            if (read(signals, &info, sizeof info) != (ssize_t)sizeof info) { result = EXIT_FAILURE; break; }
+            ssize_t n;
+            do n = read(signals, &info, sizeof info); while (n < 0 && errno == EINTR);
+            if (n != (ssize_t)sizeof info) { result = EXIT_FAILURE; break; }
             if (info.ssi_signo != SIGCHLD) break;
-            for (size_t i = 0; i < CLIENTS_MAX; ++i)
-                if (children[i] && waitpid(children[i], NULL, WNOHANG) == children[i]) children[i] = 0;
         }
-        if (!(fds[1].revents & POLLIN)) continue;
-        int client = accept4(server, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
-        if (client < 0) {
-            if (errno == EINTR || errno == EAGAIN) continue;
-            result = EXIT_FAILURE;
-            break;
+        reap_children(clients);
+        for (size_t i = 0; i < CONNECTIONS_MAX; ++i) {
+            process_client_t *c = &clients[i];
+            short events = fds[2 + i].revents;
+            if (c->client != fds[2 + i].fd || c->client < 0) continue;
+            if ((events & (POLLERR | POLLHUP | POLLNVAL | POLLRDHUP)) ||
+                (c->launched && (events & POLLIN))) disconnect_client(c);
         }
-        struct ucred peer;
-        socklen_t length = sizeof peer;
-        if (getsockopt(client, SOL_SOCKET, SO_PEERCRED, &peer, &length) < 0 ||
-            length != sizeof peer || peer.uid != geteuid()) { close(client); continue; }
-        size_t slot = 0;
-        while (slot < CLIENTS_MAX && children[slot]) ++slot;
-        if (slot == CLIENTS_MAX) (void)reply(client, -EBUSY, NULL);
-        else {
-            pid_t child = fork();
-            if (!child) {
-                close(server);
-                monitor(client, signals);
-                _exit(0);
+        for (size_t i = 0; i < CONNECTIONS_MAX; ++i) {
+            process_client_t *c = &clients[i];
+            struct pollfd *p = &fds[2 + CONNECTIONS_MAX + i];
+            if (c->error_fd >= 0 && c->error_fd == p->fd && p->revents) child_started(c);
+        }
+        reap_children(clients);
+        for (size_t i = 0; i < CONNECTIONS_MAX; ++i) {
+            process_client_t *c = &clients[i];
+            if (c->client < 0 || c->client != fds[2 + i].fd || c->launched ||
+                !(fds[2 + i].revents & POLLIN)) continue;
+            active = 0;
+            stopping = false;
+            for (size_t j = 0; j < CONNECTIONS_MAX; ++j) {
+                if (clients[j].pid > 0) {
+                    ++active;
+                    if (clients[j].client < 0 || clients[j].error) stopping = true;
+                }
             }
-            if (child < 0) (void)reply(client, -errno, NULL);
-            else children[slot] = child;
+            if (active == CLIENTS_MAX && stopping) continue;
+            char path[PATH_MAX_BYTES + 1], args[ARGV_MAX_BYTES];
+            char *argv[ARGS_MAX + 2];
+            int error = !receive_request(c->client, path, args, argv) ? -EINVAL :
+                        active == CLIENTS_MAX ? -EBUSY : start_child(c, path, argv);
+            if (error) { (void)reply(c->client, error, NULL); disconnect_client(c); }
         }
-        close(client);
+        if (fds[1].revents & POLLIN) {
+            int client = accept4(server, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+            if (client < 0) {
+                if (errno == EINTR || errno == EAGAIN) continue;
+                result = EXIT_FAILURE;
+                break;
+            }
+            struct ucred peer;
+            socklen_t length = sizeof peer;
+            if (getsockopt(client, SOL_SOCKET, SO_PEERCRED, &peer, &length) < 0 ||
+                length != sizeof peer || peer.uid != geteuid()) { close(client); continue; }
+            size_t slot = 0;
+            while (slot < CONNECTIONS_MAX && (clients[slot].client >= 0 || clients[slot].pid > 0)) ++slot;
+            if (slot < CONNECTIONS_MAX) clients[slot].client = client;
+            else close(client);
+        }
     }
     close(server);
-    for (size_t i = 0; i < CLIENTS_MAX; ++i) if (children[i]) (void)kill(children[i], SIGTERM);
-    for (size_t i = 0; i < CLIENTS_MAX; ++i) if (children[i])
-        while (waitpid(children[i], NULL, 0) < 0 && errno == EINTR) {}
+    for (size_t i = 0; i < CONNECTIONS_MAX; ++i) disconnect_client(&clients[i]);
+    for (size_t i = 0; i < CONNECTIONS_MAX; ++i) kill_child(clients[i].pid);
     return result;
 }
 
@@ -334,7 +395,7 @@ int main(void)
     struct stat original;
     if (lstat(address.sun_path, &original) < 0) { perror("stat process socket"); return EXIT_FAILURE; }
     int result = EXIT_FAILURE;
-    if (listen(server, CLIENTS_MAX) < 0) perror("listen process socket");
+    if (listen(server, SOMAXCONN) < 0) perror("listen process socket");
     else result = serve_clients(server, signals);
     struct stat current;
     if (lstat(address.sun_path, &current) == 0 && current.st_dev == original.st_dev &&
