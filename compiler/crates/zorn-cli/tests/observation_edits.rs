@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use zorn_cli::client::Client;
 use zorn_cli::navigation_index::{Base, Def, DefKind};
 use zorn_cli::navigation_resolver;
-use zorn_cli::observation_edit::{EditError, MaterialBinding, Session, SpaceBinding, StateBindings, material_revision, SCHEMA};
+use zorn_cli::observation_edit::{EditError, MaterialBinding, NamedObjectBinding, OwnerCheck, Session, SpaceBinding, StateBindings, material_revision, SCHEMA};
 use zorn_cli::window_scene::{Binding, Bounds, Drawable, FrameId, ObjectId, Owner, RecordedFrames};
 use serde_json::{Value, json};
 
@@ -708,5 +708,303 @@ fn resolver_source_names_no_benchmark_tasks() {
     text += &std::fs::read_to_string(dir.join("apply.rs")).unwrap();
     for word in ["task-", "task_id", "grid-runner", "pieces", "mat-"] {
         assert!(!text.contains(word), "resolver mentions {word}");
+    }
+}
+
+// Named fields mirror the sandbox's fixed entity slots rather than an entity array.
+const NAMED_SCENE: &str = r#"enum MaterialId { Car, Trunk, Other }
+struct Color { x: f32, y: f32, z: f32 }
+struct Material { base_color: Color, emissive: f32 }
+struct Entity { material: MaterialId, material_override: Option<Material>, marker: f32 }
+struct Materials { car: Material, trunk: Material, other: Material }
+struct World { car: Entity, tree_a: Entity, tree_b: Entity, other: Entity, materials: Materials }
+struct Scene { world: World }
+cell scene { state: Scene; }
+fn scene.init() -> Scene {
+    return Scene { world: World {
+        car: Entity { material: MaterialId::Car, material_override: None, marker: 0.0 },
+        tree_a: Entity { material: MaterialId::Trunk, material_override: None, marker: 0.0 },
+        tree_b: Entity { material: MaterialId::Trunk, material_override: None, marker: 0.0 },
+        other: Entity { material: MaterialId::Other, material_override: None, marker: 0.0 },
+        materials: Materials {
+            car: Material { base_color: Color { x: 0.25, y: 0.5, z: 0.75 }, emissive: 0.0 },
+            trunk: Material { base_color: Color { x: 0.5, y: 0.25, z: 0.125 }, emissive: 0.0 },
+            other: Material { base_color: Color { x: 0.75, y: 0.5, z: 0.25 }, emissive: 0.0 },
+        },
+    } };
+}
+fn scene.step(inout _s: Scene, _dt: f64) -> void {}
+"#;
+
+const NAMES: [&str; 4] = ["car", "tree_a", "tree_b", "other"];
+
+fn named_live() -> Option<(Tmp, Frontend)> {
+    let t = Tmp::new("named");
+    std::fs::write(t.path("scene.zorn"), NAMED_SCENE).unwrap();
+    let socket = t.start()?;
+    let mut app = Client::connect(&socket).unwrap();
+    let target = navigation_resolver::target_id(&app).unwrap();
+    let mut bindings = StateBindings::default();
+    let mut objects = std::collections::BTreeMap::new();
+    for (index, name) in NAMES.iter().enumerate() {
+        let variant = match *name { "car" => "Car", "other" => "Other", _ => "Trunk" };
+        let asset = variant.to_ascii_lowercase();
+        let checks = vec![
+            OwnerCheck { path: "material".into(), value: json!(variant) },
+            OwnerCheck { path: "material_override".into(), value: Value::Null },
+        ];
+        objects.insert(index as u32, NamedObjectBinding {
+            root: format!("world.{name}"),
+            shared_assets: [(asset, checks)].into_iter().collect(),
+        });
+    }
+    bindings.named_spaces.insert("entities".into(), objects);
+    for asset in ["car", "trunk", "other"] {
+        bindings.materials.insert(asset.into(), MaterialBinding { path: format!("world.materials.{asset}") });
+    }
+    let u8_hash = state(&mut app, "world.car.material_override").0["type_hash"].as_str().unwrap().into();
+    let f = Frontend {
+        socket, app, target, frames: RecordedFrames::new("play-1", true).unwrap(),
+        bindings, store: t.path("nav"), u8_hash,
+    };
+    Some((t, f))
+}
+
+fn named_object(index: u32, base: &Base) -> Value {
+    json!({"space": "entities", "index": index, "gen": base.generation})
+}
+
+fn named_render(f: &mut Frontend) -> (Base, FrameId) {
+    named_render_generation(f, false)
+}
+
+fn named_render_generation(f: &mut Frontend, stale: bool) -> (Base, FrameId) {
+    let base = f.base();
+    let mut draws = Vec::new();
+    for (index, name) in NAMES.iter().enumerate() {
+        let root = format!("world.{name}");
+        let entity = f.value(&root);
+        let asset = entity["material"].as_str().unwrap().to_ascii_lowercase();
+        let (material, raw) = state(&mut f.app, &format!("world.materials.{asset}"));
+        let effective = if entity["material_override"].is_null() {
+            &material["value"]
+        } else {
+            &entity["material_override"]["some"]
+        };
+        let red = (effective["base_color"]["x"].as_f64().unwrap() * 200.0) as u8;
+        let object = ObjectId { space: "entities".into(), index: index as u32, generation: base.generation + u64::from(stale) };
+        for (row, role, owner) in [
+            (0, "override", Owner::Instance {
+                field: Def { kind: DefKind::Field, name: "Entity.material_override".into() },
+                place: "material_override".into(), type_hash: f.u8_hash.clone(),
+            }),
+            (1, "marker", Owner::Instance {
+                field: Def { kind: DefKind::Field, name: "Entity.marker".into() },
+                place: "marker".into(),
+                type_hash: state(&mut f.app, &format!("{root}.marker")).0["type_hash"].as_str().unwrap().into(),
+            }),
+            (2, "material", if entity["material_override"].is_null() {
+                Owner::SharedAsset { asset, revision: material_revision(&raw), member: "base_color".into() }
+            } else {
+                Owner::Instance {
+                    field: Def { kind: DefKind::Field, name: "Entity.material_override".into() },
+                    place: "material_override".into(), type_hash: f.u8_hash.clone(),
+                }
+            }),
+        ] {
+            draws.push(Drawable {
+                bounds: Bounds { x: index as u32 * 4, y: row, width: 2, height: 1 },
+                rgba: [red, 0, 0, 255],
+                binding: Some(Binding { object: object.clone(), role: role.into(), owner: Some(owner) }),
+            });
+        }
+    }
+    let frame = f.frames.present(SIZE, [0, 0, 0], &draws, Some(&base)).unwrap();
+    (base, frame)
+}
+
+fn named_locate(f: &mut Frontend, index: u32, role: &str) -> (Base, Value, Value) {
+    let (base, frame) = named_render(f);
+    let select = request(&base, &frame, json!({"role": role, "object": named_object(index, &base)}));
+    let located = f.locate(&select);
+    assert_eq!(located["status"], "ok", "{located}");
+    (base, select, located)
+}
+
+fn named_drawn(f: &mut Frontend, index: u32) -> Value {
+    named_locate(f, index, "material").2["target"]["rgba"].clone()
+}
+
+#[test]
+fn named_overrides_and_shared_materials_render_independently() {
+    let Some((_t, mut f)) = named_live() else { return };
+    let before = f.value("world");
+    let (_, select, located) = named_locate(&mut f, 0, "override");
+    assert_eq!(located["current"]["value"], Value::Null);
+    let override_ = json!({"some": {"base_color": {"x": 0.875, "y": 0.125, "z": 0.5}, "emissive": 0.25}});
+    f.edit(&edit_from(&select, &located, "instance", json!({"value": override_}))).unwrap();
+    let mut expected = before.clone();
+    expected["car"]["material_override"] = override_.clone();
+    assert_eq!(f.value("world"), expected);
+    assert_eq!(named_drawn(&mut f, 0), json!([175, 0, 0, 255]));
+    let (_, select, located) = named_locate(&mut f, 0, "override");
+    let updated = json!({"some": {"base_color": {"x": 0.625, "y": 0.125, "z": 0.5}, "emissive": 0.25}});
+    f.edit(&edit_from(&select, &located, "instance", json!({"value": updated}))).unwrap();
+    expected["car"]["material_override"] = updated;
+    assert_eq!(f.value("world"), expected);
+
+    let (base, select, located) = named_locate(&mut f, 1, "material");
+    assert_eq!(located["affected"], json!([named_object(1, &base), named_object(2, &base)]));
+    f.edit(&edit_from(&select, &located, "shared_asset", json!({"value": {"x": 0.125, "y": 0.25, "z": 0.125}}))).unwrap();
+    expected["materials"]["trunk"]["base_color"]["x"] = json!(0.125);
+    assert_eq!(f.value("world"), expected);
+    assert_eq!(named_drawn(&mut f, 0), json!([125, 0, 0, 255]));
+    assert_eq!(named_drawn(&mut f, 1), json!([25, 0, 0, 255]));
+    assert_eq!(named_drawn(&mut f, 2), json!([25, 0, 0, 255]));
+    assert_eq!(named_drawn(&mut f, 3), json!([150, 0, 0, 255]));
+}
+
+/// Run the exact unit returned by a successful edit after changing its guarded inputs.
+fn assert_unit_refuses(t: &Tmp, f: &mut Frontend, source: &str, result: u64) {
+    let mut before = f.value("");
+    if let Some(fields) = before.as_object_mut() { fields.remove("glow"); }
+    let socket = f.socket.to_str().unwrap().to_string();
+    let (status, reply) = t.cli(&["exec", &socket, source, "--returns", "u8"]);
+    assert_eq!(status, Some(0), "{reply}");
+    assert_eq!(reply["result"]["value"], json!(result), "{reply}");
+    let mut after = f.value("");
+    if let Some(fields) = after.as_object_mut() { fields.remove("glow"); }
+    assert_eq!(after, before, "the cell-thread guard must not write");
+}
+
+#[test]
+fn generated_units_recheck_owner_value_and_zero_in_the_cell_thread() {
+    let Some((t, mut f)) = named_live() else { return };
+    let (_, select, located) = named_locate(&mut f, 1, "material");
+    let applied = f.edit(&edit_from(&select, &located, "shared_asset", json!({"value": {"x": 0.5, "y": 0.25, "z": 0.125}}))).unwrap();
+    let shared = applied["unit"].as_str().unwrap();
+    for (mutation, restore) in [
+        ("state.world.tree_a.material = MaterialId::Other;", "state.world.tree_a.material = MaterialId::Trunk;"),
+        ("state.world.tree_a.material_override = Some(Material { base_color: Color { x: 0.5, y: 0.25, z: 0.125 }, emissive: 0.0 });",
+         "state.world.tree_a.material_override = None;"),
+        ("state.world.materials.trunk.emissive = 0.5f32;", "state.world.materials.trunk.emissive = 0.0f32;"),
+    ] {
+        f.exec(&t, mutation);
+        assert_unit_refuses(&t, &mut f, shared, 2);
+        f.exec(&t, restore);
+    }
+    let (_, select, located) = named_locate(&mut f, 0, "marker");
+    let applied = f.edit(&edit_from(&select, &located, "instance", json!({"value": 0.0}))).unwrap();
+    let positive_zero = applied["unit"].as_str().unwrap();
+    f.exec(&t, "state.world.car.marker = -0.0f32;");
+    assert_unit_refuses(&t, &mut f, positive_zero, 2);
+
+    let (_, select, located) = named_locate(&mut f, 0, "override");
+    let replacement = json!({"some": {"base_color": {"x": 0.875, "y": 0.125, "z": 0.5}, "emissive": 0.25}});
+    let applied = f.edit(&edit_from(&select, &located, "instance", json!({"value": replacement}))).unwrap();
+    let previously_none = applied["unit"].as_str().unwrap();
+    assert_unit_refuses(&t, &mut f, previously_none, 2);
+}
+
+#[test]
+fn generated_array_unit_rechecks_lifetime_in_the_cell_thread() {
+    let Some((t, mut f)) = live() else { return };
+    let (base, frame) = f.render();
+    let select = request(&base, &frame, json!({"role": "fill_color", "region": "right"}));
+    let located = f.locate(&select);
+    let applied = f.edit(&edit_from(&select, &located, "instance", json!({"value": 10}))).unwrap();
+    let unit = applied["unit"].as_str().unwrap();
+    f.exec(&t, "state.pieces[1].gen = 9u64;");
+    assert_unit_refuses(&t, &mut f, unit, 1);
+}
+
+#[test]
+fn named_stale_owner_material_and_generation_are_refused() {
+    let Some((t, mut f)) = named_live() else { return };
+    for mutation in [
+        "state.world.tree_a.material = MaterialId::Other;",
+        "state.world.tree_a.material_override = Some(Material { base_color: Color { x: 0.5, y: 0.25, z: 0.125 }, emissive: 0.0 });",
+        "state.world.materials.trunk.emissive = 0.5f32;",
+    ] {
+        let (_, select, located) = named_locate(&mut f, 1, "material");
+        let edit = edit_from(&select, &located, "shared_asset", json!({"value": {"x": 0.75, "y": 0.25, "z": 0.125}}));
+        f.exec(&t, mutation);
+        let before = f.snapshot();
+        let error = f.edit(&edit).unwrap_err();
+        assert_eq!(code(&error), ("E_NAVIGATION_STALE_SELECTION", Some("owner")), "{error:?}");
+        assert_eq!(f.snapshot(), before);
+        f.exec(&t, "state.world.tree_a.material = MaterialId::Trunk; state.world.tree_a.material_override = None; state.world.materials.trunk.emissive = 0.0f32;");
+    }
+    let (base, frame) = named_render_generation(&mut f, true);
+    let select = request(&base, &frame, json!({"role": "override", "object": {"space": "entities", "index": 0, "gen": base.generation + 1}}));
+    let before = f.snapshot();
+    let located = f.locate(&select);
+    assert_ne!(located["status"], "ok", "{located}");
+    assert_eq!(f.snapshot(), before);
+
+    let (base, select, located) = named_locate(&mut f, 0, "override");
+    let edit = edit_from(&select, &located, "instance", json!({"value": null}));
+    std::fs::write(t.path("next.zorn"), NAMED_SCENE.replace("_dt: f64", "_elapsed: f64")).unwrap();
+    let socket = f.socket.to_str().unwrap().to_string();
+    let (status, result) = t.cli(&["apply", &socket, t.path("next.zorn").to_str().unwrap(), "--base", &base.ir_hash]);
+    assert_eq!(status, Some(0), "{result}");
+    let before = f.snapshot();
+    let error = f.edit(&edit).unwrap_err();
+    assert_eq!(error.code, "E_NAVIGATION_STALE_BASE", "{error:?}");
+    assert_eq!(f.snapshot(), before);
+}
+
+#[test]
+fn named_f32_exact_guards_and_replacement_limits() {
+    let Some((t, mut f)) = named_live() else { return };
+    let (_, select, located) = named_locate(&mut f, 0, "marker");
+    let edit = edit_from(&select, &located, "instance", json!({"value": 1.0}));
+    f.exec(&t, "state.world.car.marker = -0.0f32;");
+    let before = f.snapshot();
+    let error = f.edit(&edit).unwrap_err();
+    assert_eq!(code(&error), ("E_NAVIGATION_STALE_SELECTION", Some("owner")), "{error:?}");
+    assert_eq!(f.snapshot(), before);
+
+    let (_, select, located) = named_locate(&mut f, 0, "marker");
+    let edit = edit_from(&select, &located, "instance", json!({"value": 1.0}));
+    f.exec(&t, "state.world.car.marker = 0.0f32;");
+    let before = f.snapshot();
+    assert!(f.edit(&edit).is_err());
+    assert_eq!(f.snapshot(), before);
+
+    let (_, select, located) = named_locate(&mut f, 0, "marker");
+    for value in [json!(1e100), json!(1e-100), json!("NaN"), json!("Infinity"), json!("-Infinity")] {
+        let before = f.snapshot();
+        let error = f.edit(&edit_from(&select, &located, "instance", json!({"value": value}))).unwrap_err();
+        assert_eq!(code(&error), ("E_EDIT_UNSUPPORTED", Some("value")), "{error:?}");
+        assert_eq!(f.snapshot(), before);
+    }
+    // Exactly halfway between 1.0 and the next f32 rounds to even.
+    let result = f.edit(&edit_from(&select, &located, "instance", json!({"value": 1.0000000596046448}))).unwrap();
+    assert_eq!(result["value"].as_f64().unwrap(), (1.0000000596046448_f64 as f32) as f64);
+    assert_eq!(f.value("world.car.marker").as_f64(), Some(1.0));
+    let (_, select, located) = named_locate(&mut f, 0, "marker");
+    let result = f.edit(&edit_from(&select, &located, "instance", json!({"value": 0.1}))).unwrap();
+    assert_eq!(result["value"].as_f64().unwrap(), (0.1_f64 as f32) as f64);
+    let (_, select, located) = named_locate(&mut f, 0, "marker");
+    let result = f.edit(&edit_from(&select, &located, "instance", json!({"value": -0.0}))).unwrap();
+    assert!(result["value"].as_f64().unwrap().is_sign_negative());
+    assert!(f.value("world.car.marker").as_f64().unwrap().is_sign_negative());
+
+    for boundary in ["3.4028234663852886e38f32", "1.401298464324817e-45f32"] {
+        f.exec(&t, &format!("state.world.car.marker = {boundary};"));
+        let (_, select, located) = named_locate(&mut f, 0, "marker");
+        f.edit(&edit_from(&select, &located, "instance", json!({"value": 0.5}))).unwrap();
+        assert_eq!(f.value("world.car.marker").as_f64(), Some(0.5));
+    }
+
+    for expression in ["1.0f32 / 0.0f32", "-1.0f32 / 0.0f32", "0.0f32 / 0.0f32"] {
+        f.exec(&t, &format!("state.world.car.marker = {expression};"));
+        let before = f.snapshot();
+        let (base, frame) = named_render(&mut f);
+        let select = request(&base, &frame, json!({"role": "marker", "object": named_object(0, &base)}));
+        let located = f.locate(&select);
+        assert_eq!((located["status"].as_str(), located["reason"].as_str()), (Some("unsupported"), Some("value_type")), "{located}");
+        assert_eq!(f.snapshot(), before);
     }
 }

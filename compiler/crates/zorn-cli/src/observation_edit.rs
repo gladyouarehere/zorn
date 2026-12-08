@@ -8,6 +8,7 @@
 //! requester supplies only JSON: no file, line, object ID, socket or native path.
 
 mod apply;
+mod json;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -44,10 +45,25 @@ pub struct MaterialBinding {
     pub path: String,
 }
 
+/// An exact typed value that proves a named object's shared owner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerCheck {
+    pub path: String,
+    pub value: Value,
+}
+
+/// A fixed state-field object and the checks proving its shared assets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedObjectBinding {
+    pub root: String,
+    pub shared_assets: BTreeMap<String, Vec<OwnerCheck>>,
+}
+
 /// How the frontend's renderer namespaces map to typed live state.
 #[derive(Debug, Clone, Default)]
 pub struct StateBindings {
     pub spaces: BTreeMap<String, SpaceBinding>,
+    pub named_spaces: BTreeMap<String, BTreeMap<u32, NamedObjectBinding>>,
     pub materials: BTreeMap<String, MaterialBinding>,
 }
 
@@ -269,8 +285,7 @@ fn parse_request(bytes: &[u8]) -> Result<Request, Refusal> {
     if bytes.len() > REQUEST_LIMIT {
         return Err(bad_request());
     }
-    // Rejects duplicate keys at any depth, unlike serde_json.
-    let value = zorn_ir::parse_json(bytes).map_err(|_| bad_request())?;
+    let value = json::parse(bytes).ok_or_else(bad_request)?;
     let object = fields(&value, &["schema", "base", "frame", "select"], &["scope", "guard", "change"])?;
     if object["schema"].as_str() != Some(SCHEMA) {
         return Err(bad_request());
@@ -417,7 +432,7 @@ fn valid_path(path: &str) -> bool {
     while !rest.is_empty() {
         if let Some(after) = rest.strip_prefix('[') {
             let Some((digits, tail)) = after.split_once(']') else { return false };
-            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || (digits.len() > 1 && digits.starts_with('0')) {
+            if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || (digits.len() > 1 && digits.starts_with('0')) || digits.parse::<u64>().is_err() {
                 return false;
             }
             rest = tail;
@@ -440,17 +455,58 @@ fn join(root: &str, place: &str) -> String {
     if place.starts_with('[') { format!("{root}{place}") } else { format!("{root}.{place}") }
 }
 
-fn scalar(ty: &str) -> bool {
-    matches!(ty, "bool" | "i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "i64" | "u64" | "usize")
+fn object_root(bindings: &StateBindings, object: &ObjectId, base: &Base) -> Result<(String, Option<String>), &'static str> {
+    match (bindings.spaces.get(&object.space), bindings.named_spaces.get(&object.space)) {
+        (Some(_), Some(_)) => Err("binding_path"),
+        (Some(space), None) => {
+            if !valid_path(&space.root) || !valid_path(&space.lifetime) {
+                return Err("binding_path");
+            }
+            let root = format!("{}[{}]", space.root, object.index);
+            let lifetime = join(&root, &space.lifetime);
+            Ok((root, Some(lifetime)))
+        }
+        (None, Some(objects)) => {
+            let binding = objects.get(&object.index).ok_or("no_space_binding")?;
+            if !valid_path(&binding.root) {
+                return Err("binding_path");
+            }
+            if object.generation != base.generation {
+                return Err("object_not_live");
+            }
+            Ok((binding.root.clone(), None))
+        }
+        (None, None) => Err("no_space_binding"),
+    }
 }
 
-/// Only booleans and numbers at the leaves: the precondition of a material edit compares them all.
+fn scalar(ty: &str) -> bool {
+    matches!(ty, "bool" | "i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "i64" | "u64" | "usize" | "f32")
+}
+
+/// Only supported JSON leaves can be checked in a state transaction.
 fn scalar_leaves(value: &Value) -> bool {
     match value {
-        Value::Bool(_) | Value::Number(_) => true,
+        Value::Null | Value::Bool(_) => true,
+        Value::Number(number) => number.as_f64().is_some_and(f64::is_finite),
         Value::Array(items) => items.iter().all(scalar_leaves),
         Value::Object(members) => members.values().all(scalar_leaves),
         _ => false,
+    }
+}
+
+fn same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => {
+            a == b && match (a.as_f64(), b.as_f64()) {
+                (Some(a), Some(b)) if a == 0.0 && b == 0.0 => a.is_sign_negative() == b.is_sign_negative(),
+                _ => true,
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_value(a, b)),
+        (Value::Object(a), Value::Object(b)) => a.len() == b.len()
+            && a.iter().all(|(key, value)| b.get(key).is_some_and(|other| same_value(value, other))),
+        _ => a == b,
     }
 }
 
@@ -562,10 +618,11 @@ impl<'a> Session<'a> {
         let target = located.target.clone().expect("located");
         match change {
             Change::Value(value) => {
-                let current = located.current.clone().expect("a state scope reads its place");
-                if current.value != guard.current {
+                let mut current = located.current.clone().expect("a state scope reads its place");
+                if !same_value(&current.value, &guard.current) {
                     return Err(EditError::stale_selection("owner"));
                 }
+                current.value = guard.current;
                 apply::state_edit(self.client, self.bindings, &req.base, &target, scope, &current, located.material.as_ref(), &value)
                     .map(|mut result| {
                         result["target"] = target.json();
@@ -623,32 +680,44 @@ impl<'a> Session<'a> {
     /// producer's canonical declaration. Downgrades the status when the owner is not editable.
     fn enrich(&mut self, located: &mut Located) -> Result<(), EditError> {
         let target = located.target.clone().expect("ok has a target");
+        let base = located.base.clone();
         let mut downgrade = |status, reason| {
             located.status = status;
             located.reason = Some(reason);
         };
+        let object_binding = match target.owner.as_ref().expect("ok has an owner") {
+            Owner::Instance { .. } | Owner::SharedAsset { .. } => {
+                let object = target.object.as_ref().expect("a state owner has an object");
+                let (root, lifetime) = match object_root(self.bindings, object, &base) {
+                    Ok(binding) => binding,
+                    Err(reason) => {
+                        downgrade(if reason == "object_not_live" { "no_match" } else { "unsupported" }, reason);
+                        return Ok(());
+                    }
+                };
+                if let Some(path) = lifetime {
+                    let lifetime = self.read_current(&path)?;
+                    if lifetime.as_ref().is_some_and(|l| l.ty != "u64") {
+                        downgrade("unsupported", "lifetime_type");
+                        return Ok(());
+                    }
+                    if lifetime.and_then(|l| l.value.as_u64()) != Some(object.generation) {
+                        downgrade("no_match", "object_not_live");
+                        return Ok(());
+                    }
+                }
+                Some((object, root))
+            }
+            Owner::Producer { .. } => None,
+        };
         match target.owner.as_ref().expect("ok has an owner") {
             Owner::Instance { place, type_hash, .. } => {
-                let object = target.object.as_ref().expect("an instance owner has an object");
-                let Some(space) = self.bindings.spaces.get(&object.space) else {
-                    downgrade("unsupported", "no_space_binding");
-                    return Ok(());
-                };
-                if !valid_path(&space.root) || !valid_path(&space.lifetime) || !valid_path(place) {
+                let (_, root) = object_binding.as_ref().expect("state object");
+                if !valid_path(place) {
                     downgrade("unsupported", "binding_path");
                     return Ok(());
                 }
-                let root = format!("{}[{}]", space.root, object.index);
-                let lifetime = self.read_current(&join(&root, &space.lifetime))?;
-                if lifetime.as_ref().is_some_and(|l| l.ty != "u64") {
-                    downgrade("unsupported", "lifetime_type");
-                    return Ok(());
-                }
-                if lifetime.and_then(|l| l.value.as_u64()) != Some(object.generation) {
-                    downgrade("no_match", "object_not_live");
-                    return Ok(());
-                }
-                let Some(current) = self.read_current(&join(&root, place))? else {
+                let Some(current) = self.read_current(&join(root, place))? else {
                     downgrade("unsupported", "binding_path");
                     return Ok(());
                 };
@@ -656,12 +725,36 @@ impl<'a> Session<'a> {
                     downgrade("no_match", "binding_type");
                     return Ok(());
                 }
-                if !scalar(&current.ty) {
+                let editable = scalar(&current.ty) || apply::editable_paths(self.client, &base, &[&current.path])
+                    .map_err(|error| self.restate_base(&base, error))?;
+                if !editable || !scalar_leaves(&current.value) {
                     downgrade("unsupported", "value_type");
                 }
                 located.current = Some(current);
             }
             Owner::SharedAsset { asset, revision, member } => {
+                let (object, root) = object_binding.as_ref().expect("state object");
+                if let Some(objects) = self.bindings.named_spaces.get(&object.space) {
+                    let binding = &objects[&object.index];
+                    let Some(checks) = binding.shared_assets.get(asset).filter(|checks| !checks.is_empty()) else {
+                        downgrade("unsupported", "no_owner_binding");
+                        return Ok(());
+                    };
+                    for check in checks {
+                        if !valid_path(&check.path) {
+                            downgrade("unsupported", "binding_path");
+                            return Ok(());
+                        }
+                        let Some(current) = self.read_current(&join(root, &check.path))? else {
+                            downgrade("unsupported", "binding_path");
+                            return Ok(());
+                        };
+                        if !same_value(&current.value, &check.value) {
+                            downgrade("no_match", "owner_changed");
+                            return Ok(());
+                        }
+                    }
+                }
                 let Some(binding) = self.bindings.materials.get(asset) else {
                     downgrade("unsupported", "no_material_binding");
                     return Ok(());
@@ -682,7 +775,9 @@ impl<'a> Session<'a> {
                     downgrade("unsupported", "binding_path");
                     return Ok(());
                 };
-                if !scalar(&current.ty) || !scalar_leaves(&reply["value"]) {
+                let editable = apply::editable_paths(self.client, &base, &[&binding.path, &current.path])
+                    .map_err(|error| self.restate_base(&base, error))?;
+                if !editable || !scalar_leaves(&current.value) || !scalar_leaves(&reply["value"]) {
                     downgrade("unsupported", "value_type");
                 }
                 located.material = Some(Material { path: binding.path.clone(), value: reply["value"].clone() });
@@ -883,7 +978,36 @@ fn affected(observed: &ObservedFrame, role: &str, target: Option<&ObjectId>, own
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn request_json_keeps_floats_and_rejects_duplicate_keys() {
+        let value = json::parse(br#"{"value":[-0,0.125,1e-40]}"#).unwrap();
+        assert!(value["value"][0].as_f64().unwrap().is_sign_negative());
+        assert_eq!(value["value"][1].as_f64(), Some(0.125));
+        assert!(json::parse(br#"{"value":{"x":0.1,"\u0078":0.2}}"#).is_none());
+        assert!(json::parse(br#"{"value":[1.0,]}"#).is_none());
+        let deep = format!("{}0.5{}", "[".repeat(150), "]".repeat(150));
+        assert!(json::parse(deep.as_bytes()).is_some());
+    }
+
     use super::*;
+
+    #[test]
+    fn named_roots_and_exact_zero_guards() {
+        let base = Base { target: "t".into(), generation: 7, ir_hash: String::new(), commit_id: None };
+        let mut object = ObjectId { space: "world".into(), index: 2, generation: 7 };
+        let mut bindings = StateBindings::default();
+        bindings.named_spaces.entry("world".into()).or_default().insert(2, NamedObjectBinding {
+            root: "world.car".into(), shared_assets: BTreeMap::new(),
+        });
+        assert_eq!(object_root(&bindings, &object, &base), Ok(("world.car".into(), None)));
+        object.generation = 8;
+        assert_eq!(object_root(&bindings, &object, &base), Err("object_not_live"));
+        bindings.spaces.insert("world".into(), SpaceBinding { root: "cars".into(), lifetime: "gen".into() });
+        assert_eq!(object_root(&bindings, &object, &base), Err("binding_path"));
+        assert!(scalar_leaves(&json!({"some": [null, 1.5, true]})));
+        assert!(!scalar_leaves(&json!({"enum": "Trunk"})));
+        assert!(!same_value(&json!({"some": [-0.0]}), &json!({"some": [0.0]})));
+    }
 
     #[test]
     fn paths_are_place_syntax_only() {
