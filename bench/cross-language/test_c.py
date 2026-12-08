@@ -288,6 +288,8 @@ class RunnerReportTests(unittest.TestCase):
         dynamic.update(lua=None, pypy=None, ruby=None, ruby_yjit=None)
         dynamic_languages = runner.dynamic_bench.labels(dynamic)
         rounds += len(dynamic_languages)
+        compiled_languages = runner.compiled_bench.labels(runner.compiled_bench.discover_tools())
+        rounds += len(compiled_languages)
         sizes = {name: (size, expected, 1, 1, 1, 1)
                  for name, (size, expected, *_) in runner.CASES.items()}
         affinity = os.sched_getaffinity(0)
@@ -308,6 +310,7 @@ class RunnerReportTests(unittest.TestCase):
         self.assertGreater(report["go"]["build_ns"], 0)
         self.assertGreater(report["go"]["binary_bytes"], 0)
         self.assertEqual(report["dynamic"]["available"], dynamic_languages)
+        self.assertEqual(report["compiled"]["available"], compiled_languages)
         for key in ("luajit", "cpython"):
             self.assertIn(key, report["tools"])
             self.assertIn(key, report["flags"])
@@ -318,7 +321,7 @@ class RunnerReportTests(unittest.TestCase):
             self.assertEqual(set(workload["scripts"]), set(script_languages))
             self.assertEqual(set(workload["pmu"]), set(report["languages"]))
             for label, pmu in workload["pmu"].items():
-                if label in {"Go", *workload["java"], *script_languages, *dynamic_languages}:
+                if label in {"Go", *workload["java"], *script_languages, *dynamic_languages, *compiled_languages}:
                     self.assertIsNone(pmu)
                     continue
                 self.assertEqual(len(pmu["batches"]), rounds)
@@ -332,6 +335,10 @@ class RunnerReportTests(unittest.TestCase):
             for label in dynamic_languages:
                 self.assertEqual(len(workload["dynamic"][label]["runs"]), rounds)
                 self.assertGreater(workload["dynamic"][label]["peak_rss_kib"]["min"], 0)
+            self.assertEqual(set(workload.get("compiled", {})), set(compiled_languages))
+            for label in compiled_languages:
+                self.assertEqual(len(workload["compiled"][label]["runs"]), rounds)
+                self.assertGreater(workload["compiled"][label]["peak_rss_kib"]["min"], 0)
             for position in range(rounds):
                 self.assertEqual(len({order[position] for order in workload["order"]}), rounds)
             self.assertEqual(len(workload["go"]["runs"]), rounds)
