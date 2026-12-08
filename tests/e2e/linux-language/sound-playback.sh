@@ -35,6 +35,14 @@ wait_for() {
     return 1
 }
 
+audio_setup_fail() {
+    e2e_fail "$1
+pactl: $(tail -n 5 "$E2E_TMP/pactl.log")
+pipewire: $(cat "$E2E_TMP/pipewire.log")
+wireplumber: $(cat "$E2E_TMP/wireplumber.log")
+pipewire-pulse: $(cat "$E2E_TMP/pulse.log")"
+}
+
 root=$(cd "$E2E_LIB/../../.." && pwd)
 e2e_build_provider sound
 sound_provider=$E2E_PROVIDER
@@ -59,8 +67,8 @@ wireplumber_pid=$!
 pipewire-pulse >"$E2E_TMP/pulse.log" 2>&1 &
 pulse_pid=$!
 wait_for "$pulse_pid" test -S "$XDG_RUNTIME_DIR/pulse/native" || e2e_fail "Pulse server did not start: $(cat "$E2E_TMP/pulse.log")"
-pactl load-module module-null-sink sink_name=zorn_test >"$E2E_TMP/sink.id" || e2e_fail 'create private audio sink'
-pactl set-default-sink zorn_test || e2e_fail 'select private audio sink'
+pactl load-module module-null-sink sink_name=zorn_test >"$E2E_TMP/sink.id" 2>"$E2E_TMP/pactl.log" || audio_setup_fail 'create private audio sink'
+wait_for "$wireplumber_pid" pactl set-default-sink zorn_test >>"$E2E_TMP/pactl.log" 2>&1 || audio_setup_fail 'select private audio sink'
 "$sound_provider" >"$E2E_TMP/sound.log" 2>&1 &
 sound_pid=$!
 wait_for "$sound_pid" test -S "$ZORN_SOUND_SOCKET" || e2e_fail "sound provider did not start: $(cat "$E2E_TMP/sound.log")"
