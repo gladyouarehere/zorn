@@ -33,6 +33,7 @@ class SbclAdapterTest(unittest.TestCase):
                                "3", "2", *extra], text=True, capture_output=True)
 
     def test_kernels_and_protocol(self):
+        all_times = []
         for name, sizes in {"sieve": (1, 50, 5000), "queens": (2, 4, 8),
                             "mandelbrot": (1, 9, 130), "permute": (1, 6, 7)}.items():
             for size in sizes:
@@ -51,9 +52,16 @@ class SbclAdapterTest(unittest.TestCase):
                 self.assertEqual(first["first_ns"], final["warmup_ns"][0])
                 self.assertEqual(len(final["warmup_ns"]), 3)
                 self.assertEqual(len(final["steady_ns"]), 2)
-                self.assertTrue(all(t > 0 for t in final["warmup_ns"] + final["steady_ns"]))
+                times = final["warmup_ns"] + final["steady_ns"]
+                self.assertTrue(all(t > 0 for t in times))
+                all_times.extend(times)
+                if name == "sieve" and size == 5000:
+                    self.assertGreater(max(final["steady_ns"]), 1000)
                 self.assertEqual(final["runtime"]["engine"], "SBCL")
                 self.assertIs(final["runtime"]["jit_enabled"], False)
+                self.assertEqual(final["runtime"]["clock"], "CLOCK_MONOTONIC")
+                self.assertEqual(final["runtime"]["clock_resolution_ns"], 1)
+        self.assertTrue(any(t % 1000 != 0 for t in all_times), f"expected sub-microsecond clock resolution: {all_times}")
 
     def test_bad_oracle_and_arguments_fail(self):
         for extra in ((), ("--verify-only",)):

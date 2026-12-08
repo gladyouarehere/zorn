@@ -89,7 +89,7 @@ process peak RSS. The top-level `compiled.builds` records versions, build flags,
 and artifact sizes. CoreCLR's size includes its apphost, assembly and runtime
 configuration but excludes the shared .NET runtime; NativeAOT and OCaml sizes
 are executable sizes, and the SBCL executable includes its saved runtime image.
-SBCL timings use its internal real-time clock and retain its clock resolution.
+SBCL timings use `CLOCK_MONOTONIC` via `sb-unix:clock-gettime`.
 The warmup stability flag is a heuristic, not evidence that a JIT cannot
 recompile later. `--dynamic-warmup` and `--dynamic-samples` also override these
 adapters' budgets.
