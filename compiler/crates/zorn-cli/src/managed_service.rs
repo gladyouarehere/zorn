@@ -41,6 +41,7 @@ use crate::managed_wire::{
 };
 use crate::navigation_index::{self as navigation, NavIndex, QueryError, Refusal};
 use crate::output::{EXIT_REFUSED, EXIT_TARGET, EXIT_USAGE, Failure};
+use crate::reuse_store::{self, Store};
 
 #[path = "managed_grants.rs"]
 mod grants;
@@ -54,6 +55,7 @@ const RUNNER: &str = "zorn-build-job";
 const WORKER: &str = "zorn-build-worker";
 const BUILDS: &str = "builds";
 const TRANSFERS: &str = "transfers";
+const COMPILER_CACHE: &str = "compiler-cache";
 /// Versions a wire 3 deployment selects from a public `negotiate` offer, in its preference order.
 const PUBLIC_VERSIONS: &[u64] = &[3, 2];
 const MONITOR: Duration = Duration::from_millis(20);
@@ -181,6 +183,12 @@ fn private_dir(path: &Path) -> io::Result<()> {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "expected an operator-private 0700 directory"));
     }
     Ok(())
+}
+
+fn compiler_cache(runtime: &Path, store: &Path) -> Option<Store> {
+    let root = runtime.join(COMPILER_CACHE);
+    if !reuse_store::enabled() || root.starts_with(store) || store.starts_with(&root) { return None; }
+    Store::at(&root)
 }
 
 /// Takes ownership of the inherited agent stream after checking that it is a connected
@@ -321,6 +329,7 @@ pub struct Daemon {
     /// Trees no build job may bind: store, runtime directory, the operator's home.
     excluded: Vec<PathBuf>,
     builds: PathBuf,
+    cache: Option<Store>,
     /// Canonical private paths, never shown to a client.
     private: Vec<String>,
     serial: AtomicU64,
@@ -348,11 +357,11 @@ static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 extern "C" fn on_signal(_: libc::c_int) { SHUTDOWN.store(true, Ordering::SeqCst); }
 
 impl Daemon {
-    fn new(cell: String, profile: Profile, excluded: Vec<PathBuf>, builds: PathBuf, private: Vec<String>,
-        transfers: TransferStore) -> Daemon
+    fn new(cell: String, profile: Profile, excluded: Vec<PathBuf>, builds: PathBuf, cache: Option<Store>,
+        private: Vec<String>, transfers: TransferStore) -> Daemon
     {
         Daemon {
-            cell, gate: Mutex::new(None), profile, excluded, builds, private, serial: AtomicU64::new(1),
+            cell, gate: Mutex::new(None), profile, excluded, builds, cache, private, serial: AtomicU64::new(1),
             operators: AtomicUsize::new(0),
             restarts: Mutex::new(Restarts { requested: 0, completed: 0, status: ServiceStatus::Starting }),
             restarted: Condvar::new(), wire3_backend: false, worker_negotiated: false,
@@ -378,8 +387,10 @@ impl Daemon {
         let builds = runtime.join(BUILDS);
         private_dir(&builds)?;
         let transfers = TransferStore::open(&runtime.join(TRANSFERS), budgets)?;
-        let mut daemon = Daemon::new(cell.into(), profile, vec![runtime.clone()], builds,
-            vec![runtime.display().to_string()], transfers);
+        let store = host.store_root().to_owned();
+        let cache = compiler_cache(&runtime, &store);
+        let mut daemon = Daemon::new(cell.into(), profile, vec![runtime.clone(), store.clone()], builds, cache,
+            vec![runtime.display().to_string(), store.display().to_string()], transfers);
         daemon.install(host, worker_negotiated);
         Ok(Arc::new(daemon))
     }
@@ -427,7 +438,7 @@ impl Daemon {
         let excluded: Vec<&Path> = self.excluded.iter().map(PathBuf::as_path).collect();
         #[cfg(feature = "bench-managed")]
         let start = Instant::now();
-        let result = managed_build::run(&self.profile, job, publish, &excluded);
+        let result = managed_build::run_cached(&self.profile, job, publish, &excluded, self.cache.as_ref());
         #[cfg(feature = "bench-managed")]
         eprintln!("bench build_ns {}", start.elapsed().as_nanos());
         result.map_err(|r| (r.failure.exit, self.scrub(rejected(r))))
@@ -437,7 +448,7 @@ impl Daemon {
         let excluded: Vec<&Path> = self.excluded.iter().map(PathBuf::as_path).collect();
         #[cfg(feature = "bench-managed")]
         let start = Instant::now();
-        let result = managed_build::run_wire3(&self.profile, input, grants, native_dir, &excluded);
+        let result = managed_build::run_wire3_cached(&self.profile, input, grants, native_dir, &excluded, self.cache.as_ref());
         #[cfg(feature = "bench-managed")]
         eprintln!("bench build_ns {}", start.elapsed().as_nanos());
         result.map_err(|r| (r.failure.exit, self.scrub(rejected(r))))
@@ -1216,7 +1227,8 @@ pub fn run(config: Config, mut tools: Tools) -> Result<(), Failure> {
     budgets.storage = operator_budget("ZORN_MANAGED_TRANSFER_STORAGE", budgets.storage)?;
     let transfers = TransferStore::open(&runtime.join(TRANSFERS), budgets)
         .map_err(|e| Failure::io(runtime.join(TRANSFERS), "create", &e))?;
-    let mut daemon = Daemon::new(config.cell.clone(), tools.profile, excluded, builds, private, transfers);
+    let cache = compiler_cache(&runtime, &store);
+    let mut daemon = Daemon::new(config.cell.clone(), tools.profile, excluded, builds, cache, private, transfers);
     let mut seed_bundle = None;
     let host = if wire3 {
         let seed = initial.as_ref().map(|path| seed3(&daemon, &config, path)).transpose()?;
@@ -1281,4 +1293,22 @@ pub fn run(config: Config, mut tools: Tools) -> Result<(), Failure> {
     let host = daemon.lock().take();
     drop(host);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipeline::Scratch;
+
+    #[test]
+    fn compiler_cache_stays_outside_the_store() {
+        let scratch = Scratch::new("managed-cache-location").unwrap();
+        let runtime = scratch.0.join("runtime");
+        private_dir(&runtime).unwrap();
+        if reuse_store::enabled() {
+            assert!(compiler_cache(&runtime, &scratch.0.join("store")).is_some());
+        }
+        assert!(compiler_cache(&runtime, &scratch.0).is_none());
+        assert!(compiler_cache(&runtime, &runtime.join(COMPILER_CACHE).join("store")).is_none());
+    }
 }

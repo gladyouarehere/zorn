@@ -389,6 +389,7 @@ impl ManagedHost {
     }
 
     pub(crate) fn uses_wire3(&self) -> bool { self.wire3 }
+    pub(crate) fn store_root(&self) -> &Path { self.store.parent().expect("cell store has a root") }
 
     /// Public wire 3 may be offered only when this is true: the synced `transfer_contract`
     /// marker, a ready host that negotiated private wire 3, and a startup build worker that
