@@ -4,6 +4,8 @@
 //! observation endpoint for the same raw window as the mailbox. Call `collect` while it ticks,
 //! then `latest` and `snapshot` only with the current published base. No live state is read here.
 
+pub mod semantic;
+
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::CString;
 use std::fs::File;
