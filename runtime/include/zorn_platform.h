@@ -68,12 +68,10 @@ void zorn_platform_set_stderr_fd(int fd);
  * memory, keeping the previous arguments. */
 bool zorn_platform_set_args(size_t count, const char *const *values);
 
-/* Clock. zorn_clock_now_ns returns a process-wide published reading of
- * CLOCK_MONOTONIC (a lock-free load, never a system call or a trap). This
- * publishes and returns the calling thread's sample; a later sample from
- * another thread is never overwritten. On clock failure it returns the last
- * published reading. The host refreshes before every activation and at least
- * every millisecond during one; the clock reads 0 before the first refresh. */
+/* Clock. The clock import samples CLOCK_MONOTONIC on each call and publishes
+ * successful samples; on failure it returns the last published value or 0.
+ * The host also publishes before each activation and on watchdog wakes.
+ * Refresh returns its own sample without overwriting a later one. */
 uint64_t zorn_platform_clock_refresh(void);
 
 #endif

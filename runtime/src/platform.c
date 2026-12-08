@@ -28,10 +28,33 @@
 
 static _Atomic uint64_t clock_published;
 
+ZORN_SERVICE static uint64_t clock_read_published(void)
+{
+    return atomic_load_explicit(&clock_published, memory_order_acquire);
+}
+
+ZORN_SERVICE static void clock_publish(uint64_t now)
+{
+    uint64_t old = atomic_load_explicit(&clock_published, memory_order_relaxed);
+    while (old < now &&
+           !atomic_compare_exchange_weak_explicit(&clock_published, &old, now,
+                                                  memory_order_release, memory_order_relaxed)) {
+    }
+}
+
 ZORN_SERVICE static uint64_t zorn_clock_now_ns(zorn_ctx_t *ctx)
 {
     (void)ctx;
-    return atomic_load_explicit(&clock_published, memory_order_acquire);
+    struct timespec ts;
+#ifdef __linux__
+    if (syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &ts) != 0)
+#else
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+#endif
+        return clock_read_published();
+    uint64_t now = (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
+    clock_publish(now);
+    return now;
 }
 
 uint64_t zorn_platform_clock_refresh(void)
@@ -40,11 +63,7 @@ uint64_t zorn_platform_clock_refresh(void)
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
         return atomic_load_explicit(&clock_published, memory_order_relaxed);
     uint64_t now = (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
-    uint64_t old = atomic_load_explicit(&clock_published, memory_order_relaxed);
-    while (old < now &&
-           !atomic_compare_exchange_weak_explicit(&clock_published, &old, now,
-                                                  memory_order_release, memory_order_relaxed)) {
-    }
+    clock_publish(now);
     return now;
 }
 
@@ -329,7 +348,7 @@ ZORN_SERVICE static int64_t zorn_poll_watch_event(zorn_ctx_t *ctx, zorn_handle_t
 
 ZORN_SERVICE static int64_t zorn_poll_timer(zorn_ctx_t *ctx, uint64_t id, uint32_t ms)
 {
-    return zorn_resources_poll_timer(ctx, id, ms, zorn_clock_now_ns(ctx));
+    return zorn_resources_poll_timer(ctx, id, ms, clock_read_published());
 }
 
 ZORN_SERVICE static bool zorn_poll_cancel(zorn_ctx_t *ctx, uint64_t id)
@@ -339,12 +358,12 @@ ZORN_SERVICE static bool zorn_poll_cancel(zorn_ctx_t *ctx, uint64_t id)
 
 ZORN_SERVICE static int64_t zorn_poll_next(zorn_ctx_t *ctx)
 {
-    return zorn_resources_poll_next(ctx, zorn_clock_now_ns(ctx));
+    return zorn_resources_poll_next(ctx, clock_read_published());
 }
 
 ZORN_SERVICE static void zorn_poll_wait(zorn_ctx_t *ctx, uint32_t ms)
 {
-    zorn_resources_poll_wait(ctx, ms, zorn_clock_now_ns(ctx));
+    zorn_resources_poll_wait(ctx, ms, clock_read_published());
 }
 
 /* ==== Math =================================================================== */

@@ -173,6 +173,18 @@ static void grant_contexts(void) {
         assert(now <= next && next <= monotonic_ns());
         now = next;
     }
+    /* No guard refresh occurs here: the import itself must sample the clock. */
+    bool sub_ms = false;
+    for (int attempt = 0; attempt < 100 && !sub_ms; ++attempt) {
+        uint64_t start = clock_now(&clock_ctx);
+        uint64_t work = monotonic_ns();
+        while (monotonic_ns() - work < UINT64_C(10000)) {}
+        uint64_t end = clock_now(&clock_ctx);
+        assert(end >= start);
+        sub_ms = end > start && end - start < UINT64_C(1000000);
+    }
+    assert(sub_ms);
+
 
     void (*log_str)(zorn_ctx_t *, zorn_str_t) = (void (*)(zorn_ctx_t *, zorn_str_t))log_ctx.imports[LOG_STR];
     void (*log_i64)(zorn_ctx_t *, int64_t) = (void (*)(zorn_ctx_t *, int64_t))log_ctx.imports[LOG_I64];
