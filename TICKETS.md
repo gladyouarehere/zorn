@@ -19,6 +19,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
+| [tk-b33b55](.tickets/tk-b33b55.md) | in_progress | medium | bug | Keep scaling pacing observations across stale-unit races | swarm/omp until 2026-12-08T07:32:06Z |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
 ## Closed tickets
