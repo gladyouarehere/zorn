@@ -1,0 +1,127 @@
+// Jacobi diffusion and a Barnes-Hut tree. Input/output buffers are prepared by
+// the harness; tree allocation and every integration step are timed.
+extern "C" fn zorn_sqrt_f64(x: f64) -> f64;
+struct Node {
+    x0: f64, y0: f64, width: f64,
+    mass: f64, mx: f64, my: f64,
+    body: i32, children: [Option<Handle<Node>>; 4],
+}
+struct Tree { nodes: Arena<Node> }
+struct Vector { x: f64, y: f64 }
+struct State {
+    size: u32, mode: u32,
+    a: Seq<f64>, b: Seq<f64>, c: Seq<f64>, d: Seq<f64>,
+    e: Seq<f64>, f: Seq<f64>, g: Seq<f64>,
+}
+cell physics { state: State; caps: []; }
+fn physics.init() -> State {
+    return State { size: 0, mode: 0, a: seq_new(), b: seq_new(), c: seq_new(),
+                   d: seq_new(), e: seq_new(), f: seq_new(), g: seq_new() };
+}
+fn child_index(node: Node, x: f64, y: f64) -> usize {
+    let mut q = 0usize;
+    if x >= node.x0 + node.width * 0.5 { q += 1usize; }
+    if y >= node.y0 + node.width * 0.5 { q += 2usize; }
+    return q;
+}
+fn child(inout tree: Tree, parent: Handle<Node>, q: usize) -> Handle<Node> {
+    let p = tree.nodes[parent];
+    match p.children[q] {
+        Some(h) => { return h; }
+        None => {
+            let half = p.width * 0.5;
+            let mut x = p.x0; let mut y = p.y0;
+            if q % 2usize == 1usize { x += half; }
+            if q >= 2usize { y += half; }
+            let h = arena_alloc(inout tree.nodes, Node { x0: x, y0: y, width: half,
+                mass: 0.0, mx: 0.0, my: 0.0, body: -1, children: [None; 4] });
+            tree.nodes[parent].children[q] = Some(h);
+            return h;
+        }
+    }
+}
+fn insert(inout tree: Tree, in s: State, root: Handle<Node>, i: usize) -> void {
+    let mut h = root;
+    while true {
+        let n = tree.nodes[h];
+        tree.nodes[h].mass += s.e[i];
+        tree.nodes[h].mx += s.e[i] * s.a[i];
+        tree.nodes[h].my += s.e[i] * s.b[i];
+        if n.body == -1 {
+            tree.nodes[h].body = cast<i32>(i);
+            return;
+        }
+        if n.body >= 0 {
+            let old = cast<usize>(n.body);
+            tree.nodes[h].body = -2;
+            let qold = child_index(n, s.a[old], s.b[old]);
+            let oh = child(inout tree, h, qold);
+            tree.nodes[oh].body = n.body;
+            tree.nodes[oh].mass = s.e[old];
+            tree.nodes[oh].mx = s.e[old] * s.a[old];
+            tree.nodes[oh].my = s.e[old] * s.b[old];
+        }
+        let q = child_index(n, s.a[i], s.b[i]);
+        h = child(inout tree, h, q);
+    }
+}
+fn force(in tree: Tree, in s: State, h: Handle<Node>, i: usize, inout v: Vector) -> void {
+    let n = tree.nodes[h];
+    if n.body == cast<i32>(i) { return; }
+    let mut cx = n.mx / n.mass; let mut cy = n.my / n.mass;
+    if n.body >= 0 {
+        let j = cast<usize>(n.body);
+        cx = s.a[j]; cy = s.b[j];
+    }
+    let dx = cx - s.a[i]; let dy = cy - s.b[i];
+    let dist2 = dx * dx + dy * dy;
+    let contains = s.a[i] >= n.x0 && s.a[i] < n.x0 + n.width &&
+                   s.b[i] >= n.y0 && s.b[i] < n.y0 + n.width;
+    if n.body >= 0 || (!contains && n.width * n.width < 0.25 * dist2) {
+        let softened = dist2 + 0.0001;
+        let scale = n.mass / (softened * zorn_sqrt_f64(softened));
+        v.x += dx * scale; v.y += dy * scale;
+    } else {
+        for q in 0usize..4usize {
+            match n.children[q] {
+                Some(h2) => { force(in tree, in s, h2, i, inout v); }
+                None => {}
+            }
+        }
+    }
+}
+fn barnes_hut(inout s: State, n: usize) -> void {
+    for _step in 0usize..3usize {
+        let mut tree = Tree { nodes: arena_new() };
+        let root = arena_alloc(inout tree.nodes, Node { x0: 0.0, y0: 0.0, width: 1.0,
+            mass: 0.0, mx: 0.0, my: 0.0, body: -1, children: [None; 4] });
+        for i in 0usize..n { insert(inout tree, in s, root, i); }
+        for i in 0usize..n {
+            let mut v = Vector { x: 0.0, y: 0.0 };
+            force(in tree, in s, root, i, inout v);
+            s.f[i] = v.x; s.g[i] = v.y;
+        }
+        for i in 0usize..n {
+            s.c[i] += s.f[i] * 0.0001; s.d[i] += s.g[i] * 0.0001;
+            s.a[i] += s.c[i] * 0.0001; s.b[i] += s.d[i] * 0.0001;
+        }
+    }
+}
+fn jacobi(inout s: State, n: usize) -> void {
+    for step in 0usize..200usize {
+        for y in 1usize..(n - 1usize) {
+            for x in 1usize..(n - 1usize) {
+                let p = y * n + x;
+                if step % 2usize == 0usize {
+                    s.b[p] = 0.25 * (s.a[p - n] + s.a[p + n] + s.a[p - 1usize] + s.a[p + 1usize]);
+                } else {
+                    s.a[p] = 0.25 * (s.b[p - n] + s.b[p + n] + s.b[p - 1usize] + s.b[p + 1usize]);
+                }
+            }
+        }
+    }
+}
+fn physics.step(inout s: State, _dt: f64) -> void {
+    let n = cast<usize>(s.size);
+    if s.mode == 0 { jacobi(inout s, n); } else { barnes_hut(inout s, n); }
+}
