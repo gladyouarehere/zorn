@@ -12,6 +12,8 @@ use super::{RawFrameEvidence, RawFrameView};
 use super::super::{Binding, FrameId, ObjectId, Owner, Point, Presented, WindowPoint};
 use crate::client::Client;
 use crate::navigation_index::{Base, Def, DefKind, SCHEMA};
+use crate::navigation_resolver;
+use crate::observation_edit::{self, EditError, MaterialBinding, NamedObjectBinding, OwnerCheck, Session, SpaceBinding, StateBindings};
 
 const TINT: &str = "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2";
 
@@ -87,18 +89,22 @@ impl Drop for Host {
     }
 }
 
-fn bindings() -> Vec<Option<Binding>> {
-    (1..=3).map(|index| Some(Binding {
+fn bindings() -> Vec<Option<Vec<Binding>>> {
+    (1..=3).map(|index| Some(vec![Binding {
         object: ObjectId { space: "pieces".into(), index, generation: 1 },
         role: "fill_color".into(),
         owner: Some(Owner::Instance {
             field: Def { kind: DefKind::Field, name: "Piece.tint".into() },
             place: "tint".into(), type_hash: TINT.into(),
         }),
-    })).collect()
+    }])).collect()
 }
 
 fn render(size: [u32; 2], phase: u32, base: &Base) -> RawFrameEvidence {
+    render_with(size, phase, base, bindings(), 255)
+}
+
+fn render_with(size: [u32; 2], phase: u32, base: &Base, bindings: Vec<Option<Vec<Binding>>>, green: u8) -> RawFrameEvidence {
     let [w, h] = size;
     let shift = (phase % 3) * (w / 16);
     let mut ids = Vec::with_capacity((w * h) as usize);
@@ -118,13 +124,14 @@ fn render(size: [u32; 2], phase: u32, base: &Base) -> RawFrameEvidence {
                 id = 3;
             }
             ids.push(id);
-            rgba.extend_from_slice(match id {
-                1 => &[255, 0, 0, 255], 2 => &[0, 255, 0, 255],
-                3 => &[255, 255, 0, 255], _ => &[0, 0, 0, 255],
-            });
+            let pixel = match id {
+                1 => [255, 0, 0, 255], 2 => [0, green, 0, 255],
+                3 => [255, 255, 0, 255], _ => [0, 0, 0, 255],
+            };
+            rgba.extend_from_slice(&pixel);
         }
     }
-    RawFrameEvidence::prepare(size, rgba, ids, bindings(), base).unwrap()
+    RawFrameEvidence::prepare(size, rgba, ids, bindings, base).unwrap()
 }
 
 fn selection(frame: &FrameId, at: Point) -> Value {
@@ -243,7 +250,8 @@ fn native_raw_window_pixel_pick() {
         "frame":first.frame, "select":{"role":"fill_color", "at":{"x":200, "y":90}}});
     let edit = crate::observation_edit::select_frame(&mut view, &serde_json::to_vec(&edit_request).unwrap(),
         &base, |_| true).unwrap();
-    assert_eq!(edit["status"], "unsupported");
+    assert_eq!(edit["status"], "ok");
+    assert!(edit["target"]["bounds"].is_null() && edit["target"]["rgba"].is_null());
     // Relative-mode commands and observation requests share the provider loop.
     command(&["exec", &host.id, "assert zorn_window_relative(state.window, false) == 0;"]);
     assert_eq!(host.tick(), 0);
@@ -262,7 +270,7 @@ fn native_raw_window_pixel_pick() {
     after = mismatch.frame.present;
     assert_eq!(query(&mut view, &base, selection(&mismatch.frame, Point { x: 200, y: 90 }))["status"], "frame_missed");
     let mut over = bindings();
-    over[0].as_mut().unwrap().role = "x".repeat(32769);
+    over[0].as_mut().unwrap()[0].role = "x".repeat(32769);
     assert!(RawFrameEvidence::prepare([1, 1], vec![0; 4], vec![1], over, &base).is_none());
     assert_eq!(host.tick(), 0);
     seq += 1;
@@ -351,5 +359,214 @@ fn native_raw_window_pixel_pick() {
     let lost = FrameId { window: view.window_id().into(), present: 1 };
     assert_eq!(query(&mut view, &base, selection(&lost, Point { x: 1, y: 1 }))["status"], "frame_missed");
     assert_eq!(host.tick(), 0);
+    host.stop();
+}
+
+fn guided_bindings(host: &mut Host, base: &Base) -> (Vec<Option<Vec<Binding>>>, StateBindings) {
+    let front = host.client.call("state", json!({"path":"front.material_override"})).unwrap();
+    let tint = host.client.call("state", json!({"path":"slots[0].tint"})).unwrap();
+    let (_, raw) = host.client.call_keeping("state", json!({"path":"shared"}), "value").unwrap();
+    let instance = Owner::Instance {
+        field: Def { kind: DefKind::Field, name: "Entity.material_override".into() },
+        place: "material_override".into(), type_hash: front["type_hash"].as_str().unwrap().into(),
+    };
+    let material = if front["value"].is_null() {
+        Owner::SharedAsset { asset: "shared".into(), revision: observation_edit::material_revision(raw.unwrap().get()), member: "fill".into() }
+    } else {
+        instance.clone()
+    };
+    let producer = Owner::Producer { function: Def { kind: DefKind::Function, name: "shade".into() } };
+    let named = ObjectId { space: "entities".into(), index: 0, generation: base.generation };
+    let slot = ObjectId { space: "slots".into(), index: 0, generation: 1 };
+    let hidden = ObjectId { space: "entities".into(), index: 1, generation: base.generation };
+    let bind = |object: ObjectId, role: &str, owner: Owner| Binding { object, role: role.into(), owner: Some(owner) };
+    let ids = vec![
+        Some(vec![
+            bind(slot.clone(), "tint", Owner::Instance {
+                field: Def { kind: DefKind::Field, name: "Slot.tint".into() },
+                place: "tint".into(), type_hash: tint["type_hash"].as_str().unwrap().into(),
+            }),
+            bind(slot, "producer", producer.clone()),
+        ]),
+        Some(vec![
+            bind(named.clone(), "override", instance),
+            bind(named.clone(), "material", material),
+            bind(named, "producer", producer.clone()),
+        ]),
+        Some(vec![bind(hidden, "producer", producer)]),
+    ];
+    let mut bindings = StateBindings::default();
+    bindings.spaces.insert("slots".into(), SpaceBinding { root: "slots".into(), lifetime: "gen".into() });
+    bindings.named_spaces.entry("entities".into()).or_default().insert(0, NamedObjectBinding {
+        root: "front".into(),
+        shared_assets: [("shared".into(), vec![
+            OwnerCheck { path: "uses_shared".into(), value: json!(true) },
+            OwnerCheck { path: "material_override".into(), value: Value::Null },
+        ])].into_iter().collect(),
+    });
+    bindings.materials.insert("shared".into(), MaterialBinding { path: "shared".into() });
+    (ids, bindings)
+}
+
+fn guided_request(base: &Base, frame: &FrameId, role: &str, x: u32) -> Value {
+    json!({"schema":observation_edit::SCHEMA, "base":base, "frame":frame,
+        "select":{"role":role, "at":{"x":x, "y":90}}})
+}
+
+fn guided(
+    host: &mut Host, view: &mut RawFrameView, bindings: &StateBindings, request: &Value, edit: bool,
+) -> Result<Value, EditError> {
+    let mut session = Session::new(&mut host.client, bindings, None).unwrap();
+    let bytes = serde_json::to_vec(request).unwrap();
+    if edit { session.edit(view, &bytes, |_| true) } else { session.locate(view, &bytes, |_| true) }
+}
+
+fn guided_edit(request: &Value, located: &Value, scope: &str, change: Value) -> Value {
+    let mut edit = request.clone();
+    edit["guard"] = located["guard"].clone();
+    edit["scope"] = json!(scope);
+    edit["change"] = change;
+    edit
+}
+
+fn raw_state(host: &mut Host, path: &str) -> Value {
+    host.client.call("state", json!({"path":path})).unwrap()["value"].clone()
+}
+
+#[test]
+#[ignore = "requires the isolated native X11 display in frame-pick.sh"]
+fn confirmed_raw_point_edits_are_guarded() {
+    let (mut host, mut view) = Host::start();
+    let target = navigation_resolver::target_id(&host.client).unwrap();
+    let base = navigation_resolver::observe(&mut host.client, &target).unwrap();
+    let size = [320, 180];
+    host.setup(size, 0);
+    let (ids, bindings) = guided_bindings(&mut host, &base);
+    let evidence = render_with(size, 0, &base, ids, 255);
+    assert_eq!(host.tick(), 0);
+    assert!(view.record_accepted(1, Some(evidence.clone())));
+    let first = wait_sequence(&mut view, 1, 0).frame;
+    let list = query(&mut view, &base, json!({"kind":"visible_objects", "frame":first, "at":{"x":200,"y":90}}));
+    assert_eq!(list["items"][0]["roles"], json!(["material", "override", "producer"]));
+
+    let mut hidden = guided_request(&base, &first, "producer", 200);
+    hidden["select"]["object"] = json!({"space":"entities","index":1,"gen":base.generation});
+    assert_eq!(guided(&mut host, &mut view, &bindings, &hidden, false).unwrap()["status"], "no_match");
+    let absent = guided_request(&base, &first, "absent", 200);
+    assert_eq!(guided(&mut host, &mut view, &bindings, &absent, false).unwrap()["status"], "no_match");
+    let slot_producer = guided_request(&base, &first, "producer", 80);
+    let refused = guided(&mut host, &mut view, &bindings, &slot_producer, false).unwrap();
+    assert_eq!((refused["status"].as_str(), refused["reason"].as_str()), (Some("unsupported"), Some("producer_lifetime")));
+
+    let slot = guided_request(&base, &first, "tint", 80);
+    let slot_owner = guided(&mut host, &mut view, &bindings, &slot, false).unwrap();
+    let stale_slot = guided_edit(&slot, &slot_owner, "instance", json!({"value":42}));
+    command(&["exec", &host.id, "state.slots[0].gen = 0u64;"]);
+    let before = raw_state(&mut host, "slots");
+    let error = guided(&mut host, &mut view, &bindings, &stale_slot, true).unwrap_err();
+    assert_eq!((error.code.as_str(), error.details["reason"].as_str()), ("E_NAVIGATION_STALE_SELECTION", Some("object")));
+    assert_eq!(raw_state(&mut host, "slots"), before);
+    command(&["exec", &host.id, "state.slots[0].gen = 1u64;"]);
+
+    let shared = guided_request(&base, &first, "material", 200);
+    let shared_owner = guided(&mut host, &mut view, &bindings, &shared, false).unwrap();
+    assert_eq!((shared_owner["scope"].as_str(), shared_owner["current"]["value"].as_u64()), (Some("shared_asset"), Some(255)));
+    let shared_edit = guided_edit(&shared, &shared_owner, "shared_asset", json!({"value":128}));
+    for (mutation, restore) in [
+        ("state.front.uses_shared = false;", "state.front.uses_shared = true;"),
+        ("state.shared.fill = 254u8;", "state.shared.fill = 255u8;"),
+    ] {
+        command(&["exec", &host.id, mutation]);
+        let before = (raw_state(&mut host, "front"), raw_state(&mut host, "shared"));
+        let error = guided(&mut host, &mut view, &bindings, &shared_edit, true).unwrap_err();
+        assert_eq!((error.code.as_str(), error.details["reason"].as_str()), ("E_NAVIGATION_STALE_SELECTION", Some("owner")));
+        assert_eq!((raw_state(&mut host, "front"), raw_state(&mut host, "shared")), before);
+        command(&["exec", &host.id, restore]);
+    }
+
+    let override_req = guided_request(&base, &first, "override", 200);
+    let override_owner = guided(&mut host, &mut view, &bindings, &override_req, false).unwrap();
+    assert_eq!(override_owner["scope"], "instance");
+    assert!(override_owner["current"]["value"].is_null());
+    assert!(override_owner["target"]["bounds"].is_null() && override_owner["target"]["rgba"].is_null());
+    assert_eq!(override_owner["guard"]["frame"], json!(first));
+    let override_value = json!({"some":{"fill":77,"shine":0}});
+    let override_edit = guided_edit(&override_req, &override_owner, "instance", json!({"value":override_value}));
+    command(&["exec", &host.id, "state.front.material_override = Some(Material { fill: 12, shine: 0 });"]);
+    let before = raw_state(&mut host, "front");
+    let error = guided(&mut host, &mut view, &bindings, &override_edit, true).unwrap_err();
+    assert_eq!((error.code.as_str(), error.details["reason"].as_str()), ("E_NAVIGATION_STALE_SELECTION", Some("owner")));
+    assert_eq!(raw_state(&mut host, "front"), before);
+    command(&["exec", &host.id, "state.front.material_override = None;"]);
+
+    let mut seq = 1;
+    let mut last = first.clone();
+    for _ in 0..8 {
+        assert_eq!(host.tick(), 0);
+        seq += 1;
+        assert!(view.record_accepted(seq, Some(evidence.clone())));
+        last = wait_sequence(&mut view, seq, last.present).frame;
+    }
+    let before = raw_state(&mut host, "front");
+    let error = guided(&mut host, &mut view, &bindings, &override_edit, true).unwrap_err();
+    assert_eq!((error.code.as_str(), error.details["reason"].as_str()), ("E_NAVIGATION_STALE_SELECTION", Some("frame")));
+    assert_eq!(raw_state(&mut host, "front"), before);
+    let mut substituted = override_edit.clone();
+    substituted["frame"] = json!(last);
+    let error = guided(&mut host, &mut view, &bindings, &substituted, true).unwrap_err();
+    assert_eq!((error.code.as_str(), error.details["reason"].as_str()), ("E_NAVIGATION_STALE_SELECTION", Some("frame")));
+
+    let request = guided_request(&base, &last, "override", 200);
+    let located = guided(&mut host, &mut view, &bindings, &request, false).unwrap();
+    guided(&mut host, &mut view, &bindings, &guided_edit(&request, &located, "instance", json!({"value":override_value})), true).unwrap();
+    assert_eq!(raw_state(&mut host, "front.material_override"), override_value);
+    host.setup(size, 0);
+    let (ids, current_bindings) = guided_bindings(&mut host, &base);
+    let evidence = render_with(size, 0, &base, ids, 77);
+    assert_eq!(host.tick(), 0);
+    seq += 1;
+    assert!(view.record_accepted(seq, Some(evidence)));
+    last = wait_sequence(&mut view, seq, last.present).frame;
+    oracle(&["pixel", "200", "90", "004d00"]);
+    let material_req = guided_request(&base, &last, "material", 200);
+    let material_owner = guided(&mut host, &mut view, &current_bindings, &material_req, false).unwrap();
+    assert_eq!(material_owner["scope"], "instance", "active override supplies the visible material");
+    let request = guided_request(&base, &last, "override", 200);
+    let located = guided(&mut host, &mut view, &current_bindings, &request, false).unwrap();
+    guided(&mut host, &mut view, &current_bindings, &guided_edit(&request, &located, "instance", json!({"value":null})), true).unwrap();
+
+    host.setup(size, 0);
+    let (ids, bindings) = guided_bindings(&mut host, &base);
+    let evidence = render_with(size, 0, &base, ids, 255);
+    assert_eq!(host.tick(), 0);
+    seq += 1;
+    assert!(view.record_accepted(seq, Some(evidence)));
+    last = wait_sequence(&mut view, seq, last.present).frame;
+    let request = guided_request(&base, &last, "material", 200);
+    let located = guided(&mut host, &mut view, &bindings, &request, false).unwrap();
+    guided(&mut host, &mut view, &bindings, &guided_edit(&request, &located, "shared_asset", json!({"value":128})), true).unwrap();
+    assert_eq!(raw_state(&mut host, "shared.fill"), json!(128));
+
+    host.setup(size, 0);
+    let (ids, bindings) = guided_bindings(&mut host, &base);
+    let evidence = render_with(size, 0, &base, ids, 128);
+    assert_eq!(host.tick(), 0);
+    seq += 1;
+    assert!(view.record_accepted(seq, Some(evidence)));
+    last = wait_sequence(&mut view, seq, last.present).frame;
+    oracle(&["pixel", "200", "90", "008000"]);
+    let request = guided_request(&base, &last, "producer", 200);
+    let located = guided(&mut host, &mut view, &bindings, &request, false).unwrap();
+    assert_eq!(located["scope"], "producer");
+    let patch = format!("patch raw_pick base #{} {{ fn shade(value: u8) -> u8 {{ return value - 1u8; }} }}", base.ir_hash);
+    let result = guided(&mut host, &mut view, &bindings, &guided_edit(&request, &located, "producer", json!({"patch":patch})), true).unwrap();
+    assert_eq!(result["generation"], json!(base.generation + 1));
+    let before = raw_state(&mut host, "shared");
+    let error = guided(&mut host, &mut view, &bindings, &guided_edit(&request, &located, "producer", json!({"patch":""})), true).unwrap_err();
+    assert_eq!(error.code, "E_NAVIGATION_STALE_BASE");
+    assert_eq!(raw_state(&mut host, "shared"), before);
+    host.setup(size, 0);
+    assert_eq!(host.tick(), 0);
+    oracle(&["pixel", "200", "90", "007f00"]);
     host.stop();
 }

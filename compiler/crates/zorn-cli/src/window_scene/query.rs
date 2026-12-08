@@ -67,9 +67,13 @@ fn valid_base(base: &Base) -> bool {
     valid_id(&base.target) && hash(&base.ir_hash)
 }
 
-pub(super) fn valid_pixel_metadata(base: &Base, bindings: &[Option<Binding>]) -> bool {
+pub(super) fn valid_pixel_metadata(base: &Base, bindings: &[Option<Vec<Binding>>]) -> bool {
     valid_base(base)
-        && bindings.iter().flatten().all(valid_binding)
+        && bindings.iter().flatten().map(Vec::len).sum::<usize>() <= super::DRAWABLES_MAX
+        && bindings.iter().flatten().all(|group| {
+            !group.is_empty()
+                && group.iter().all(|binding| binding.object == group[0].object && valid_binding(binding))
+        })
         && bounded_json(&(base, bindings)).is_some()
 }
 
@@ -244,6 +248,7 @@ pub(super) fn serve(
         let mut objects = BTreeMap::<&ObjectId, BTreeSet<&str>>::new();
         let mut owners = BTreeMap::new();
         let mut unmapped = false;
+        let mut unowned = false;
         for binding in visible {
             let Some(binding) = binding else {
                 unmapped = true;
@@ -255,10 +260,13 @@ pub(super) fn serve(
                 .insert(&binding.role);
             if role.as_ref() == Some(&binding.role)
                 && selected.as_ref().is_none_or(|id| id == &binding.object)
-                && let Some(owner) = &binding.owner
             {
-                let row = json!({"object": binding.object, "owner": owner});
-                owners.insert(row.to_string(), row);
+                if let Some(owner) = &binding.owner {
+                    let row = json!({"object": binding.object, "owner": owner});
+                    owners.insert(row.to_string(), row);
+                } else {
+                    unowned = true;
+                }
             }
         }
         let pixel_unmapped = observed.is_pixel() && unmapped;
@@ -267,7 +275,8 @@ pub(super) fn serve(
         let ambiguous;
         if property {
             rows = owners.into_values().collect();
-            ambiguous = pixel_unmapped || (selected.is_none() && overlap) || rows.len() > 1;
+            ambiguous = pixel_unmapped || (observed.is_pixel() && unowned && !rows.is_empty())
+                || (selected.is_none() && overlap) || rows.len() > 1;
         } else {
             let mut rows_by_json = BTreeMap::new();
             for (object, roles) in objects {

@@ -61,14 +61,16 @@ submission to the backend. Establish compositor visibility from the selection co
 For a raw framebuffer window, a trusted frontend can create a `RawFrameView`
 channel and pass its provider endpoint to the host as the inherited
 `ZORN_WINDOW_OBSERVATION_FD` descriptor. It is consumed by one window open.
-`RawFrameEvidence::prepare` takes the RGBA pixels, depth-tested ID plane, bindings
-and published base from one render. After a successful submission, associate it
-with the exact transport sequence using `record_accepted`; `latest_submission`
-reports confirmed presentations and their provider sequences. If the frontend
-cannot prove which accepted render belongs to that sequence, including after
-rollback or a lost confirmation, it must not register the evidence. Raw pixels
-alone never establish object IDs. Missing or evicted evidence is `frame_missed`;
-pixel evidence does not establish draw geometry for observation-guided edits.
+`RawFrameEvidence::prepare` takes the RGBA pixels, depth-tested ID plane, per-ID
+role bindings and published base from one render. Each ID is either unattributed
+or names one object with one or more distinct editable roles. After a successful
+submission, associate it with the exact transport sequence using `record_accepted`;
+`latest_submission` reports confirmed presentations and their provider sequences.
+If the frontend cannot prove which accepted render belongs to that sequence,
+including after rollback or a lost confirmation, it must not register the evidence.
+Raw pixels alone never establish object IDs. Missing or evicted evidence is
+`frame_missed`. Confirmed pixel winners support guarded point edits; their draw
+bounds and uniform color remain unknown, so region and color edits are unsupported.
 
 Run `sh tests/e2e/linux-language/frame-pick.sh` to exercise rectangle and raw
 frame picking against native X11 pixels, including depth, resize and backpressure.
