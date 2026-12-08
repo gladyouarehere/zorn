@@ -271,6 +271,57 @@ mod tests {
     }
 
     #[test]
+    fn stale_strict_frame_precedes_owner_changes() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixListener;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use crate::client::Client;
+        use crate::observation_edit::{Session, StateBindings, SCHEMA};
+
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!("zorn-frame-order-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let listener = UnixListener::bind(&path).unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut methods = Vec::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap() == 0 { break; }
+                let request: Value = serde_json::from_str(&line).unwrap();
+                let method = request["method"].as_str().unwrap();
+                methods.push(method.to_owned());
+                let result = match method {
+                    "inspect" => json!({"generation":1,"ir_hash":"a".repeat(64)}),
+                    "observation_watermark" => json!({"sequence":18}),
+                    _ => panic!("unexpected method {method}"),
+                };
+                writeln!(stream, "{}", json!({"v":1,"id":request["id"],"ok":true,"result":result})).unwrap();
+            }
+            methods
+        });
+        let mut client = Client::connect(&path).unwrap();
+        let bindings = StateBindings::default();
+        let mut session = Session::new(&mut client, &bindings, Some(std::env::temp_dir())).unwrap();
+        let (mut frames, mut req, guard, draw) = setup();
+        req.base.target = session.target().to_owned();
+        req.frame = frames.present([1, 1], [0; 3], &[draw], Some(&req.base)).unwrap();
+        let mut strict = Strict { frames, sequence: Ok(Some(17)) };
+        let select = json!({"role":"fill"});
+        let changed_owner = Owner::Producer { function: Def { kind: DefKind::Function, name: "other".into() } };
+        let request = json!({"schema":SCHEMA,"base":req.base,"frame":req.frame,"select":select,
+            "scope":"producer","guard":{"base":req.base,"frame":req.frame,"select":select,
+                "object":guard.object,"owner":changed_owner,"current":null},"change":{"patch":""}});
+        let (mut gate, _peer) = FrameGate::channel(&mut Command::new("unused")).unwrap();
+        let error = session.edit(&mut strict, &mut gate, &serde_json::to_vec(&request).unwrap(), |_| true).unwrap_err();
+        assert_eq!((error.code.as_str(), error.details["reason"].as_str()), ("E_NAVIGATION_STALE_SELECTION", Some("frame")));
+        drop(session);
+        drop(client);
+        assert_eq!(server.join().unwrap(), ["inspect", "observation_watermark"]);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn cancellation_and_bad_or_replayed_packets_fail_closed() {
         let (mut frames, req, guard, _) = setup();
         let (mut gate, peer) = FrameGate::channel(&mut Command::new("unused")).unwrap();
