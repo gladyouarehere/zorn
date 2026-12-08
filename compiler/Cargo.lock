@@ -299,6 +299,7 @@ dependencies = [
 name = "zorn-codegen-c"
 version = "1.0.0"
 dependencies = [
+ "libc",
  "serde_json",
  "sha2",
  "zorn-check",

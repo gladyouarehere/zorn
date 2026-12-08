@@ -238,6 +238,33 @@ fn c.step(inout s: State, dt: f64) -> void {}
 const LOCAL: u64 = 48 * 1024;
 
 #[test]
+fn patch_codegen_matches_canonical_path_and_rejects_stale_outcomes() {
+    let live = program(LIVE);
+    let hash = zorn_ir::finalize(&live, None).unwrap().ir_hash;
+    let source = format!("patch c base #{hash} {{ fn c.step(inout s: State, dt: f64) -> void {{ assert s.at < 2; }} }}");
+    let (ast, diagnostics) = zorn_syntax::parse_program(&source, "patch.zorn");
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let FileKind::Patch(decl) = ast.unwrap().kind else { panic!("expected a patch") };
+    let platform = Platform::base();
+    let mut outcome = verify_patch(&live, &[], &[], &decl, platform, &Options { warnings: false });
+    let mut patch = PatchBuild::new(&live, &outcome, &source).unwrap();
+    let triple = "x86_64-unknown-linux-gnu";
+    let lineage = zorn_ir::Lineage { base_ir_hash: hash, migration: None };
+    let opts = zorn_codegen_c::GenOptions { platform, lineage: Some(&lineage), triple };
+    let expected = zorn_codegen_c::generate(&patch.merged, &opts).unwrap();
+    let actual = generate_patch(&patch, platform, triple).unwrap();
+    assert_eq!(actual.c_source, expected.c_source);
+    assert_eq!(actual.ir_json, expected.ir_json);
+    assert!(!actual.trap_sites.is_empty());
+
+    // Public IR mutations must take the fully validated path rather than reuse the snapshot.
+    patch.merged.expression_types[0] = Some("bool".into());
+    assert!(generate_patch(&patch, platform, triple).is_err());
+    outcome.merged.as_mut().unwrap().manifest.base_ir_hash = Some("0".repeat(64));
+    assert!(PatchBuild::new(&live, &outcome, &source).is_err());
+}
+
+#[test]
 fn eval_and_exec_bound_wrappers_and_body_storage_separately() {
     let live = program(LIVE);
     let eval = check_eval(&live, &format!("[state.group.items[0].x; {F}]")).unwrap();

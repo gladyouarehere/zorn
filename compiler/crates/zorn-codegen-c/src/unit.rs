@@ -226,7 +226,7 @@ pub fn build_unit(live: &ProgramIr, unit: &CheckedUnit, platform: &Platform, out
 {
     let generated = generate_unit(live, unit, platform)?;
     let unit_hash = sha256_hex(generated.c_source.as_bytes());
-    let native = compile(&generated.c_source, &generated.checked_functions, "zorn_unit_describe", build_profile(opts)?, opts)?;
+    let native = compile(&generated.c_source, None, &generated.checked_functions, "zorn_unit_describe", build_profile(opts)?, opts)?;
     let source_path = out_dir.join(format!("unit-{unit_hash}.c"));
     let so_path = out_dir.join(format!("unit-{unit_hash}.so"));
     let io = |e: std::io::Error| cc_failed(format!("cannot write the unit: {e}"), json!({"dir": out_dir}));

@@ -144,6 +144,33 @@ fn real_migration_builds_in_the_release_profile() {
 }
 
 #[test]
+#[ignore = "two system C compilers and the release build sandbox required"]
+fn confined_split_patch_matches_standalone_with_both_compilers() {
+    let mut profile = release_profile();
+    let out = Scratch::new("mb-fragments").unwrap();
+    let mut source = SEED.replace("s.count + s.step_size", "rule_0(s.count)");
+    for i in 0..32 {
+        source.push_str(&format!("\nfn rule_{i}(x: i64) -> i64 {{ return rule_{}(x); }}\n", i + 1));
+    }
+    let leaf = "fn rule_32(x: i64) -> i64 { return x + 1; }";
+    source.push_str(leaf);
+    let (_, base) = standalone(&source);
+    let edit = leaf.replace("+ 1", "+ 2");
+    let (_, expected) = standalone(&source.replace(leaf, &edit));
+    let job = patch(&base, &format!("patch counter base #{} {{ {edit} }}", base.ir_hash));
+    for cc in ["gcc", "clang"] {
+        profile.cc = Path::new("/usr/bin").join(cc);
+        let dest = out.0.join(cc);
+        let built = run(&profile, &job, Some(&dest), &[]).unwrap();
+        let m: Value = serde_json::from_slice(&fs::read(dest.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(built.facts["ir_hash"], expected.ir_hash);
+        assert_eq!(m["base_ir_hash"], base.ir_hash);
+        assert_eq!(fs::read(dest.join("ir.json")).unwrap(), expected.ir_json);
+        assert!(m["build"]["cc"].as_str().unwrap().starts_with(cc), "{m}");
+    }
+}
+
+#[test]
 fn compiler_rejections_keep_their_diagnostics_and_publish_nothing() {
     let Some(p) = profile() else { return };
     let out = Scratch::new("mb-reject").unwrap();
@@ -203,7 +230,7 @@ printf '{{"ok":true,"result":{{"cell":"counter","ir_hash":"{ir_hash}","state_typ
     let f = &built.facts;
     // 0-2 are stdio; 3 is the directory `ls` reads. Nothing else is inherited.
     assert_eq!(f["fds"], "0 1 2 3 ", "{f}");
-    assert_eq!(f["env"], "CC HOME LANG LC_ALL PATH PWD TMPDIR ", "{f}");
+    assert_eq!(f["env"], "CC HOME LANG LC_ALL PATH PWD TMPDIR ZORN_CACHE ", "{f}");
     assert_eq!(f["seen"], "", "{f}");
     assert_eq!(f["tcp"], "refused", "{f}");
     assert_eq!(f["ifaces"], "lo ", "{f}");

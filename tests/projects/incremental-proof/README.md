@@ -74,8 +74,7 @@ future implementation. The recorded timings contain no cached trials.
 
 ## Compiler implementation (tk-5575b0)
 
-The verifier side of the contract is implemented in the compiler; native fragment reuse is
-not (see `tk-68368f`).
+The verifier side is described here; the [native build](#native-build) has a separate cache and qualification.
 
 - **Unit certificates** (`compiler/crates/zorn-check/src/reuse.rs`). A unit is a function body,
   the main block or one cell invariant. A check that reports nothing at all is certified with
@@ -160,8 +159,81 @@ and finalize 2,105 ms, plus the base finalization before them. The edited defini
 direct call sites (`m0::run`, `m1::run`); they keep their certificates because they read only its
 unchanged signature. A signature edit revalidates every unit (see the differential tests).
 
-This meets the local-edit targets for rechecked bodies (at most 10%) and merge/verification
-time (at most 50% of the cold median). It does not address the complete patch build: the C
-generator still decodes, rechecks and finalizes the candidate, and the C backend recompiles the
-whole program (`tk-68368f`). In the CLI the warm path additionally skips fetching, decoding and
-finalizing the live IR, which the cold path pays before verification.
+This verifier measurement met the local-edit targets for rechecked bodies (at most 10%) and
+merge/verification time (at most 50% of the cold median). It did not measure the native build.
+In the CLI the warm path also skips fetching, decoding and finalizing the live IR.
+
+## Native build
+
+For ordinary cells with at least 32 user functions, the qualified system GCC/Clang profile
+can compile user functions in groups and link them with fresh hooks and descriptor metadata.
+In the split build, a call across groups binds to a hidden definition in the **new** generation,
+not the active one. A body edit need not rebuild its callers when their compiler input stays
+identical. A changed prototype, layout, import assignment or trap-site number that changes a
+group's input invalidates that group. The bundle still contains the complete deterministic C
+projection. Migrations, REPL units, instrumented builds and custom compiler launchers retain
+the single-translation-unit path.
+
+`$XDG_CACHE_HOME/zorn/native-fragments` (default `~/.cache/zorn/native-fragments`) holds only
+compiler-owned object/stack-report pairs. Keys include the preprocessed compiler input,
+target, ordered flags, driver command expansion, compiler/back-end/assembler and their dynamic
+libraries. An unknown profile is not cached. Each private slot is replaced atomically only
+after a successful qualified bundle build; 256 slots of at most 2 MiB plus one publication
+temporary bound storage. `ZORN_CACHE=off` disables reuse. A missing, foreign, truncated or
+wrong-key entry triggers compilation, not a loader exception. The managed worker takes the
+cold path in its bounded scratch directory; no shared writable cache or client-supplied object
+is mounted.
+
+Every build links the full candidate and qualifies that binary's stack and symbols. The host
+checks the current lineage, imports, layout and grants before probation, as on a fresh build.
+`ZORN_NATIVE_TIMINGS=/path/to/new-report.jsonl` writes one timing record after a successful
+bundle build, without overwriting existing files. Codegen measures C generation after patch preparation; compile includes cache reads and
+preprocessing. Link and qualification are separate in split builds. In a single-driver build
+compile includes link.
+
+`python3 tests/projects/incremental-proof/window.py` edits a live rule with three probation
+ticks on a private Xvfb display. It checks the original XID and window handle and samples the
+pixel colors before and after the edit. In one pair per compiler, cold/warm apply took
+543/313 ms on GCC and 536/554 ms on Clang; each warm build reused five of seven units.
+The maximum observed pixel-transition gaps were 17.33/17.28 ms and 19.23/18.31 ms,
+respectively. The observer samples roughly every 2 ms; these are not physical scanout timings.
+
+For the window test, build the release `zorn` CLI, `runtime/build/zorn-host` and
+`make -C providers/window` first. The observer uses Xvfb, Xlib and the software renderer.
+To check the fragmented patch in each real, confined compiler worker:
+
+```sh
+(cd compiler && cargo test -p zorn-cli --test managed_build \
+  confined_split_patch_matches_standalone_with_both_compilers -- --ignored --exact)
+```
+
+### Scaling project: changed work
+
+```sh
+python3 -B tests/projects/incremental-proof/native.py --size 500 --pairs 1
+python3 -B tests/projects/incremental-proof/native.py --size 500 --controls-only
+python3 -B tests/projects/incremental-proof/native.py --size 50000 --pairs 1
+```
+
+The 500-line controls truncate the base cache entries, use a cache root that is a file, and
+seed from the other C compiler. Each of these, and the cache-disabled control, compiled all
+seven units and committed the same source, bundle hash and expected edited state on both
+compiler profiles.
+
+In the 50,000-line two-compiler comparison, both compilers produced the edited first-step
+value `14496035163458006612`, identical cold/warm source and bundle hash. The local rule
+edit reused 16 groups and compiled two units including metadata. The cross-cutting edit
+changed a declared parameter and a caller; all 18 units missed. One pinned pair per case,
+with competing system load; these are observations, not tail estimates:
+
+| Compiler and edit | Cold apply (s) | Warm apply (s) | Warm compile (s) | Warm link (ms) | Warm qualification (ms) |
+|---|---:|---:|---:|---:|---:|
+| GCC 16.2.1, local | 35.02 | 10.81 | 2.61 | 53 | 194 |
+| GCC 16.2.1, cross-cutting | 41.80 | 75.58 | 61.76 | 46 | 168 |
+| Clang 23.1.5, local | 45.98 | 11.36 | 1.80 | 66 | 217 |
+| Clang 23.1.5, cross-cutting | 36.89 | 20.30 | 11.49 | 59 | 207 |
+
+Apply includes live transport and probation. A miss does not promise a speedup: the GCC
+cross-cutting trial was slower with lookup enabled. The clock-instrumented large variants
+observed maximum **step-entry** gaps of 47.62/47.84 ms (cold/warm GCC) and 59.74/56.47 ms
+(Clang); these are not window presentation measurements.
