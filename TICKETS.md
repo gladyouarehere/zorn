@@ -9,6 +9,38 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
+| [tk-c08607](.tickets/tk-c08607.md) | in_progress | high | task | Make focus return a trustworthy matched-C result in seconds, with a hard wall-clock limit | swarm/claude until 2026-12-08T15:06:54Z |
+| [tk-51a8fd](.tickets/tk-51a8fd.md) | open | high | task | Time a vectorization-friendly row-major GEMM with strict FP against C |  |
+| [tk-867c8b](.tickets/tk-867c8b.md) | open | high | task | Measure mixed string-key map lookups with a genuine C17 hash table |  |
+| [tk-e67ce7](.tickets/tk-e67ce7.md) | open | high | task | Separate recursive branching from deep call chains against C |  |
+| [tk-f93307](.tickets/tk-f93307.md) | open | high | task | Measure fresh Seq growth and reclamation against a C vector |  |
+| [tk-3d41c0](.tickets/tk-3d41c0.md) | open | high | task | Time strict Protobuf varint and record decoding against C |  |
+| [tk-52455d](.tickets/tk-52455d.md) | open | high | task | Time bytecode dispatch and payload-enum matching against C |  |
+| [tk-7c50a0](.tickets/tk-7c50a0.md) | open | high | task | Time the warm Unicode word-count kernel against its existing C17 peer |  |
+| [tk-55ee78](.tickets/tk-55ee78.md) | open | high | improvement | Recover legal vectorization in checked row-major GEMM and verify the C gap |  |
+| [tk-d31aad](.tickets/tk-d31aad.md) | open | high | improvement | Test bounds elimination for masked indices in fixed arrays without weakening traps |  |
+| [tk-e963d3](.tickets/tk-e963d3.md) | open | high | improvement | Test guard-proven unsigned decrements on the checked recursion hot path |  |
+| [tk-3b3648](.tickets/tk-3b3648.md) | open | high | task | Measure complete owned JSON parsing against an actual C DOM parser |  |
+| [tk-0ca707](.tickets/tk-0ca707.md) | open | medium | task | Time in-memory B+ tree point lookups against the existing C implementation |  |
+| [tk-695784](.tickets/tk-695784.md) | open | medium | task | Measure signed integer radix sorting against C without timing data generation |  |
+| [tk-7e502e](.tickets/tk-7e502e.md) | open | medium | task | Add a small FIFO graph traversal with an actual C17 reference |  |
+| [tk-a70177](.tickets/tk-a70177.md) | open | medium | task | Measure a real entity tick with stale and live handles against C |  |
+| [tk-c64cba](.tickets/tk-c64cba.md) | open | medium | task | Measure a small complex FFT against C and a direct DFT oracle |  |
+| [tk-eeeca0](.tickets/tk-eeeca0.md) | open | medium | task | Time hash group-by on typed columns against C |  |
+| [tk-0aca4e](.tickets/tk-0aca4e.md) | open | medium | task | Time actual LZ4 block compression and decompression against C |  |
+| [tk-454233](.tickets/tk-454233.md) | open | medium | task | Time the shipped word-count application end to end against the C program |  |
+| [tk-5cfaea](.tickets/tk-5cfaea.md) | open | medium | task | Time the same table-driven CRC32 over bytes against C |  |
+| [tk-643dc9](.tickets/tk-643dc9.md) | open | medium | task | Time bounded HTTP header parsing in memory against C |  |
+| [tk-7579ba](.tickets/tk-7579ba.md) | open | medium | task | Measure a real alpha-beta search against C, not just recursive call overhead |  |
+| [tk-7756e6](.tickets/tk-7756e6.md) | open | medium | task | Measure a 2-D stencil with an analytic solution against C |  |
+| [tk-8d631b](.tickets/tk-8d631b.md) | open | medium | task | Measure fixed-point stereo DSP callbacks against C without a sound device |  |
+| [tk-94071f](.tickets/tk-94071f.md) | open | medium | task | Measure a real child-to-parent pipe with the same C control |  |
+| [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Time a source lexer against the matched C state machine |  |
+| [tk-fc92bc](.tickets/tk-fc92bc.md) | open | medium | task | Get a representative C-parity overview in one sub-minute command and rank the gaps |  |
+| [tk-177c05](.tickets/tk-177c05.md) | open | medium | task | Measure the SHA-256 compression rounds against portable scalar C |  |
+| [tk-306d5a](.tickets/tk-306d5a.md) | open | medium | task | Measure fresh process start to first useful result against the C executable |  |
+| [tk-8bd53a](.tickets/tk-8bd53a.md) | open | medium | task | Map every benchmark family to a fast C selector or an explicit qualification-only reason |  |
+| [tk-9a1782](.tickets/tk-9a1782.md) | open | medium | task | Expose two established C controls: integer sieve and floating Mandelbrot |  |
 
 ## Closed tickets
 
