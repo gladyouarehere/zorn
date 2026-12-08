@@ -545,6 +545,22 @@ impl<'a> Session<'a> {
         Ok(navigation_resolver::observe(self.client, &self.target)?)
     }
 
+    fn frame_current(&mut self, frames: &mut dyn FrameSource, req: &Request) -> Result<bool, EditError> {
+        match frames.guard_sequence(&req.frame, &req.base) {
+            Ok(None) => Ok(true),
+            Ok(Some(seq)) if seq != 0 => match self.client.call("observation_watermark", json!({
+                "base_ir_hash": req.base.ir_hash, "base_generation": req.base.generation,
+            })) {
+                Ok(reply) => reply["sequence"].as_u64().map(|current| current == seq).ok_or_else(|| EditError::new(
+                    "E_TRANSPORT", "the observation watermark reply has no sequence", json!({"method": "observation_watermark"}),
+                )),
+                Err(error) if error.code == "E_NAVIGATION_STALE_SELECTION" && error.details["reason"] == "frame" => Ok(false),
+                Err(error) => Err(self.restate_base(&req.base, error.into())),
+            },
+            _ => Ok(false),
+        }
+    }
+
     /// Resolve a request without `change`. Ambiguous, empty, unsupported and stale-frame outcomes
     /// are successful results; nothing is changed.
     pub fn locate(
@@ -561,22 +577,8 @@ impl<'a> Session<'a> {
             return Err(denied().into());
         }
         let mut located = self.select(frames, &req)?;
-        if located.status == "ok" {
-            let sequence = frames.guard_sequence(&req.frame, &req.base);
-            let valid = match sequence {
-                Ok(None) => true,
-                Ok(Some(seq)) if seq != 0 => match self.client.call("observation_watermark", json!({
-                    "base_ir_hash": req.base.ir_hash, "base_generation": req.base.generation,
-                })) {
-                    Ok(reply) => reply["sequence"].as_u64().ok_or_else(|| EditError::new(
-                        "E_TRANSPORT", "the observation watermark reply has no sequence", json!({"method": "observation_watermark"}),
-                    ))? == seq,
-                    Err(error) if error.code == "E_NAVIGATION_STALE_SELECTION" && error.details["reason"] == "frame" => false,
-                    Err(error) => return Err(self.restate_base(&req.base, error.into())),
-                },
-                _ => false,
-            };
-            if !valid { located = Located::empty(&req.base, "frame_missed"); }
+        if located.status == "ok" && !self.frame_current(frames, &req)? {
+            located = Located::empty(&req.base, "frame_missed");
         }
         if located.status == "ok" {
             self.enrich(&mut located, &req.select.role)?;
@@ -615,7 +617,8 @@ impl<'a> Session<'a> {
         // Frame: the retained presentation still yields one target, the guarded object.
         let mut located = self.select(frames, &req)?;
         let unique = matches!(located.status, "ok" | "scope_mismatch");
-        if !unique || located.target.as_ref().and_then(|t| t.object.as_ref()) != Some(&guard.object) {
+        if !unique || located.target.as_ref().and_then(|t| t.object.as_ref()) != Some(&guard.object)
+            || !self.frame_current(frames, &req)? {
             return Err(EditError::stale_selection("frame"));
         }
         let resolved = Scope::of(located.owner().expect("a unique target has an owner"));
