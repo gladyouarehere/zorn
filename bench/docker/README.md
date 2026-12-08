@@ -154,3 +154,9 @@ full Arch image handles `run.sh test` and the broader adapter suite on x86-64.
 
 See the [history and portability commands](../README.md#benchmark-history-and-native-arm64-measurements)
 to capture, publish and compare the measurements.
+
+```sh
+# Strict binary record codec and WebSocket framing comparisons
+./bench/docker/run.sh --cpu 5 -- \
+  python3 -IB bench/cross-language/wire_bench.py --cpu 5 > wire-report.json
+```

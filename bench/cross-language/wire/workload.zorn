@@ -1,0 +1,322 @@
+// Pure record codecs. The host compares every resulting byte outside the clock.
+struct State { input: Bytes, output: Bytes, scratch: Bytes, operation: u32, valid: bool }
+struct Cursor { pos: usize, end: usize, ok: bool }
+struct Record { id: u32, start: usize, len: usize, values: [u32; 3] }
+cell wire_bench { state: State; caps: []; }
+fn wire_bench.init() -> State {
+    return State { input: bytes_new(), output: bytes_new(), scratch: bytes_new(), operation: 0, valid: false };
+}
+fn reserve(inout c: Cursor, n: usize) -> usize {
+    if !c.ok { return 0usize; }
+    if n > c.end - c.pos { c.ok = false; return 0usize; }
+    let at = c.pos;
+    c.pos += n;
+    return at;
+}
+fn get(in data: Bytes, inout c: Cursor) -> u8 {
+    let at = reserve(inout c, 1usize);
+    if !c.ok { return 0u8; }
+    return bytes_get(in data, at);
+}
+fn getbe(in data: Bytes, inout c: Cursor, n: usize) -> u64 {
+    let mut result = 0u64;
+    for _i in 0usize..n { result = (result << 8u32) | cast<u64>(get(in data, inout c)); }
+    return result;
+}
+fn putbe(inout out: Bytes, value: u64, n: usize) -> void {
+    let mut i = n;
+    while i > 0usize {
+        i -= 1usize;
+        bytes_push(inout out, truncate<u8>(value >> cast<u32>(i * 8usize)));
+    }
+}
+fn put_copy(in data: Bytes, start: usize, len: usize, inout out: Bytes) -> void {
+    for i in 0usize..len { bytes_push(inout out, bytes_get(in data, start + i)); }
+}
+fn utf8(in data: Bytes, start: usize, len: usize) -> bool {
+    let mut pos = 0usize;
+    while pos < len {
+        let a = bytes_get(in data, start + pos);
+        pos += 1usize;
+        if a < 128u8 { continue; }
+        let mut more = 0usize;
+        let mut lo = 128u8;
+        let mut hi = 191u8;
+        if a >= 194u8 && a <= 223u8 { more = 1usize; }
+        else if a >= 224u8 && a <= 239u8 {
+            more = 2usize;
+            if a == 224u8 { lo = 160u8; }
+            if a == 237u8 { hi = 159u8; }
+        } else if a >= 240u8 && a <= 244u8 {
+            more = 3usize;
+            if a == 240u8 { lo = 144u8; }
+            if a == 244u8 { hi = 143u8; }
+        } else { return false; }
+        if more > len - pos { return false; }
+        let b = bytes_get(in data, start + pos);
+        if b < lo || b > hi { return false; }
+        pos += 1usize;
+        let mut i = 1usize;
+        while i < more {
+            let x = bytes_get(in data, start + pos);
+            if x < 128u8 || x > 191u8 { return false; }
+            i += 1usize; pos += 1usize;
+        }
+    }
+    return true;
+}
+fn read_raw(in data: Bytes, inout c: Cursor, inout rec: Record) -> bool {
+    rec.id = truncate<u32>(getbe(in data, inout c, 4usize));
+    rec.len = cast<usize>(truncate<u32>(getbe(in data, inout c, 4usize)));
+    rec.start = reserve(inout c, rec.len);
+    if !c.ok { return false; }
+    if !utf8(in data, rec.start, rec.len) { return false; }
+    for i in 0usize..3usize { rec.values[i] = truncate<u32>(getbe(in data, inout c, 4usize)); }
+    return c.ok;
+}
+fn write_raw(in data: Bytes, in rec: Record, inout out: Bytes) -> void {
+    putbe(inout out, cast<u64>(rec.id), 4usize);
+    putbe(inout out, cast<u64>(rec.len), 4usize);
+    put_copy(in data, rec.start, rec.len, inout out);
+    for i in 0usize..3usize { putbe(inout out, cast<u64>(rec.values[i]), 4usize); }
+}
+fn var_len(value: u32) -> usize {
+    let mut v = value; let mut n = 1usize;
+    while v >= 128u32 { v = v >> 7u32; n += 1usize; }
+    return n;
+}
+fn var_put(inout out: Bytes, value: u32) -> void {
+    let mut v = value;
+    while v >= 128u32 {
+        bytes_push(inout out, cast<u8>((v & 127u32) | 128u32));
+        v = v >> 7u32;
+    }
+    bytes_push(inout out, cast<u8>(v));
+}
+fn var_get(in data: Bytes, inout c: Cursor) -> u32 {
+    let mut value = 0u32;
+    for i in 0usize..5usize {
+        let b = get(in data, inout c);
+        if !c.ok || (i == 4usize && b > 15u8) { c.ok = false; return 0u32; }
+        value = value | (cast<u32>(b & 127u8) << cast<u32>(i * 7usize));
+        if b < 128u8 {
+            if i > 0usize && b == 0u8 { c.ok = false; }
+            return value;
+        }
+    }
+    c.ok = false;
+    return 0u32;
+}
+fn mp_uint_put(inout out: Bytes, value: u32) -> void {
+    if value < 128u32 { bytes_push(inout out, cast<u8>(value)); }
+    else if value < 256u32 { bytes_push(inout out, 204u8); putbe(inout out, cast<u64>(value), 1usize); }
+    else if value < 65536u32 { bytes_push(inout out, 205u8); putbe(inout out, cast<u64>(value), 2usize); }
+    else { bytes_push(inout out, 206u8); putbe(inout out, cast<u64>(value), 4usize); }
+}
+fn mp_uint_get(in data: Bytes, inout c: Cursor) -> u32 {
+    let tag = get(in data, inout c);
+    if tag < 128u8 { return cast<u32>(tag); }
+    let mut width = 0usize; let mut min = 0u32;
+    if tag == 204u8 { width = 1usize; min = 128u32; }
+    else if tag == 205u8 { width = 2usize; min = 256u32; }
+    else if tag == 206u8 { width = 4usize; min = 65536u32; }
+    else { c.ok = false; return 0u32; }
+    let value = truncate<u32>(getbe(in data, inout c, width));
+    if value < min { c.ok = false; }
+    return value;
+}
+fn mp_text_put(inout out: Bytes, len: u32) -> void {
+    if len < 32u32 { bytes_push(inout out, cast<u8>(160u32 + len)); }
+    else if len < 256u32 { bytes_push(inout out, 217u8); putbe(inout out, cast<u64>(len), 1usize); }
+    else if len < 65536u32 { bytes_push(inout out, 218u8); putbe(inout out, cast<u64>(len), 2usize); }
+    else { bytes_push(inout out, 219u8); putbe(inout out, cast<u64>(len), 4usize); }
+}
+fn mp_text_get(in data: Bytes, inout c: Cursor) -> u32 {
+    let tag = get(in data, inout c);
+    if tag >= 160u8 && tag <= 191u8 { return cast<u32>(tag - 160u8); }
+    let mut width = 0usize; let mut min = 0u32;
+    if tag == 217u8 { width = 1usize; min = 32u32; }
+    else if tag == 218u8 { width = 2usize; min = 256u32; }
+    else if tag == 219u8 { width = 4usize; min = 65536u32; }
+    else { c.ok = false; return 0u32; }
+    let value = truncate<u32>(getbe(in data, inout c, width));
+    if value < min { c.ok = false; }
+    return value;
+}
+fn cb_put(inout out: Bytes, major: u32, value: u32) -> void {
+    if value < 24u32 { bytes_push(inout out, cast<u8>(major * 32u32 + value)); }
+    else if value < 256u32 { bytes_push(inout out, cast<u8>(major * 32u32 + 24u32)); putbe(inout out, cast<u64>(value), 1usize); }
+    else if value < 65536u32 { bytes_push(inout out, cast<u8>(major * 32u32 + 25u32)); putbe(inout out, cast<u64>(value), 2usize); }
+    else { bytes_push(inout out, cast<u8>(major * 32u32 + 26u32)); putbe(inout out, cast<u64>(value), 4usize); }
+}
+fn cb_get(in data: Bytes, inout c: Cursor, major: u32) -> u32 {
+    let tag = get(in data, inout c);
+    if cast<u32>(tag >> 5u32) != major { c.ok = false; return 0u32; }
+    let x = tag & 31u8;
+    if x < 24u8 { return cast<u32>(x); }
+    let mut width = 0usize; let mut min = 0u32;
+    if x == 24u8 { width = 1usize; min = 24u32; }
+    else if x == 25u8 { width = 2usize; min = 256u32; }
+    else if x == 26u8 { width = 4usize; min = 65536u32; }
+    else { c.ok = false; return 0u32; }
+    let value = truncate<u32>(getbe(in data, inout c, width));
+    if value < min { c.ok = false; }
+    return value;
+}
+fn key_put(inout out: Bytes, key: u32, format: u32) -> void {
+    let mut len = 2usize;
+    if key == 1u32 { len = 4usize; }
+    if key == 2u32 { len = 6usize; }
+    let mut base = 96u32;
+    if format == 1u32 { base = 160u32; }
+    bytes_push(inout out, cast<u8>(base + cast<u32>(len)));
+    if key == 0u32 { bytes_push(inout out, 105u8); bytes_push(inout out, 100u8); }
+    else if key == 1u32 {
+        bytes_push(inout out, 116u8); bytes_push(inout out, 101u8);
+        bytes_push(inout out, 120u8); bytes_push(inout out, 116u8);
+    } else {
+        bytes_push(inout out, 118u8); bytes_push(inout out, 97u8); bytes_push(inout out, 108u8);
+        bytes_push(inout out, 117u8); bytes_push(inout out, 101u8); bytes_push(inout out, 115u8);
+    }
+}
+fn key_get(in data: Bytes, inout c: Cursor, key: u32, format: u32) -> void {
+    let mut len = 2usize;
+    if key == 1u32 { len = 4usize; }
+    if key == 2u32 { len = 6usize; }
+    let mut base = 96u32;
+    if format == 1u32 { base = 160u32; }
+    if get(in data, inout c) != cast<u8>(base + cast<u32>(len)) { c.ok = false; return; }
+    let mut expected: [u8; 6] = [105u8, 100u8, 0u8, 0u8, 0u8, 0u8];
+    if key == 1u32 { expected = [116u8, 101u8, 120u8, 116u8, 0u8, 0u8]; }
+    if key == 2u32 { expected = [118u8, 97u8, 108u8, 117u8, 101u8, 115u8]; }
+    for i in 0usize..len {
+        if get(in data, inout c) != expected[i] { c.ok = false; return; }
+    }
+}
+fn encode(in data: Bytes, inout out: Bytes, format: u32) -> bool {
+    bytes_clear(inout out);
+    let mut c = Cursor { pos: 0usize, end: bytes_len(in data), ok: true };
+    while c.pos < c.end {
+        let begin = c.pos;
+        let mut rec = Record { id: 0u32, start: 0usize, len: 0usize, values: [0u32; 3] };
+        if !read_raw(in data, inout c, inout rec) { return false; }
+        if format == 0u32 {
+            let mut packed = 0usize;
+            for i in 0usize..3usize { packed += var_len(rec.values[i]); }
+            let body = 3usize + var_len(rec.id) + var_len(cast<u32>(rec.len)) + rec.len + var_len(cast<u32>(packed)) + packed;
+            if body > 4294967295usize { return false; }
+            var_put(inout out, cast<u32>(body));
+            bytes_push(inout out, 8u8); var_put(inout out, rec.id);
+            bytes_push(inout out, 18u8); var_put(inout out, cast<u32>(rec.len));
+            put_copy(in data, rec.start, rec.len, inout out);
+            bytes_push(inout out, 26u8); var_put(inout out, cast<u32>(packed));
+            for i in 0usize..3usize { var_put(inout out, rec.values[i]); }
+        } else if format == 1u32 || format == 2u32 {
+            if format == 1u32 { bytes_push(inout out, 131u8); }
+            else { bytes_push(inout out, 163u8); }
+            key_put(inout out, 0u32, format);
+            if format == 1u32 { mp_uint_put(inout out, rec.id); }
+            else { cb_put(inout out, 0u32, rec.id); }
+            key_put(inout out, 1u32, format);
+            if format == 1u32 { mp_text_put(inout out, cast<u32>(rec.len)); }
+            else { cb_put(inout out, 3u32, cast<u32>(rec.len)); }
+            put_copy(in data, rec.start, rec.len, inout out);
+            key_put(inout out, 2u32, format);
+            if format == 1u32 { bytes_push(inout out, 147u8); }
+            else { bytes_push(inout out, 131u8); }
+            for i in 0usize..3usize {
+                if format == 1u32 { mp_uint_put(inout out, rec.values[i]); }
+                else { cb_put(inout out, 0u32, rec.values[i]); }
+            }
+        } else if format == 3u32 {
+            let len = c.pos - begin;
+            bytes_push(inout out, 130u8);
+            if len < 126usize { bytes_push(inout out, cast<u8>(128usize + len)); }
+            else if len <= 65535usize { bytes_push(inout out, 254u8); putbe(inout out, cast<u64>(len), 2usize); }
+            else { bytes_push(inout out, 255u8); putbe(inout out, cast<u64>(len), 8usize); }
+            let mask: [u8; 4] = [18u8, 52u8, 86u8, 120u8];
+            for i in 0usize..4usize { bytes_push(inout out, mask[i]); }
+            for i in 0usize..len { bytes_push(inout out, bytes_get(in data, begin + i) ^ mask[i & 3usize]); }
+        } else { return false; }
+    }
+    return true;
+}
+fn expect_byte(in data: Bytes, inout c: Cursor, expected: u8) -> void {
+    if get(in data, inout c) != expected { c.ok = false; }
+}
+fn decode(in data: Bytes, inout out: Bytes, inout scratch: Bytes, format: u32) -> bool {
+    bytes_clear(inout out);
+    let mut c = Cursor { pos: 0usize, end: bytes_len(in data), ok: true };
+    while c.pos < c.end {
+        let mut rec = Record { id: 0u32, start: 0usize, len: 0usize, values: [0u32; 3] };
+        if format == 0u32 {
+            let len = cast<usize>(var_get(in data, inout c));
+            let begin = reserve(inout c, len);
+            if !c.ok { return false; }
+            let mut body = Cursor { pos: begin, end: begin + len, ok: true };
+            expect_byte(in data, inout body, 8u8);
+            rec.id = var_get(in data, inout body);
+            expect_byte(in data, inout body, 18u8);
+            rec.len = cast<usize>(var_get(in data, inout body));
+            rec.start = reserve(inout body, rec.len);
+            if !body.ok || !utf8(in data, rec.start, rec.len) { return false; }
+            expect_byte(in data, inout body, 26u8);
+            let size = cast<usize>(var_get(in data, inout body));
+            let pos = reserve(inout body, size);
+            if !body.ok { return false; }
+            let mut packed = Cursor { pos: pos, end: pos + size, ok: true };
+            for i in 0usize..3usize { rec.values[i] = var_get(in data, inout packed); }
+            if !packed.ok || packed.pos != packed.end || body.pos != body.end { return false; }
+            write_raw(in data, in rec, inout out);
+        } else if format == 1u32 || format == 2u32 {
+            if format == 1u32 { expect_byte(in data, inout c, 131u8); }
+            else { expect_byte(in data, inout c, 163u8); }
+            key_get(in data, inout c, 0u32, format);
+            if format == 1u32 { rec.id = mp_uint_get(in data, inout c); }
+            else { rec.id = cb_get(in data, inout c, 0u32); }
+            key_get(in data, inout c, 1u32, format);
+            if format == 1u32 { rec.len = cast<usize>(mp_text_get(in data, inout c)); }
+            else { rec.len = cast<usize>(cb_get(in data, inout c, 3u32)); }
+            rec.start = reserve(inout c, rec.len);
+            if !c.ok || !utf8(in data, rec.start, rec.len) { return false; }
+            key_get(in data, inout c, 2u32, format);
+            if format == 1u32 { expect_byte(in data, inout c, 147u8); }
+            else { expect_byte(in data, inout c, 131u8); }
+            for i in 0usize..3usize {
+                if format == 1u32 { rec.values[i] = mp_uint_get(in data, inout c); }
+                else { rec.values[i] = cb_get(in data, inout c, 0u32); }
+            }
+            if !c.ok { return false; }
+            write_raw(in data, in rec, inout out);
+        } else if format == 3u32 {
+            expect_byte(in data, inout c, 130u8);
+            let tag = get(in data, inout c);
+            if !c.ok || (tag & 128u8) == 0u8 { return false; }
+            let mut len = cast<u64>(tag & 127u8);
+            if len == 126u64 {
+                len = getbe(in data, inout c, 2usize);
+                if len < 126u64 { return false; }
+            } else if len == 127u64 {
+                len = getbe(in data, inout c, 8usize);
+                if len < 65536u64 || len >= 9223372036854775808u64 { return false; }
+            }
+            let mut mask: [u8; 4] = [0u8; 4];
+            for i in 0usize..4usize { mask[i] = get(in data, inout c); }
+            if !c.ok || len > cast<u64>(c.end - c.pos) { return false; }
+            let size = cast<usize>(len);
+            let begin = reserve(inout c, size);
+            if !c.ok { return false; }
+            bytes_clear(inout scratch);
+            for i in 0usize..size { bytes_push(inout scratch, bytes_get(in data, begin + i) ^ mask[i & 3usize]); }
+            let mut body = Cursor { pos: 0usize, end: size, ok: true };
+            if !read_raw(in scratch, inout body, inout rec) || body.pos != body.end { return false; }
+            write_raw(in scratch, in rec, inout out);
+        } else { return false; }
+    }
+    return true;
+}
+fn wire_bench.step(inout s: State, _dt: f64) -> void {
+    let format = s.operation / 2u32;
+    if (s.operation % 2u32) == 0u32 { s.valid = encode(in s.input, inout s.output, format); }
+    else { s.valid = decode(in s.input, inout s.output, inout s.scratch, format); }
+}
