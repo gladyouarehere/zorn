@@ -13,7 +13,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-ace392](.tickets/tk-ace392.md) | open | high | bug | Enforce retained-frame and last-accepted guards at mutation dispatch |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
-| [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
 | [tk-719352](.tickets/tk-719352.md) | open | medium | task | Run the standalone conformance and E2E gate after managed reuse |  |
 | [tk-1c04b2](.tickets/tk-1c04b2.md) | open | medium | bug | Link the capture runtime into the benchmark harness checks |  |
@@ -409,6 +408,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-2ac910](.tickets/tk-2ac910.md) | done | medium | bug | Distinguish malformed-frame rejection timeouts from acceptance in the render test |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | done | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-5da729](.tickets/tk-5da729.md) | done | medium | bug | Make test&#95;timed&#95;process&#95;reaps&#95;timed&#95;out&#95;child independent of the child's startup time |  |
+| [tk-42e71d](.tickets/tk-42e71d.md) | done | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-888264](.tickets/tk-888264.md) | cancelled | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-329396](.tickets/tk-329396.md) | done | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
 | [tk-6b3944](.tickets/tk-6b3944.md) | done | medium | bug | al-codegen-c: E&#95;CC&#95;FAILED 'no stack-usage entry' for a GCC .constprop.isra clone of a checked function |  |
