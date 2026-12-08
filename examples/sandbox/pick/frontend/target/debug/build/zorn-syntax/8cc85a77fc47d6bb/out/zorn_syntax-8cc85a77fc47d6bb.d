@@ -1,0 +1,15 @@
+/home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/zorn-syntax/8cc85a77fc47d6bb/out/zorn_syntax-8cc85a77fc47d6bb.d: /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/lib.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/ast.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/diag.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/formatter.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/lexer.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/modules.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/modules/commands.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/parser.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/project.rs
+
+/home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/zorn-syntax/8cc85a77fc47d6bb/out/libzorn_syntax-8cc85a77fc47d6bb.rlib: /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/lib.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/ast.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/diag.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/formatter.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/lexer.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/modules.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/modules/commands.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/parser.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/project.rs
+
+/home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/zorn-syntax/8cc85a77fc47d6bb/out/libzorn_syntax-8cc85a77fc47d6bb.rmeta: /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/lib.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/ast.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/diag.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/formatter.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/lexer.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/modules.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/modules/commands.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/parser.rs /home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/project.rs
+
+/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/lib.rs:
+/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/ast.rs:
+/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/diag.rs:
+/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/formatter.rs:
+/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/lexer.rs:
+/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/modules.rs:
+/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/modules/commands.rs:
+/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/parser.rs:
+/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src/project.rs:

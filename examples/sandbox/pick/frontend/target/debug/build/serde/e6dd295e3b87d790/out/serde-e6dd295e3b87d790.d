@@ -1,0 +1,14 @@
+/home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/serde/e6dd295e3b87d790/out/serde-e6dd295e3b87d790.d: /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/serde/b3da546f99255ad0/out/private.rs
+
+/home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/serde/e6dd295e3b87d790/out/libserde-e6dd295e3b87d790.rlib: /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/serde/b3da546f99255ad0/out/private.rs
+
+/home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/serde/e6dd295e3b87d790/out/libserde-e6dd295e3b87d790.rmeta: /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/serde/b3da546f99255ad0/out/private.rs
+
+/home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs:
+/home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs:
+/home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs:
+/home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs:
+/home/fff/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs:
+/home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/serde/b3da546f99255ad0/out/private.rs:
+
+# env-dep:OUT_DIR=/home/fff/work-tk-ce826b-omp/examples/sandbox/pick/frontend/target/debug/build/serde/b3da546f99255ad0/out

@@ -1,0 +1,11 @@
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/src
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax/Cargo.toml
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-syntax
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-ir/src
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-ir/Cargo.toml
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-ir/build.rs
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-check/src
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-check/Cargo.toml
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/crates/zorn-check
+cargo:rerun-if-changed=/home/fff/work-tk-ce826b-omp/compiler/Cargo.lock
+cargo:rustc-env=ZORN_TOOLCHAIN_ID=e436836bcb8166ee955293b03c2b19c72531dc33101fc18d077be6337c396da5

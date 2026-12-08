@@ -43,7 +43,7 @@ while [ ! -S "$ZORN_WINDOW_SOCKET" ]; do
     sleep .05
 done
 cargo test --manifest-path "$root/examples/sandbox/pick/frontend/Cargo.toml" --lib \
-    native_tests::sandbox_confirmed_frames_and_occlusion -- --ignored --nocapture --test-threads=1 ||
+    native_tests::sandbox_ -- --ignored --nocapture --test-threads=1 ||
     e2e_fail "sandbox association failed: $(cat "$E2E_TMP/provider.log")"
 e2e_assert_clean
 echo 'PASS sandbox confirmed-frame association'
