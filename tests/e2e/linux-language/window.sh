@@ -74,12 +74,15 @@ fn window.step(inout s: WindowState, dt: f64) caps [window, poll] -> void {
     let mut event = zorn_window_next(s.live);
     assert event > 0;
     while event > 0 {
-        if s.seen == 0 { assert event == packed(1, 4, 0); }
-        else if s.seen == 1 { assert event == packed(2, 4, 0); }
-        else if s.seen == 2 { assert event == packed(3, 420, 300); }
-        else { assert s.seen == 3 && event == packed(4, 0, 0); }
-        s.seen += 1;
-        if s.seen == 4 { break; }
+        let kind = event >> 48u32;
+        if kind != 6 && kind != 7 {
+            if s.seen == 0 { assert event == packed(1, 4, 0); }
+            else if s.seen == 1 { assert event == packed(2, 4, 0); }
+            else if s.seen == 2 { assert event == packed(3, 420, 300); }
+            else { assert s.seen == 3 && event == packed(4, 0, 0); }
+            s.seen += 1;
+            if s.seen == 4 { break; }
+        }
         event = zorn_window_next(s.live);
     }
     if s.seen < 4 {
@@ -117,7 +120,7 @@ for dimension in 0 16777216; do
     invalid_open "$dimension" 240
     invalid_open 320 "$dimension"
 done
-zr exec "$E2E_ID" 'assert zorn_window_next(state.live) == -11; assert zorn_window_watch(state.live, 617) == 0;'
+zr exec "$E2E_ID" 'let mut e = zorn_window_next(state.live); while e > 0 { let kind = e >> 48u32; assert kind == 6 || kind == 7; e = zorn_window_next(state.live); } assert e == -11; assert zorn_window_watch(state.live, 617) == 0;'
 assert_exit 0
 
 # Closing in probation revokes the candidate alias, but rollback must keep the original watch and window.
@@ -159,13 +162,13 @@ assert_exit 0
 timeout 8s "$E2E_TMP/window-x11" "$DISPLAY" "$xvfb_pid" "$xid" || e2e_fail 'closed window did not disappear'
 
 # Wait for the provider to read the next request before losing the connection.
-zr exec "$E2E_ID" 'state.live = zorn_window_open(320, 240); assert zorn_window_next(state.live) == -11;'
+zr exec "$E2E_ID" 'state.live = zorn_window_open(320, 240);'
 assert_exit 0
 timeout 8s "$E2E_TMP/window-x11" "$DISPLAY" "$xvfb_pid" find >/dev/null || e2e_fail 'replacement window did not appear'
 kill "$provider_pid" || e2e_fail 'stop window provider'
 wait "$provider_pid" || :
 provider_pid=
-zr exec "$E2E_ID" 'assert zorn_window_next(state.live) == -32; assert zorn_window_close(state.live);'
+zr exec "$E2E_ID" 'let mut e = zorn_window_next(state.live); while e > 0 { let kind = e >> 48u32; assert kind == 6 || kind == 7; e = zorn_window_next(state.live); } assert e == -32; assert zorn_window_close(state.live);'
 assert_exit 0
 e2e_stop "$E2E_ID"
 

@@ -411,7 +411,7 @@ wait_until 10 sh -c "! kill -0 $child 2>/dev/null" || e2e_fail 'window process o
 python3 -IB - "$ZORN_WINDOW_SOCKET" <<'PROTOCOL' || e2e_fail 'provider protocol checks'
 import errno, fcntl, mmap, os, socket, struct, sys, time
 
-HEADER, ALIGN, MAGIC, PROTOCOL = 65536, 65536, 0x4657525A, 2
+HEADER, ALIGN, MAGIC, PROTOCOL = 65536, 65536, 0x4657525A, 3
 
 def arena(capacity, seal=True, magic=MAGIC, seq=0, done=0):
     fd = os.memfd_create("test-arena", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
@@ -462,7 +462,7 @@ refused(opened(request=struct.pack("=III", 0, 64, 64)), errno.EPROTO, "protocol 
 refused(opened(), errno.EPROTO, "open without arena")
 refused(opened(arena(ALIGN, seal=False)), errno.EPROTO, "unsealed arena")
 refused(opened(arena(ALIGN, magic=0)), errno.EPROTO, "foreign arena header")
-refused(opened(arena(ALIGN), struct.pack("=IIII", 0, 64, 64, 3)), errno.EPROTO, "protocol 3 open")
+refused(opened(arena(ALIGN), struct.pack("=IIII", 0, 64, 64, 2)), errno.EPROTO, "protocol 2 open")
 refused(opened(arena(5 << 30)), errno.ENOSPC, "arena over the provider budget")
 refused(opened(arena(ALIGN, seq=1, done=1)), errno.EPROTO, "arena with a frame already consumed")
 refused(opened(arena(ALIGN, seq=33)), errno.EPROTO, "arena with more queued frames than slots")
@@ -474,6 +474,8 @@ for label, message in (("skipped sequence", frame(seq=2)),
                        ("zero width", frame(w=0)),
                        ("open as frame", frame(type_=0)),
                        ("oversized message", frame() + b"\0"),
+                       ("relative mode outside bool", struct.pack("=II", 7, 2)),
+                       ("short relative command", struct.pack("=I", 7)),
                        ("short message", frame()[:39])):
     s = opened(arena(ALIGN))
     s.sendall(message)
@@ -481,6 +483,9 @@ for label, message in (("skipped sequence", frame(seq=2)),
 s = opened(arena(ALIGN))
 socket.send_fds(s, [frame()], [os.memfd_create("extra")])
 refused(s, errno.EPROTO, "frame with a descriptor")
+s = opened(arena(ALIGN))
+socket.send_fds(s, [struct.pack("=II", 7, 1)], [os.memfd_create("extra")])
+refused(s, errno.EPROTO, "relative command with a descriptor")
 
 # Frames queued with the open, before the provider takes it, are consumed in order.
 fd = arena(2 * ALIGN, seq=2)

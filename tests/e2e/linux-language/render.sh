@@ -215,7 +215,7 @@ e2e_stop "$E2E_ID"
 
 # The provider validates packets independently of the trusted host bridge. These are the
 # single-packet frames of protocol 1, which the provider refuses at the open with a terminal
-# EPROTO event (protocol 2 frame checks: frame-transport.sh). The provider may close before the
+# EPROTO event (protocol 3 frame checks: frame-transport.sh). The provider may close before the
 # frame packet is sent (EPIPE) or with it unread (the next recv reports ECONNRESET once); the
 # queued event is still read after either. Unread bytes in our send queue (SIOCOUTQ) tell a
 # provider that never got to the packet (timeout) from one that consumed it and stayed silent.
