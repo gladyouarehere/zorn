@@ -14,6 +14,7 @@ fixtures = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixtures)
 sys.path.insert(0, str(HERE))
 import text_bench
+import text_attribution
 
 
 class TextFixtureTests(unittest.TestCase):
@@ -151,6 +152,101 @@ class TextImplementationsTests(unittest.TestCase):
             text_bench.allocation_data('Rust', {'allocation_calls': [-1]}, None)
         with self.assertRaisesRegex(ValueError, 'missing'):
             text_bench.allocation_data('Rust', {'allocation_calls': []}, None)
+
+
+class TextAttributionCheckTests(unittest.TestCase):
+    """The attribution run rejects inconsistent results without the container."""
+
+    def result(self, kind, **changes):
+        result = {"accepted": True, "checksum": 4096, "ns_per_step": [10, 11], "mode": kind,
+                  "domain_growths": [9, 9], "destroys": [1, 1], "minor_faults": [3, 3],
+                  "grow_ns": [4, 4], "destroy_ns": [1, 1]}
+        if kind not in text_attribution.TIMED:
+            del result["grow_ns"], result["destroy_ns"]
+        if kind in ("retained", "validate-only", "copy-only"):
+            result["domain_growths"] = [0, 0]
+        if kind == "copy-fresh":
+            result["domain_growths"] = [1, 1]
+        result.update(changes)
+        return result
+
+    def test_consistent_results_pass(self):
+        for mode in text_attribution.ZORN_MODES:
+            text_attribution.check(self.result(mode), 2, (True, 4096), mode)
+        text_attribution.check({"accepted": True, "checksum": 4096, "ns_per_step": [5, 6]}, 2, (True, 4096), "C++")
+
+    def test_inconsistent_results_are_rejected(self):
+        for mode, changes, message in (
+            ("fresh", {"checksum": 4095}, "oracle mismatch"),
+            ("fresh", {"accepted": False, "checksum": 0}, "oracle mismatch"),
+            ("fresh", {"domain_growths": [9, 8]}, "vary"),
+            ("fresh", {"domain_growths": [0, 0]}, "construction"),
+            ("fresh", {"ns_per_step": [10]}, "invalid timings"),
+            ("fresh", {"mode": "retained"}, "host ran mode"),
+            ("fresh-timed", {"grow_ns": [20, 4]}, "exceed"),
+            ("fresh-timed", {"destroy_ns": [1]}, "invalid destroy_ns"),
+            ("retained", {"domain_growths": [1, 1]}, "grew the domain"),
+            ("retained", {"destroys": [0, 0]}, "one retained String"),
+            ("validate-only", {"minor_faults": [-1, 0]}, "invalid minor_faults"),
+            ("copy-fresh", {"domain_growths": [2, 2]}, "one exact allocation"),
+            ("copy-fresh", {"grow_ns": None}, "invalid grow_ns"),
+        ):
+            with self.subTest(mode=mode, changes=changes), self.assertRaisesRegex(ValueError, message):
+                text_attribution.check(self.result(mode, **changes), 2, (True, 4096), mode)
+
+    def test_cases_cover_both_sizes_alphabets_and_conditions(self):
+        seen = set()
+        for case, data in text_attribution.cases():
+            self.assertEqual(len(data), case["size_bytes"])
+            expected = fixtures.oracle("validate", data)
+            self.assertEqual(expected, (True, len(data)) if case["input"] == "valid" else (False, 0))
+            seen.add((case["size_bytes"], case["alphabet"], case["input"]))
+        self.assertEqual(len(seen), 8)
+        for mode in text_attribution.UNVALIDATED:
+            self.assertNotIn(mode, text_attribution.variants("malformed"))
+            self.assertIn(mode, text_attribution.variants("valid"))
+
+
+@unittest.skipUnless(os.environ.get("ZORN"), "requires the shared benchmark container")
+class TextAttributionTests(unittest.TestCase):
+    """Every attribution variant matches the oracle on small and boundary inputs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = tempfile.TemporaryDirectory(prefix="zorn-text-attribution-test-")
+        cls.addClassCleanup(cls.temporary.cleanup)
+        cls.out = Path(cls.temporary.name)
+        cls.host, cls.binary, cls.cpp = text_attribution.build(cls.out, Path(os.environ["ZORN"]))
+        cls.fixture = cls.out / "input"
+
+    def check_variants(self, data, condition):
+        self.fixture.write_bytes(data)
+        expected = fixtures.oracle("validate", data)
+        for mode in text_attribution.variants(condition):
+            command = [self.cpp] if mode == text_attribution.NATIVE else [self.host, self.binary]
+            with self.subTest(mode=mode, data=data[:24], size=len(data)):
+                result = text_attribution.run(command, self.fixture, 1, 2, expected, mode)
+                if mode in text_attribution.TIMED and expected[1]:
+                    self.assertGreater(min(result["grow_ns"]), 0)
+
+    def test_fixture_cases_at_4_kib(self):
+        for case, data in text_attribution.cases():
+            if case["size_bytes"] == 4096:
+                self.check_variants(data, case["input"])
+
+    def test_empty_and_malformed_sequences(self):
+        self.check_variants(b"", "valid")
+        self.check_variants("A\0🙂e\u0301".encode(), "valid")
+        for data in (b"\x80", b"\xc0\x80", b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xf0\x9f\x99", b"a" * 4095 + b"\xff"):
+            self.check_variants(data, "malformed")
+
+    def test_host_rejects_diagnostic_modes_outside_validate(self):
+        self.fixture.write_bytes(b"abc")
+        for args in (("1", "1", "1", "fresh-timed"), ("0", "0", "1", "retained"), ("0", "1", "1", "unknown")):
+            with self.subTest(args=args):
+                process = subprocess.run([str(self.host), str(self.binary), str(self.fixture), *args],
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertEqual(process.returncode, 2)
 
 
 if __name__ == "__main__":
