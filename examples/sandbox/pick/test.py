@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 """Exercise sandbox queue-accepted frame entries; this is not §8.8 presentation evidence."""
+import atexit
+from concurrent.futures import ThreadPoolExecutor
 import json
+import math
 import os
+import platform
+import select
 import signal
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-zorn, target, endpoint, oracle, xvfb, provider, tmp = sys.argv[1:]
+zorn, target, endpoint, oracle, xvfb, provider, tmp, frontend = sys.argv[1:]
 
 
 def cli(*args):
@@ -29,6 +35,87 @@ def rpc(method, params):
     assert reply['ok'], reply
     return reply['result']
 
+
+class Picker:
+    def __init__(self):
+        self.proc = subprocess.Popen([frontend, endpoint], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True, bufsize=1)
+        pickers.append(self)
+        ready = self.read()
+        assert ready == {'ready': True}, ready
+
+    def read(self):
+        assert select.select([self.proc.stdout], [], [], 120)[0], 'picker response timed out'
+        line = self.proc.stdout.readline()
+        assert line, ('picker closed', self.proc.poll(), self.proc.stderr.read())
+        return json.loads(line)
+
+    def request(self, line):
+        self.proc.stdin.write(line + '\n')
+        self.proc.stdin.flush()
+        return self.read()
+
+    def close(self):
+        self.proc.stdin.close()
+        assert self.proc.wait(timeout=30) == 0, self.proc.stderr.read()
+        self.proc.stdout.close()
+        self.proc.stderr.close()
+        pickers.remove(self)
+
+
+pickers = []
+
+
+def cleanup_pickers():
+    for picker in pickers:
+        if picker.proc.poll() is None:
+            picker.proc.kill()
+        picker.proc.wait()
+
+
+atexit.register(cleanup_pickers)
+
+
+def request(frame, x, y):
+    return json.dumps({'frame': frame, 'x': x, 'y': y}, separators=(',', ':'))
+
+
+def picked(picker, line, frame, width, height, entity):
+    reply = picker.request(line)
+    assert reply['ok'], reply
+    result = reply['result']['value']
+    assert (result['status'], result['accepted_frame'], result['width'], result['height'],
+            result['object']['entity']) == ('Ready', frame, width, height, entity), result
+    return result
+
+
+ENTITIES = ('Sky', 'Terrain', 'House', 'TreeATrunk', 'TreeACrown', 'TreeBTrunk',
+            'TreeBCrown', 'Car', 'Person', 'Sun')
+
+
+def measured_picks(picker, frame, values, width, height):
+    visible = sorted(set(values))
+    assert len(visible) >= 2, visible
+    positions = [values.index(ident) for ident in visible]
+    for i in range(0, len(values), max(1, len(values) // 50)):
+        if i not in positions:
+            positions.append(i)
+        if len(positions) >= 40:
+            break
+    assert len(positions) >= 40 and len(set(positions)) >= 40
+    lines = [(request(frame, i % width, i // width), ENTITIES[values[i]]) for i in positions]
+    for line, entity in lines[:3]:
+        picked(picker, line, frame, width, height, entity)
+    samples = []
+    for line, entity in lines:
+        start = time.perf_counter_ns()
+        picked(picker, line, frame, width, height, entity)
+        samples.append((time.perf_counter_ns() - start) / 1_000_000)
+    p95 = sorted(samples)[math.ceil(len(samples) * 0.95) - 1]
+    print(f'pick {width}x{height}: samples_ms={[round(ms, 3) for ms in samples]} '
+          f'p95_ms={p95:.3f} distinct_ids={visible}', flush=True)
+    assert p95 < 50, (width, height, p95)
+    return lines
 
 def state(path, **page):
     return rpc('state', {'path': path, **page})['value']
@@ -71,8 +158,13 @@ def pixels():
     return b''.join(parts)
 
 
+picker = Picker()
+
+
 def pick(frame, x, y):
-    return call('pick', frame, x, y)
+    reply = picker.request(request(frame, x, y))
+    assert reply['ok'], reply
+    return reply['result']['value']
 
 
 def at(frame, values, width, ident, expected, name, entity_path, shared_path, producer):
@@ -109,6 +201,8 @@ for ident, region in enumerate(listing['regions']):
 
 car = at(frame, values, 320, 7, 'Car', 'car', 'state.world.car', 'state.world.materials.car.base_color', 'surface')
 assert car['object']['instance_color'] and text(car['instance_path']) == 'state.world.car.material_override'
+car_index = values.index(7)
+assert call('pick', frame, car_index % 320, car_index // 320) == car
 at(frame, values, 320, 8, 'Person', 'person', 'state.world.person', 'state.world.materials.person.base_color', 'surface')
 at(frame, values, 320, 2, 'House', 'house', 'state.world.house', 'state.world.materials.house.base_color', 'surface')
 at(frame, values, 320, 0, 'Sky', 'sky', '', '', 'draw_world')
@@ -116,6 +210,40 @@ trunk_id = next(i for i in (3, 5) if i in values)
 trunk_name = 'tree_a_trunk' if trunk_id == 3 else 'tree_b_trunk'
 trunk = at(frame, values, 320, trunk_id, 'TreeATrunk' if trunk_id == 3 else 'TreeBTrunk', trunk_name,
            'state.world.' + trunk_name, 'state.world.materials.trunk.base_color', 'surface')
+
+cpu = next((line.split(':', 1)[1].strip() for line in Path('/proc/cpuinfo').read_text().splitlines()
+            if line.startswith('model name')), platform.processor())
+print(f'pick profile: debug Rust frontend; host={os.environ.get("ZORN_HOST", "checkout default")}; '
+      f'C compiler={os.environ.get("CC", "cc")}; {platform.platform()}; CPU={cpu}; '
+      'paused sandbox on Xvfb; warm verified unit; monotonic timer immediately before request write '
+      'through JSON decoding and result/ID validation', flush=True)
+small_lines = measured_picks(picker, frame, values, 320, 180)
+
+# Invalid requests are rejected independently of the last valid invocation.
+for bad in ('{"frame":1,"frame":2,"x":0,"y":0}', '{"frame":1,"x":0.0,"y":0}',
+            '{"frame":-1,"x":0,"y":0}', '{"frame":1,"x":9223372036854775808,"y":0}',
+            '{"frame":1,"x":0,"y":0,"extra":1}'):
+    reply = picker.request(bad)
+    assert not reply['ok'] and reply['error']['code'] in ('E_BAD_REQUEST', 'E_CALL_ARG'), reply
+
+# The same prepared executable observes current state, not a cached pick result.
+assert pick(frame, car_index % 320, car_index // 320)['object']['shared_color']
+execute('state.pick_objects[7].shared_color = false;')
+assert not pick(frame, car_index % 320, car_index // 320)['object']['shared_color']
+execute('state.pick_objects[7].shared_color = true;')
+assert pick(frame, car_index % 320, car_index // 320)['object']['shared_color']
+
+# Two independent frontend connections must never mix their arguments or results.
+other = Picker()
+def check_batch(front, lines):
+    for line, entity in lines:
+        picked(front, line, frame, 320, 180, entity)
+with ThreadPoolExecutor(max_workers=2) as pool:
+    first = pool.submit(check_batch, picker, small_lines[:12])
+    second = pool.submit(check_batch, other, list(reversed(small_lines[-12:])))
+    first.result()
+    second.result()
+other.close()
 assert trunk['object']['instance_color'] and trunk['object']['shared_color']
 assert pick(frame, -1, 0)['status'] == 'Outside'
 assert pick(frame, 320, 0)['status'] == 'Outside'
@@ -168,6 +296,8 @@ tick()
 frame = state('frames')
 listing = call('visible', frame)
 assert (listing['width'], listing['height']) == (1280, 720)
+large_values = ids(1280, 720)
+measured_picks(picker, frame, large_values, 1280, 720)
 assert state(f'image.ids[{360 * 1280 + 640}]') == 9
 assert pick(frame, 640, 360)['object']['entity'] == 'Sun'
 assert pick(frame, 1279, 719)['status'] == 'Ready'
@@ -198,5 +328,6 @@ for _ in range(20):
         break
 assert state('closed'), 'window close was not delivered'
 assert pick(state('frames'), 0, 0)['status'] == 'Closed'
+picker.close()
 
 print('PASS sandbox accepted-frame picks: depth IDs, regions, scopes, stale frames, UTF-8 names, occlusion, 320x180/1280x720 and EAGAIN')
