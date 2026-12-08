@@ -12,6 +12,7 @@ import secrets
 import shutil
 import signal
 import select
+import socket
 import subprocess
 import sys
 import tempfile
@@ -101,6 +102,19 @@ def subordinate(path, user, uid):
     return None
 
 
+def await_ready(proc, log_path, cell, timeout):
+    if not select.select([proc.stdout], [], [], timeout)[0]:
+        raise TimeoutError(f'daemon bootstrap exceeded {timeout}s')
+    line = proc.stdout.readline()
+    if not line:
+        proc.wait(timeout=5)
+        raise RuntimeError(f'zornd did not start (exit {proc.returncode}): {Path(log_path).read_text()[-2000:]}')
+    ready = json.loads(line)
+    if ready.get('ready') is not True or ready.get('cell') != cell or ready.get('pid') != proc.pid:
+        raise RuntimeError(f'unexpected ready line: {ready}')
+    return ready
+
+
 def requests_for(replays):
     return {'state': 'Set current scene stamina to 11, preserving unrelated state.',
             'code_local': f"Change the upper crystal in observed room {replays[0].public()['room']} to +",
@@ -119,10 +133,14 @@ def run_managed(project, scratch, manifest, replays, *, timeout):
     wire = 2 if manifest.get('tier') == 'small' else 3
     public_replays = [replay.public() for replay in replays]
     replay_bytes = (json.dumps(public_replays, sort_keys=True, separators=(',', ':')) + '\n').encode()
-    transfer_budget = max(64 << 20, 4 * manifest.get('source_bytes', 0))
-    store_budget = max(512 << 20, 4 * transfer_budget)
+    job_memory = (8 << 30) if wire == 3 else (1 << 30)
+    job_scratch = (1 << 30) if wire == 3 else (64 << 20)
+    job_wall_ms = timeout * 1000 if wire == 3 else 10_000
+    transfer_budget = max(256 << 20, 2 * job_scratch, 4 * manifest.get('source_bytes', 0))
+    store_budget = max(512 << 20, 2 * job_scratch)
     plan = {'requests': requests, 'wire': wire, 'transfer_storage_bytes': transfer_budget,
             'store_tmpfs_bytes': store_budget, 'operator_seed_limit_bytes': 2 * transfer_budget,
+            'job_address_space_bytes': job_memory, 'job_scratch_bytes': job_scratch, 'job_wall_ms': job_wall_ms,
             'transfer_in_flight_limit': 8, 'reservation_bytes': transfer_budget + 1,
             'profile_deadline_seconds': max(120, 32 * timeout + 120),
             'room': public_replays[0]['room'], 'replays': public_replays,
@@ -226,8 +244,13 @@ def child(config):
                               operator_home=config['operator_home'], quota=str(config['plan']['store_tmpfs_bytes']))
     class QuotaDemo(Demo):
         def operator_env(self):
-            return {**super().operator_env(), 'ZORN_MANAGED_TRANSFER_STORAGE': str(config['plan']['transfer_storage_bytes']),
-                    'ZORN_MANAGED_WIRE': str(config['wire'])}
+            env = {**super().operator_env(), 'ZORN_MANAGED_TRANSFER_STORAGE': str(config['plan']['transfer_storage_bytes']),
+                   'ZORN_MANAGED_WIRE': str(config['wire'])}
+            if config['wire'] == 3:
+                env.update(ZORN_MANAGED_JOB_MEMORY=str(config['plan']['job_address_space_bytes']),
+                           ZORN_MANAGED_JOB_SCRATCH=str(config['plan']['job_scratch_bytes']),
+                           ZORN_MANAGED_JOB_WALL_MS=str(config['plan']['job_wall_ms']))
+            return env
     demo = QuotaDemo(args)
     query_in = query_out = 0
     wire3 = None
@@ -335,16 +358,21 @@ def child(config):
         return {'pid': pid, 'starttime': Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[19]}
 
     def boot():
-        # The launcher has its own readiness timeout; the alarm enforces this run's deadline too.
-        def expired(*_):
-            raise TimeoutError(f'daemon bootstrap exceeded {timeout}s')
-        old = signal.signal(signal.SIGALRM, expired)
-        signal.setitimer(signal.ITIMER_REAL, timeout)
+        demo.generation += 1
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+        log_path = os.path.join(demo.logs, f'zornd-{demo.generation}.log')
+        argv = [os.path.join(demo.bin, 'zornd'), '--cell', demo.cell, '--store', demo.store,
+                '--runtime-dir', demo.runtime, '--agent-fd', str(theirs.fileno()), '--initial', demo.seed]
         try:
-            demo.start_daemon(True)
+            with open(log_path, 'ab') as err:
+                proc = demo.spawn('operator', argv, pass_fd=theirs.fileno(), env=demo.operator_env(),
+                                  stdout=subprocess.PIPE, stderr=err)
+            demo.daemon = {'proc': proc, 'agent_end': ours, 'log': log_path, 'pid': proc.pid}
+            return await_ready(proc, log_path, demo.cell, timeout)
         finally:
-            signal.setitimer(signal.ITIMER_REAL, 0)
-            signal.signal(signal.SIGALRM, old)
+            theirs.close()
+            if demo.daemon is None:
+                ours.close()
 
     try:
         stage('namespace_validation', demo.check_namespace)

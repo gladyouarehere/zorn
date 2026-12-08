@@ -32,6 +32,37 @@ class ManagedReportTest(unittest.TestCase):
         self.assertEqual(report['plan_sha256'], hashlib.sha256(encoded_plan).hexdigest())
         self.assertIn('subordinate', report['limits'][0])
 
+    def test_wire3_budget_reserves_space_for_a_job_and_quota_control(self):
+        class Replay:
+            def public(self):
+                return {'room': 0}
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(scale_managed.os, 'getuid', return_value=0):
+            report = scale_managed.run_managed(Path(directory), Path(directory),
+                                               {'tier': '100k', 'source_bytes': 5_000_000}, (Replay(),), timeout=120)
+        plan = report['plan']
+        self.assertGreater(plan['transfer_storage_bytes'], plan['job_scratch_bytes'] + 5_000_000)
+        self.assertEqual(plan['reservation_bytes'], plan['transfer_storage_bytes'] + 1)
+        self.assertEqual(plan['job_wall_ms'], 120_000)
+
+    def test_ready_wait_enforces_deadline_and_identifies_host(self):
+        ready = subprocess.Popen([sys.executable, '-c',
+                                  'import json,os; print(json.dumps({"ready":True,"cell":"game","pid":os.getpid()}),flush=True)'],
+                                 stdout=subprocess.PIPE)
+        try:
+            self.assertEqual(scale_managed.await_ready(ready, '/unused', 'game', 2)['pid'], ready.pid)
+        finally:
+            ready.wait(timeout=2)
+            ready.stdout.close()
+        slow = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(2)'], stdout=subprocess.PIPE)
+        try:
+            with self.assertRaisesRegex(TimeoutError, 'bootstrap exceeded'):
+                scale_managed.await_ready(slow, '/unused', 'game', 0.01)
+        finally:
+            slow.kill()
+            slow.wait(timeout=2)
+            slow.stdout.close()
+
     def test_wire3_negotiates_first_and_keeps_one_stream(self):
         client, server = socket.socketpair()
         observed = []

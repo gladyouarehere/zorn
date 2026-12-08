@@ -284,10 +284,10 @@ is atomically updated after each tier, so earlier evidence survives an
 interrupted large run.
 
 Each generated program, reference index and actual replay workload is pinned by
-digest before either live route. The report also compares those digests with
-the historical seed recipe. The current recipe predates the language rename
-and does not match the generated corpus (tk-87c54f); it is not a current
-correctness oracle.
+digest before either live route. The report also compares those digests with the
+seed recipe. At revision `c55218a`, that recipe predates the language rename and
+does not match the generated corpus (tk-87c54f); it is not a correctness oracle
+for that revision.
 
 Both routes receive an upper-crystal request for the game's initial room, so a
 managed observer can see its effect without injecting privileged inputs. The
@@ -302,6 +302,13 @@ eligible denominator. Stale-base and resource-pressure controls score a
 correct refusal separately. A route reports its missing evidence and limits
 rather than converting them to zero. A nonzero exit means at least one route
 did not complete.
+
+The managed small tier uses the legacy wire-2 profile. Larger tiers use wire 3
+with an 8 GiB worker address-space limit, 1 GiB job scratch, and the frozen
+per-command wall deadline. Its transfer reservation budget is at least twice
+the job scratch budget; the isolated store is capped at twice job scratch.
+The exact limits are in each route's plan. A pressure control requests one byte
+beyond the transfer budget without allocating that artifact.
 
 Fixture generation also builds the corpus's own reference index. Its
 `fixture_index_ns` is **not** the production navigation index build time.
