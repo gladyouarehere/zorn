@@ -73,7 +73,7 @@ if [ -n "$portable" ]; then
 else
     set -- "$image" sh -ec '
     mkdir -p "$HOME"
-    for tool in gcc g++ clang rustc zig java javac go node bun deno tsc python3 pypy3 luajit lua ruby; do
+    for tool in gcc g++ clang rustc zig java javac go node bun deno tsc python3 pypy3 luajit lua ruby dotnet sbcl ocamlopt; do
         command -v "$tool" >/dev/null || { echo "missing benchmark tool: $tool" >&2; exit 1; }
     done
     [ -x "$GRAALVM_HOME/bin/native-image" ] || { echo "missing GraalVM native-image" >&2; exit 1; }
