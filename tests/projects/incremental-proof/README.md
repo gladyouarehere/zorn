@@ -95,14 +95,21 @@ The verifier side is described here; the [native build](#native-build) has a sep
 - **Standalone cache** (`compiler/crates/zorn-cli/src/reuse_store.rs`). The user's private
   `$XDG_CACHE_HOME/zorn/verified-bases` (`~/.cache/…` by default, `0700`, owner-checked)
   holds one immutable pack per verified program: exact `ir.json`, canonical source, manifest,
-  slots and certificates, published by private temporary file and hard link. Readers check
+  slots and certificates, published by private temporary file and atomic rename. Readers check
   ownership, permissions, file type, format, toolchain, every section digest and that the IR
   bytes hash to the requested live `ir_hash`; anything else is removed or ignored and the work
   is done afresh. `verify`, `patch` and `apply` still read the live `ir_hash` and grants from the
   host every time and use a pack only for exactly that hash; then the IR is neither fetched nor
   decoded. A freshly fetched base is verified once and recorded, and every verified candidate is
-  recorded for the next operation. The managed build worker never uses the cache.
+  recorded for the next operation. A managed worker never opens the standalone cache; the operator's
+  service supplies verified bases through its private job exchange.
   `ZORN_CACHE=off` disables all reuse for cold qualification.
+
+With the CLI built using `--features bench-managed`, the operator log reports
+`zorn_reuse BASE UNITS CHECKED REUSED` after a successful managed patch verification.
+`BASE` says whether the captured cache entry was accepted. Unit counters can be
+zero when the cold verifier does not record them; they do not replace the
+cold/warm artifact and probation comparisons.
 
 Differential qualification:
 
