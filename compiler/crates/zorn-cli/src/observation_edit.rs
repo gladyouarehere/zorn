@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 
 use crate::client::Client;
 use crate::navigation_index::{
-    self, Base, DefKind, IndexStore, REQUEST_LIMIT, Refusal, bad_reason, bad_request, fields,
+    self, Base, Def, DefKind, IndexStore, REQUEST_LIMIT, Refusal, bad_reason, bad_request, fields,
     opaque_id, parse_base,
 };
 use crate::navigation_resolver;
@@ -52,11 +52,13 @@ pub struct OwnerCheck {
     pub value: Value,
 }
 
-/// A fixed state-field object and the checks proving its shared assets.
+/// A fixed state-field object and its generation-stable producer and shared-asset bindings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedObjectBinding {
     pub root: String,
     pub shared_assets: BTreeMap<String, Vec<OwnerCheck>>,
+    /// Roles that always resolve to this producer for the entire pinned generation.
+    pub producer_roles: BTreeMap<String, Def>,
 }
 
 /// How the frontend's renderer namespaces map to typed live state.
@@ -557,7 +559,7 @@ impl<'a> Session<'a> {
         }
         let mut located = self.select(frames, &req)?;
         if located.status == "ok" {
-            self.enrich(&mut located)?;
+            self.enrich(&mut located, &req.select.role)?;
         }
         Ok(located.json(&req.select_json, &req.select.role))
     }
@@ -603,8 +605,9 @@ impl<'a> Session<'a> {
                 json!({"requested": scope.name(), "resolved": resolved.name(), "owner": located.owner()}),
             ));
         }
-        // Object, then owner, read from live state; the unit repeats both in the cell thread.
-        self.enrich(&mut located)?;
+        // State transactions repeat mutable checks in the cell thread; producer bindings are
+        // stable for the generation that the patch gate checks.
+        self.enrich(&mut located, &req.select.role)?;
         match (located.status, located.reason) {
             ("ok", _) => {}
             (_, Some("object_not_live")) => return Err(EditError::stale_selection("object")),
@@ -678,41 +681,59 @@ impl<'a> Session<'a> {
 
     /// Read the located owner's live binding: object lifetime, current value and revision, or the
     /// producer's canonical declaration. Downgrades the status when the owner is not editable.
-    fn enrich(&mut self, located: &mut Located) -> Result<(), EditError> {
+    fn enrich(&mut self, located: &mut Located, role: &str) -> Result<(), EditError> {
         let target = located.target.clone().expect("ok has a target");
         let base = located.base.clone();
         let mut downgrade = |status, reason| {
             located.status = status;
             located.reason = Some(reason);
         };
-        let object_binding = match target.owner.as_ref().expect("ok has an owner") {
-            Owner::Instance { .. } | Owner::SharedAsset { .. } => {
-                let object = target.object.as_ref().expect("a state owner has an object");
-                let (root, lifetime) = match object_root(self.bindings, object, &base) {
-                    Ok(binding) => binding,
-                    Err(reason) => {
-                        downgrade(if reason == "object_not_live" { "no_match" } else { "unsupported" }, reason);
-                        return Ok(());
-                    }
-                };
-                if let Some(path) = lifetime {
-                    let lifetime = self.read_current(&path)?;
-                    if lifetime.as_ref().is_some_and(|l| l.ty != "u64") {
-                        downgrade("unsupported", "lifetime_type");
-                        return Ok(());
-                    }
-                    if lifetime.and_then(|l| l.value.as_u64()) != Some(object.generation) {
-                        downgrade("no_match", "object_not_live");
-                        return Ok(());
-                    }
-                }
-                Some((object, root))
+        let owner = target.owner.as_ref().expect("ok has an owner");
+        let object = target.object.as_ref().expect("an owner has an object");
+        let (root, lifetime) = match object_root(self.bindings, object, &base) {
+            Ok(binding) => binding,
+            Err(reason) => {
+                downgrade(if reason == "object_not_live" { "no_match" } else { "unsupported" }, reason);
+                return Ok(());
             }
-            Owner::Producer { .. } => None,
         };
-        match target.owner.as_ref().expect("ok has an owner") {
+        if matches!(owner, Owner::Producer { .. }) && lifetime.is_some() {
+            downgrade("unsupported", "producer_lifetime");
+            return Ok(());
+        }
+        if let Some(path) = lifetime {
+            let lifetime = self.read_current(&path)?;
+            if lifetime.as_ref().is_some_and(|l| l.ty != "u64") {
+                downgrade("unsupported", "lifetime_type");
+                return Ok(());
+            }
+            if lifetime.and_then(|l| l.value.as_u64()) != Some(object.generation) {
+                downgrade("no_match", "object_not_live");
+                return Ok(());
+            }
+        }
+        if let Owner::Producer { function } = owner {
+            if self.state(&root)?.is_none() {
+                downgrade("unsupported", "binding_path");
+                return Ok(());
+            }
+            let binding = &self.bindings.named_spaces[&object.space][&object.index];
+            match binding.producer_roles.get(role) {
+                None => {
+                    downgrade("unsupported", "no_producer_binding");
+                    return Ok(());
+                }
+                Some(bound) if bound != function => {
+                    downgrade("no_match", "owner_changed");
+                    return Ok(());
+                }
+                Some(_) => {}
+            }
+        }
+        let object_binding = (object, root);
+        match owner {
             Owner::Instance { place, type_hash, .. } => {
-                let (_, root) = object_binding.as_ref().expect("state object");
+                let (_, root) = &object_binding;
                 if !valid_path(place) {
                     downgrade("unsupported", "binding_path");
                     return Ok(());
@@ -733,7 +754,7 @@ impl<'a> Session<'a> {
                 located.current = Some(current);
             }
             Owner::SharedAsset { asset, revision, member } => {
-                let (object, root) = object_binding.as_ref().expect("state object");
+                let (object, root) = &object_binding;
                 if let Some(objects) = self.bindings.named_spaces.get(&object.space) {
                     let binding = &objects[&object.index];
                     let Some(checks) = binding.shared_assets.get(asset).filter(|checks| !checks.is_empty()) else {
@@ -1000,7 +1021,7 @@ mod tests {
         let mut object = ObjectId { space: "world".into(), index: 2, generation: 7 };
         let mut bindings = StateBindings::default();
         bindings.named_spaces.entry("world".into()).or_default().insert(2, NamedObjectBinding {
-            root: "world.car".into(), shared_assets: BTreeMap::new(),
+            root: "world.car".into(), shared_assets: BTreeMap::new(), producer_roles: BTreeMap::new(),
         });
         assert_eq!(object_root(&bindings, &object, &base), Ok(("world.car".into(), None)));
         object.generation = 8;

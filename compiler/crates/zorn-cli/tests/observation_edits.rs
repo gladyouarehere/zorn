@@ -23,7 +23,7 @@ use zorn_cli::client::Client;
 use zorn_cli::navigation_index::{Base, Def, DefKind};
 use zorn_cli::navigation_resolver;
 use zorn_cli::observation_edit::{EditError, MaterialBinding, NamedObjectBinding, OwnerCheck, Session, SpaceBinding, StateBindings, material_revision, SCHEMA};
-use zorn_cli::window_scene::{Binding, Bounds, Drawable, FrameId, ObjectId, Owner, RecordedFrames};
+use zorn_cli::window_scene::{Binding, Bounds, Drawable, FrameId, FrameSource, Lookup, ObjectId, Owner, RecordedFrames};
 use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_zorn");
@@ -170,6 +170,11 @@ impl Frontend {
         let u8_hash = state(&mut app, "pieces[0].tint").0["type_hash"].as_str().unwrap().to_string();
         let mut bindings = StateBindings::default();
         bindings.spaces.insert("pieces".into(), SpaceBinding { root: "pieces".into(), lifetime: "gen".into() });
+        bindings.named_spaces.entry("fx".into()).or_default().insert(0, NamedObjectBinding {
+            root: "glow".into(),
+            shared_assets: Default::default(),
+            producer_roles: [("glow_color".into(), Def { kind: DefKind::Function, name: "shade".into() })].into_iter().collect(),
+        });
         for m in 0..2 {
             bindings.materials.insert(format!("mat-{m}"), MaterialBinding { path: format!("materials[{m}]") });
         }
@@ -234,7 +239,7 @@ impl Frontend {
             bounds: Bounds { x: 14, y: 0, width: 2, height: 4 },
             rgba: [0, 0, scene["glow"].as_u64().unwrap() as u8, 255],
             binding: Some(Binding {
-                object: ObjectId { space: "fx".into(), index: 0, generation: 1 },
+                object: ObjectId { space: "fx".into(), index: 0, generation: base.generation },
                 role: "glow_color".into(),
                 owner: Some(Owner::Producer { function: Def { kind: DefKind::Function, name: "shade".into() } }),
             }),
@@ -566,8 +571,97 @@ fn producer_rule_is_a_scope_checked_patch() {
     let (base2, frame2) = f.render();
     let v = f.locate(&request(&base2, &frame2, json!({"role": "glow_color"})));
     assert_eq!(v["source"]["text"], "fn shade(tint: u8) -> u8 {\n    return rule(tint);\n}", "{v}");
-    assert_eq!(f.drawn("glow_color", json!({"space": "fx", "index": 0, "gen": 1})), json!([0, 0, 245, 255]));
+    assert_eq!(f.drawn("glow_color", json!({"space": "fx", "index": 0, "gen": base2.generation})), json!([0, 0, 245, 255]));
     drop(t);
+}
+
+#[test]
+fn producer_requires_a_stable_role_binding() {
+    let Some((_t, mut f)) = live() else { return };
+    let (base, frame) = f.render();
+    let select = request(&base, &frame, json!({"role": "glow_color"}));
+    let located = f.locate(&select);
+    let edit = edit_from(&select, &located, "producer", json!({"patch": shade_patch(&base, "return 1u8;", "")}));
+    let before = f.snapshot();
+
+    f.bindings.named_spaces.get_mut("fx").unwrap().get_mut(&0).unwrap().producer_roles.clear();
+    let result = f.locate(&select);
+    assert_eq!((result["status"].as_str(), result["reason"].as_str()), (Some("unsupported"), Some("no_producer_binding")));
+    assert_eq!(code(&f.edit(&edit).unwrap_err()), ("E_EDIT_UNSUPPORTED", Some("no_producer_binding")));
+
+    f.bindings.named_spaces.get_mut("fx").unwrap().get_mut(&0).unwrap().producer_roles.insert(
+        "glow_color".into(), Def { kind: DefKind::Function, name: "other".into() },
+    );
+    let result = f.locate(&select);
+    assert_eq!((result["status"].as_str(), result["reason"].as_str()), (Some("no_match"), Some("owner_changed")));
+    assert_eq!(code(&f.edit(&edit).unwrap_err()), ("E_NAVIGATION_STALE_SELECTION", Some("owner")));
+
+    f.bindings.named_spaces.get_mut("fx").unwrap().get_mut(&0).unwrap().root = "missing".into();
+    assert_eq!(code(&f.edit(&edit).unwrap_err()), ("E_EDIT_UNSUPPORTED", Some("binding_path")));
+    assert_eq!(f.snapshot(), before, "unproved producer edits do not mutate the host");
+}
+
+#[test]
+fn recyclable_producer_is_refused_even_during_a_cell_thread_reuse() {
+    let Some((t, mut f)) = live() else { return };
+    let draw = Drawable {
+        bounds: Bounds { x: 8, y: 0, width: 2, height: 2 },
+        rgba: [0, 0, 10, 255],
+        binding: Some(Binding {
+            object: ObjectId { space: "pieces".into(), index: 1, generation: 2 },
+            role: "glow_color".into(),
+            owner: Some(Owner::Producer { function: Def { kind: DefKind::Function, name: "shade".into() } }),
+        }),
+    };
+    let (base, frame) = f.render_with(&[draw]);
+    let select = request(&base, &frame, json!({"role": "glow_color", "object": object(1, 2)}));
+    let located = f.locate(&select);
+    assert_eq!((located["status"].as_str(), located["reason"].as_str()), (Some("unsupported"), Some("producer_lifetime")));
+    assert!(located["guard"].is_null());
+
+    // A caller can manufacture a guard; it must not bypass the same refusal.
+    let mut edit = select.clone();
+    edit["scope"] = json!("producer");
+    edit["guard"] = json!({
+        "base": base, "select": select["select"], "object": object(1, 2),
+        "owner": located["target"]["owner"], "current": null,
+    });
+    edit["change"] = json!({"patch": shade_patch(&base, "return 1u8;", "")});
+    for generation in [0, 9] {
+        f.exec(&t, &format!("state.pieces[1].gen = {generation}u64;"));
+        let before = f.snapshot();
+        assert_eq!(code(&f.edit(&edit).unwrap_err()), ("E_EDIT_UNSUPPORTED", Some("producer_lifetime")));
+        assert_eq!(f.snapshot(), before, "removal or reuse must not install a patch");
+    }
+
+    struct ReuseDuringLookup<'a> {
+        frames: &'a mut RecordedFrames,
+        tmp: &'a Tmp,
+        socket: String,
+    }
+    impl FrameSource for ReuseDuringLookup<'_> {
+        fn window_id(&self) -> &str { self.frames.window_id() }
+        fn lookup(&mut self, frame: &FrameId, base: &Base) -> Lookup {
+            let result = self.frames.lookup(frame, base);
+            let (status, reply) = self.tmp.cli(&["exec", &self.socket, "state.pieces[1].gen = 10u64;"]);
+            assert_eq!(status, Some(0), "{reply}");
+            result
+        }
+    }
+
+    f.exec(&t, "state.pieces[1].gen = 2u64;");
+    let before = f.snapshot();
+    let socket = f.socket.to_str().unwrap().to_owned();
+    let bytes = serde_json::to_vec(&edit).unwrap();
+    let error = f.session(|s, frames| {
+        let mut racing = ReuseDuringLookup { frames, tmp: &t, socket };
+        s.edit(&mut racing, &bytes, |w| w == "play-1")
+    }).unwrap_err();
+    assert_eq!(code(&error), ("E_EDIT_UNSUPPORTED", Some("producer_lifetime")));
+    let after = f.snapshot();
+    assert_eq!(after["scene"]["pieces"][1]["gen"], 10);
+    assert_eq!(after["generation"], before["generation"]);
+    assert_eq!(after["ir_hash"], before["ir_hash"], "the racing cell-thread reuse did not install the patch");
 }
 
 // ---- Stale bases and frames ---------------------------------------------------------------
@@ -756,6 +850,7 @@ fn named_live() -> Option<(Tmp, Frontend)> {
         objects.insert(index as u32, NamedObjectBinding {
             root: format!("world.{name}"),
             shared_assets: [(asset, checks)].into_iter().collect(),
+            producer_roles: Default::default(),
         });
     }
     bindings.named_spaces.insert("entities".into(), objects);
