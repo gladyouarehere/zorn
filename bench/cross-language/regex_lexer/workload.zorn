@@ -1,0 +1,372 @@
+// Thompson NFA simulation, a lazily built DFA and a source lexer (README.md).
+// The host installs the compiled program and the input before the timed step.
+struct Nfa {
+    n: usize,
+    start: usize,
+    op: Seq<u32>,
+    lo: Seq<u32>,
+    hi: Seq<u32>,
+    x: Seq<usize>,
+    y: Seq<usize>,
+    mark: Seq<u32>,
+    stack: Seq<usize>,
+    gen: u32,
+}
+struct Dfa {
+    count: usize,
+    trans: Seq<u32>,     // count * 256 entries; 0 = not built, else id + 1
+    offset: Seq<usize>,  // count + 1 offsets into members
+    members: Seq<usize>,
+    accept: Seq<bool>,
+    table: Seq<u32>,     // open addressing over 20000 slots; 0 = empty, else id + 1
+}
+struct State {
+    operation: u32,
+    program: Bytes,
+    input: Bytes,
+    status: u32,
+    lines: u64,
+    matched: u64,
+    linesum: u64,
+    work: u64,
+    tokens: u64,
+    hash: u64,
+    error_offset: u64,
+    c1: u64, c2: u64, c3: u64, c4: u64, c5: u64, c6: u64, c7: u64,
+}
+cell regex_lexer { state: State; caps: []; }
+fn regex_lexer.init() -> State {
+    return State { operation: 0, program: bytes_new(), input: bytes_new(), status: 0, lines: 0, matched: 0,
+        linesum: 0, work: 0, tokens: 0, hash: 0, error_offset: 0, c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, c7: 0 };
+}
+
+fn u16_at(in b: Bytes, i: usize) -> usize {
+    return cast<usize>(bytes_get(in b, i)) + 256 * cast<usize>(bytes_get(in b, i + 1));
+}
+
+fn load(in p: Bytes) -> Nfa {
+    assert bytes_len(in p) >= 8;
+    assert bytes_get(in p, 0) == 90 && bytes_get(in p, 1) == 82 && bytes_get(in p, 2) == 88 && bytes_get(in p, 3) == 49;
+    let n = u16_at(in p, 4);
+    let start = u16_at(in p, 6);
+    assert n > 0 && start < n && bytes_len(in p) == 8 + 8 * n;
+    let mut m = Nfa { n: n, start: start, op: seq_new(), lo: seq_new(), hi: seq_new(), x: seq_new(), y: seq_new(),
+        mark: seq_new(), stack: seq_new(), gen: 0 };
+    for i in 0..n {
+        let at = 8 + 8 * i;
+        let op = cast<u32>(bytes_get(in p, at));
+        let x = u16_at(in p, at + 4);
+        let y = u16_at(in p, at + 6);
+        assert op <= 3 && x < n && y < n;
+        seq_push(inout m.op, op);
+        seq_push(inout m.lo, cast<u32>(bytes_get(in p, at + 1)));
+        seq_push(inout m.hi, cast<u32>(bytes_get(in p, at + 2)));
+        seq_push(inout m.x, x);
+        seq_push(inout m.y, y);
+        seq_push(inout m.mark, 0);
+        seq_push(inout m.stack, 0);
+    }
+    return move m;
+}
+
+fn next_gen(inout m: Nfa) -> void {
+    if m.gen == 4294967295u32 {
+        for i in 0..m.n { m.mark[i] = 0; }
+        m.gen = 0;
+    }
+    m.gen += 1;
+}
+
+// Appends the closure of s (RANGE and MATCH states only) to list[len..].
+fn add(inout m: Nfa, s: usize, inout list: Seq<usize>, len: usize) -> usize {
+    let g = m.gen;
+    if m.mark[s] == g { return len; }
+    let mut count = len;
+    m.mark[s] = g;
+    m.stack[0] = s;
+    let mut top = 1usize;
+    while top > 0 {
+        top -= 1;
+        let q = m.stack[top];
+        let op = m.op[q];
+        if op == 2 {
+            let a = m.x[q];
+            if m.mark[a] != g { m.mark[a] = g; m.stack[top] = a; top += 1; }
+            let b = m.y[q];
+            if m.mark[b] != g { m.mark[b] = g; m.stack[top] = b; top += 1; }
+        } else if op == 3 {
+            let a = m.x[q];
+            if m.mark[a] != g { m.mark[a] = g; m.stack[top] = a; top += 1; }
+        } else {
+            list[count] = q;
+            count += 1;
+        }
+    }
+    return count;
+}
+
+fn skip_line(in input: Bytes, from: usize) -> usize {
+    let total = bytes_len(in input);
+    let mut pos = from;
+    while pos < total && bytes_get(in input, pos) != 10 { pos += 1; }
+    if pos < total { pos += 1; }
+    return pos;
+}
+
+fn run_nfa(inout s: State) -> void {
+    let mut m = load(in s.program);
+    let n = m.n;
+    let start = m.start;
+    let mut cur: Seq<usize> = seq_new();
+    let mut nxt: Seq<usize> = seq_new();
+    for _i in 0..n { seq_push(inout cur, 0); seq_push(inout nxt, 0); }
+    let total = bytes_len(in s.input);
+    let mut lines = 0u64;
+    let mut matched = 0u64;
+    let mut linesum = 0u64;
+    let mut steps = 0u64;
+    let mut pos = 0usize;
+    while pos < total {
+        lines += 1;
+        next_gen(inout m);
+        let mut len = add(inout m, start, inout cur, 0);
+        let mut accept = false;
+        for i in 0..len { if m.op[cur[i]] == 0 { accept = true; } }
+        while pos < total && !accept {
+            let c = cast<u32>(bytes_get(in s.input, pos));
+            if c == 10 { break; }
+            pos += 1;
+            next_gen(inout m);
+            let mut next_len = 0usize;
+            for i in 0..len {
+                let q = cur[i];
+                if m.op[q] == 1 {
+                    steps += 1;
+                    if m.lo[q] <= c && c <= m.hi[q] {
+                        let target = m.x[q];
+                        next_len = add(inout m, target, inout nxt, next_len);
+                    }
+                }
+            }
+            next_len = add(inout m, start, inout nxt, next_len);
+            for i in 0..next_len { if m.op[nxt[i]] == 0 { accept = true; } }
+            swap(inout cur, inout nxt);
+            len = next_len;
+        }
+        if accept { matched += 1; linesum += lines; }
+        pos = skip_line(in s.input, pos);
+    }
+    s.lines = lines;
+    s.matched = matched;
+    s.linesum = linesum;
+    s.work = steps;
+}
+
+// Interns set[0..len] (sorted here) and returns its state id.
+fn intern(inout d: Dfa, in m: Nfa, inout set: Seq<usize>, len: usize) -> usize {
+    for i in 1..len {
+        let v = set[i];
+        let mut j = i;
+        while j > 0 && set[j - 1] > v { set[j] = set[j - 1]; j -= 1; }
+        set[j] = v;
+    }
+    let mut h = 2166136261u32;
+    for i in 0..len { h = wrapping_mul(h ^ cast<u32>(set[i]), 16777619u32); }
+    let mut slot = cast<usize>(h % 20000);
+    while true {
+        let entry = d.table[slot];
+        if entry == 0 { break; }
+        let id = cast<usize>(entry - 1);
+        let a = d.offset[id];
+        let b = d.offset[id + 1];
+        if b - a == len {
+            let mut same = true;
+            for i in 0..len { if d.members[a + i] != set[i] { same = false; break; } }
+            if same { return id; }
+        }
+        slot += 1;
+        if slot == 20000 { slot = 0; }
+    }
+    assert d.count < 10000;
+    let id = d.count;
+    d.count += 1;
+    d.table[slot] = cast<u32>(id + 1);
+    let mut accept = false;
+    for i in 0..len {
+        seq_push(inout d.members, set[i]);
+        if m.op[set[i]] == 0 { accept = true; }
+    }
+    seq_push(inout d.offset, seq_len(in d.members));
+    seq_push(inout d.accept, accept);
+    for _c in 0..256usize { seq_push(inout d.trans, 0); }
+    return id;
+}
+
+fn run_dfa(inout s: State) -> void {
+    let mut m = load(in s.program);
+    let start = m.start;
+    let mut set: Seq<usize> = seq_new();
+    for _i in 0..m.n { seq_push(inout set, 0); }
+    let mut d = Dfa { count: 0, trans: seq_new(), offset: seq_new(), members: seq_new(), accept: seq_new(), table: seq_new() };
+    seq_push(inout d.offset, 0);
+    for _i in 0..20000usize { seq_push(inout d.table, 0); }
+    next_gen(inout m);
+    let first = add(inout m, start, inout set, 0);
+    let initial = intern(inout d, in m, inout set, first);
+    let total = bytes_len(in s.input);
+    let mut lines = 0u64;
+    let mut matched = 0u64;
+    let mut linesum = 0u64;
+    let mut pos = 0usize;
+    while pos < total {
+        lines += 1;
+        let mut state = initial;
+        while pos < total && !d.accept[state] {
+            let c = bytes_get(in s.input, pos);
+            if c == 10 { break; }
+            pos += 1;
+            let at = state * 256 + cast<usize>(c);
+            let known = d.trans[at];
+            if known != 0 {
+                state = cast<usize>(known - 1);
+            } else {
+                next_gen(inout m);
+                let mut len = 0usize;
+                let a = d.offset[state];
+                let b = d.offset[state + 1];
+                let code = cast<u32>(c);
+                for i in a..b {
+                    let q = d.members[i];
+                    if m.op[q] == 1 && m.lo[q] <= code && code <= m.hi[q] {
+                        let target = m.x[q];
+                        len = add(inout m, target, inout set, len);
+                    }
+                }
+                len = add(inout m, start, inout set, len);
+                let next = intern(inout d, in m, inout set, len);
+                d.trans[at] = cast<u32>(next + 1);
+                state = next;
+            }
+        }
+        if d.accept[state] { matched += 1; linesum += lines; }
+        pos = skip_line(in s.input, pos);
+    }
+    s.lines = lines;
+    s.matched = matched;
+    s.linesum = linesum;
+    s.work = cast<u64>(d.count);
+}
+
+// Character classes: 1 identifier start, 2 digit, 4 whitespace, 8 single-byte punctuation.
+fn classes() -> [u8; 256] {
+    let mut t: [u8; 256] = [0u8; 256];
+    for c in 65..91usize { t[c] = 1; t[c + 32] = 1; }
+    t[95] = 1;
+    for c in 48..58usize { t[c] = 2; }
+    t[32] = 4; t[9] = 4; t[13] = 4; t[10] = 4;
+    let punct: [usize; 26] = [123, 125, 40, 41, 91, 93, 44, 59, 58, 46, 43, 45, 42, 47, 37, 60, 62, 61, 33, 38, 124, 94, 126, 63, 64, 35];
+    for i in 0..26usize { t[punct[i]] = 8; }
+    return t;
+}
+
+fn is_keyword(in b: Bytes, start: usize, len: usize) -> bool {
+    if len > 6 { return false; }
+    let mut w = 0u64;
+    let mut i = len;
+    while i > 0 { i -= 1; w = w * 256 + cast<u64>(bytes_get(in b, start + i)); }
+    return w == 28262 || w == 7628140 || w == 7632237 || w == 26217 || w == 1702063205 || w == 435610544247
+        || w == 7499622 || w == 28265 || w == 121437875889522 || w == 127970521019507 || w == 1819043171
+        || w == 1702195828 || w == 435728179558 || w == 1819047278 || w == 448345170285 || w == 500186443369;
+}
+
+fn is_punct2(pair: u32) -> bool {
+    return pair == 15917 || pair == 15677 || pair == 15649 || pair == 15676 || pair == 15678 || pair == 9766
+        || pair == 31868 || pair == 11822 || pair == 15659 || pair == 15661 || pair == 15658 || pair == 15663
+        || pair == 14906 || pair == 15933;
+}
+
+fn run_lex(inout s: State) -> void {
+    let t = classes();
+    let n = bytes_len(in s.input);
+    let mut h = 2166136261u32;
+    let mut counts: [u64; 8] = [0u64; 8];
+    let mut tokens = 0u64;
+    let mut pos = 0usize;
+    while pos < n {
+        let c = bytes_get(in s.input, pos);
+        let class = t[cast<usize>(c)];
+        let start = pos;
+        let mut kind = 0u32;
+        if class == 4 {
+            pos += 1;
+            continue;
+        }
+        if c == 47 && pos + 1 < n && bytes_get(in s.input, pos + 1) == 47 {
+            while pos < n && bytes_get(in s.input, pos) != 10 { pos += 1; }
+            kind = 7;
+        } else if class == 1 {
+            pos += 1;
+            while pos < n && (t[cast<usize>(bytes_get(in s.input, pos))] & 3) != 0 { pos += 1; }
+            kind = 1;
+            if is_keyword(in s.input, start, pos - start) { kind = 2; }
+        } else if class == 2 {
+            kind = 3;
+            while pos < n && t[cast<usize>(bytes_get(in s.input, pos))] == 2 { pos += 1; }
+            if pos + 1 < n && bytes_get(in s.input, pos) == 46 && t[cast<usize>(bytes_get(in s.input, pos + 1))] == 2 {
+                pos += 2;
+                while pos < n && t[cast<usize>(bytes_get(in s.input, pos))] == 2 { pos += 1; }
+                kind = 4;
+            }
+            if pos < n && (bytes_get(in s.input, pos) | 32) == 101 {
+                let mut q = pos + 1;
+                if q < n && (bytes_get(in s.input, q) == 43 || bytes_get(in s.input, q) == 45) { q += 1; }
+                if q < n && t[cast<usize>(bytes_get(in s.input, q))] == 2 {
+                    pos = q;
+                    while pos < n && t[cast<usize>(bytes_get(in s.input, pos))] == 2 { pos += 1; }
+                    kind = 4;
+                }
+            }
+            while pos < n && (t[cast<usize>(bytes_get(in s.input, pos))] & 3) != 0 { pos += 1; }
+        } else if c == 34 {
+            pos += 1;
+            while true {
+                if pos >= n || bytes_get(in s.input, pos) == 10 { s.status = 1; s.error_offset = cast<u64>(start); return; }
+                let d = bytes_get(in s.input, pos);
+                pos += 1;
+                if d == 34 { break; }
+                if d == 92 {
+                    if pos >= n || bytes_get(in s.input, pos) == 10 { s.status = 1; s.error_offset = cast<u64>(start); return; }
+                    pos += 1;
+                }
+            }
+            kind = 5;
+        } else {
+            if pos + 1 < n && is_punct2(cast<u32>(c) + 256 * cast<u32>(bytes_get(in s.input, pos + 1))) {
+                pos += 2;
+            } else if class == 8 {
+                pos += 1;
+            } else {
+                s.status = 1;
+                s.error_offset = cast<u64>(start);
+                return;
+            }
+            kind = 6;
+        }
+        tokens += 1;
+        counts[cast<usize>(kind)] += 1;
+        h = wrapping_mul(h ^ kind, 16777619u32);
+        h = wrapping_mul(h ^ cast<u32>(start), 16777619u32);
+        h = wrapping_mul(h ^ cast<u32>(pos - start), 16777619u32);
+    }
+    s.status = 0;
+    s.tokens = tokens;
+    s.hash = cast<u64>(h);
+    s.c1 = counts[1]; s.c2 = counts[2]; s.c3 = counts[3]; s.c4 = counts[4];
+    s.c5 = counts[5]; s.c6 = counts[6]; s.c7 = counts[7];
+}
+
+fn regex_lexer.step(inout s: State, dt: f64) -> void {
+    if s.operation == 0 { run_nfa(inout s); }
+    else if s.operation == 1 { run_dfa(inout s); }
+    else { run_lex(inout s); }
+}
