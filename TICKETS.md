@@ -411,6 +411,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-bb8995](.tickets/tk-bb8995.md) | done | medium | bug | zorn&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
 | [tk-66972f](.tickets/tk-66972f.md) | done | medium | task | Deliver mouse motion, buttons and wheel through the window capability |  |
 | [tk-7120db](.tickets/tk-7120db.md) | done | medium | bug | E&#95;UNKNOWN&#95;FIELD span lands on the next line when a doc comment follows a field in assert() |  |
+| [tk-43d977](.tickets/tk-43d977.md) | done | medium | bug | Repair frozen live-edit scorer fixture after rename |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
