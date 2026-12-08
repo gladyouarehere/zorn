@@ -9,3 +9,4 @@ zorn-ir.workspace = true
 zorn-check.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+libc.workspace = true

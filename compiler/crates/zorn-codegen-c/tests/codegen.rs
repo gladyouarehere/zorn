@@ -55,6 +55,39 @@ fn counter_builds_cleanly_with_each_compiler() {
         assert_eq!(run.json["state"]["count"], 3);
     }
 }
+#[test]
+fn partitioned_bundle_matches_standalone_generated_c() {
+    let mut source = String::from(
+        "struct S { count: i64 }
+         cell c { state: S; caps: []; invariant: state.count >= 0; }
+         fn c.init() -> S { return S { count: 0 }; }
+         fn c.step(inout s: S, dt: f64) -> void {
+             let mut rows: Seq<Seq<Bytes>> = seq_new();
+             s.count = f29(s.count);
+         }
+         fn f0(n: i64) -> i64 { return n + 1; }\n",
+    );
+    for i in 1..30 {
+        source.push_str(&format!("fn f{i}(n: i64) -> i64 {{ return f{}(n); }}\n", i - 1));
+    }
+    let ir = program(&source);
+    for cc in compilers() {
+        let dir = TempDir::new("partition-differential");
+        let bundle = build(&ir, dir.path(), cc, "-O2", &[]).unwrap_or_else(|e| panic!("{cc}: {e} {}", e.details));
+        let standalone = dir.path().join("standalone.so");
+        let output = Command::new(cc)
+            .args(["-std=c17", "-O2", "-fPIC", "-shared", "-fvisibility=hidden", "-fno-strict-aliasing", "-ffp-contract=off"])
+            .arg(dir.path().join("generated.c")).arg("-o").arg(&standalone).output().unwrap();
+        assert!(output.status.success(), "{cc}: {}", String::from_utf8_lossy(&output.stderr));
+        let args = ["--ticks".into(), "2".into()];
+        let partitioned = run_cell(&bundle.binary, false, &args);
+        let cold = run_cell(&standalone, false, &args);
+        assert_eq!(partitioned.json, cold.json, "{cc}: {} / {}", partitioned.stderr, cold.stderr);
+        assert_eq!(partitioned.json["state"]["count"], 2);
+        assert_eq!(bundle.symbols.exported, ["zorn_cell_describe"]);
+    }
+}
+
 
 #[test]
 fn nested_blocks_and_calls_roundtrip_and_generate_at_the_syntax_limits() {

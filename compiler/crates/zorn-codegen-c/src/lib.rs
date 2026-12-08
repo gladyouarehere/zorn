@@ -11,6 +11,7 @@ mod generate;
 mod lower;
 mod migrate;
 mod names;
+mod native_cache;
 mod patch_bundle;
 mod stack;
 mod types;

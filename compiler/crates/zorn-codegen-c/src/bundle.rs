@@ -9,13 +9,15 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsE
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use zorn_check::Platform;
 use zorn_ir::{Lineage, Manifest, ManifestBuild, ProgramIr};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::generate::{GenOptions, Generated, generate};
+use crate::generate::{FragmentPlan, GenOptions, Generated, generate_for_bundle};
+use crate::native_cache::{self, Cache};
 use crate::stack::{StackReport, qualify_stack};
 use crate::{CodegenError, RT_HEADER};
 
@@ -297,7 +299,7 @@ pub fn build_bundle(ir: &ProgramIr, platform: &Platform, out_dir: &Path, opts: &
 pub fn build_bundle_preserving(
     ir: &ProgramIr, platform: &Platform, out_dir: &Path, opts: &BuildOptions, inputs: &[(PathBuf, fs::Metadata)],
 ) -> Result<BundleReport, CodegenError> {
-    build_with(out_dir, opts, inputs, |triple| generate(ir, &GenOptions { platform, lineage: opts.lineage.as_ref(), triple }))
+    build_with(out_dir, opts, inputs, |triple| generate_for_bundle(ir, &GenOptions { platform, lineage: opts.lineage.as_ref(), triple }))
 }
 
 /// The builder shared by program and patch bundles: `generator` produces the translation unit for the
@@ -308,10 +310,12 @@ pub(crate) fn build_with(
 ) -> Result<BundleReport, CodegenError>
 {
     let profile = build_profile(opts)?;
-    let generated = generator(&profile.target.triple)?;
+    let start = Instant::now();
+    let mut generated = generator(&profile.target.triple)?;
+    let codegen = start.elapsed();
     let bundle_hash = sha256_hex(generated.c_source.as_bytes());
     let binary_name = format!("cell-{}.so", &bundle_hash[..16]);
-    let native = compile(&generated.c_source, &generated.checked_functions, "zorn_cell_describe", profile, opts)?;
+    let native = compile(&generated.c_source, generated.fragments.take().as_ref(), &generated.checked_functions, "zorn_cell_describe", profile, opts)?;
 
     let mut manifest = generated.manifest.clone();
     manifest.bundle_hash = Some(bundle_hash.clone());
@@ -340,6 +344,16 @@ pub(crate) fn build_with(
     native.publish(&binary).map_err(|e| io_failed(&binary, "write", &e))?;
     // The manifest names the binary, so it is published last.
     write("manifest.json", &manifest_json)?;
+    if let Some(cache) = &native.cache { let _ = cache.publish(&native.pending); }
+    if let Some(path) = std::env::var_os("ZORN_NATIVE_TIMINGS") {
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+        // A timing destination must never alter an input or a just-qualified bundle file.
+        if let Ok(mut f) = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path) {
+            let _ = writeln!(f, "{}", json!({"codegen_ms": ms(codegen), "compile_ms": ms(native.work.compile),
+                "link_ms": ms(native.work.link), "qualify_ms": ms(native.work.qualify), "hits": native.work.hits,
+                "misses": native.work.misses}));
+        }
+    }
 
     Ok(BundleReport { dir: out_dir.to_path_buf(), bundle_hash, binary, manifest, generated, profile: native.profile,
         flags: native.flags, cc_output: native.cc_output, stack: native.stack, symbols: native.symbols })
@@ -363,6 +377,9 @@ pub(crate) fn build_profile(opts: &BuildOptions) -> Result<CompilerProfile, Code
 
 pub(crate) struct NativeBuild {
     scratch: Scratch,
+    cache: Option<Cache>,
+    pending: Vec<([u8; 32], PathBuf, PathBuf)>,
+    work: NativeWork,
     pub profile: CompilerProfile,
     pub flags: Vec<String>,
     pub cc_output: String,
@@ -378,14 +395,33 @@ impl NativeBuild {
     }
 }
 
+#[derive(Default)]
+struct NativeWork {
+    compile: Duration,
+    link: Duration,
+    qualify: Duration,
+    hits: usize,
+    misses: usize,
+}
+
+fn run(cmd: &mut Command, profile: &CompilerProfile, flags: &[impl AsRef<str>]) -> Result<std::process::Output, CodegenError> {
+    let out = cmd.output().map_err(|e| cc_failed(format!("cannot run the C compiler: {e}"), json!({"cc": profile.cc})))?;
+    if !out.status.success() {
+        return Err(cc_failed("the C compiler rejected the generated code (a code-generator bug)",
+            json!({"cc": profile.identity(), "flags": flags.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(" "),
+                "status": out.status.code(), "output": format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))})));
+    }
+    Ok(out)
+}
+
 /// Compile and admit the same native object contract for cells, patches and REPL units.
-pub(crate) fn compile(source: &str, checked: &[String], export: &str, profile: CompilerProfile, opts: &BuildOptions)
+pub(crate) fn compile(source: &str, fragments: Option<&FragmentPlan>, checked: &[String], export: &str, profile: CompilerProfile, opts: &BuildOptions)
     -> Result<NativeBuild, CodegenError>
 {
     let qualify = opts.stack == StackPolicy::Qualify;
     let scratch = Scratch::new()?;
     let io = |e: std::io::Error| cc_failed(format!("cannot write the build directory: {e}"), json!({}));
-    fs::write(scratch.0.join("generated.c"), source).map_err(io)?;
+    let start = Instant::now();
     fs::write(scratch.0.join("zorn_rt.h"), RT_HEADER).map_err(io)?;
     // Every argument the compiler receives besides its input and output, in invocation order, so
     // the manifest's `build.flags` describes the actual compilation whatever carried an argument.
@@ -394,19 +430,74 @@ pub(crate) fn compile(source: &str, checked: &[String], export: &str, profile: C
     flags.insert(profile.args.len() + 1, opts.opt.clone());
     if qualify { flags.push("-fstack-usage".into()); }
     flags.extend(opts.extra_cflags.iter().cloned());
-    let (program, args) = profile.cc.split_first().expect("detect_profile checked the command");
-    let output = Command::new(program).args(args).args(&flags).args(["-I.", "generated.c", "-o", OBJECT])
-        .current_dir(&scratch.0).output()
-        .map_err(|e| cc_failed(format!("cannot run the C compiler: {e}"), json!({"cc": profile.cc})))?;
-    let cc_output = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-    if !output.status.success() {
-        return Err(cc_failed("the C compiler rejected the generated code (a code-generator bug)",
-            json!({"cc": profile.identity(), "flags": flags.join(" "), "status": output.status.code(), "output": cc_output})));
+    let mut work = NativeWork::default();
+    let mut cache = None;
+    let mut pending = Vec::new();
+    let mut cc_output = String::new();
+    if let Some((plan, cc)) = fragments.filter(|_| qualify).and_then(|p| native_cache::system_cc(&profile).map(|cc| (p, cc))) {
+        let dir = &scratch.0;
+        let part_c = dir.join("part.c");
+        let part_i = dir.join("part.i");
+        let mut cflags: Vec<&str> = flags.iter().map(String::as_str).filter(|s| *s != "-shared").collect();
+        cflags.push("-pipe");
+        if profile.family == "clang" {
+            cflags.extend(["-fdebug-compilation-dir=.", "-fcoverage-compilation-dir=."]);
+        }
+        fs::write(&part_i, []).map_err(io)?;
+        cache = Cache::open(&cc, &cflags, dir, &profile);
+        let mut objects = Vec::with_capacity(plan.units.len());
+        for (i, body) in plan.units.iter().enumerate() {
+            let name = format!("part-{i}.o");
+            let obj = dir.join(&name);
+            let su = dir.join(format!("part-{i}.su"));
+            objects.push(name);
+            let mut f = fs::File::create(&part_c).map_err(io)?;
+            f.write_all(plan.prelude.as_bytes()).and_then(|_| f.write_all(body.as_bytes())).map_err(io)?;
+            let metadata = i + 1 == plan.units.len();
+            if metadata { f.write_all(&source.as_bytes()[plan.metadata_start..]).map_err(io)?; }
+            drop(f);
+            // Metadata is always regenerated. Only key reusable bodies; the preprocessor
+            // output consumed on a miss includes actual transitive includes and macros.
+            let key = if let Some(c) = cache.as_ref().filter(|_| !metadata) {
+                let pp = run(native_cache::command(&cc).args(&cflags).args(["-E", "part.c"]).current_dir(dir), &profile, &cflags)?;
+                cc_output.push_str(&String::from_utf8_lossy(&pp.stderr));
+                let key = c.key(&pp.stdout);
+                if c.restore(&key, &obj, &su).unwrap_or(false) { work.hits += 1; continue; }
+                fs::write(&part_i, pp.stdout).map_err(io)?;
+                Some(key)
+            } else { None };
+            let input = if key.is_some() { "part.i" } else { "part.c" };
+            let out = run(native_cache::command(&cc).args(&cflags).args(["-c", input, "-o", "part.o"]).current_dir(dir), &profile, &cflags)?;
+            work.misses += 1;
+            fs::rename(dir.join("part.o"), &obj).map_err(io)?;
+            fs::rename(dir.join("part.su"), &su).map_err(io)?;
+            if let Some(k) = key.filter(|_| out.stdout.is_empty() && out.stderr.is_empty()) { pending.push((k, obj, su)); }
+            cc_output.push_str(&String::from_utf8_lossy(&out.stdout));
+            cc_output.push_str(&String::from_utf8_lossy(&out.stderr));
+        }
+        work.compile = start.elapsed();
+        let link = Instant::now();
+        let out = run(native_cache::command(&cc).arg("-shared").args(objects).args(["-o", OBJECT]).current_dir(dir), &profile, &["-shared"])?;
+        cc_output.push_str(&String::from_utf8_lossy(&out.stdout));
+        cc_output.push_str(&String::from_utf8_lossy(&out.stderr));
+        work.link = link.elapsed();
+        flags = cflags.into_iter().map(str::to_owned).chain(["-c".into(), "-shared".into()]).collect();
+    } else {
+        fs::write(scratch.0.join("generated.c"), source).map_err(io)?;
+        let (program, args) = profile.cc.split_first().expect("detect_profile checked the command");
+        let out = run(Command::new(program).args(args).args(&flags).args(["-I.", "generated.c", "-o", OBJECT])
+            .current_dir(&scratch.0), &profile, &flags)?;
+        cc_output.push_str(&String::from_utf8_lossy(&out.stdout));
+        cc_output.push_str(&String::from_utf8_lossy(&out.stderr));
+        work.compile = start.elapsed(); // Monolithic driver's compile + link.
+        work.misses = 1;
     }
+    let qualification = Instant::now();
     let so = scratch.0.join(OBJECT);
     let stack = if qualify {
         Some(qualify_stack(&scratch.0, &so, checked, &format!("{} {} {}", profile.target.triple, profile.identity(), opts.opt))?)
     } else { None };
     let symbols = check_symbols(&so, export, qualify)?;
-    Ok(NativeBuild { scratch, profile, flags, cc_output, stack, symbols })
+    work.qualify = qualification.elapsed();
+    Ok(NativeBuild { scratch, profile, flags, cc_output, stack, symbols, cache, pending, work })
 }

@@ -12,7 +12,7 @@ use zorn_ir::{Lineage, ProgramIr};
 use serde_json::json;
 
 use crate::bundle::{BuildOptions, BundleReport, build_with};
-use crate::generate::{GenOptions, Generated, generate_unit};
+use crate::generate::{GenOptions, Generated, check_canonical, generate_checked_unit, generate_unit};
 use crate::migrate::PatchPart;
 use crate::CodegenError;
 
@@ -34,6 +34,8 @@ pub struct PatchBuild<'a> {
     pub patch_source: &'a str,
     /// `ir_hash` of `base`.
     pub base_ir_hash: String,
+    // The parsed candidate is canonical only while the public merged IR remains unchanged.
+    canonical_merged: ProgramIr,
 }
 
 impl<'a> PatchBuild<'a> {
@@ -46,8 +48,8 @@ impl<'a> PatchBuild<'a> {
         if merged.manifest.base_ir_hash.as_deref() != Some(base_ir_hash.as_str()) {
             return Err(internal("the patch was verified against a different base program"));
         }
-        Ok(PatchBuild { base, merged: merged_ir, migration: outcome.plan.clone(), bodies: &outcome.migrations,
-            patch_source, base_ir_hash })
+        Ok(PatchBuild { base, canonical_merged: merged_ir.clone(), merged: merged_ir,
+            migration: outcome.plan.clone(), bodies: &outcome.migrations, patch_source, base_ir_hash })
     }
 
     fn lineage(&self) -> Lineage {
@@ -59,13 +61,16 @@ impl<'a> PatchBuild<'a> {
 pub fn generate_patch(patch: &PatchBuild, platform: &Platform, triple: &str) -> Result<Generated, CodegenError> {
     let lineage = patch.lineage();
     let opts = GenOptions { platform, lineage: Some(&lineage), triple };
-    match &patch.migration {
-        None => generate_unit(&patch.merged, &opts, None),
-        Some(plan) => {
-            let part = PatchPart { base: patch.base, plan, bodies: patch.bodies, patch_source: patch.patch_source };
-            generate_unit(&patch.merged, &opts, Some(&part))
-        }
+    let part = patch.migration.as_ref().map(|plan| PatchPart {
+        base: patch.base, plan, bodies: patch.bodies, patch_source: patch.patch_source,
+    });
+    if patch.merged != patch.canonical_merged {
+        return generate_unit(&patch.merged, &opts, part.as_ref());
     }
+    let canon = check_canonical(patch.merged.clone(), platform)?;
+    let fin = zorn_ir::finalize(&canon, Some(&lineage))
+        .map_err(|e| internal(format!("cannot finalize the IR: {e}")))?;
+    generate_checked_unit(&canon, fin, &opts, part.as_ref())
 }
 
 /// Generates, compiles, qualifies and writes a patch bundle into `out_dir`. The lineage comes from

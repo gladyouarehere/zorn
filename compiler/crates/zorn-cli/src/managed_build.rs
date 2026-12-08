@@ -192,7 +192,7 @@ impl Profile {
             s("--new-session"), s("--cap-drop"), s("ALL"), s("--clearenv")]);
         let path = std::env::join_paths(&self.path).expect("validated managed PATH");
         for (k, v) in [("PATH", path.as_os_str()), ("CC", self.cc.as_os_str()), ("TMPDIR", s(JOB_TMP)),
-            ("HOME", s(JOB_WORK)), ("LC_ALL", s("C")), ("LANG", s("C"))] {
+            ("HOME", s(JOB_WORK)), ("LC_ALL", s("C")), ("LANG", s("C")), ("ZORN_CACHE", s("off"))] {
             push(&[s("--setenv"), s(k), v]);
         }
         for root in &self.roots { push(&[s("--ro-bind"), root.as_os_str(), root.as_os_str()]); }
