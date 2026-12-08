@@ -204,3 +204,160 @@ fn corrupt_live_base_is_not_used_for_prepared_call() {
     assert_eq!(t.json(&["state", "unitcounter", "--path", "count"], &[], 0)["result"]["value"], 41);
     t.json(&["stop", "unitcounter"], &[], 0);
 }
+
+#[test]
+fn standalone_native_cache_reuses_fragments_in_rootless_user_namespace() {
+    let cc = ["/usr/bin/gcc", "/usr/bin/clang"].into_iter().find(|p| Path::new(p).is_file())
+        .expect("system gcc or clang is required");
+    let t = Tmp::new("ns-native");
+    let mut base = String::from(
+        "struct CounterState { count: i64 }\n\
+         cell counter { state: CounterState; caps: []; invariant: state.count >= 0; }\n\
+         fn counter.init() -> CounterState { return CounterState { count: 0 }; }\n\
+         fn counter.step(inout s: CounterState, _dt: f64) -> void { s.count = rule_0(s.count); }\n",
+    );
+    for i in 0..32 {
+        base.push_str(&format!("fn rule_{i}(x: i64) -> i64 {{ return rule_{}(x); }}\n", i + 1));
+    }
+    let leaf = "fn rule_32(x: i64) -> i64 { return x + 1; }\n";
+    let edited_leaf = "fn rule_32(x: i64) -> i64 { return x + 2; }\n";
+    let base_src = t.write("base.zorn", &format!("{base}{leaf}"));
+    let edited_src = t.write("edited.zorn", &format!("{base}{edited_leaf}"));
+
+    let build_in_ns = |src: &str, out: &str, cache_home: &Path, timings: &Path, extra_env: &[(&str, &str)]| -> (Value, Value) {
+        let mut cmd = Command::new("unshare");
+        cmd.args(["--user", "--map-current-user", "--", BIN, "--json", "build", src, "-o", out])
+            .current_dir(&t.dir)
+            .stdin(Stdio::null())
+            .env("CC", cc)
+            .env("XDG_CACHE_HOME", cache_home)
+            .env("ZORN_NATIVE_TIMINGS", timings)
+            .env_remove("ZORN_CACHE");
+        for (k, _) in std::env::vars_os() {
+            let name = k.to_string_lossy();
+            if matches!(name.as_ref(), "CPATH" | "C_INCLUDE_PATH" | "LIBRARY_PATH" | "COMPILER_PATH" | "SDKROOT" | "SOURCE_DATE_EPOCH")
+                || ["LD_", "GCC_", "CCC_", "CLANG_"].iter().any(|p| name.starts_with(p))
+            {
+                cmd.env_remove(&k);
+            }
+        }
+        for (k, v) in extra_env { cmd.env(k, v); }
+        let output = cmd.output().expect("unshare must be runnable");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(0), "build {out} failed: {stdout}\n{stderr}");
+        let lines: Vec<_> = stdout.lines().collect();
+        assert_eq!(lines.len(), 1, "expected one JSON line: {stdout}\n{stderr}");
+        let envelope: Value = serde_json::from_str(lines[0]).unwrap();
+        assert_eq!(envelope["ok"], json!(true), "{envelope}");
+        let timing: Value = serde_json::from_str(std::fs::read_to_string(timings).unwrap().trim()).unwrap();
+        (envelope["result"].clone(), timing)
+    };
+
+    let cache = t.dir.join("cache");
+    let (_, seed_timing) = build_in_ns(&base_src, "seed.zornbundle", &cache, &t.dir.join("seed.jsonl"), &[]);
+    assert_eq!(seed_timing["hits"], json!(0), "seed starts cold: {seed_timing}");
+    assert!(seed_timing["misses"].as_u64().unwrap() > 0, "{seed_timing}");
+    let fragments = cache.join("zorn/native-fragments");
+    let packs: Vec<_> = std::fs::read_dir(&fragments).unwrap()
+        .map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "pack")).collect();
+    assert!(!packs.is_empty(), "rootless namespace seed build must populate native fragments");
+
+    // Warm build of an edited function reuses unchanged fragments inside the rootless userns.
+    let (warm, warm_timing) = build_in_ns(&edited_src, "warm.zornbundle", &cache, &t.dir.join("warm.jsonl"), &[]);
+    assert!(warm_timing["hits"].as_u64().unwrap() > 0, "warm rootless build must hit native cache: {warm_timing}");
+    assert!(warm_timing["misses"].as_u64().unwrap() > 0, "{warm_timing}");
+
+    // ZORN_CACHE=off stays cold against the same populated cache and matches warm artifacts.
+    let (cold, cold_timing) = build_in_ns(&edited_src, "cold.zornbundle", &cache, &t.dir.join("cold.jsonl"), COLD);
+    assert_eq!(cold_timing["hits"], json!(0), "ZORN_CACHE=off must disable reuse: {cold_timing}");
+    assert_eq!(warm["bundle_hash"], cold["bundle_hash"]);
+    for file in ["generated.c", "ir.json", "source.zorn"] {
+        assert_eq!(
+            std::fs::read(t.dir.join("warm.zornbundle").join(file)).unwrap(),
+            std::fs::read(t.dir.join("cold.zornbundle").join(file)).unwrap(),
+            "{file} differs between warm and cold rootless builds"
+        );
+    }
+
+    // Redirectable world-writable ancestor stays cold even when containing valid private packs.
+    let writable_ancestor = t.dir.join("writable-ancestor");
+    let bad_cache = writable_ancestor.join("cache");
+    let bad_fragments = bad_cache.join("zorn/native-fragments");
+    std::fs::create_dir_all(&bad_fragments).unwrap();
+    for p in [&bad_cache, &bad_cache.join("zorn"), &bad_fragments] {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    for pack in &packs {
+        let dst = bad_fragments.join(pack.file_name().unwrap());
+        std::fs::copy(pack, &dst).unwrap();
+        std::fs::set_permissions(&dst, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    std::fs::set_permissions(&writable_ancestor, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let (writable_res, writable_timing) = build_in_ns(
+        &edited_src, "writable.zornbundle", &bad_cache, &t.dir.join("writable.jsonl"), &[],
+    );
+    assert_eq!(writable_timing["hits"], json!(0), "writable ancestor must not be trusted: {writable_timing}");
+    assert_eq!(writable_res["bundle_hash"], cold["bundle_hash"]);
+
+    // Symlinked cache base stays cold and never creates directories in the target.
+    let link_warm = t.dir.join("link-warm");
+    std::os::unix::fs::symlink(&cache, &link_warm).unwrap();
+    let (sym_res, sym_timing) = build_in_ns(&edited_src, "sym.zornbundle", &link_warm, &t.dir.join("sym.jsonl"), &[]);
+    assert_eq!(sym_timing["hits"], json!(0), "symlinked cache must not be trusted: {sym_timing}");
+    assert_eq!(sym_res["bundle_hash"], cold["bundle_hash"]);
+
+    let empty_target = t.dir.join("empty-target");
+    std::fs::create_dir(&empty_target).unwrap();
+    std::fs::set_permissions(&empty_target, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let link_empty = t.dir.join("link-empty");
+    std::os::unix::fs::symlink(&empty_target, &link_empty).unwrap();
+    let (_, empty_timing) = build_in_ns(&edited_src, "sym-empty.zornbundle", &link_empty, &t.dir.join("sym-empty.jsonl"), &[]);
+    assert_eq!(empty_timing["hits"], json!(0));
+    assert!(!empty_target.join("zorn").exists(), "symlinked base must not be traversed for creation");
+
+    // Damaged entries fall back cleanly to cold compilation and are replaced with valid packs.
+    for entry in std::fs::read_dir(&fragments).unwrap() {
+        let p = entry.unwrap().path();
+        if p.extension().is_some_and(|e| e == "pack") {
+            std::fs::write(&p, b"damaged").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+    }
+    let (damaged_res, damaged_timing) = build_in_ns(&edited_src, "damaged.zornbundle", &cache, &t.dir.join("damaged.jsonl"), &[]);
+    assert_eq!(damaged_timing["hits"], json!(0), "damaged entries must fall back cold: {damaged_timing}");
+    assert_eq!(damaged_res["bundle_hash"], cold["bundle_hash"]);
+    let (_, healed_timing) = build_in_ns(&edited_src, "healed.zornbundle", &cache, &t.dir.join("healed.jsonl"), &[]);
+    assert!(healed_timing["hits"].as_u64().unwrap() > 0, "freshly republished packs should warm again: {healed_timing}");
+
+    // Default `$HOME/.cache` fallback also warms in the rootless user namespace when XDG_CACHE_HOME is unset.
+    let fake_home = t.dir.join("home");
+    std::fs::create_dir(&fake_home).unwrap();
+    std::fs::set_permissions(&fake_home, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let run_home = |src: &str, out: &str, timings: &Path| -> Value {
+        let mut cmd = Command::new("unshare");
+        cmd.args(["--user", "--map-current-user", "--", BIN, "--json", "build", src, "-o", out])
+            .current_dir(&t.dir)
+            .stdin(Stdio::null())
+            .env("CC", cc)
+            .env("HOME", &fake_home)
+            .env("ZORN_NATIVE_TIMINGS", timings)
+            .env_remove("XDG_CACHE_HOME")
+            .env_remove("ZORN_CACHE");
+        for (k, _) in std::env::vars_os() {
+            let name = k.to_string_lossy();
+            if matches!(name.as_ref(), "CPATH" | "C_INCLUDE_PATH" | "LIBRARY_PATH" | "COMPILER_PATH" | "SDKROOT" | "SOURCE_DATE_EPOCH")
+                || ["LD_", "GCC_", "CCC_", "CLANG_"].iter().any(|p| name.starts_with(p))
+            {
+                cmd.env_remove(&k);
+            }
+        }
+        let output = cmd.output().expect("unshare must be runnable");
+        assert_eq!(output.status.code(), Some(0), "{out}: {}", String::from_utf8_lossy(&output.stderr));
+        serde_json::from_str(std::fs::read_to_string(timings).unwrap().trim()).unwrap()
+    };
+    let home_seed = run_home(&base_src, "home-seed.zornbundle", &t.dir.join("home-seed.jsonl"));
+    assert_eq!(home_seed["hits"], json!(0));
+    let home_warm = run_home(&edited_src, "home-warm.zornbundle", &t.dir.join("home-warm.jsonl"));
+    assert!(home_warm["hits"].as_u64().unwrap() > 0, "HOME/.cache fallback must warm in rootless userns: {home_warm}");
+}
