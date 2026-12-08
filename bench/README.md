@@ -33,6 +33,70 @@ and peak memory for 100,000 and 1,000,000 entities in the shared benchmark conta
 The [structured-format benchmark](cross-language/structured/README.md) checks complete
 tree round trips and measures parsing and serialization across seven languages.
 
+## Live-edit regression gate
+
+```sh
+make bench-live-edit-smoke
+```
+
+This model-free gate runs the compact scorer, blind-scene, grader, scaling and
+frame-pacing correctness tests. It checks the fixed good and missing-sample
+fixtures and an intentional wrong-scope mutation, then emits one
+`zorn.live-edit-regression/v1` JSON object on stdout. It is also part of `make test`.
+No model or paid service is invoked. The reference is
+[`live-edit/reference-run.json`](live-edit/reference-run.json): its synthetic
+plan and trace are in [`live-edit/fixtures`](live-edit/fixtures/). Reproduce the
+complete scored reference with:
+
+```sh
+python3 -B bench/live-edit/score.py bench/live-edit/fixtures/plan.json bench/live-edit/fixtures/trace.json
+```
+
+The reference includes a timeout, a late success and controls; it is not evidence
+that a real edit meets one second. The earlier real small and large measurements,
+including resource failures, are retained in the
+[live-edit protocol](live-edit/PROTOCOL.md#large-corpus-scaling-profile).
+
+### Paired native / nightly profile
+
+On one dedicated Linux machine, prepare two clean checkouts and schedule:
+
+```sh
+make bench-live-edit-nightly LIVE_EDIT_BASE=/path/to/base-checkout \
+  LIVE_EDIT_CANDIDATE=/path/to/candidate-checkout LIVE_EDIT_OUT=/path/to/new-results
+```
+
+`LIVE_EDIT_OUT` must not exist. Both revisions build and run the same no-model
+Grid Runner trial seeds, the 1k/100k/million-line corpus, and all four 320×200,
+1080p, 4K and 8K frame-pacing conditions (with and without an edit and inspector).
+The paired held-out seed is drawn once before either revision; record it or set
+`LIVE_EDIT_ARGS='--seed 12345 --timeout 120'` to reproduce a pair. The managed
+route needs the [two-UID launcher prerequisites](../examples/managed-counter/README.md#prerequisites).
+This profile can be resource-intensive and is deliberately absent from ordinary CI.
+
+The output directory retains `run.json`, every command's stdout/stderr, frozen
+plans and traces, incremental scaling reports, raw pacing samples and `report.json`.
+Failed commands do not skip later lanes. Missing or unsupported tiers, timeouts,
+wrong scopes and failed controls remain visible and make the relevant comparison
+ineligible; a nonzero exit is not a timing pass. The report retains the scorer's
+per-class hit-latency distributions, within-one-second denominators and outcomes,
+and per-stage p95/p99/max frame gaps and sample counts. Host, revision, seed,
+model, index state, workload and quality controls must match; unlike artifact
+hashes, the two revision IDs are expected to differ. Dirty checkouts, missing
+host/toolchain provenance and mismatched plans are not comparable.
+
+The frame test uses real native-size buffers on the measured CPU with an SDL/Xvfb
+software surface; it does **not** measure GPU rendering or physical scanout. A
+missing display or insufficient 4K/8K resources remains a missing-proof result.
+Capture conditions, load and observer limits are in each raw report. The generated
+`history.json` uses the existing benchmark-history archive format; merge it with
+other archives via `bench/history.py report` as described below. A single pair
+cannot establish a statistical regression alert.
+
+Additional games register their driver in `GAMES` in `live-edit/regression.py`.
+The driver must accept the same paired-seed options, emit the frozen plan and
+independent trace in the existing scoring format, and retain every planned trial.
+
 ## Parts
 
 | Part | Entry point | Measures | Method |
