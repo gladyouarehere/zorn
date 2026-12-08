@@ -198,6 +198,43 @@ fn prepared_eval_reuses_verified_code_for_changing_arguments() {
 }
 
 #[test]
+fn prepared_eval_rejects_same_ir_repair_generation() {
+    use zorn_cli::parameterized_call::{Argument, PreparedCall};
+
+    let t = Tmp::new("prepared-repair");
+    let Some(started) = start(&t, SOURCE, &["--paused", "--grant", "log"]) else { return skip_note() };
+    let mut client = zorn_cli::client::Client::connect(std::path::Path::new(started["socket"].as_str().unwrap())).unwrap();
+    let before = t.json(&["inspect", CELL], 0)["result"].clone();
+    let mut ctx = zorn_cli::output::Ctx::new(false, None);
+    let prepared = PreparedCall::prepare(&mut ctx, &mut client, "triple").unwrap();
+    let args = [Argument::U64(7), Argument::I64(-8), Argument::I64(9)];
+    assert_eq!(prepared.run(&mut client, &args, None).unwrap().0["value"],
+        json!({"count": 41, "a": 7, "b": -8, "c": 9}));
+
+    let repair = template("patch unitcounter base #{{ir_hash}} {
+        migrate State#{{type_hash:State}} -> State (old) {
+            return State { count: 99, ..old };
+        }
+    }", &before);
+    let path = t.write("repair.zorn", &repair);
+    t.json(&["patch", CELL, path.to_str().unwrap(), "--probation-ticks", "0"], 0);
+    let after = t.json(&["inspect", CELL, "--brief"], 0)["result"].clone();
+    assert_eq!(after["ir_hash"], before["ir_hash"]);
+    assert_eq!(after["generation"].as_u64().unwrap(), before["generation"].as_u64().unwrap() + 1);
+    let error = prepared.run(&mut client, &args, None).unwrap_err();
+    assert_eq!(error.code, "E_UNIT_STALE_BASE");
+    assert_eq!(error.details["active_generation"], after["generation"]);
+    assert_eq!(error.details["request_generation"], before["generation"]);
+    prepared.release(&mut client).unwrap();
+    let fresh = PreparedCall::prepare(&mut ctx, &mut client, "triple").unwrap();
+    assert_eq!(fresh.run(&mut client, &args, None).unwrap().0["value"],
+        json!({"count": 99, "a": 7, "b": -8, "c": 9}));
+    fresh.release(&mut client).unwrap();
+    t.json(&["stop", CELL], 0);
+    t.assert_clean();
+}
+
+#[test]
 fn parameterized_call_releases_after_host_refusal() {
     let t = Tmp::new("prepared-release");
     let (sent, requests) = std::sync::mpsc::channel();

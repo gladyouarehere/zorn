@@ -174,3 +174,33 @@ fn cold_and_warm_operations_on_equivalent_processes_agree() {
     cold.json(&["stop", "counter"], &[], 0);
     warm.json(&["stop", "counter"], &[], 0);
 }
+
+#[test]
+fn corrupt_live_base_is_not_used_for_prepared_call() {
+    let t = Tmp::new("prepared-corrupt");
+    let (code, started) = t.envelope(&[
+        "run", fixture("unit_counter.zorn").to_str().unwrap(), "--detach", "--paused", "--grant", "log",
+    ], &[]);
+    if started["ok"] != json!(true) {
+        assert_eq!((code, &started["error"]["code"]), (Some(4), &json!("E_TARGET_UNSUPPORTED")), "{started}");
+        eprintln!("skipped: the zorn-host profile is not admitted");
+        return;
+    }
+    let before = t.json(&["inspect", "unitcounter", "--brief"], &[], 0)["result"].clone();
+    assert_eq!(t.json(&["call", "unitcounter", "triple", "1", "-2", "3"], &[], 0)["result"]["value"],
+        json!({"count": 41, "a": 1, "b": -2, "c": 3}));
+    let pack = t.packs().into_iter().find(|p|
+        p.file_name().unwrap().to_string_lossy().starts_with(before["ir_hash"].as_str().unwrap())).unwrap();
+    let mut bytes = std::fs::read(&pack).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 0x20;
+    std::fs::write(&pack, &bytes).unwrap();
+
+    assert_eq!(t.json(&["call", "unitcounter", "triple", "4", "-5", "6"], &[], 0)["result"]["value"],
+        json!({"count": 41, "a": 4, "b": -5, "c": 6}));
+    let after = t.json(&["inspect", "unitcounter", "--brief"], &[], 0)["result"].clone();
+    assert_eq!(after["ir_hash"], before["ir_hash"]);
+    assert_eq!(after["generation"], before["generation"]);
+    assert_eq!(t.json(&["state", "unitcounter", "--path", "count"], &[], 0)["result"]["value"], 41);
+    t.json(&["stop", "unitcounter"], &[], 0);
+}

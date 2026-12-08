@@ -21,6 +21,8 @@ cleanup() {
 trap cleanup EXIT
 root=$(cd "$E2E_LIB/../../.." && pwd)
 e2e_build_toolchain
+cargo build --quiet --manifest-path "$root/examples/sandbox/pick/frontend/Cargo.toml" \
+    --target-dir "$root/compiler/target" || e2e_fail 'build sandbox pick frontend'
 e2e_build_provider window
 ${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror $(pkg-config --cflags x11 xtst) \
     "$root/examples/sandbox/tests/x11.c" -o "$E2E_TMP/x11" $(pkg-config --libs x11 xtst) || e2e_fail 'build X11 oracle'
@@ -38,6 +40,6 @@ while [ ! -S "$ZORN_WINDOW_SOCKET" ]; do
     sleep .05
 done
 e2e_start "$root/examples/sandbox/sandbox.zornproj" --paused --tick-ms 100 --grant window
-python3 "$root/examples/sandbox/pick/test.py" "$ZORN" "$E2E_ID" "$E2E_SOCKET" "$E2E_TMP/x11" "$xvfb_pid" "$provider_pid" "$E2E_TMP" || e2e_fail "accepted-frame picking failed: $(cat "$E2E_TMP/provider.log")"
+python3 "$root/examples/sandbox/pick/test.py" "$ZORN" "$E2E_ID" "$E2E_SOCKET" "$E2E_TMP/x11" "$xvfb_pid" "$provider_pid" "$E2E_TMP" "$root/compiler/target/debug/sandbox-pick" || e2e_fail "accepted-frame picking failed: $(cat "$E2E_TMP/provider.log")"
 e2e_stop "$E2E_ID"
 e2e_assert_clean
