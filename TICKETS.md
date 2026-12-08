@@ -17,7 +17,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-b95675](.tickets/tk-b95675.md) | open | medium | task | Add regex NFA/DFA state-machine and lexer/tokenizer benchmark suite across languages |  |
 | [tk-dda221](.tickets/tk-dda221.md) | open | medium | task | Add durable store journal inspector and time-travel state diff tool |  |
-| [tk-bdebb2](.tickets/tk-bdebb2.md) | open | medium | task | Measure high-resolution frame pacing, copies and stalls during a live edit |  |
 | [tk-3d5448](.tickets/tk-3d5448.md) | open | medium | task | Qualify large-source managed edits across two UIDs, restart and exhausted quotas |  |
 | [tk-68368f](.tickets/tk-68368f.md) | open | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change |  |
 | [tk-ed5024](.tickets/tk-ed5024.md) | open | medium | task | Measure low-effort agents on blind natural-language edits against the deterministic control |  |
@@ -402,6 +401,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-9c7165](.tickets/tk-9c7165.md) | done | medium | bug | Use release agentlang CLI by default in full-mode bench/run.sh runs |  |
 | [tk-4d8092](.tickets/tk-4d8092.md) | done | medium | bug | Correct inherited RSS high-water mark in the existing Java benchmark |  |
 | [tk-63436d](.tickets/tk-63436d.md) | done | medium | task | Run cross-language benchmark verification in a shared Docker image without skips |  |
+| [tk-bdebb2](.tickets/tk-bdebb2.md) | done | medium | task | Measure high-resolution frame pacing, copies and stalls during a live edit |  |
 | [tk-2ac910](.tickets/tk-2ac910.md) | done | medium | bug | Distinguish malformed-frame rejection timeouts from acceptance in the render test |  |
 | [tk-888264](.tickets/tk-888264.md) | cancelled | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-6b3944](.tickets/tk-6b3944.md) | done | medium | bug | al-codegen-c: E&#95;CC&#95;FAILED 'no stack-usage entry' for a GCC .constprop.isra clone of a checked function |  |

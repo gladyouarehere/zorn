@@ -1,11 +1,11 @@
 ---
 id: tk-bdebb2
 type: task
-status: open
+status: done
 priority: medium
 title: Measure high-resolution frame pacing, copies and stalls during a live edit
 created_at: 2026-12-07T04:04:13Z
-updated_at: 2026-12-07T04:04:13Z
+updated_at: 2026-12-08T04:23:50Z
 created_by: codex
 model: openai-codex/gpt-6.2-astra
 tags: live-edit-loop, frame-scale
@@ -30,3 +30,12 @@ Qualify throughput separately from functional resolution support. Reuse the per-
 
 ## Log
 - 2026-12-07T04:04:13Z [codex] created
+- 2026-12-08T04:15:55Z [swarm/omp] claimed (ttl=30m)
+- 2026-12-08T04:16:55Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:17:55Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:18:55Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:19:55Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:20:55Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:21:55Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:22:55Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:23:50Z [swarm/omp] done: Integrated as 33d6c2f on main (both remotes). frame-pacing-tests.py passed; --profile smoke ran all four rows; --profile native-4k-8k verified native pixels and four XTest inputs in all 16 rows. Software Xvfb missed 60 Hz at 4K and 8K in every condition. Published counts and patch gaps checked against the scheduled JSON.
