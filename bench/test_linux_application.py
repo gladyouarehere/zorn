@@ -91,17 +91,28 @@ class ApplicationBenchmarkTests(unittest.TestCase):
         self.assertGreater(rss, 0)
 
     def test_timed_process_reaps_timed_out_child(self):
-        with tempfile.TemporaryDirectory() as directory:
-            pid_path = Path(directory) / "pid"
-            program = ("import os, pathlib, sys, time; "
-                       "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)")
-            start = time.monotonic()
+        children = []
+        popen = bench.subprocess.Popen
+
+        def start_child(*args, **kwargs):
+            child = popen(*args, **kwargs)
+            children.append(child)
+            return child
+
+        start = time.monotonic()
+        with mock.patch.object(bench.subprocess, "Popen", side_effect=start_child):
             with self.assertRaisesRegex(RuntimeError, "exceeded 0.4 seconds"):
-                bench.timed_process([sys.executable, "-c", program, str(pid_path)], timeout=0.4)
-            self.assertLess(time.monotonic() - start, 10)
-            pid = int(pid_path.read_text())
+                bench.timed_process([sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.4)
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertEqual(len(children), 1)
+        child = children[0]
+        try:
             with self.assertRaises(ProcessLookupError):
-                os.kill(pid, 0)
+                os.kill(child.pid, 0)
+        finally:
+            if child.returncode is None:
+                child.kill()
+                child.wait()
 
     def test_interruption_after_reaping_does_not_signal_a_reused_pid(self):
         wait4 = bench.os.wait4
