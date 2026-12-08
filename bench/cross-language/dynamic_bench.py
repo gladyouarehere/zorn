@@ -195,7 +195,7 @@ def verify_runtime_metadata(label, runtime):
             raise ValueError(f"{label}: expected Ruby with YJIT enabled, got {runtime}")
 
 
-def sample(cmd, label):
+def sample(cmd, label, *, ready_line=False):
     env = clean_env()
     # Verify a separate process first, preserving the measured process's cold startup and JIT.
     preflight = subprocess.run([*cmd, "--verify-only"], capture_output=True, text=True, env=env)
@@ -205,6 +205,8 @@ def sample(cmd, label):
     with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as stderr:
         start = time.perf_counter_ns()
         process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=stderr, text=True, env=env)
+        ready = process.stdout.readline() if ready_line else None
+        startup_ns = time.perf_counter_ns() - start if ready_line else None
         first = process.stdout.readline()
         cold_ns = time.perf_counter_ns() - start
         rest = process.stdout.read()
@@ -216,6 +218,8 @@ def sample(cmd, label):
         raise RuntimeError(f"{label} benchmark failed (exit {process.returncode}):\n" + "\n".join(log))
     if not log or not log[-1].startswith(RSS_MARKER):
         raise RuntimeError(f"{label} benchmark did not report peak RSS")
+    if ready_line and (not ready or json.loads(ready) != {"started": True}):
+        raise ValueError(f"{label}: missing startup marker")
     data = json.loads(first)
     final = json.loads(rest)
     if data.keys() & final.keys():
@@ -230,6 +234,8 @@ def sample(cmd, label):
         raise ValueError(f"{label}: invalid timing samples")
     verify_runtime_metadata(label, data.get("runtime"))
     data["cold_process_ns"] = cold_ns
+    if ready_line:
+        data["cold_startup_ns"] = startup_ns
     data["peak_rss_kib"] = int(log.pop()[len(RSS_MARKER):])
     data["stderr"] = log
     data["preflight_sink"] = before["sink"]

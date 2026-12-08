@@ -67,6 +67,33 @@ The JSON records the Zig version, target and compiler flags, source digests, and
 
 The JSON reports `zorn_c_ratio` for each workload: Zorn built with GCC or Clang at `-O2` divided by its same-compiler C baseline at `-O2` and separately at `-O3`. Ratios greater than one mean Zorn took longer. `-O3` is an optimization reference, not the backend's shipping optimization level.
 
+### .NET, SBCL and OCaml
+
+The main runner also detects the .NET SDK, SBCL and `ocamlopt` independently.
+When present it builds CoreCLR with tiered compilation enabled, NativeAOT,
+an SBCL native executable, and an OCaml native executable before timing.
+An installed toolchain that fails to build is an error, not a skipped result.
+The shared benchmark image supplies all three toolchains and the NativeAOT
+compiler packs.
+
+The C# adapter reuses the vendored AWFY C# kernels from the pinned revision;
+member visibility was changed to accept runtime inputs and check the resulting
+arrays and boards. SBCL and OCaml use matched ports. All four check the oracle
+on every invocation, including warmup and steady-state calls. Sweep mode uses
+runtime-sized matched kernels.
+
+Each workload's `compiled` entries report cold startup through a ready marker,
+cold process-to-first-result time, the first invocation, the warmup curve,
+steady-state median and p95, and
+process peak RSS. The top-level `compiled.builds` records versions, build flags,
+and artifact sizes. CoreCLR's size includes its apphost, assembly and runtime
+configuration but excludes the shared .NET runtime; NativeAOT and OCaml sizes
+are executable sizes, and the SBCL executable includes its saved runtime image.
+SBCL timings use its internal real-time clock and retain its clock resolution.
+The warmup stability flag is a heuristic, not evidence that a JIT cannot
+recompile later. `--dynamic-warmup` and `--dynamic-samples` also override these
+adapters' budgets.
+
 ### Hardware counters
 
 ```sh

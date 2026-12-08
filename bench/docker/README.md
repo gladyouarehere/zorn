@@ -30,7 +30,7 @@ The Dockerfile pins the Arch base digest, package repository date and AWFY revis
 The wrapper tags the image by Dockerfile hash and builds it on first use. Installed:
 - C/C++: `gcc`, `g++`, `clang`, `clang++`, `lld`, `binutils`
 - Systems: `rust`/`cargo` (edition 2024), `zig`, `go`
-- Managed & dynamic: OpenJDK (`java`/`javac`), `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `pypy3`, `luajit`, `lua`, `ruby`
+- Managed & dynamic: OpenJDK (`java`/`javac`), .NET SDK (CoreCLR and NativeAOT), SBCL, OCaml, `nodejs` (V8), Bun, Deno, TypeScript (`tsc`), `python3`, `pypy3`, `luajit`, `lua`, `ruby`
 - Live-code comparison: Erlang/BEAM (`erl`/`erlc`)
 - Java Native Image: checksum-pinned GraalVM CE 25.0.2 (`GRAALVM_HOME`) and
   Oracle GraalVM 25.0.2 (`GRAALVM_G1_HOME`)
