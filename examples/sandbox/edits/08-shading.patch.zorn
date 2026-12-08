@@ -1,0 +1,21 @@
+patch sandbox base #{{ir_hash}} {
+    fn surface(inout image: render::Frame, in d: DrawContext, a: math3d::Vec3, b: math3d::Vec3, c: math3d::Vec3, id: u32) -> void {
+        let wa = world_point(in d, a);
+        let wb = world_point(in d, b);
+        let wc = world_point(in d, c);
+        let normal = math3d::vec3_normalize(math3d::vec3_cross(math3d::vec3_sub(wb, wa), math3d::vec3_sub(wc, wa)));
+        let center = math3d::vec3_scale(math3d::vec3_add(math3d::vec3_add(wa, wb), wc), 0.33333333);
+        let light = math3d::vec3_normalize(math3d::vec3_sub(d.sun, center));
+        let diffuse = clamp_unit(math3d::vec3_dot(normal, light));
+        let mut shade = 0.35f32;
+        if diffuse > 0.25 { shade = 0.65; }
+        if diffuse > 0.65 { shade = 1.0; }
+        shade = clamp_unit(shade + d.material.emissive);
+        let color = math3d::vec3_scale(d.material.base_color, shade);
+        let n = point(0.0, 0.0, 1.0);
+        render::triangle(inout image,
+            render::Vertex { position: view_point(in d, wa), normal: n },
+            render::Vertex { position: view_point(in d, wb), normal: n },
+            render::Vertex { position: view_point(in d, wc), normal: n }, color, id, true);
+    }
+}

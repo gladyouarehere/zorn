@@ -1,0 +1,54 @@
+patch sandbox base #{{ir_hash}} {
+    struct Sandbox {
+        window: Handle<Window>, image: render::Frame, world: World, camera: Camera, keys: Keys,
+        window_width: u32, window_height: u32, frames: u64, display_error: i64, closed: bool,
+        cube: Entity,
+    }
+    fn initial_cube() -> Entity {
+        let mut cube = entity(string_from("cube"), Mesh::Box, MaterialId::Terrain, vec(0.0, 3.0, -4.0), vec(1.8, 1.8, 1.8));
+        cube.material_override = Some(material(0.0, 1.0, 1.0, 0.0));
+        cube.speed = 0.9;
+        return move cube;
+    }
+    migrate Sandbox#{{type_hash:Sandbox}} -> Sandbox (old) {
+        return Sandbox { cube: initial_cube(), ..old };
+    }
+    fn sandbox.init() caps [window] -> Sandbox {
+        return Sandbox {
+            window: zorn_window_open(320, 180), image: render::default_frame(), world: initial_world(),
+            camera: Camera { position: vec(0.0, 3.0, 10.0), yaw: 0.0, pitch: -0.15, velocity: vec(0.0, 0.0, 0.0) },
+            keys: Keys { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false, r: false, f: false },
+            window_width: 320, window_height: 180, frames: 0, display_error: 0, closed: false, cube: initial_cube(),
+        };
+    }
+    fn update_cube(inout cube: Entity, dt: f32) -> void {
+        cube.transform.rotation.y += cube.speed * dt;
+        if cube.transform.rotation.y >= 6.28318530718 { cube.transform.rotation.y -= 6.28318530718; }
+        cube.transform.rotation.x = cube.transform.rotation.y * 0.6;
+    }
+    fn draw_extra(inout image: render::Frame, camera: Camera, sun: math3d::Vec3, transform: Transform, color: Material, id: u32, sphere: bool) -> void {
+        let r = transform.rotation;
+        let d = DrawContext { transform: transform, camera: camera, sun: sun, material: color,
+            sx: math3d::sin(r.x), cx: math3d::cos(r.x), sy: math3d::sin(r.y), cy: math3d::cos(r.y),
+            sz: math3d::sin(r.z), cz: math3d::cos(r.z), yaw_s: math3d::sin(camera.yaw), yaw_c: math3d::cos(camera.yaw),
+            pitch_s: math3d::sin(camera.pitch), pitch_c: math3d::cos(camera.pitch) };
+        if sphere { draw_sphere(inout image, in d, id); } else { draw_box(inout image, in d, id); }
+    }
+    fn draw_cube(inout image: render::Frame, in cube: Entity, in world: World, camera: Camera) -> void {
+        draw_entity(inout image, in cube, in world.materials, camera, world.sun.transform.position, 10);
+    }
+    fn sandbox.step(inout s: Sandbox, dt: f64) caps [window] -> void {
+        if s.closed { return; }
+        read_events(inout s);
+        if s.closed { return; }
+        let elapsed = cast<f32>(dt);
+        move_camera(inout s.camera, in s.keys, elapsed);
+        update_world(inout s.world, elapsed);
+        update_cube(inout s.cube, elapsed);
+        draw_world(inout s.image, in s.world, s.camera);
+        draw_cube(inout s.image, in s.cube, in s.world, s.camera);
+        let result = zorn_window_present(s.window, in s.image.rgba, cast<u32>(s.image.width), cast<u32>(s.image.height));
+        if result == 0 { s.frames += 1; }
+        else if result != -11 { s.display_error = result; close_window(inout s); }
+    }
+}

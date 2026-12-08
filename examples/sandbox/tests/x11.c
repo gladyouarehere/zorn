@@ -58,6 +58,34 @@ int main(int argc, char **argv)
         ok = XSendEvent(d, w, False, NoEventMask, &event);
         XSync(d, False);
         ok = ok && !xvfb_x_error;
+    } else if (!strcmp(cmd, "capture") && w && argc == 5) {
+        XWindowAttributes attrs;
+        xvfb_x_error = 0;
+        if (XGetWindowAttributes(d, w, &attrs) && attrs.width == 320 && attrs.height == 180) {
+            XImage *image = XGetImage(d, w, 0, 0, 320, 180, AllPlanes, ZPixmap);
+            struct timespec captured;
+            if (image && !xvfb_x_error && image->red_mask == 0xff0000 &&
+                image->green_mask == 0xff00 && image->blue_mask == 0xff &&
+                clock_gettime(CLOCK_MONOTONIC, &captured) == 0) {
+                FILE *f = fopen(argv[4], "wb");
+                if (f) {
+                    unsigned char row[320 * 3];
+                    ok = 1;
+                    for (int y = 0; y < 180 && ok; ++y) {
+                        for (int x = 0; x < 320; ++x) {
+                            unsigned long rgb = XGetPixel(image, x, y);
+                            row[x * 3] = (unsigned char)(rgb >> 16);
+                            row[x * 3 + 1] = (unsigned char)(rgb >> 8);
+                            row[x * 3 + 2] = (unsigned char)rgb;
+                        }
+                        ok = fwrite(row, 1, sizeof row, f) == sizeof row;
+                    }
+                    if (fclose(f) != 0) ok = 0;
+                    if (ok) printf("%lld\n", (long long)captured.tv_sec * 1000000000LL + captured.tv_nsec);
+                }
+            }
+            if (image) XDestroyImage(image);
+        }
     } else if (!strcmp(cmd, "match") && w && argc == 6) {
         int scale = atoi(argv[5]);
         unsigned char expected[320 * 180 * 4];
