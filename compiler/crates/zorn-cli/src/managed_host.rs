@@ -607,6 +607,7 @@ impl Launch {
         cmd.env_clear().stdin(Stdio::null()).stdout(Stdio::from(OwnedFd::from(stdout)))
             .arg("--control-fd").arg(fd.to_string()).arg("--socket-dir").arg(&self.runtime)
             .arg("--store").arg(&self.store).args(["--step-deadline-ms", "200", "--mem-limit", "67108864", "--on-fault", "park"]);
+        if std::env::var("ZORN_PHASE_TRACE").as_deref() == Ok("1") { cmd.env("ZORN_PHASE_TRACE", "1"); }
         if let Some(h) = &head {
             cmd.args(["--restore", "--expect-cell", &identity.cell, "--grant", &h.grants.join(",")]);
         } else if self.wire3 {

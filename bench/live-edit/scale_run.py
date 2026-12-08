@@ -283,7 +283,7 @@ def main(argv=None):
               "revision": revision(),
               "artifact_sha256": {name: file_hash(path) for name, path in {
                   "driver": __file__, "local": scale_local.__file__, "managed": scale_managed.__file__,
-                  "corpus": corpus.__file__, "cli": cli, "host": host}.items()},
+                  "corpus": corpus.__file__, "phases": scale_local.phase_trace.__file__, "cli": cli, "host": host}.items()},
               "platform": {"system": platform.system(), "release": platform.release(), "machine": platform.machine(),
                            "python": platform.python_version(),
                            "cpu_affinity": sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None},

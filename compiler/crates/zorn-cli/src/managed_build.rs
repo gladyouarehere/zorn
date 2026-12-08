@@ -195,6 +195,9 @@ impl Profile {
             ("HOME", s(JOB_WORK)), ("LC_ALL", s("C")), ("LANG", s("C")), ("ZORN_CACHE", s("off"))] {
             push(&[s("--setenv"), s(k), v]);
         }
+        if std::env::var("ZORN_PHASE_TRACE").as_deref() == Ok("1") {
+            push(&[s("--setenv"), s("ZORN_PHASE_TRACE"), s("1")]);
+        }
         for root in &self.roots { push(&[s("--ro-bind"), root.as_os_str(), root.as_os_str()]); }
         for (link, target) in &self.links { push(&[s("--symlink"), target.as_os_str(), link.as_os_str()]); }
         push(&[s("--ro-bind"), self.runner.as_os_str(), s(IN_RUNNER), s("--ro-bind"), self.worker.as_os_str(), s(IN_WORKER)]);
@@ -311,6 +314,21 @@ struct Output {
     status: ExitStatus,
 }
 
+// Workers have no operator descriptors. Forward only complete timing records from their bounded stderr.
+fn forward_phase_trace(bytes: Vec<u8>) -> Vec<u8> {
+    if std::env::var("ZORN_PHASE_TRACE").as_deref() != Ok("1") { return bytes; }
+    let mut rest = Vec::with_capacity(bytes.len());
+    for line in bytes.split_inclusive(|b| *b == b'\n') {
+        let record = line.strip_prefix(b"ZORN_PHASE ").filter(|_| line.ends_with(b"\n"));
+        if record.is_some_and(|r| serde_json::from_slice::<Value>(r).is_ok()) {
+            let _ = io::stderr().lock().write_all(line);
+        } else {
+            rest.extend_from_slice(line);
+        }
+    }
+    rest
+}
+
 /// Keeps at most `limit` bytes. Stdout overflow stops reading and marks the job for termination;
 /// stderr overflow discards further data but keeps draining so diagnostics cannot stall the job.
 fn reader(mut src: impl Read + Send + 'static, limit: u64, over: Option<Arc<AtomicBool>>) -> JoinHandle<io::Result<Vec<u8>>> {
@@ -365,7 +383,7 @@ fn spawn_and_wait(profile: &Profile, request: Vec<u8>) -> Result<Output, Rejecte
     let _ = writer.join();
     let join = |r: JoinHandle<io::Result<Vec<u8>>>| r.join().map_err(|_| io::Error::other("job pipe reader panicked"))?;
     let stdout = join(out);
-    let stderr = join(err);
+    let stderr = join(err).map(forward_phase_trace);
     if over.load(Ordering::SeqCst) && breach.is_none() {
         breach = Some(limit("output", "build job output exceeds its limit", json!({"bytes": stream_limit})));
     }
@@ -1031,7 +1049,7 @@ impl Wire3Job {
 
     fn stderr(self) -> String {
         let bytes = self.stderr.join().ok().and_then(Result::ok).unwrap_or_default();
-        String::from_utf8_lossy(&bytes).into_owned()
+        String::from_utf8_lossy(&forward_phase_trace(bytes)).into_owned()
     }
 
     /// Kill and reap the whole job (bubblewrap's PID namespace dies with it); returns the bounded stderr.
