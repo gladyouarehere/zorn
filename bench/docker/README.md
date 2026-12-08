@@ -154,6 +154,13 @@ taskset -pc $$
   python3 -IB bench/cross-language/sysio_bench.py --cpu 5 > sysio.json
 ```
 
+```sh
+# B+ tree key-value engine, WAL group commit and recovery replay, with the WAL on a host filesystem
+mkdir -p "$HOME/btree-io"
+./bench/docker/run.sh --cpu 5 --io-dir "$HOME/btree-io" -- \
+  python3 -IB bench/cross-language/btree_bench.py --cpu 5 > btree.json
+```
+
 ## Native portability image
 
 Use `run.sh --portable` on x86-64 or ARM64 Linux for the steady-state and AWFY

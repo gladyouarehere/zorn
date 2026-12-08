@@ -1281,6 +1281,18 @@ round is checked against exit-status and checksum oracles, and every tier agains
 leaked descriptors, unreaped children and surviving processes. A
 [reference run](sysio-reference-run.json) on one pinned CPU records all tiers.
 
+### Embedded B+ tree and write-ahead log
+
+The [B+ tree suite](btree/README.md) (`btree_bench.py`) compares one in-memory
+B+ tree key-value engine with fanout 64 in Zorn (`Arena<Node>` and
+`Handle<Node>`), C, C++, Rust, Go, Java and Node.js: 100,000 inserts, point
+lookups, range scans and deletes, then a write-ahead log of the same mutations
+written buffered and with `fdatasync` group commits, and a crash-recovery replay
+that stops at a torn tail. Every round must match an oracle's digests, tree
+shape and WAL bytes. It reports ops/s, p95/p99 latency, WAL and fsync
+throughput and peak RSS. Zorn has no sync import, so its group-commit tiers are
+reported as unsupported.
+
 ## Binary trees and DNA
 
 The [binary-trees, FASTA, and reverse-complement suite](benchgame_dna/README.md)
