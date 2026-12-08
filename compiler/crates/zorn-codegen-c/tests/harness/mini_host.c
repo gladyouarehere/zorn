@@ -1,6 +1,7 @@
 /* mini_host: run a generated cell bundle without the full host (ticket tk-b077e4).
  *
- *   mini_host CELL.so [--ticks N] [--deadline-ms N] [--dt SECONDS] [--mem-limit BYTES]
+ *   mini_host CELL.so [--ticks N] [--deadline-ms N] [--deadline-safepoints N]
+ *                     [--dt SECONDS] [--mem-limit BYTES] [--report-file PATH]
  *                     [--poke OFFSET=U32] [--wait]
  *
  * Loads the cell, implements zorn_host_api_t with the runtime's guard (sigsetjmp traps,
@@ -8,6 +9,9 @@
  * under the cell's declared capabilities, runs init (and checks the invariants) and N steps on a
  * thread with a fixed stack mapping, and prints one JSON object: the status, the trap with its
  * site, the domain accounting, and the state through the reflective walker.
+ * --deadline-safepoints delivers a test deadline at the Nth poll of each step; it is
+ * intended for comparing deterministic observations, not for testing the watchdog.
+ * --report-file separates the JSON report from arbitrary program stdout.
  *
  * --poke writes a u32 into the state after init (to inject an impossible enum value);
  * --wait prints {"loaded":true} after loading and waits for a line on stdin before running.
@@ -52,6 +56,8 @@ typedef struct {
     const char *so_path;
     unsigned long ticks;
     unsigned deadline_ms;
+    unsigned long deadline_safepoints;
+    const char *report_path;
     double dt;
     size_t mem_limit;
     bool poke;
@@ -75,6 +81,16 @@ typedef struct {
 } run_t;
 
 static zorn_domain_t *ctx_domain(zorn_ctx_t *ctx) { return ((zorn_ctx_host_t *)ctx->host)->domain; }
+
+/* Differential tests can deliver a deadline at the same poll in each build. The
+ * ordinary watchdog still supplies wall-clock deadlines to all other tests. */
+static _Thread_local unsigned long deadline_polls_left;
+
+static void api_safepoint(zorn_ctx_t *ctx, uint32_t site)
+{
+    if (deadline_polls_left && --deadline_polls_left) return;
+    zorn_guard_safepoint(ctx, site);
+}
 
 static void api_arena_init(zorn_ctx_t *ctx, zorn_arena_t *a, uint32_t size, uint32_t align)
 {
@@ -136,6 +152,10 @@ static void call_init(zorn_ctx_t *ctx, void *arg)
 static void call_step(zorn_ctx_t *ctx, void *arg)
 {
     run_t *r = arg;
+    if (r->deadline_safepoints) {
+        deadline_polls_left = r->deadline_safepoints;
+        atomic_store(&ctx->poll, ZORN_POLL_DEADLINE);
+    }
     r->d->step(ctx, r->state, r->dt);
 }
 
@@ -149,6 +169,8 @@ static bool guarded(run_t *r, zorn_guard_t *g, zorn_guard_fn fn, const char *pha
 {
     zorn_guard_result_t res;
     zorn_guard_run(g, fn, r, r->deadline_ms, &res);
+    deadline_polls_left = 0;
+    zorn_platform_log_flush();
     if (res.kind == ZORN_GUARD_OK) return true;
     r->fault = res;
     r->phase = phase;
@@ -258,10 +280,18 @@ static int report(run_t *r)
         zorn_json_destroy(&j);
         return 3;
     }
-    fwrite(zorn_json_data(&j), 1, zorn_json_size(&j), stdout);
-    fputc('\n', stdout);
+    FILE *out = r->report_path ? fopen(r->report_path, "w") : stdout;
+    if (!out) {
+        zorn_json_destroy(&j);
+        fprintf(stderr, "mini_host: cannot open report file\n");
+        return 3;
+    }
+    bool written = fwrite(zorn_json_data(&j), 1, zorn_json_size(&j), out) == zorn_json_size(&j) &&
+                   fputc('\n', out) != EOF;
+    if (r->report_path && fclose(out)) written = false;
     zorn_json_destroy(&j);
-    return 0;
+    if (!written) fprintf(stderr, "mini_host: cannot write report\n");
+    return written ? 0 : 3;
 }
 
 static int fail(const char *message, const char *detail)
@@ -471,6 +501,13 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--after") && next && pr.count) { pr.after[pr.count - 1] = strtoul(next, NULL, 10); i++; }
         else if (!strcmp(a, "--ticks") && next) { r.ticks = strtoul(next, NULL, 10); ticks_given = true; i++; }
         else if (!strcmp(a, "--deadline-ms") && next) { r.deadline_ms = (unsigned)strtoul(next, NULL, 10); i++; }
+        else if (!strcmp(a, "--deadline-safepoints") && next) {
+            char *end;
+            r.deadline_safepoints = strtoul(next, &end, 10);
+            if (*end || !r.deadline_safepoints) return fail("usage", "--deadline-safepoints needs a positive count");
+            i++;
+        }
+        else if (!strcmp(a, "--report-file") && next) { r.report_path = next; i++; }
         else if (!strcmp(a, "--dt") && next) { r.dt = strtod(next, NULL); i++; }
         else if (!strcmp(a, "--mem-limit") && next) { r.mem_limit = strtoul(next, NULL, 10); i++; }
         else if (!strcmp(a, "--poke") && next) {
@@ -513,7 +550,7 @@ int main(int argc, char **argv)
     if (!(r.domain = zorn_domain_create(r.mem_limit))) return fail("domain", "allocation");
     r.api = (zorn_host_api_t){
         .abi_version = ZORN_RT_ABI_VERSION, .api_size = sizeof(zorn_host_api_t),
-        .trap = zorn_guard_trap, .safepoint = zorn_guard_safepoint,
+        .trap = zorn_guard_trap, .safepoint = api_safepoint,
         .arena_init = api_arena_init, .arena_destroy = api_arena_destroy,
         .arena_alloc = api_arena_alloc, .arena_free = api_arena_free,
         .arena_clone_shape = api_arena_clone_shape,

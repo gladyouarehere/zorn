@@ -11,7 +11,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-13b10c](.tickets/tk-13b10c.md) | open | high | task | Land the showcase edits on the moving sandbox without pausing its frames |  |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-5b5e38](.tickets/tk-5b5e38.md) | open | high | task | Add a deterministic 3D math library to stdlib |  |
 | [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-dc4d07](.tickets/tk-dc4d07.md) | open | high | task | Start the 3D sandbox world with named entities, a day sky and a keyboard camera |  |
@@ -253,6 +252,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-f1dead](.tickets/tk-f1dead.md) | done | high | task | Reconcile and publish completed work from the divergent release branches |  |
 | [tk-dabdbc](.tickets/tk-dabdbc.md) | done | high | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
 | [tk-b640f3](.tickets/tk-b640f3.md) | done | high | bug | Window provider refuses a protocol 2 open when the host publishes its first frame before the child validates the arena |  |
+| [tk-5b5e38](.tickets/tk-5b5e38.md) | done | high | task | Add a deterministic 3D math library to stdlib |  |
 | [tk-791259](.tickets/tk-791259.md) | done | high | task | Rename the language to Zorn everywhere |  |
 | [tk-adca99](.tickets/tk-adca99.md) | done | high | bug | Translate commit hashes cited in tracked files to the rewritten history |  |
 | [tk-450fb3](.tickets/tk-450fb3.md) | done | high | improvement | Run targeted checks per ticket; keep the full gates for core areas |  |

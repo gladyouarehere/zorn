@@ -1,0 +1,242 @@
+// Connect Four search, deterministic Monte Carlo tree search, and bit-parallel Life.
+struct Board { cur: u64, opp: u64, mask: u64 }
+struct Node {
+    board: Board,
+    parent: Option<Handle<Node>>,
+    child: [Option<Handle<Node>>; 7],
+    visits: u32,
+    points: u32,
+    depth: u32,
+    terminal: u32,
+}
+struct State {
+    size: u32,
+    mode: u32,
+    amount: u32,
+    nodes: u64,
+    best: i32,
+    scores: [i32; 7],
+    visits: [u32; 7],
+    points: [u32; 7],
+    grid: Seq<u32>,
+}
+cell game { state: State; caps: []; }
+fn game.init() -> State {
+    return State { size: 0, mode: 0, amount: 0, nodes: 0, best: 0,
+                   scores: [0; 7], visits: [0; 7], points: [0; 7], grid: seq_new() };
+}
+fn legal_move(mask: u64, col: u32) -> u64 {
+    let shift = col * 7;
+    return (mask + (1u64 << shift)) & (63u64 << shift);
+}
+fn won(b: u64) -> bool {
+    let shifts: [u32; 4] = [1, 7, 6, 8];
+    for i in 0usize..4usize {
+        let shift = shifts[i];
+        let m = b & (b >> shift);
+        if m & (m >> (2 * shift)) != 0 { return true; }
+    }
+    return false;
+}
+fn play(b: Board, bit: u64) -> Board {
+    return Board { cur: b.opp, opp: b.cur | bit, mask: b.mask | bit };
+}
+fn initial(fixture: u32) -> Board {
+    let first: [u32; 8] = [3, 2, 3, 2, 4, 1, 4, 1];
+    let second: [u32; 6] = [3, 3, 2, 4, 2, 4];
+    let mut b = Board { cur: 0, opp: 0, mask: 0 };
+    if fixture == 0 {
+        for i in 0usize..8usize { b = play(b, legal_move(b.mask, first[i])); }
+    } else {
+        for i in 0usize..6usize { b = play(b, legal_move(b.mask, second[i])); }
+    }
+    return b;
+}
+fn search(b: Board, depth: u32, alpha_in: i32, beta: i32, inout nodes: u64) -> i32 {
+    nodes += 1;
+    if depth == 0 { return 0; }
+    let mut best = -9999i32;
+    let mut alpha = alpha_in;
+    for col in 0u32..7u32 {
+        let bit = legal_move(b.mask, col);
+        if bit == 0 { continue; }
+        let mut value = 0i32;
+        if won(b.cur | bit) { value = 100 + cast<i32>(depth); }
+        else { value = -search(play(b, bit), depth - 1, -beta, -alpha, inout nodes); }
+        if value > best { best = value; }
+        if value > alpha { alpha = value; }
+        if alpha >= beta { break; }
+    }
+    if best == -9999 { return 0; }
+    return best;
+}
+fn alpha_beta(inout s: State) -> void {
+    let b = initial(s.size);
+    s.nodes = 1;
+    let mut best = -10000i32;
+    for col in 0u32..7u32 {
+        let bit = legal_move(b.mask, col);
+        let mut value = -9999i32;
+        if bit != 0 {
+            if won(b.cur | bit) { value = 100 + cast<i32>(s.amount); }
+            else { value = -search(play(b, bit), s.amount - 1, -10000, 10000, inout s.nodes); }
+        }
+        s.scores[cast<usize>(col)] = value;
+        if value > best { best = value; s.best = cast<i32>(col); }
+    }
+}
+fn random_next(inout seed: u32) -> u32 {
+    seed = wrapping_add(wrapping_mul(seed, 1664525u32), 1013904223u32);
+    return seed;
+}
+fn has_move(mask: u64) -> bool {
+    for col in 0u32..7u32 { if legal_move(mask, col) != 0 { return true; } }
+    return false;
+}
+fn mcts(inout s: State) -> void {
+    let mut tree: Arena<Node> = arena_new();
+    let root = arena_alloc(inout tree, Node { board: initial(s.size), parent: None,
+                           child: [None; 7], visits: 0, points: 0, depth: 0, terminal: 0 });
+    let mut seed = 305419896u32;
+    for iteration in 0u32..s.amount {
+        let mut node = root;
+        while tree[node].terminal == 0 {
+            let mut expanded = false;
+            for col in 0u32..7u32 {
+                let slot = cast<usize>(col);
+                let b = tree[node].board;
+                let bit = legal_move(b.mask, col);
+                if bit != 0 && is_none(tree[node].child[slot]) {
+                    let depth = tree[node].depth;
+                    let next_board = play(b, bit);
+                    let mut terminal = 0u32;
+                    if won(b.cur | bit) {
+                        if depth % 2 == 0 { terminal = 3; } else { terminal = 1; }
+                    } else if !has_move(next_board.mask) { terminal = 2; }
+                    let child = arena_alloc(inout tree, Node { board: next_board, parent: Some(node),
+                            child: [None; 7], visits: 0, points: 0, depth: depth + 1, terminal: terminal });
+                    tree[node].child[slot] = Some(child);
+                    node = child;
+                    expanded = true;
+                    break;
+                }
+            }
+            if expanded { break; }
+            let mut best = 0u64;
+            let mut chosen: Option<Handle<Node>> = None;
+            for col in 0usize..7usize {
+                let candidate = tree[node].child[col];
+                if is_some(candidate) {
+                    let child = unwrap(candidate);
+                    let visits = tree[child].visits;
+                    let mut gain = tree[child].points;
+                    if tree[node].depth % 2 != 0 { gain = 2 * visits - gain; }
+                    let value = cast<u64>(gain) * 1000000 / cast<u64>(visits)
+                              + cast<u64>(tree[node].visits) * 1000000 / cast<u64>(visits);
+                    if is_none(chosen) || value > best { best = value; chosen = Some(child); }
+                }
+            }
+            node = unwrap(chosen);
+        }
+        let mut points = 0u32;
+        if tree[node].terminal != 0 { points = tree[node].terminal - 1; }
+        else {
+            let mut b = tree[node].board;
+            let mut depth = tree[node].depth;
+            while true {
+                let mut count = 0u32;
+                for col in 0u32..7u32 { if legal_move(b.mask, col) != 0 { count += 1; } }
+                if count == 0 { points = 1; break; }
+                let mut selected = random_next(inout seed) % count;
+                let mut bit = 0u64;
+                for col in 0u32..7u32 {
+                    bit = legal_move(b.mask, col);
+                    if bit != 0 {
+                        if selected == 0 { break; }
+                        selected -= 1;
+                    }
+                }
+                if won(b.cur | bit) {
+                    if depth % 2 == 0 { points = 2; } else { points = 0; }
+                    break;
+                }
+                b = play(b, bit);
+                depth += 1;
+            }
+        }
+        while true {
+            tree[node].visits += 1;
+            tree[node].points += points;
+            let parent = tree[node].parent;
+            if is_none(parent) { break; }
+            node = unwrap(parent);
+        }
+    }
+    s.nodes = cast<u64>(arena_len(in tree));
+    let mut best = 0u32;
+    for col in 0usize..7usize {
+        let child = tree[root].child[col];
+        if is_some(child) {
+            let handle = unwrap(child);
+            s.visits[col] = tree[handle].visits;
+            s.points[col] = tree[handle].points;
+        }
+        if s.visits[col] > best { best = s.visits[col]; s.best = cast<i32>(col); }
+    }
+}
+fn life_step(in a: Seq<u32>, inout b: Seq<u32>, size: usize) -> void {
+    let stride = size / 32;
+    for y in 0usize..size {
+        for x in 0usize..stride {
+            let i = y * stride + x;
+            let mut above = 0u32;
+            let center = seq_get(in a, i);
+            let mut below = 0u32;
+            if y > 0 { above = seq_get(in a, i - stride); }
+            if y + 1 < size { below = seq_get(in a, i + stride); }
+            let mut m: [u32; 8] = [above << 1, above, above >> 1, center << 1,
+                                    center >> 1, below << 1, below, below >> 1];
+            if y > 0 && x > 0 { m[0] |= seq_get(in a, i - stride - 1) >> 31; }
+            if y > 0 && x + 1 < stride { m[2] |= seq_get(in a, i - stride + 1) << 31; }
+            if x > 0 { m[3] |= seq_get(in a, i - 1) >> 31; }
+            if x + 1 < stride { m[4] |= seq_get(in a, i + 1) << 31; }
+            if y + 1 < size && x > 0 { m[5] |= seq_get(in a, i + stride - 1) >> 31; }
+            if y + 1 < size && x + 1 < stride { m[7] |= seq_get(in a, i + stride + 1) << 31; }
+            let mut ones = 0u32;
+            let mut twos = 0u32;
+            let mut fours = 0u32;
+            let mut eights = 0u32;
+            for k in 0usize..8usize {
+                let c1 = ones & m[k]; ones ^= m[k];
+                let c2 = twos & c1; twos ^= c1;
+                let c3 = fours & c2; fours ^= c2;
+                eights ^= c3;
+            }
+            b[i] = twos & ~fours & ~eights & (ones | center);
+        }
+    }
+}
+fn life(inout s: State) -> void {
+    let size = cast<usize>(s.size);
+    let len = size / 32 * size;
+    let mut a: Seq<u32> = seq_new();
+    let mut b: Seq<u32> = seq_new();
+    let mut seed = 305419896u32;
+    for i in 0usize..len {
+        seq_push(inout a, random_next(inout seed));
+        seq_push(inout b, 0);
+    }
+    for generation in 0u32..s.amount {
+        if generation % 2 == 0 { life_step(in a, inout b, size); }
+        else { life_step(in b, inout a, size); }
+    }
+    if s.amount % 2 != 0 {
+        for i in 0usize..len { a[i] = seq_get(in b, i); }
+    }
+    s.grid = move a;
+}
+fn game.step(inout s: State, dt: f64) -> void {
+    if s.mode == 0 { alpha_beta(inout s); }
+    else if s.mode == 1 { mcts(inout s); }
+    else { life(inout s); }
+}
