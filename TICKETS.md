@@ -18,10 +18,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
-| [tk-a51df9](.tickets/tk-a51df9.md) | open | medium | task | Load a 3D model into the running sandbox |  |
-| [tk-fece9e](.tickets/tk-fece9e.md) | open | medium | task | Measure production live-edit phases without a parallel microbenchmark |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
-| [tk-2d3087](.tickets/tk-2d3087.md) | open | low | bug | running&#95;host&#95;and&#95;restart can find the ticking cell parked on a loaded host |  |
 
 ## Closed tickets
 
@@ -233,6 +230,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-87c54f](.tickets/tk-87c54f.md) | done | high | bug | Regenerate seeded live-edit corpus digests after the language rename |  |
 | [tk-6a7f38](.tickets/tk-6a7f38.md) | done | high | task | Confirm raw framebuffer presentations with depth-tested observation evidence |  |
 | [tk-de9680](.tickets/tk-de9680.md) | done | high | task | Guard scoped edits of named sandbox objects and float materials |  |
+| [tk-4ee6cd](.tickets/tk-4ee6cd.md) | done | high | task | Add checked parameter inputs for reusable pure call units |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
@@ -406,11 +404,13 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-bb8995](.tickets/tk-bb8995.md) | done | medium | bug | zorn&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
 | [tk-66972f](.tickets/tk-66972f.md) | done | medium | task | Deliver mouse motion, buttons and wheel through the window capability |  |
 | [tk-7e301b](.tickets/tk-7e301b.md) | done | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
+| [tk-a51df9](.tickets/tk-a51df9.md) | done | medium | task | Load a 3D model into the running sandbox |  |
 | [tk-7120db](.tickets/tk-7120db.md) | done | medium | bug | E&#95;UNKNOWN&#95;FIELD span lands on the next line when a doc comment follows a field in assert() |  |
 | [tk-a346e1](.tickets/tk-a346e1.md) | done | medium | task | Measure Zorn fdatasync group commit in the B+ tree WAL benchmark once a files sync import exists |  |
 | [tk-64463f](.tickets/tk-64463f.md) | done | medium | improvement | zorn&#95;clock&#95;now&#95;ns advances in 1 ms steps, so Zorn programs cannot time sub-millisecond work |  |
 | [tk-1585b7](.tickets/tk-1585b7.md) | done | medium | bug | Avoid rebuilding an unchanged compiler on repeated benchmark-container invocations |  |
 | [tk-43d977](.tickets/tk-43d977.md) | done | medium | bug | Repair frozen live-edit scorer fixture after rename |  |
+| [tk-fece9e](.tickets/tk-fece9e.md) | done | medium | task | Measure production live-edit phases without a parallel microbenchmark |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
@@ -438,3 +438,4 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-15a252](.tickets/tk-15a252.md) | done | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
 | [tk-672424](.tickets/tk-672424.md) | done | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-76484b](.tickets/tk-76484b.md) | done | low | bug | Wire 3 managed build test can miss its 10 s build-job wall deadline on a loaded host |  |
+| [tk-2d3087](.tickets/tk-2d3087.md) | done | low | bug | running&#95;host&#95;and&#95;restart can find the ticking cell parked on a loaded host |  |
