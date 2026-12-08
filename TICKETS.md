@@ -9,7 +9,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-51a8fd](.tickets/tk-51a8fd.md) | open | high | task | Time a vectorization-friendly row-major GEMM with strict FP against C |  |
 | [tk-867c8b](.tickets/tk-867c8b.md) | open | high | task | Measure mixed string-key map lookups with a genuine C17 hash table |  |
 | [tk-e67ce7](.tickets/tk-e67ce7.md) | open | high | task | Separate recursive branching from deep call chains against C |  |
 | [tk-f93307](.tickets/tk-f93307.md) | open | high | task | Measure fresh Seq growth and reclamation against a C vector |  |
@@ -275,6 +274,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-08885c](.tickets/tk-08885c.md) | done | high | bug | Publish atomic output at valid maximum-length Linux file names |  |
 | [tk-4ea386](.tickets/tk-4ea386.md) | done | high | bug | Refuse formatter publication over an editor save observed after the input read |  |
 | [tk-c08607](.tickets/tk-c08607.md) | done | high | task | Make focus return a trustworthy matched-C result in seconds, with a hard wall-clock limit |  |
+| [tk-51a8fd](.tickets/tk-51a8fd.md) | done | high | task | Time a vectorization-friendly row-major GEMM with strict FP against C |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
