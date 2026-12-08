@@ -21,7 +21,8 @@ fn main() {
     for name in ["zorn-syntax", "zorn-ir", "zorn-check"] {
         let root = crates.join(name);
         for input in [root.join("src"), root.join("Cargo.toml"), root.join("build.rs")] {
-            println!("cargo:rerun-if-changed={}", input.display());
+            // Watching a missing file makes Cargo rerun forever; watch its parent for creation.
+            println!("cargo:rerun-if-changed={}", if input.exists() { &input } else { &root }.display());
         }
         let mut paths = Vec::new();
         files(&root.join("src"), &mut paths);
