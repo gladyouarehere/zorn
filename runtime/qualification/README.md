@@ -48,10 +48,10 @@ The roots are:
 
 `check.py` disassembles the final executable and every object that `ldd` lists. It then interprets `%rsp` and stack-derived values in general-purpose registers over every path of each service:
 
-- It models `push`/`pop`, `call`/`ret`, `leave`, `sub|add $imm,%rsp`, and restores from a register at a known depth. A call costs its return address plus the callee's bound. Followed calls rebase register depths at entry and on return; opaque dispatcher calls use SysV caller/callee-saved registers.
+- It models `push`/`pop`, `call`/`ret`, `leave`, `sub|add $imm,%rsp`, and `lea` or register restores to `%rsp` at a known depth. A call costs its return address plus the callee's bound. Followed calls rebase register depths at entry and on return; opaque dispatcher calls use SysV caller/callee-saved registers.
 - A direct jump continues at the same depth, including tail calls and `.cold` parts. A jump into another object is a tail call and must happen at depth 0.
 - PLT calls are resolved the way the dynamic linker resolves them: the executable first, then the libraries in load order; in each object the requested symbol version or a definition without a version. The latter is how an interposer binds, for example a sanitizer runtime's `mmap`.
-- Every function is charged the full 128 B red zone below its deepest `%rsp`. An address `disp(base)` with a known stack-derived base starts at the base's depth minus `disp`. An operand that starts more than 128 B below the current `%rsp` is rejected, including a `lea` that computes such an address before a dereference happens.
+- Every function is charged the full 128 B red zone below its deepest `%rsp`. An address `disp(base)` with a known stack-derived base starts at the base's depth minus `disp`. An operand that starts more than 128 B below the current `%rsp` is rejected, including a `lea` into another register that computes such an address before a dereference happens. A `lea` into `%rsp` changes the frame instead.
 - Full-width register copies, simple `lea` and immediate addition/subtraction preserve exact depths. A computation that loses the exact depth retains stack provenance, so an address made from it cannot silently count as non-stack.
 
 No bound (`null`, never zero) results from any of the following:

@@ -319,9 +319,9 @@ class Checker:
                 continue
             dest = args[-1] if args else ''
             if op in LEA:
-                # Check exact computed addresses as before, but defer an
-                # unknown address to its eventual use as a memory operand.
-                value = address_value(args[0], d, regs)
+                # A %rsp destination adjusts the frame; other unknown addresses
+                # are checked when used as memory operands.
+                value = address_value(args[0], d, regs) if dest != '%rsp' else None
                 accesses = (value,) if isinstance(value, int) else ()
             else:
                 accesses = (address_value(arg, d, regs) for arg in args)

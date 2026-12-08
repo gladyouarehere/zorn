@@ -56,6 +56,46 @@ class InterpretationTest(unittest.TestCase):
         body = ['push   %rbx', 'sub    $0x20,%rsp', 'add    $0x20,%rsp', 'pop    %rbx', 'ret']
         self.assertEqual(bound({'entry': body}), 8 + 0x20 + RED_ZONE)
 
+    def test_lea_stack_pointer_frame_allocation(self):
+        adjustments = (
+            ('lea    -0x90(%rsp),%rsp', 'lea    0x90(%rsp),%rsp'),
+            ('lea    -0x90(%rbp),%rsp', 'lea    (%rbp),%rsp'),
+        )
+        for allocate, restore in adjustments:
+            with self.subTest(allocate=allocate):
+                body = ['push   %rbp', 'mov    %rsp,%rbp', allocate, 'mov    %rax,-0x80(%rsp)',
+                        'call   <leaf>', restore, 'pop    %rbp', 'ret']
+                functions = {'entry': body, 'leaf': ['ret']}
+                self.assertEqual(bound(functions), 8 + 0x90 + 8 + RED_ZONE)
+                body[3] = 'mov    %rax,-0x81(%rsp)'
+                with self.assertRaisesRegex(Unbounded, 'below the stack pointer'):
+                    bound(functions)
+
+        body = ['push   %rbp', 'mov    %rsp,%rbp', adjustments[0][0], adjustments[0][1],
+                'mov    -0x90(%rbp),%rax', 'pop    %rbp', 'ret']
+        with self.assertRaisesRegex(Unbounded, 'below the stack pointer'):
+            bound({'entry': body})
+
+    def test_lea_stack_pointer_requires_a_proven_depth(self):
+        cases = {
+            'lea    -0x100(%rsp,%rax,8),%rsp': 'stack pointer from an unknown register',
+            'lea    (%rax),%rsp': 'stack pointer from an unknown register',
+            'addr32 lea -0x10(%esp),%rsp': 'stack pointer from an unknown register',
+            'lea    -0x10(%rsp),%esp': 'unmodelled stack pointer update',
+            'lea    0x8(%rsp),%rsp': 'stack pointer above the entry',
+            'lea    -0x90(%rsp),%rsp': 'bytes left on the stack',
+        }
+        for instruction, error in cases.items():
+            with self.subTest(instruction=instruction):
+                with self.assertRaisesRegex(Unbounded, error):
+                    bound({'entry': [instruction, 'ret']})
+
+        for register in ('%rax', '%rbp'):
+            with self.subTest(register=register):
+                self.assertEqual(bound({'entry': [f'lea    -0x80(%rsp),{register}', 'ret']}), RED_ZONE)
+                with self.assertRaisesRegex(Unbounded, 'below the stack pointer'):
+                    bound({'entry': [f'lea    -0x81(%rsp),{register}', 'ret']})
+
     def test_frame_and_stack_accesses_share_one_physical_bound(self):
         # %rbp = entry - 8, %rsp = entry - 8 - 0x40: -0xc0(%rbp) and -0x80(%rsp)
         # name the same byte, the last one of the red zone.
