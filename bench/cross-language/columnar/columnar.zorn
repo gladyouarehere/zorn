@@ -1,0 +1,238 @@
+// Columnar query benchmark (README.md). The table lives in the cell state as
+// typed Seq<u32> columns; each step runs one query, whose hash table and output
+// vectors are local sequences released when the step returns.
+struct State {
+    size: u32,
+    mode: u32,
+    count: u64,
+    total: u64,
+    digest: u32,
+    rows: u32,
+    cust: Seq<u32>,
+    grp: Seq<u32>,
+    quantity: Seq<u32>,
+    price: Seq<u32>,
+    discount: Seq<u32>,
+    date: Seq<u32>,
+    dkey: Seq<u32>,
+    region: Seq<u32>,
+}
+struct Outcome { count: u64, total: u64, digest: u32 }
+cell columnar { state: State; caps: []; }
+
+fn columnar.init() -> State {
+    return State { size: 16, mode: 3, count: 0, total: 0, digest: 0, rows: 0,
+                   cust: seq_new(), grp: seq_new(), quantity: seq_new(), price: seq_new(),
+                   discount: seq_new(), date: seq_new(), dkey: seq_new(), region: seq_new() };
+}
+
+fn draw(inout x: u32) -> u32 {
+    x = x ^ (x << 13u32);
+    x = x ^ (x >> 17u32);
+    x = x ^ (x << 5u32);
+    return x;
+}
+
+fn key_of(j: u32) -> u32 {
+    return wrapping_mul(j, 625341585u32) & 2147483647u32;
+}
+
+fn fold(h: u32, v: u32) -> u32 {
+    return wrapping_mul(h ^ v, 16777619u32);
+}
+
+fn capacity(entries: u32) -> u32 {
+    let mut cap = 1u32;
+    while cap < 2 * entries { cap *= 2; }
+    return cap;
+}
+
+fn bits_for(cap: u32) -> u32 {
+    let mut bits = 0u32;
+    while (1u32 << bits) < cap { bits += 1; }
+    return bits;
+}
+
+fn slot_of(key: u32, bits: u32) -> usize {
+    if bits == 0 { return 0; }
+    return cast<usize>(wrapping_mul(key, 2654435761u32) >> (32u32 - bits));
+}
+
+fn zeroed(cap: u32) -> Seq<u32> {
+    let mut slots: Seq<u32> = seq_new();
+    for _i in 0u32..cap { seq_push(inout slots, 0); }
+    return move slots;
+}
+
+fn revenue(in s: State, i: usize) -> u32 {
+    return seq_get(in s.price, i) * (100 - seq_get(in s.discount, i));
+}
+
+fn generate(inout s: State) -> void {
+    let n = s.size;
+    let mut m = n / 8;
+    if m == 0 { m = 1; }
+    let domain = m + m / 4;
+    s.rows = n;
+    s.cust = seq_new();
+    s.grp = seq_new();
+    s.quantity = seq_new();
+    s.price = seq_new();
+    s.discount = seq_new();
+    s.date = seq_new();
+    s.dkey = seq_new();
+    s.region = seq_new();
+    let mut x = 2463534242u32;
+    for j in 0u32..m {
+        seq_push(inout s.dkey, key_of(j));
+        let r = draw(inout x) % 25;
+        seq_push(inout s.region, r);
+    }
+    for _i in 0u32..n {
+        let c = key_of(draw(inout x) % domain);
+        seq_push(inout s.cust, c);
+        let g = (draw(inout x) % 65536) * 7919 + 1;
+        seq_push(inout s.grp, g);
+        let q = draw(inout x) % 50 + 1;
+        seq_push(inout s.quantity, q);
+        let p = draw(inout x) % 100000 + 100;
+        seq_push(inout s.price, p);
+        let d = draw(inout x) % 11;
+        seq_push(inout s.discount, d);
+        let t = draw(inout x) % 2557;
+        seq_push(inout s.date, t);
+    }
+}
+
+fn filter(in s: State) -> Outcome {
+    let mut selection: Seq<u32> = seq_new();
+    let n = seq_len(in s.date);
+    for i in 0usize..n {
+        let date = seq_get(in s.date, i);
+        let discount = seq_get(in s.discount, i);
+        if date >= 365 && date < 1460 && discount >= 2 && discount <= 8 && seq_get(in s.quantity, i) < 30 {
+            seq_push(inout selection, cast<u32>(i));
+        }
+    }
+    let mut total = 0u64;
+    let mut digest = 0u32;
+    let count = seq_len(in selection);
+    for k in 0usize..count {
+        let i = seq_get(in selection, k);
+        let rev = revenue(in s, cast<usize>(i));
+        total += cast<u64>(rev);
+        digest = wrapping_add(digest, fold(fold(2166136261u32, i), rev));
+    }
+    return Outcome { count: cast<u64>(count), total: total, digest: digest };
+}
+
+fn aggregate(in s: State) -> Outcome {
+    let n = s.rows;
+    let mut entries = n;
+    if entries > 65536 { entries = 65536; }
+    let cap = capacity(entries);
+    let bits = bits_for(cap);
+    let mask = cast<usize>(cap - 1);
+    let mut slots = zeroed(cap);
+    let mut keys: Seq<u32> = seq_new();
+    let mut counts: Seq<u32> = seq_new();
+    let mut quantities: Seq<u32> = seq_new();
+    let mut sums: Seq<u64> = seq_new();
+    let mut lows: Seq<u32> = seq_new();
+    let mut highs: Seq<u32> = seq_new();
+    for i in 0usize..cast<usize>(n) {
+        let key = seq_get(in s.grp, i);
+        let mut slot = slot_of(key, bits);
+        let mut g = seq_get(in slots, slot);
+        while g != 0 && seq_get(in keys, cast<usize>(g - 1)) != key {
+            slot = (slot + 1) & mask;
+            g = seq_get(in slots, slot);
+        }
+        let rev = revenue(in s, i);
+        let price = seq_get(in s.price, i);
+        let quantity = seq_get(in s.quantity, i);
+        if g == 0 {
+            seq_push(inout keys, key);
+            slots[slot] = cast<u32>(seq_len(in keys));
+            seq_push(inout counts, 1);
+            seq_push(inout quantities, quantity);
+            seq_push(inout sums, cast<u64>(rev));
+            seq_push(inout lows, price);
+            seq_push(inout highs, price);
+        } else {
+            let at = cast<usize>(g - 1);
+            counts[at] += 1;
+            quantities[at] += quantity;
+            sums[at] += cast<u64>(rev);
+            if price < seq_get(in lows, at) { lows[at] = price; }
+            if price > seq_get(in highs, at) { highs[at] = price; }
+        }
+    }
+    let mut total = 0u64;
+    let mut digest = 0u32;
+    let groups = seq_len(in keys);
+    for g in 0usize..groups {
+        let sum = seq_get(in sums, g);
+        let mut h = fold(fold(fold(2166136261u32, seq_get(in keys, g)), seq_get(in counts, g)), seq_get(in quantities, g));
+        h = fold(fold(h, truncate<u32>(sum)), truncate<u32>(sum >> 32u32));
+        h = fold(fold(h, seq_get(in lows, g)), seq_get(in highs, g));
+        digest = wrapping_add(digest, h);
+        total += sum;
+    }
+    return Outcome { count: cast<u64>(groups), total: total, digest: digest };
+}
+
+fn join(in s: State) -> Outcome {
+    let m = seq_len(in s.dkey);
+    let cap = capacity(cast<u32>(m));
+    let bits = bits_for(cap);
+    let mask = cast<usize>(cap - 1);
+    let mut slots = zeroed(cap);
+    for j in 0usize..m {
+        let mut slot = slot_of(seq_get(in s.dkey, j), bits);
+        while seq_get(in slots, slot) != 0 { slot = (slot + 1) & mask; }
+        slots[slot] = cast<u32>(j + 1);
+    }
+    let mut left: Seq<u32> = seq_new();
+    let mut right: Seq<u32> = seq_new();
+    for i in 0usize..cast<usize>(s.rows) {
+        let key = seq_get(in s.cust, i);
+        let mut slot = slot_of(key, bits);
+        let mut e = seq_get(in slots, slot);
+        while e != 0 {
+            if seq_get(in s.dkey, cast<usize>(e - 1)) == key {
+                seq_push(inout left, cast<u32>(i));
+                seq_push(inout right, e - 1);
+                break;
+            }
+            slot = (slot + 1) & mask;
+            e = seq_get(in slots, slot);
+        }
+    }
+    let mut total = 0u64;
+    let mut digest = 0u32;
+    let count = seq_len(in left);
+    for k in 0usize..count {
+        let i = seq_get(in left, k);
+        let j = seq_get(in right, k);
+        let region = seq_get(in s.region, cast<usize>(j));
+        total += cast<u64>(revenue(in s, cast<usize>(i))) * cast<u64>(region + 1);
+        digest = wrapping_add(digest, fold(fold(fold(2166136261u32, i), j), region));
+    }
+    return Outcome { count: cast<u64>(count), total: total, digest: digest };
+}
+
+fn columnar.step(inout s: State, dt: f64) -> void {
+    assert s.mode <= 3;
+    if s.mode == 3 {
+        generate(inout s);
+        return;
+    }
+    let mut r = Outcome { count: 0, total: 0, digest: 0 };
+    if s.mode == 0 { r = filter(in s); }
+    else if s.mode == 1 { r = aggregate(in s); }
+    else { r = join(in s); }
+    s.count = r.count;
+    s.total = r.total;
+    s.digest = r.digest;
+}

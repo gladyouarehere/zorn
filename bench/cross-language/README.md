@@ -1,5 +1,9 @@
 # Cross-language kernel benchmarks
 
+The [columnar query suite](columnar/README.md) compares predicate filtering,
+hash group-by aggregation and hash joins over 1 and 10 million typed rows
+across ten implementations, checking every iteration's exact grouped result.
+
 The [dense numeric and graphics suite](numeric/README.md) compares matrix
 multiplication, FFT, sphere raytracing and triangle rasterization across ten
 implementations, with independent numerical and framebuffer checks. A
