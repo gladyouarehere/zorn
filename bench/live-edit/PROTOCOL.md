@@ -309,9 +309,12 @@ per-command wall deadline. Its transfer reservation budget is at least twice
 the job scratch budget; the isolated store is capped at twice job scratch.
 The exact limits are in each route's plan. Wire 3 uploads bounded, hashed
 patch chunks, seals them before verification and submission, and releases the
-transfer afterward; the report records upload time separately. A pressure
-control requests one byte beyond the transfer budget without allocating that
-artifact.
+transfer afterward while its stream remains usable; the report records upload
+time separately. A timed-out or uncorrelated stream is discarded, and the
+isolated daemon's shutdown reclaims any outstanding transfers. Controls that
+cannot be observed are recorded as unobserved, not as refusals or failures.
+A pressure control requests one byte beyond the transfer budget without
+allocating that artifact.
 
 Fixture generation also builds the corpus's own reference index. Its
 `fixture_index_ns` is **not** the production navigation index build time.

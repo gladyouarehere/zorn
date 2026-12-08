@@ -33,6 +33,15 @@ class ScalingScoreTests(unittest.TestCase):
         self.assertEqual(score["stale_base"]["passed"], 1)
         self.assertEqual(score["resource_pressure"]["passed"], 0)
 
+    def test_unobserved_controls_remain_in_the_score(self):
+        result = route()
+        for control in result["trials"][-2:]:
+            control.update(status="unobserved", correct=None, attempted=False,
+                           reason="wire 3 stream unavailable")
+        score = scale_run.summarize(scale_run.validate_route(result, "local"))
+        self.assertEqual(score["stale_base"], {"trials": 1, "passed": 0})
+        self.assertEqual(score["resource_pressure"], {"trials": 1, "passed": 0})
+
     def test_missing_duplicate_and_invalid_measurements_are_rejected(self):
         result = route()
         result["trials"].pop()

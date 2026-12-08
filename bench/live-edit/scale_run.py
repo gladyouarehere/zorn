@@ -68,7 +68,7 @@ def validate_route(route, mode):
         correct = trial.get("correct")
         if (duration is not None and (type(duration) is not int or duration < 0)) or (correct is not None and type(correct) is not bool):
             raise ValueError(f"{mode}: invalid trial measurement")
-        if trial.get("status") not in ("ok", "refused", "unsupported", "failed", "limited", "not_run"):
+        if trial.get("status") not in ("ok", "refused", "unsupported", "failed", "limited", "not_run", "unobserved"):
             raise ValueError(f"{mode}: invalid trial status")
     return route
 

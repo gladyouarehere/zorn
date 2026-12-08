@@ -46,30 +46,51 @@ for line in sys.stdin:
 '''
 
 
+class Wire3Timeout(TimeoutError):
+    pass
+
+
+class Wire3Unavailable(RuntimeError):
+    pass
+
+
 class Wire3:
     """One agent process and one negotiated delegated stream for the whole route."""
     def __init__(self, process, timeout):
         self.process, self.timeout, self.sequence = process, timeout, 0
-        reply = self._read()
+        self.unavailable = None
+        reply = self._read(2, 'negotiate')
         if reply.get('result') != {'version': 3}:
             raise RuntimeError('wire 3 negotiation failed: ' + json.dumps(reply))
         self.negotiation = reply
 
-    def _read(self):
+    def _read(self, version, request_id):
         if not select.select([self.process.stdout], [], [], self.timeout)[0]:
-            raise TimeoutError('wire 3 reply exceeded deadline')
+            raise Wire3Timeout('wire 3 reply exceeded deadline')
         line = self.process.stdout.readline()
         if not line:
             raise RuntimeError('wire 3 bridge closed')
-        return json.loads(line)
+        reply = json.loads(line)
+        if not isinstance(reply, dict) or reply.get('v') != version or reply.get('id') != request_id:
+            raise RuntimeError('uncorrelated wire 3 reply')
+        return reply
 
     def call(self, method, params):
+        if self.unavailable is not None:
+            raise Wire3Unavailable(self.unavailable)
         self.sequence += 1
         request = {'v': 3, 'id': f'scale-{self.sequence}', 'method': method, 'params': params}
         start = time.monotonic_ns()
-        self.process.stdin.write(json.dumps(request, separators=(',', ':')) + '\n')
-        self.process.stdin.flush()
-        reply = self._read()
+        try:
+            self.process.stdin.write(json.dumps(request, separators=(',', ':')) + '\n')
+            self.process.stdin.flush()
+            reply = self._read(3, request['id'])
+        except (OSError, ValueError, RuntimeError) as error:
+            self.unavailable = f'wire 3 stream unavailable after {method}: {error}'
+            self.process.kill()
+            if isinstance(error, Wire3Timeout):
+                raise Wire3Timeout(f'{method}: {error}') from error
+            raise Wire3Unavailable(self.unavailable) from error
         return reply, time.monotonic_ns() - start, 0 if reply.get('ok') else 4
 
     def close(self):
@@ -93,6 +114,7 @@ def patch_parameters(call, wire, base, patch):
     opened, _ = call('patch_open', {'base_commit': base['commit_id'], 'base_ir_hash': base['ir_hash'],
                                     'patch': artifact})
     transfer_id = opened['transfer_id']
+    stream_usable = True
     try:
         for offset in range(0, len(data), 65536):
             part = data[offset:offset + 65536]
@@ -105,8 +127,12 @@ def patch_parameters(call, wire, base, patch):
         if sealed.get('artifact') != artifact:
             raise RuntimeError('sealed patch descriptor does not match the uploaded bytes')
         yield {'transfer_id': transfer_id}
+    except (Wire3Timeout, Wire3Unavailable):
+        stream_usable = False
+        raise
     finally:
-        call('transfer_close', {'transfer_id': transfer_id})
+        if stream_usable:
+            call('transfer_close', {'transfer_id': transfer_id})
 
 
 def empty_report(reason, status='unsupported'):
@@ -596,9 +622,11 @@ def child(config):
         # Discover both declarations through the published index, never through corpus internals.
         schema_start = time.monotonic_ns()
         timings = {'verify': None, 'submit': None}
+        stale_attempted = False
         try:
             if base is None:
-                raise RuntimeError('delegated navigation unavailable')
+                raise RuntimeError(wire3.unavailable if wire3 is not None and wire3.unavailable
+                                   else 'delegated navigation unavailable')
             before, _ = successful('inspect')
             root, _ = successful('state')
             type_name, cell = root['type'], before['cell']
@@ -659,6 +687,7 @@ print("patch "+c+" base #"+p["ir"]+" {\\n"+s+"\\n"+i+"\\nmigrate "+t+"#"+p["layo
                 'patch_upload_ns': upload_ns, 'patch_bytes': len(patch.encode()),
                 'before': base, 'after': next_base, 'same_host': same, 'phases': timings,
                 'timing_scope': 'request delivery through independent live state observation'}
+            stale_attempted = True
             stale, stale_ns, _ = rpc('navigate', {'schema': 'zorn.navigation/v1', 'base': base, 'query': query})
             fresh, fresh_ns = navigate(next_base, query)
             stale_ok = stale.get('error', {}).get('code') == 'E_NAVIGATION_STALE_BASE' and fresh.get('base') == next_base
@@ -669,19 +698,24 @@ print("patch "+c+" base #"+p["ir"]+" {\\n"+s+"\\n"+i+"\\nmigrate "+t+"#"+p["layo
             if base is not None and report['trials']['schema'].get('status') != 'ok':
                 report['trials']['schema'] = {'class': 'schema', 'status': 'failed', 'duration_ns': None,
                                                'correct': None, 'attempted': True, 'reason': str(error), 'phases': timings}
-            report['trials']['stale_base']['reason'] = 'Stale-base control could not complete: ' + str(error)
+            report['trials']['stale_base'].update(status='unobserved', duration_ns=None, correct=None,
+                attempted=stale_attempted, reason='Stale-base control could not complete: ' + str(error))
 
+        pressure_attempted = False
         try:
             if config['wire'] != 3:
                 report['trials']['resource_pressure'].update(status='unsupported', attempted=False,
                     reason='wire 2 has no transfer reservation API; this run keeps the same host and does not switch backends')
             else:
+                if wire3 is not None and wire3.unavailable:
+                    raise Wire3Unavailable(wire3.unavailable)
                 journal = Path(demo.store, 'cell/journal.ndjson')
                 before_journal = hashlib.sha256(journal.read_bytes()).hexdigest()
                 before, _ = successful('inspect')
                 state_before, _ = successful('state', {'path': 'scene', 'limit': 192})
                 artifact = {'length': config['plan']['reservation_bytes'], 'sha256': '0' * 64}
                 params = {'base_commit': before['commit_id'], 'base_ir_hash': before['ir_hash'], 'patch': artifact}
+                pressure_attempted = True
                 reply, elapsed, _ = rpc('patch_open', params)
                 after, _ = successful('inspect')
                 state_after, _ = successful('state', {'path': 'scene', 'limit': 192})
@@ -703,8 +737,8 @@ print("patch "+c+" base #"+p["ir"]+" {\\n"+s+"\\n"+i+"\\nmigrate "+t+"#"+p["layo
                     'unchanged': unchanged, 'journal_sha256_before': before_journal,
                     'journal_sha256_after': after_journal}
         except Exception as error:
-            report['trials']['resource_pressure'] = {'class': 'resource_pressure', 'status': 'failed',
-                                                      'duration_ns': None, 'correct': None, 'attempted': True, 'reason': str(error)}
+            report['trials']['resource_pressure'] = {'class': 'resource_pressure', 'status': 'unobserved',
+                'duration_ns': None, 'correct': None, 'attempted': pressure_attempted, 'reason': str(error)}
         report['metrics']['query_request_bytes'] = query_in
         report['metrics']['query_response_bytes'] = query_out
         report['metrics']['disk_bytes'] = sum(p.stat().st_size for p in Path(demo.store).rglob('*') if p.is_file())
