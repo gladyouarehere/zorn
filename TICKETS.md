@@ -13,11 +13,17 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-ace392](.tickets/tk-ace392.md) | open | high | bug | Enforce retained-frame and last-accepted guards at mutation dispatch |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
-| [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
-| [tk-44e6d6](.tickets/tk-44e6d6.md) | open | medium | bug | Restore the locked benchmark helper build in the container |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
+| [tk-44e6d6](.tickets/tk-44e6d6.md) | open | medium | bug | Restore the locked benchmark helper build in the container |  |
+| [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
 | [tk-eb5cef](.tickets/tk-eb5cef.md) | open | medium | bug | Accept bounded LEA stack-pointer frame allocations in native qualification |  |
+| [tk-545f09](.tickets/tk-545f09.md) | open | medium | task | Qualify 30 paired managed 50000-line local edits |  |
+| [tk-64d8d1](.tickets/tk-64d8d1.md) | open | medium | task | Run the normal-host managed release gate after verifier reuse |  |
+| [tk-719352](.tickets/tk-719352.md) | open | medium | task | Run the standalone conformance and E2E gate after managed reuse |  |
+| [tk-86ac5b](.tickets/tk-86ac5b.md) | open | medium | task | Run the root sanitizer gate after managed verifier reuse |  |
+| [tk-a3faa0](.tickets/tk-a3faa0.md) | open | medium | task | Run the compiler release gate after managed verifier reuse |  |
+| [tk-cff5bd](.tickets/tk-cff5bd.md) | open | medium | task | Run the sanitizer-host managed release gate after verifier reuse |  |
 | [tk-06f7c9](.tickets/tk-06f7c9.md) | open | medium | task | Run paired native performance qualification after sandbox capture |  |
 | [tk-210698](.tickets/tk-210698.md) | open | medium | task | Run the benchmark container test suite after sandbox capture |  |
 | [tk-23151d](.tickets/tk-23151d.md) | open | medium | task | Run the full release gate after sandbox capture |  |
@@ -412,6 +418,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-54fc62](.tickets/tk-54fc62.md) | done | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-46e519](.tickets/tk-46e519.md) | done | medium | bug | Make isolated audio playback sink setup resilient to asynchronous readiness |  |
 | [tk-2ac910](.tickets/tk-2ac910.md) | done | medium | bug | Distinguish malformed-frame rejection timeouts from acceptance in the render test |  |
+| [tk-a486d1](.tickets/tk-a486d1.md) | done | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-5da729](.tickets/tk-5da729.md) | done | medium | bug | Make test&#95;timed&#95;process&#95;reaps&#95;timed&#95;out&#95;child independent of the child's startup time |  |
 | [tk-888264](.tickets/tk-888264.md) | cancelled | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-329396](.tickets/tk-329396.md) | done | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
