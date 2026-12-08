@@ -1,0 +1,8 @@
+import math;
+extern "C" fn zorn_log_str(in msg: str) caps [log] -> void;
+struct State { value: u32 }
+cell app { state: State; caps: [log]; }
+fn app.init() -> State { return State { value: 1u32 }; }
+fn app.step(inout state: State, _dt: f64) caps [log] -> void {
+    zorn_log_str(in "😀"); state.value = math::double(state.value);
+}

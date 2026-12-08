@@ -1,0 +1,431 @@
+{
+  "bundles": {
+    "clang": {
+      "build": {
+        "cc": "clang 23.1.5",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "bundle_hash": "7dc4b9f3b0fc209fc143455dd647347c685a32a1b1e2316717c8a6af1d30a5cc",
+      "compiler_version": "1.0.0",
+      "ir_hash": "2f5d60304f2b25e7281699092f1663c83777058dde30a05b5c6e593c3e1ae34c"
+    },
+    "gcc": {
+      "build": {
+        "cc": "gcc 16.2.1",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "bundle_hash": "7dc4b9f3b0fc209fc143455dd647347c685a32a1b1e2316717c8a6af1d30a5cc",
+      "compiler_version": "1.0.0",
+      "ir_hash": "2f5d60304f2b25e7281699092f1663c83777058dde30a05b5c6e593c3e1ae34c"
+    }
+  },
+  "cases": {
+    "grid/512": {
+      "implementations": {
+        "C": {
+          "median_ns": 199064705,
+          "ratio_to_c": 1.0,
+          "runs": [
+            {
+              "elapsed_ns": 199064705,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        },
+        "C++": {
+          "median_ns": 232127198,
+          "ratio_to_c": 1.166089176883466,
+          "runs": [
+            {
+              "elapsed_ns": 232127198,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        },
+        "Go": {
+          "median_ns": 671406795,
+          "ratio_to_c": 3.3728068217818925,
+          "runs": [
+            {
+              "elapsed_ns": 671406795,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        },
+        "Java": {
+          "median_ns": 743559084,
+          "ratio_to_c": 3.7352632853724623,
+          "runs": [
+            {
+              "elapsed_ns": 743559084,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        },
+        "Node.js": {
+          "median_ns": 951514860,
+          "ratio_to_c": 4.779927511509386,
+          "runs": [
+            {
+              "elapsed_ns": 951514860,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        },
+        "Python": {
+          "median_ns": 91497057246,
+          "ratio_to_c": 459.6347566787392,
+          "runs": [
+            {
+              "elapsed_ns": 91497057246,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        },
+        "Rust": {
+          "median_ns": 210003767,
+          "ratio_to_c": 1.0549522930245219,
+          "runs": [
+            {
+              "elapsed_ns": 210003767,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        },
+        "Zig": {
+          "median_ns": 259613492,
+          "ratio_to_c": 1.3041663613848573,
+          "runs": [
+            {
+              "elapsed_ns": 259613492,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "median_ns": 1177558436,
+          "ratio_to_c": 5.915455660509983,
+          "runs": [
+            {
+              "elapsed_ns": 1177558436,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "median_ns": 876711136,
+          "ratio_to_c": 4.404151584782445,
+          "runs": [
+            {
+              "elapsed_ns": 876711136,
+              "verification": {
+                "expected_l2_norm": 254.53610198433006,
+                "l2_norm": 254.53610198432733,
+                "max_abs_error": 1.099120794378905e-14
+              }
+            }
+          ]
+        }
+      },
+      "input_sha256": "8b395d10c4630a4cb75578cde50e7ba9b78179fb8e2d4a5115532f423b61bb6a",
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "tree/10000": {
+      "implementations": {
+        "C": {
+          "median_ns": 652419131,
+          "ratio_to_c": 1.0,
+          "runs": [
+            {
+              "elapsed_ns": 652419131,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "C++": {
+          "median_ns": 722814991,
+          "ratio_to_c": 1.1078997482678048,
+          "runs": [
+            {
+              "elapsed_ns": 722814991,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Go": {
+          "median_ns": 822906920,
+          "ratio_to_c": 1.2613163546241872,
+          "runs": [
+            {
+              "elapsed_ns": 822906920,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Java": {
+          "median_ns": 806189460,
+          "ratio_to_c": 1.235692550530067,
+          "runs": [
+            {
+              "elapsed_ns": 806189460,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Node.js": {
+          "median_ns": 1818878642,
+          "ratio_to_c": 2.787898998627004,
+          "runs": [
+            {
+              "elapsed_ns": 1818878642,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Python": {
+          "median_ns": 23128845418,
+          "ratio_to_c": 35.45090007178223,
+          "runs": [
+            {
+              "elapsed_ns": 23128845418,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Rust": {
+          "median_ns": 589856185,
+          "ratio_to_c": 0.9041062056164628,
+          "runs": [
+            {
+              "elapsed_ns": 589856185,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "Zig": {
+          "median_ns": 527279798,
+          "ratio_to_c": 0.8081918094458821,
+          "runs": [
+            {
+              "elapsed_ns": 527279798,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "median_ns": 987992540,
+          "ratio_to_c": 1.5143524968154252,
+          "runs": [
+            {
+              "elapsed_ns": 987992540,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "median_ns": 2282333853,
+          "ratio_to_c": 3.498263224595724,
+          "runs": [
+            {
+              "elapsed_ns": 2282333853,
+              "verification": {
+                "expected_kinetic_energy": 1.6435392206279667e-06,
+                "kinetic_energy": 1.6435392206279667e-06,
+                "max_abs_error": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "input_sha256": "c8e466c468410169e1242f7ec566e9c35d040d4fec041cd0b73fc58155d6c6d9",
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    }
+  },
+  "conditions_after": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 14,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "conditions_before": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 14,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "cpu": 14,
+  "flags": {
+    "c_cpp": [
+      "-O2",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror"
+    ],
+    "go": [
+      "GOAMD64=v1",
+      "explicit product rounding"
+    ],
+    "rust": [
+      "--edition=2024",
+      "-C",
+      "opt-level=2",
+      "-C",
+      "target-feature=-fma",
+      "-C",
+      "llvm-args=--fp-contract=off",
+      "--crate-type=staticlib"
+    ],
+    "zig": [
+      "-O",
+      "ReleaseFast",
+      "-mcpu",
+      "baseline",
+      "-lc",
+      "strict float mode"
+    ]
+  },
+  "revision": "ac379f9246cc4d05134f4bcb8fe79be8ffd2200f",
+  "rounds": 1,
+  "schema_version": 1,
+  "source_sha256": {
+    "bench/cross-language/physics/PhysicsJava.java": "828d396150e919f107ede6c1220a93f331f4609d380b1fc18d8f38c87ec13ded",
+    "bench/cross-language/physics/README.md": "82e8c368b3204be3102bf519434592dab46b77b534fd7a1aa33b7faea8af9481",
+    "bench/cross-language/physics/agent_host.c": "55750b8dec5f74157af2b6592c47898aa7b5cf485e34b372ebdfeb211dba88c6",
+    "bench/cross-language/physics/bench.py": "3e9cc89775f661b75d1d3e386ea986ad75e665a69ad9c460ebf9b099708ad3ae",
+    "bench/cross-language/physics/native.c": "a24fa82e2417f8110ed75e20a6b7081552fa8783d8f523c7664df8080f85a6ac",
+    "bench/cross-language/physics/native.go": "ed4b6b7b235db0cdac01a8aeb1f7b6fafe629acfb7441694f5da75e9a363d633",
+    "bench/cross-language/physics/native.js": "dedebffcfd82202c6b33f8a5cd843d4b7d4871be39cfd5a086e078834e01a38f",
+    "bench/cross-language/physics/native.py": "6cca743427e58cdf6cab8f2a4f43dd8124ffc808654612c8c7ad253b06fde604",
+    "bench/cross-language/physics/native.rs": "7b4a2031d7e277b1a62fd382f3fd42cf144b24377e79b19abf322014a20ad1fd",
+    "bench/cross-language/physics/native.zig": "9d89d728cb75f86dc28ae7de737cb2bb12f7d8b5aeebf179909f64b3800156f1",
+    "bench/cross-language/physics/native_host.c": "8316476d334c29539ea07000e768357ad86366c1a4e5744d0541339f673fed19",
+    "bench/cross-language/physics/oracle.py": "25996eb9756de5180c7f2e05dd8f973d01d2db568a689f75555b173344bb1096",
+    "bench/cross-language/physics/workload.zorn": "d3583c1e77fd0d2aa27669eb83c63663a3a3c5aec0aad87751c0317f95752464",
+    "bench/cross-language/run.py": "6e894f2b9c6fa43f8685bcdadf9b019dc0369cb5d07eddcd92208f75aa8644d9",
+    "bench/harness/bench_host.c": "5788bc52fae9474301f2a8ea0035bdc000a15b5de22eff5da4f91e03699e37d3",
+    "bench/steady/steady.py": "12f7f39435cd976c06cdb32a1cbef84918ae4dfd73d8daea0df2e7d2bbca1c32"
+  },
+  "started_utc": "2026-12-08T03:30:04.702827+00:00",
+  "tools": {
+    "clang": "clang version 23.1.5",
+    "g++": "g++ (GCC) 16.2.1 20260810",
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64",
+    "java": "openjdk version \"27.0.1.1\" 2026-11-17",
+    "javac": "javac 27.0.1.1",
+    "node": "v26.14.0",
+    "python": "CPython 3.14.10",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)",
+    "zig": "0.17.1"
+  }
+}
