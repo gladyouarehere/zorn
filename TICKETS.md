@@ -15,7 +15,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-dc4d07](.tickets/tk-dc4d07.md) | open | high | task | Start the 3D sandbox world with named entities, a day sky and a keyboard camera |  |
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
-| [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
 | [tk-5905de](.tickets/tk-5905de.md) | open | medium | task | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
 | [tk-7f4ee3](.tickets/tk-7f4ee3.md) | open | medium | improvement | Add differential compiler verification comparing GCC vs Clang generated cells across the full conformance corpus |  |
 | [tk-b95675](.tickets/tk-b95675.md) | open | medium | task | Add regex NFA/DFA state-machine and lexer/tokenizer benchmark suite across languages |  |
@@ -389,6 +388,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-e5d941](.tickets/tk-e5d941.md) | done | medium | task | Add process spawn, pipe streaming, poll fan-in, and Unix RPC throughput benchmark |  |
 | [tk-ebd23a](.tickets/tk-ebd23a.md) | done | medium | task | Add benchmark history tracker, regression alert dashboard, and Linux aarch64 portability benchmark target |  |
 | [tk-025c77](.tickets/tk-025c77.md) | done | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
+| [tk-3515ae](.tickets/tk-3515ae.md) | done | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
 | [tk-3c5f06](.tickets/tk-3c5f06.md) | done | medium | task | Build a Language Server Protocol (LSP) prototype reusing zorn-syntax and zorn-check |  |
 | [tk-3cfb02](.tickets/tk-3cfb02.md) | done | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
 | [tk-4570b7](.tickets/tk-4570b7.md) | done | medium | task | Add canonical source formatter (zorn fmt) built on zorn-syntax |  |
