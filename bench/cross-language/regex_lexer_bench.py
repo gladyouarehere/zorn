@@ -2,6 +2,7 @@
 """Compare Thompson-NFA/DFA regex matchers and a source lexer across languages."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -17,9 +18,14 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SRC = HERE / 'regex_lexer'
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(SRC))
-import oracle
 import run as common
+
+# Loaded under its own name: other suites also have an `oracle` module, and
+# unittest discovery imports every suite into one process.
+_spec = importlib.util.spec_from_file_location('regex_lexer_oracle', SRC / 'oracle.py')
+oracle = importlib.util.module_from_spec(_spec)
+sys.modules['regex_lexer_oracle'] = oracle
+_spec.loader.exec_module(oracle)
 
 RSS_MARKER = '__ZORN_PEAK_RSS_KIB__='
 MIB = 1024 * 1024
