@@ -16,12 +16,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-68368f](.tickets/tk-68368f.md) | in_progress | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change | swarm/omp until 2026-12-08T05:56:56Z |
 | [tk-f35f70](.tickets/tk-f35f70.md) | open | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
-| [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | zorn-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
-| [tk-5da729](.tickets/tk-5da729.md) | open | medium | bug | Make test&#95;timed&#95;process&#95;reaps&#95;timed&#95;out&#95;child independent of the child's startup time |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
-| [tk-98f75a](.tickets/tk-98f75a.md) | open | medium | bug | process broker refuses starts and loses child exit statuses (-EBUSY/-ECONNRESET/-EPIPE) under rapid start/reap |  |
-| [tk-bb8995](.tickets/tk-bb8995.md) | open | medium | bug | zorn&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
 | [tk-66972f](.tickets/tk-66972f.md) | open | medium | task | Deliver mouse motion, buttons and wheel through the window capability |  |
 | [tk-7e301b](.tickets/tk-7e301b.md) | open | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
@@ -402,12 +398,16 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-3d5448](.tickets/tk-3d5448.md) | done | medium | task | Qualify large-source managed edits across two UIDs, restart and exhausted quotas |  |
 | [tk-ed5024](.tickets/tk-ed5024.md) | done | medium | task | Measure low-effort agents on blind natural-language edits against the deterministic control |  |
 | [tk-61e441](.tickets/tk-61e441.md) | done | medium | bug | Investigate intermittent Node.js SIGSEGV in Havlak allocation profiling |  |
+| [tk-25ce0f](.tickets/tk-25ce0f.md) | done | medium | bug | zorn-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
 | [tk-54fc62](.tickets/tk-54fc62.md) | done | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-46e519](.tickets/tk-46e519.md) | done | medium | bug | Make isolated audio playback sink setup resilient to asynchronous readiness |  |
 | [tk-2ac910](.tickets/tk-2ac910.md) | done | medium | bug | Distinguish malformed-frame rejection timeouts from acceptance in the render test |  |
+| [tk-5da729](.tickets/tk-5da729.md) | done | medium | bug | Make test&#95;timed&#95;process&#95;reaps&#95;timed&#95;out&#95;child independent of the child's startup time |  |
 | [tk-888264](.tickets/tk-888264.md) | cancelled | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-329396](.tickets/tk-329396.md) | done | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
 | [tk-6b3944](.tickets/tk-6b3944.md) | done | medium | bug | al-codegen-c: E&#95;CC&#95;FAILED 'no stack-usage entry' for a GCC .constprop.isra clone of a checked function |  |
+| [tk-98f75a](.tickets/tk-98f75a.md) | done | medium | bug | process broker refuses starts and loses child exit statuses (-EBUSY/-ECONNRESET/-EPIPE) under rapid start/reap |  |
+| [tk-bb8995](.tickets/tk-bb8995.md) | done | medium | bug | zorn&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
