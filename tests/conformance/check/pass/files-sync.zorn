@@ -1,0 +1,12 @@
+//! expect: ok
+struct File { unused: u8 }
+extern "C" fn zorn_files_sync(file: Handle<File>, data_only: bool) caps [files] -> i64;
+extern "C" fn zorn_files_close(file: Handle<File>) caps [files] -> bool;
+
+fn sync_both(file: Handle<File>) caps [files] -> i64 {
+    let data = zorn_files_sync(file, true);
+    if data != 0 { return data; }
+    return zorn_files_sync(file, false);
+}
+
+let _value = 0;

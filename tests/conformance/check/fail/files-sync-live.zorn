@@ -1,0 +1,8 @@
+//! expect: E_EXTERN_RUN_ONCE @ 3:15
+struct File { unused: u8 }
+extern "C" fn zorn_files_sync(file: Handle<File>, data_only: bool) caps [files] -> i64;
+
+struct State { alive: bool }
+cell live { state: State; caps: []; }
+fn live.init() -> State { return State { alive: true }; }
+fn live.step(inout _s: State, _dt: f64) -> void {}

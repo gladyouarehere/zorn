@@ -1,0 +1,9 @@
+//! expect: E_CAP_MISSING @ 6:12
+struct File { unused: u8 }
+extern "C" fn zorn_files_sync(file: Handle<File>, data_only: bool) caps [files] -> i64;
+
+fn sync_without_cap(file: Handle<File>) -> i64 {
+    return zorn_files_sync(file, true);
+}
+
+let _value = 0;

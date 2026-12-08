@@ -112,9 +112,9 @@ Records collect in a 4,096-byte page buffer, so a full page is one `write` of
 128 records. In a group-commit tier the pending bytes are written and
 `fdatasync`ed after every g records, and once more at the end if the last group
 is partial; the buffered tier writes the final partial page and never syncs.
-The comparison programs use `fdatasync` (C, C++), `File::sync_data` (Rust),
-`syscall.Fdatasync` (Go), `FileChannel.force(false)` (Java) and
-`fs.fdatasyncSync` (Node.js). After the last record each round simulates a
+The comparison programs use `zorn_files_sync(file, true)` (Zorn), `fdatasync`
+(C, C++), `File::sync_data` (Rust), `syscall.Fdatasync` (Go),
+`FileChannel.force(false)` (Java) and `fs.fdatasyncSync` (Node.js). After the last record each round simulates a
 crash during the next write: the first 20 bytes of the following record reach
 the file, and the file is closed.
 
@@ -151,17 +151,15 @@ At 100,000 keys the scan and full-scan phases take well under 1 ms, so their
 Zorn figures carry a large sampling error even with 10 rounds; the other
 phases take several milliseconds. A finer clock is requested in `tk-64463f`.
 
-Zorn has no `fsync` or `fdatasync` import, so its group-commit tiers are
-reported as `unsupported`; its buffered WAL and recovery are measured like the
-others. The peak RSS of a Zorn process is that of `zorn run` and the host it
+The peak RSS of a Zorn process is that of `zorn run` and the host it
 waits for (the larger of the two, as `wait4` reports it).
 
 ## Reference run
 
 The [raw run](../btree-reference-run.json) was recorded on 8 December 2026 from
 revision `1c73833` (the branch before its final rebase onto `main`; the
-recorded `source_sha256` values identify the measured benchmark sources, and
-only this README has changed since) with the default parameters (N = 100,000, one warmup and ten
+recorded `source_sha256` values identify the measured benchmark sources) with
+the default parameters (N = 100,000, one warmup and ten
 timed rounds, group commit every 128 records) on CPU 10 of an Intel Core Ultra 7
 255H (`powersave` governor). The WAL lived on a btrfs `--io-dir` (zstd
 compression, NVMe SSD). The load average was 12.3 at the start and 14.5 at the
@@ -169,6 +167,7 @@ end. Other agents' builds and tests kept every CPU busy, including CPU 10 before
 the run, so treat differences of 10–20 % as noise. Each implementation ran once,
 in the order of the table. Every round of every implementation matched the
 oracle's digests and tree shapes, and every WAL file matched the oracle's SHA-256.
+Zorn group commit was unsupported in that historical run.
 
 | Measure | Zorn | C | C++ | Rust | Go | Java | Node.js |
 |---|---:|---:|---:|---:|---:|---:|---:|
