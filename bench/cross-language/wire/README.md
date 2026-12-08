@@ -7,8 +7,9 @@ big-endian text length, the text bytes and three big-endian `uint32` values.
 The generator produces deterministic 1, 16 and 64 MiB inputs with multilingual
 text and varying integers. Input preparation, compilation, output verification,
 and process startup are outside the timed interval. Encoding and decoding are
-separate operations. Every result must equal the independent expected byte
-stream; its SHA-256 is recorded for each sample.
+separate operations. Both parse and validate their input, including UTF-8,
+inside the timer. Every result must equal the independent expected byte stream;
+its SHA-256 is recorded for each sample.
 
 The supported profiles deliberately represent the same schema; they are not
 general-purpose parsers and do not claim to support every valid protocol message.
@@ -72,6 +73,13 @@ under the normal runtime guard with `Bytes` supplied by the host. The Zig
 codec is Zig code linked to the C timing launcher. Buffer allocation strategies
 differ between ports and are included in measurements: C, C++, Zig and Zorn
 retain output capacity across samples, whereas several other ports allocate
-fresh outputs. This is a bounded codec benchmark, not a production library or
-full interoperability test. Run `bench/docker/run.sh test` for the whole adapter
+fresh outputs. C++ compiles the same portable implementation as C, so those two
+results compare their compilers rather than an idiomatic C++ container design.
+This is a bounded codec benchmark, not a production library or full
+interoperability test. Run `bench/docker/run.sh test` for the whole adapter
 suite without skipped cases.
+
+The [verification run](../wire-verification-run.json) covers all sizes and
+implementations with one sample and no warmup. Other container workloads ran
+concurrently. It establishes byte agreement and coverage; its timings do not
+establish comparative performance.
