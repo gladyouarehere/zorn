@@ -8,37 +8,38 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
+| [tk-55ee78](.tickets/tk-55ee78.md) | in_progress | critical | improvement | Optimize checked GEMM in the C backend: implement and test the measured 5.27x gap | claude/gemm-continuation until 2026-12-08T16:34:27Z |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-867c8b](.tickets/tk-867c8b.md) | open | high | task | Measure mixed string-key map lookups with a genuine C17 hash table |  |
-| [tk-e67ce7](.tickets/tk-e67ce7.md) | open | high | task | Separate recursive branching from deep call chains against C |  |
-| [tk-f93307](.tickets/tk-f93307.md) | open | high | task | Measure fresh Seq growth and reclamation against a C vector |  |
-| [tk-3d41c0](.tickets/tk-3d41c0.md) | open | high | task | Time strict Protobuf varint and record decoding against C |  |
-| [tk-52455d](.tickets/tk-52455d.md) | open | high | task | Time bytecode dispatch and payload-enum matching against C |  |
-| [tk-7c50a0](.tickets/tk-7c50a0.md) | open | high | task | Time the warm Unicode word-count kernel against its existing C17 peer |  |
-| [tk-55ee78](.tickets/tk-55ee78.md) | open | high | improvement | Recover legal vectorization in checked row-major GEMM and verify the C gap |  |
-| [tk-d31aad](.tickets/tk-d31aad.md) | open | high | improvement | Test bounds elimination for masked indices in fixed arrays without weakening traps |  |
-| [tk-e963d3](.tickets/tk-e963d3.md) | open | high | improvement | Test guard-proven unsigned decrements on the checked recursion hot path |  |
-| [tk-3b3648](.tickets/tk-3b3648.md) | open | high | task | Measure complete owned JSON parsing against an actual C DOM parser |  |
-| [tk-0ca707](.tickets/tk-0ca707.md) | open | medium | task | Time in-memory B+ tree point lookups against the existing C implementation |  |
-| [tk-695784](.tickets/tk-695784.md) | open | medium | task | Measure signed integer radix sorting against C without timing data generation |  |
-| [tk-7e502e](.tickets/tk-7e502e.md) | open | medium | task | Add a small FIFO graph traversal with an actual C17 reference |  |
-| [tk-a70177](.tickets/tk-a70177.md) | open | medium | task | Measure a real entity tick with stale and live handles against C |  |
-| [tk-c64cba](.tickets/tk-c64cba.md) | open | medium | task | Measure a small complex FFT against C and a direct DFT oracle |  |
-| [tk-eeeca0](.tickets/tk-eeeca0.md) | open | medium | task | Time hash group-by on typed columns against C |  |
-| [tk-0aca4e](.tickets/tk-0aca4e.md) | open | medium | task | Time actual LZ4 block compression and decompression against C |  |
-| [tk-454233](.tickets/tk-454233.md) | open | medium | task | Time the shipped word-count application end to end against the C program |  |
-| [tk-5cfaea](.tickets/tk-5cfaea.md) | open | medium | task | Time the same table-driven CRC32 over bytes against C |  |
-| [tk-643dc9](.tickets/tk-643dc9.md) | open | medium | task | Time bounded HTTP header parsing in memory against C |  |
-| [tk-7579ba](.tickets/tk-7579ba.md) | open | medium | task | Measure a real alpha-beta search against C, not just recursive call overhead |  |
-| [tk-7756e6](.tickets/tk-7756e6.md) | open | medium | task | Measure a 2-D stencil with an analytic solution against C |  |
-| [tk-8d631b](.tickets/tk-8d631b.md) | open | medium | task | Measure fixed-point stereo DSP callbacks against C without a sound device |  |
-| [tk-94071f](.tickets/tk-94071f.md) | open | medium | task | Measure a real child-to-parent pipe with the same C control |  |
-| [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Time a source lexer against the matched C state machine |  |
-| [tk-fc92bc](.tickets/tk-fc92bc.md) | open | medium | task | Get a representative C-parity overview in one sub-minute command and rank the gaps |  |
-| [tk-177c05](.tickets/tk-177c05.md) | open | medium | task | Measure the SHA-256 compression rounds against portable scalar C |  |
-| [tk-306d5a](.tickets/tk-306d5a.md) | open | medium | task | Measure fresh process start to first useful result against the C executable |  |
-| [tk-8bd53a](.tickets/tk-8bd53a.md) | open | medium | task | Map every benchmark family to a fast C selector or an explicit qualification-only reason |  |
-| [tk-9a1782](.tickets/tk-9a1782.md) | open | medium | task | Expose two established C controls: integer sieve and floating Mandelbrot |  |
+| [tk-ecb580](.tickets/tk-ecb580.md) | open | high | task | Reduce the measured native domain growth cost of owned Strings without changing Zorn code |  |
+| [tk-867c8b](.tickets/tk-867c8b.md) | open | high | task | Optimize the runtime string-key comparison path used by map lookups |  |
+| [tk-e67ce7](.tickets/tk-e67ce7.md) | open | high | task | Optimize recursive calls and deep call chains in checked code generation |  |
+| [tk-f93307](.tickets/tk-f93307.md) | open | high | task | Reduce the cost of owned Seq growth and reclamation in the runtime |  |
+| [tk-3d41c0](.tickets/tk-3d41c0.md) | open | high | task | Optimize bounds-checked cursor reads used by the wire decoder |  |
+| [tk-52455d](.tickets/tk-52455d.md) | open | high | task | Optimize payload-enum match lowering in the bytecode interpreter |  |
+| [tk-7c50a0](.tickets/tk-7c50a0.md) | open | high | task | Optimize runtime text operations used by Unicode word counting |  |
+| [tk-d31aad](.tickets/tk-d31aad.md) | open | high | improvement | Optimize fixed-array indexing by proving masked bounds in the backend |  |
+| [tk-e963d3](.tickets/tk-e963d3.md) | open | high | improvement | Optimize checked recursion by proving safe unsigned subtractions |  |
+| [tk-3b3648](.tickets/tk-3b3648.md) | open | high | task | Optimize native ownership or Seq growth on full JSON document construction |  |
+| [tk-0ca707](.tickets/tk-0ca707.md) | open | medium | task | Optimize checked arena-node field access in B+ tree lookups |  |
+| [tk-695784](.tickets/tk-695784.md) | open | medium | task | Reduce checked bucket-index overhead in integer sort |  |
+| [tk-7e502e](.tickets/tk-7e502e.md) | open | medium | task | Optimize checked queue or adjacency accesses on graph traversal |  |
+| [tk-a70177](.tickets/tk-a70177.md) | open | medium | task | Optimize checked arena-handle iteration on entity ticks |  |
+| [tk-c64cba](.tickets/tk-c64cba.md) | open | medium | task | Optimize checked butterfly accesses for the unchanged FFT |  |
+| [tk-eeeca0](.tickets/tk-eeeca0.md) | open | medium | task | Optimize checked Seq column access during group-by |  |
+| [tk-0aca4e](.tickets/tk-0aca4e.md) | open | medium | task | Optimize general Bytes append/growth on compression workloads |  |
+| [tk-454233](.tickets/tk-454233.md) | open | medium | task | Reduce production runtime overhead in the shipped word-count invocation |  |
+| [tk-5cfaea](.tickets/tk-5cfaea.md) | open | medium | task | Optimize byte iteration and indexed loads used by CRC32 |  |
+| [tk-643dc9](.tickets/tk-643dc9.md) | open | medium | task | Optimize the runtime or backend byte checks used by HTTP parsing |  |
+| [tk-7579ba](.tickets/tk-7579ba.md) | open | medium | task | Optimize general checked operations exposed by alpha-beta search |  |
+| [tk-7756e6](.tickets/tk-7756e6.md) | open | medium | task | Optimize checked stencil indexing and preserve strict floating-point results |  |
+| [tk-8d631b](.tickets/tk-8d631b.md) | open | medium | task | Optimize fixed-point DSP arithmetic in the shipped backend |  |
+| [tk-94071f](.tickets/tk-94071f.md) | open | medium | task | Reduce native runtime overhead on pipe reads without changing the Zorn program |  |
+| [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
+| [tk-fc92bc](.tickets/tk-fc92bc.md) | open | medium | task | Optimize a shared production hot path identified by the sub-minute C-parity tour |  |
+| [tk-177c05](.tickets/tk-177c05.md) | open | medium | task | Improve portable rotate and integer idiom lowering used by SHA-256 |  |
+| [tk-306d5a](.tickets/tk-306d5a.md) | open | medium | task | Reduce general verified runtime startup cost to first useful output |  |
+| [tk-8bd53a](.tickets/tk-8bd53a.md) | open | medium | task | Use the coverage map to find and optimize an uncovered compiler or runtime hot path |  |
+| [tk-9a1782](.tickets/tk-9a1782.md) | open | medium | task | Improve checked integer-sieve and floating-loop code generation |  |
 
 ## Closed tickets
 
@@ -485,7 +486,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a7f773](.tickets/tk-a7f773.md) | done | medium | bug | Standalone native cache stays cold in rootless user namespaces |  |
 | [tk-edae0f](.tickets/tk-edae0f.md) | done | medium | bug | Allow A102 eval&#95;prepare/eval&#95;run/eval&#95;release in bench/live-edit/driver.py proxy |  |
 | [tk-aaa64e](.tickets/tk-aaa64e.md) | done | medium | improvement | Skip proven ASCII words during strict UTF-8 validation without widening a safepoint chunk |  |
-| [tk-ecb580](.tickets/tk-ecb580.md) | done | medium | task | Attribute owned String construction cost before optimizing UTF-8 again |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
