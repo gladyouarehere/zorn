@@ -104,7 +104,13 @@ def one(binary, host, helper, compiler, area, cold):
     env.update(SDL_VIDEODRIVER="x11", SDL_RENDER_DRIVER="software", XAUTHORITY=str(area / "Xauthority"),
                ZORN_WINDOW_SOCKET=str(area / "window.sock"))
     with ExitStack() as stack:
-        script = '. "$1"; trap "kill $xvfb_pid 2>/dev/null; wait $xvfb_pid; exit" TERM INT; xvfb_start "$2" -screen 0 640x480x24 -nolisten tcp -noreset || exit 1; printf "%s %s\\n" "$xvfb_display" "$xvfb_pid"; wait "$xvfb_pid"'
+        script = r'''
+. "$1"
+trap 'if [ -n "$xvfb_pid" ]; then kill "$xvfb_pid" 2>/dev/null; wait "$xvfb_pid"; fi; exit' TERM INT
+xvfb_start "$2" -screen 0 640x480x24 -nolisten tcp -noreset || exit 1
+printf '%s %s\n' "$xvfb_display" "$xvfb_pid"
+wait "$xvfb_pid"
+'''
         display = subprocess.Popen(["sh", "-c", script, "xvfb", str(ROOT / "tests/e2e/lib/xvfb.sh"), str(area)], stdout=subprocess.PIPE, text=True)
         stack.callback(display.stdout.close)
         stack.callback(stop, display)
