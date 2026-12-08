@@ -5,7 +5,7 @@ status: open
 priority: low
 title: Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks
 created_at: 2026-12-06T18:17:01Z
-updated_at: 2026-12-08T00:51:35Z
+updated_at: 2026-12-08T07:06:54Z
 created_by: agent
 tags: benchmark, dotnet, csharp, cross-language
 depends_on:
@@ -26,3 +26,4 @@ Run `bench/docker/run.sh test` (zero skips) and the affected workload via `bench
 - 2026-12-06T19:55:59Z [agent] updated
 - 2026-12-06T23:06:39Z [codex] updated
 - 2026-12-08T00:51:35Z [claude] updated
+- 2026-12-08T07:06:54Z [swarm/omp] note: Implemented on main in 43c4602036a45cf0b83346e6dc8b6e1f00c11dd8. The container adapter and caller checks passed (9 + 27 tests), and the Sieve oracle check passed for both Zorn builds and all 35 comparison variants in the same container. bench/docker/run.sh test timed out after 1800 seconds during test_wire; its older base also failed compiler scaling due to a stale bench/latency/Cargo.lock. The compiler-scaling test passes on the integrated release tree with the updated lockfile. The complete zero-skip container gate remains unverified.
