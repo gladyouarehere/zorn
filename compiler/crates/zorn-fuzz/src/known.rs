@@ -19,16 +19,7 @@ pub struct KnownIssue {
     pub ticket: &'static str,
 }
 
-/// The targets that check diagnostics of `zorn-check`.
-const SPAN_TARGETS: &[TargetKind] = &[TargetKind::Check, TargetKind::Ir, TargetKind::Patch];
-
-pub const KNOWN_ISSUES: &[KnownIssue] = &[
-    // tk-7120db: when a doc comment and a line break follow a field projection inside `assert(...)`,
-    // the projection's span runs on to the `)` on the next line, and `tail` takes the field name from
-    // that end line. A field name longer than the end column saturates the column at 0.
-    KnownIssue { targets: SPAN_TARGETS, key: "span-coordinates E_UNKNOWN_FIELD",
-        reproducer: "field-doc-comment-across-lines.zorn", ticket: "tk-7120db" },
-];
+pub const KNOWN_ISSUES: &[KnownIssue] = &[];
 
 /// The known issue a finding of `target` with `key` belongs to.
 pub fn known_issue(target: TargetKind, key: &str) -> Option<&'static KnownIssue> {
