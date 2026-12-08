@@ -680,10 +680,12 @@ static void handle_line(zorn_rpc_t *s, conn_t *c, const char *line, size_t len)
     const zorn_json_value_t *v = zorn_json_get(&doc, root, "v");
     const zorn_json_value_t *params = zorn_json_get(&doc, root, "params");
     const zorn_json_value_t *timeout = zorn_json_get(&doc, root, "timeout_ms");
-    const char *method = zorn_json_get_string(&doc, zorn_json_get(&doc, root, "method"), NULL);
+    size_t method_len = 0;
+    const char *method = zorn_json_get_string(&doc, zorn_json_get(&doc, root, "method"), &method_len);
     uint64_t version = 1, timeout_ms = s->timeout_ms;
     const char *problem = NULL;
     if (!method) problem = "the request has no \"method\" string";
+    else if (memchr(method, '\0', method_len)) problem = "\"method\" must not contain NUL";
     else if (v && (!zorn_json_get_u64(v, &version) || version != 1)) problem = "\"v\" must be 1";
     else if (params && zorn_json_kind(params) != ZORN_JSON_OBJECT && zorn_json_kind(params) != ZORN_JSON_NULL)
         problem = "\"params\" must be an object";

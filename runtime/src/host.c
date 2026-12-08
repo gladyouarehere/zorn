@@ -2393,17 +2393,18 @@ void zorn_host_request_ex(zorn_host_t *host, const zorn_json_doc_t *doc, const z
 {
     zorn_host_reply_t r = {.doc = doc, .wire = wire};
     const char *method = NULL;
+    size_t method_len = 0;
     const zorn_json_value_t *params = NULL;
     uint64_t v = 1;
     if (zorn_json_kind(request) == ZORN_JSON_OBJECT) {
         r.id = zorn_json_get(doc, request, "id");
-        method = zorn_json_get_string(doc, zorn_json_get(doc, request, "method"), NULL);
+        method = zorn_json_get_string(doc, zorn_json_get(doc, request, "method"), &method_len);
         params = zorn_json_get(doc, request, "params");
         const zorn_json_value_t *version = zorn_json_get(doc, request, "v");
         if (version && !zorn_json_get_u64(version, &v)) v = 0;
     }
-    if (!method || v != wire || (params && zorn_json_kind(params) != ZORN_JSON_OBJECT &&
-                                 zorn_json_kind(params) != ZORN_JSON_NULL)) {
+    if (!method || memchr(method, '\0', method_len) || v != wire ||
+        (params && zorn_json_kind(params) != ZORN_JSON_OBJECT && zorn_json_kind(params) != ZORN_JSON_NULL)) {
         reply_error_text(&r, "E_BAD_REQUEST", wire == 3 ? "expected {\"v\":3,\"id\",\"method\",\"params\":{...}}"
                                                         : "expected {\"v\":1,\"id\",\"method\",\"params\":{...}}");
     } else if (host->stopped || host->shutdown_done) {

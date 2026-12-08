@@ -641,6 +641,18 @@ static void test_basics(void)
     expect_error(&r, "E_UNKNOWN_METHOD");
     EXPECT(r, num(&r, "id") == 7);
     drop(&r);
+    const char *nul_methods[] = {"shutdown\\u0000x", "\\u0000shutdown", "inspect\\u0000", "unknown\\u0000name"};
+    for (size_t i = 0; i < sizeof(nul_methods) / sizeof(nul_methods[0]); i++) {
+        char request[128];
+        snprintf(request, sizeof(request), "{\"v\":1,\"id\":9,\"method\":\"%s\"}", nul_methods[i]);
+        r = raw(h, request);
+        expect_error(&r, "E_BAD_REQUEST");
+        EXPECT(r, num(&r, "id") == 9 && !zorn_host_should_exit(h, NULL));
+        drop(&r);
+    }
+    r = raw(h, "{\"v\":1,\"method\":\"\\u0069nspect\"}");
+    expect_ok(&r);
+    drop(&r);
     r = raw(h, "{\"v\":1,\"id\":8}");
     expect_error(&r, "E_BAD_REQUEST");
     drop(&r);
@@ -1725,6 +1737,26 @@ static void test_extension(void)
     reply_t r = call(h, "echo", "{\"word\":\"hi\"}");
     EXPECT(r, ok(&r) && is_str(&r, "result.word", "hi") && num(&r, "result.gen") == 1 && flag(&r, "result.user"));
     drop(&r);
+    r = raw(h, "{\"v\":1,\"id\":\"ext\",\"method\":\"echo\\u0000suffix\"}");
+    expect_error(&r, "E_BAD_REQUEST");
+    drop(&r);
+
+    CHECK(zorn_host_register_method(h, "wire3.echo", m_echo, &marker));
+    const char *wire_request = "{\"v\":3,\"id\":\"w3\",\"method\":\"echo\\u0000suffix\"}";
+    zorn_json_doc_t wire_doc = {0};
+    CHECK(zorn_json_parse(&wire_doc, wire_request, strlen(wire_request), NULL));
+    zorn_json_t wire_out = {0};
+    zorn_host_request_ex(h, &wire_doc, zorn_json_root(&wire_doc), 3, NULL, &wire_out);
+    CHECK(zorn_json_data(&wire_out));
+    reply_t wire_reply = {0};
+    wire_reply.text = strdup(zorn_json_data(&wire_out));
+    CHECK(wire_reply.text && zorn_json_parse(&wire_reply.doc, wire_reply.text, strlen(wire_reply.text), NULL));
+    wire_reply.root = zorn_json_root(&wire_reply.doc);
+    EXPECT(wire_reply, num(&wire_reply, "v") == 3 && is_str(&wire_reply, "id", "w3"));
+    expect_error(&wire_reply, "E_BAD_REQUEST");
+    drop(&wire_reply);
+    zorn_json_destroy(&wire_out);
+    zorn_json_doc_destroy(&wire_doc);
 
     /* probation 0 commits without running a step */
     nevents = 0;

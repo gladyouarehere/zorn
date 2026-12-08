@@ -1054,6 +1054,12 @@ static void test_wire(void)
         {"{\"v\":1,\"id\":\"pp\",\"method\":\"inspect\",\"params\":[1]}", "E_BAD_REQUEST", "pp"},
         {"{\"v\":1,\"id\":\"t\",\"method\":\"inspect\",\"timeout_ms\":-5}", "E_BAD_REQUEST", "t"},
         {"{\"v\":1,\"id\":\"u\",\"method\":\"frobnicate\"}", "E_UNKNOWN_METHOD", "u"},
+        {"{\"v\":1,\"id\":\"np\",\"method\":\"ping\\u0000\"}", "E_BAD_REQUEST", "np"},
+        {"{\"v\":1,\"id\":\"ni\",\"method\":\"interrupt\\u0000x\"}", "E_BAD_REQUEST", "ni"},
+        {"{\"v\":1,\"id\":\"ns\",\"method\":\"shutdown\\u0000x\"}", "E_BAD_REQUEST", "ns"},
+        {"{\"v\":1,\"id\":\"nl\",\"method\":\"\\u0000shutdown\"}", "E_BAD_REQUEST", "nl"},
+        {"{\"v\":1,\"id\":\"nu\",\"method\":\"unknown\\u0000name\"}", "E_BAD_REQUEST", "nu"},
+        {"{\"v\":1,\"id\":\"empty\",\"method\":\"\"}", "E_UNKNOWN_METHOD", "empty"},
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         reply_t r = cl_call(&c, bad[i].req);
@@ -1066,6 +1072,10 @@ static void test_wire(void)
         EXPECT(r, ok_reply(&r) && is_str(&r, "id", "after"));
         drop(&r);
     }
+    reply_t escaped = cl_call(&c, "{\"v\":1,\"id\":\"escaped\",\"method\":\"pi\\u006eg\"}");
+    EXPECT(escaped, ok_reply(&escaped) && is_str(&escaped, "id", "escaped"));
+    drop(&escaped);
+
 
     /* Blank lines are ignored; several requests in one write are answered in order. */
     cl_sends(&c, "\n  \r\n{\"v\":1,\"id\":\"b1\",\"method\":\"ping\"}\n"
@@ -3143,6 +3153,8 @@ static void test_wire3_negotiate(void)
         "{\"v\":3,\"id\":\"a\",\"id\":\"b\",\"method\":\"ping\"}", "{\"v\":3,\"id\":\"a\",\"method\":\"ping\",\"x\":1}",
         "{\"v\":3,\"id\":\"a\",\"method\":\"ping\",\"params\":[]}", "{\"v\":3,\"id\":\"a\",\"method\":\"ping\",\"params\":null}",
         "{\"v\":3,\"id\":\"a\",\"method\":\"ping\",\"timeout_ms\":-1}", "{\"v\":3,\"id\":\"a\"}", "[1]", "{not json",
+        "{\"v\":3,\"id\":\"np\",\"method\":\"ping\\u0000\"}",
+        "{\"v\":3,\"id\":\"ns\",\"method\":\"shutdown\\u0000x\"}",
     };
     for (size_t i = 0; i < sizeof(bad_frames) / sizeof(bad_frames[0]); i++) {
         r = cl_call(&c, bad_frames[i]);
