@@ -178,8 +178,9 @@ Choose an available CPU and meet the [two-principal prerequisites](../../e2e/man
 The JSON report includes the binary identities, budgets, individual samples and median and
 p95 timings. The host remains running: benchmark-only private inspections delay dispatch
 until the selected live tick, and each trial checks its actual probation tick and state
-against the numeric oracle. Synchronization and tracing overhead are reported separately
-from the build and queue-to-probation intervals.
+against the numeric oracle. The default 15,000th tick gives the 180-second build budget
+time to complete. Synchronization is timed separately; tracing and RSS sampling overhead
+remain in the measured intervals.
 
 ## Native build
 
