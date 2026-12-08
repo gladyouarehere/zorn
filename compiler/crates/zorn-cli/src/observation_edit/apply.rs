@@ -92,6 +92,9 @@ fn literal(ty: &str, value: &Value) -> Option<String> {
     if ty == "bool" {
         return value.as_bool().map(|b| b.to_string());
     }
+    if ty == "f32" {
+        return Some(format!("{:?}f32", finite_f32(value)?));
+    }
     let (min, max): (i128, i128) = match ty {
         "i8" => (i8::MIN.into(), i8::MAX.into()),
         "u8" => (0, u8::MAX.into()),
@@ -120,18 +123,101 @@ fn literal(ty: &str, value: &Value) -> Option<String> {
     })
 }
 
-/// One `if` per scalar leaf: return `code` unless the place still holds `value`.
+fn finite_f32(value: &Value) -> Option<f32> {
+    let number = value.as_f64()?;
+    if !number.is_finite() {
+        return None;
+    }
+    let rounded = number as f32;
+    (rounded.is_finite() && (number == 0.0 || rounded != 0.0)).then_some(rounded)
+}
+
+fn editable_type(ir: &ProgramIr, layout: &TypeLayout) -> bool {
+    match layout.kind.as_str() {
+        "primitive" => matches!(layout.name.as_str(), "bool" | "i8" | "u8" | "i16" | "u16" | "i32" | "u32" | "i64" | "u64" | "usize" | "f32"),
+        "struct" => layout.fields.iter().all(|field| ir.types.get(&field.ty).is_some_and(|ty| editable_type(ir, ty))),
+        "array" | "option" => layout.elem.as_ref().and_then(|elem| ir.types.get(elem)).is_some_and(|ty| editable_type(ir, ty)),
+        _ => false,
+    }
+}
+
+pub(super) fn editable_paths(client: &mut Client, base: &Base, paths: &[&str]) -> Result<bool, EditError> {
+    let live = fetch_live(client, base)?;
+    let state = pipeline::finalize(&live.ir)?.manifest.state_type;
+    Ok(paths.iter().all(|path| layout_at(&live.ir, &state, path).is_ok_and(|ty| editable_type(&live.ir, ty))))
+}
+
+/// Construct a value from the reflected type, and report the f32 values actually written.
+fn replacement(ir: &ProgramIr, layout: &TypeLayout, value: &Value) -> Option<(String, Value)> {
+    match layout.kind.as_str() {
+        "primitive" => {
+            let text = literal(&layout.name, value)?;
+            let result = if layout.name == "f32" {
+                if value.as_f64()?.abs() > f64::from(f32::MAX) { return None; }
+                Value::Number(serde_json::Number::from_f64(f64::from(finite_f32(value)?))?)
+            } else {
+                value.clone()
+            };
+            Some((text, result))
+        }
+        "struct" => {
+            let members = value.as_object()?;
+            if members.len() != layout.fields.len() { return None; }
+            let mut fields = Vec::new();
+            let mut result = serde_json::Map::new();
+            for field in &layout.fields {
+                let (text, value) = replacement(ir, ir.types.get(&field.ty)?, members.get(&field.name)?)?;
+                fields.push(format!("{}: {text}", field.name));
+                result.insert(field.name.clone(), value);
+            }
+            Some((format!("{} {{ {} }}", layout.name, fields.join(", ")), Value::Object(result)))
+        }
+        "array" => {
+            let items = value.as_array()?;
+            if items.len() != layout.count? as usize { return None; }
+            let elem = ir.types.get(layout.elem.as_ref()?)?;
+            let mut texts = Vec::new();
+            let mut values = Vec::new();
+            for item in items {
+                let (text, value) = replacement(ir, elem, item)?;
+                texts.push(text);
+                values.push(value);
+            }
+            Some((format!("[{}]", texts.join(", ")), Value::Array(values)))
+        }
+        "option" if value.is_null() => Some(("None".into(), Value::Null)),
+        "option" => {
+            let members = value.as_object()?;
+            if members.len() != 1 { return None; }
+            let (text, value) = replacement(ir, ir.types.get(layout.elem.as_ref()?)?, members.get("some")?)?;
+            Some((format!("Some({text})"), json!({"some": value})))
+        }
+        _ => None,
+    }
+}
+
+/// Compare each reflected leaf inside the same unit that performs the write.
 fn equal_checks(ir: &ProgramIr, layout: &TypeLayout, place: &str, value: &Value, code: u64, out: &mut Vec<String>) -> Option<()> {
     match layout.kind.as_str() {
         "primitive" => {
             let lit = literal(&layout.name, value)?;
-            out.push(format!("if state.{place} != {lit} {{ return {code}u8; }}"));
+            out.push(format!("if {place} != {lit} {{ return {code}u8; }}"));
+            if layout.name == "f32" {
+                let number = finite_f32(value)?;
+                if number == 0.0 {
+                    let wrong_sign = if number.is_sign_negative() { ">" } else { "<" };
+                    out.push(format!("if (1.0f32 / {place}) {wrong_sign} 0.0f32 {{ return {code}u8; }}"));
+                }
+            }
+        }
+        "enum" => {
+            let variant = value.as_str()?;
+            if !layout.variants.iter().any(|v| v == variant) { return None; }
+            out.push(format!("if {place} != {}::{variant} {{ return {code}u8; }}", layout.name));
         }
         "struct" => {
             let members = value.as_object()?;
-            if members.len() != layout.fields.len() {
-                return None;
-            }
+            if members.len() != layout.fields.len() { return None; }
             for field in &layout.fields {
                 let child = ir.types.get(&field.ty)?;
                 equal_checks(ir, child, &format!("{place}.{}", field.name), members.get(&field.name)?, code, out)?;
@@ -140,12 +226,22 @@ fn equal_checks(ir: &ProgramIr, layout: &TypeLayout, place: &str, value: &Value,
         "array" => {
             let items = value.as_array()?;
             let elem = ir.types.get(layout.elem.as_ref()?)?;
-            if items.len() != layout.count? as usize {
-                return None;
-            }
+            if items.len() != layout.count? as usize { return None; }
             for (i, item) in items.iter().enumerate() {
                 equal_checks(ir, elem, &format!("{place}[{i}]"), item, code, out)?;
             }
+        }
+        "option" if value.is_null() => {
+            out.push(format!("if is_some({place}) {{ return {code}u8; }}"));
+        }
+        "option" => {
+            let members = value.as_object()?;
+            if members.len() != 1 { return None; }
+            let elem = ir.types.get(layout.elem.as_ref()?)?;
+            let binding = format!("__observation_guard_{}", out.len());
+            out.push(format!("if is_none({place}) {{ return {code}u8; }}"));
+            out.push(format!("let {binding} = unwrap({place});"));
+            equal_checks(ir, elem, &binding, members.get("some")?, code, out)?;
         }
         _ => return None,
     }
@@ -171,32 +267,46 @@ pub(super) fn state_edit(
         "object" => EditError::stale_selection("object"),
         reason => EditError::unsupported(reason, json!({})),
     })?;
-    let new = literal(&leaf.name, value)
+    let (new, written) = replacement(&live.ir, leaf, value)
         .ok_or_else(|| EditError::unsupported("value", json!({"type": leaf.name, "value": value})))?;
     let mut statements = Vec::new();
-    let owner_value = match scope {
-        Scope::Instance => {
-            let object = target.object.as_ref().expect("an instance has an object");
-            let space = &bindings.spaces[&object.space];
-            let lifetime = join(&format!("{}[{}]", space.root, object.index), &space.lifetime);
-            let lifetime_layout = layout_at(&live.ir, &state, &lifetime).map_err(|reason| match reason {
-                "object" => EditError::stale_selection("object"),
-                reason => EditError::unsupported(reason, json!({})),
-            })?;
-            if lifetime_layout.name != "u64" {
-                return Err(EditError::unsupported("lifetime_type", json!({})));
+    let object = target.object.as_ref().expect("a state owner has an object");
+    let (root, lifetime) = super::object_root(bindings, object, base).map_err(|reason| match reason {
+        "object_not_live" => EditError::stale_selection("object"),
+        reason => EditError::unsupported(reason, json!({})),
+    })?;
+    if let Some(lifetime) = lifetime {
+        let layout = layout_at(&live.ir, &state, &lifetime).map_err(|reason| match reason {
+            "object" => EditError::stale_selection("object"),
+            reason => EditError::unsupported(reason, json!({})),
+        })?;
+        if layout.name != "u64" {
+            return Err(EditError::unsupported("lifetime_type", json!({})));
+        }
+        statements.push(format!("if state.{lifetime} != {}u64 {{ return {OBJECT_GONE}u8; }}", object.generation));
+    }
+    if scope == Scope::SharedAsset {
+        let Some(Owner::SharedAsset { asset, .. }) = &target.owner else { unreachable!("shared owner") };
+        if let Some(named) = bindings.named_spaces.get(&object.space).and_then(|space| space.get(&object.index)) {
+            let checks = named.shared_assets.get(asset).filter(|checks| !checks.is_empty())
+                .ok_or_else(|| EditError::unsupported("no_owner_binding", json!({})))?;
+            for check in checks {
+                if !super::valid_path(&check.path) {
+                    return Err(EditError::unsupported("binding_path", json!({})));
+                }
+                let path = join(&root, &check.path);
+                let layout = layout_at(&live.ir, &state, &path).map_err(|reason| EditError::unsupported(reason, json!({})))?;
+                equal_checks(&live.ir, layout, &format!("state.{path}"), &check.value, OWNER_CHANGED, &mut statements)
+                    .ok_or_else(|| EditError::unsupported("value_type", json!({})))?;
             }
-            statements.push(format!("if state.{lifetime} != {}u64 {{ return {OBJECT_GONE}u8; }}", object.generation));
-            equal_checks(&live.ir, leaf, place, &current.value, OWNER_CHANGED, &mut statements)
         }
-        Scope::SharedAsset => {
-            let material = material.expect("a material scope reads its material");
-            let layout = layout_at(&live.ir, &state, &material.path).map_err(|reason| EditError::unsupported(reason, json!({})))?;
-            equal_checks(&live.ir, layout, &material.path, &material.value, OWNER_CHANGED, &mut statements)
-        }
-        Scope::Producer => unreachable!("a producer is a patch"),
-    };
-    owner_value.ok_or_else(|| EditError::unsupported("value_type", json!({})))?;
+        let material = material.expect("a material scope reads its material");
+        let layout = layout_at(&live.ir, &state, &material.path).map_err(|reason| EditError::unsupported(reason, json!({})))?;
+        equal_checks(&live.ir, layout, &format!("state.{}", material.path), &material.value, OWNER_CHANGED, &mut statements)
+            .ok_or_else(|| EditError::unsupported("value_type", json!({})))?;
+    }
+    equal_checks(&live.ir, leaf, &format!("state.{place}"), &current.value, OWNER_CHANGED, &mut statements)
+        .ok_or_else(|| EditError::unsupported("value_type", json!({})))?;
     statements.push(format!("state.{place} = {new};"));
     statements.push(format!("return {APPLIED}u8;"));
     let source = statements.join("\n");
@@ -227,7 +337,7 @@ pub(super) fn state_edit(
         "ir_hash": base.ir_hash,
         "path": place,
         "previous": current.value,
-        "value": value,
+        "value": written,
         "unit": source,
     }))
 }
