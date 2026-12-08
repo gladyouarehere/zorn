@@ -255,6 +255,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-b640f3](.tickets/tk-b640f3.md) | done | high | bug | Window provider refuses a protocol 2 open when the host publishes its first frame before the child validates the arena |  |
 | [tk-791259](.tickets/tk-791259.md) | done | high | task | Rename the language to Zorn everywhere |  |
 | [tk-adca99](.tickets/tk-adca99.md) | done | high | bug | Translate commit hashes cited in tracked files to the rewritten history |  |
+| [tk-450fb3](.tickets/tk-450fb3.md) | done | high | improvement | Run targeted checks per ticket; keep the full gates for core areas |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
