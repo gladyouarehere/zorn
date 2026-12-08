@@ -26,6 +26,7 @@ frame_pick_cleanup() {
 trap frame_pick_cleanup EXIT
 
 root=$(cd "$E2E_LIB/../../.." && pwd)
+e2e_build_toolchain
 e2e_build_provider window
 window_provider=$E2E_PROVIDER
 ${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror \
@@ -33,12 +34,12 @@ ${CC:-cc} -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror \
     -o "$E2E_TMP/frame-pick-x11" $(pkg-config --libs x11) || e2e_fail 'build X11 pixel oracle'
 
 . "$E2E_LIB/xvfb.sh"
-xvfb_start "$E2E_TMP" -screen 0 640x480x24 -nolisten tcp -noreset ||
+xvfb_start "$E2E_TMP" -screen 0 1600x1000x24 -nolisten tcp -noreset ||
     e2e_fail "Xvfb did not start: $(cat "$E2E_TMP/xvfb.log")"
 DISPLAY=$xvfb_display SDL_VIDEODRIVER=x11 XAUTHORITY=$E2E_TMP/Xauthority
 ZORN_WINDOW_SOCKET=$E2E_TMP/window.sock
-FRAME_PICK_XVFB=$xvfb_pid FRAME_PICK_ORACLE=$E2E_TMP/frame-pick-x11
-export DISPLAY SDL_VIDEODRIVER XAUTHORITY ZORN_WINDOW_SOCKET FRAME_PICK_XVFB FRAME_PICK_ORACLE
+FRAME_PICK_XVFB=$xvfb_pid FRAME_PICK_ORACLE=$E2E_TMP/frame-pick-x11 FRAME_PICK_ZORN=$ZORN
+export DISPLAY SDL_VIDEODRIVER XAUTHORITY ZORN_WINDOW_SOCKET FRAME_PICK_XVFB FRAME_PICK_ORACLE FRAME_PICK_ZORN
 "$window_provider" >"$E2E_TMP/provider.log" 2>&1 &
 provider_pid=$!
 FRAME_PICK_PROVIDER=$provider_pid
@@ -52,8 +53,8 @@ while [ ! -S "$ZORN_WINDOW_SOCKET" ]; do
 done
 
 cargo test --manifest-path "$root/compiler/Cargo.toml" -p zorn-cli --lib \
-    window_scene::fixture::native_window_frame_pick -- --ignored --nocapture ||
+    window_scene:: -- --ignored --nocapture --test-threads=1 ||
     e2e_fail "frame picking fixture failed: $(cat "$E2E_TMP/provider.log")"
 
 e2e_assert_clean
-echo 'PASS frame pick: confirmed native pixels, clipping, overlap, resize, movement, capture and frame lifetime'
+echo 'PASS frame pick: confirmed scene and raw pixels, depth winners, resize, backpressure and frame lifetime'

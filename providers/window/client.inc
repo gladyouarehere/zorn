@@ -6,6 +6,9 @@
 #define ZORN_WINDOW_FN ZORN_SERVICE static inline
 #include "frame.h"
 #ifdef __linux__
+#include <limits.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/types.h>
@@ -29,6 +32,8 @@
 static struct sockaddr_un window_address;
 static socklen_t window_address_len;
 static uint64_t window_capacity;
+static int window_observation_fd = -1;
+static atomic_flag window_observation_lock = ATOMIC_FLAG_INIT;
 
 __attribute__((constructor)) static void window_init_address(void)
 {
@@ -36,6 +41,23 @@ __attribute__((constructor)) static void window_init_address(void)
     const char *dir = getenv("XDG_RUNTIME_DIR");
     const char suffix[] = "/zorn-window.sock";
     size_t n;
+    const char *observation = getenv("ZORN_WINDOW_OBSERVATION_FD");
+    if (observation && *observation) {
+        char *end;
+        errno = 0;
+        long value = strtol(observation, &end, 10);
+        if (!errno && end != observation && !*end && value >= 0 && value <= INT_MAX) {
+            int fd = (int)value, type = 0;
+            socklen_t len = sizeof type;
+            struct sockaddr_un peer;
+            socklen_t peer_len = sizeof peer;
+            if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) == 0 && len == sizeof type &&
+                type == SOCK_SEQPACKET && getpeername(fd, (struct sockaddr *)&peer, &peer_len) == 0 &&
+                peer.sun_family == AF_UNIX && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0)
+                window_observation_fd = fd;
+        }
+    }
+    (void)unsetenv("ZORN_WINDOW_OBSERVATION_FD");
     /* An unusable budget leaves the default rather than disabling windows. */
     window_capacity = zorn_window_capacity(
         zorn_window_parse_budget(getenv("ZORN_WINDOW_FRAME_BUDGET"), ZORN_WINDOW_BUDGET_DEFAULT));
@@ -102,19 +124,30 @@ ZORN_SERVICE static zorn_handle_t zorn_window_open(zorn_ctx_t *ctx, uint32_t wid
     }
     /* The message header lives in the resource table's scratch, not on the cell stack. */
     zorn_resources_t *table = ((zorn_ctx_host_t *)ctx->host)->resources;
+    while (atomic_flag_test_and_set_explicit(&window_observation_lock, memory_order_acquire)) {}
     const int passed = (int)arena;
-    _Static_assert(CMSG_SPACE(sizeof passed) <= sizeof table->process_scratch.control, "scratch holds one descriptor");
-    zorn_window_open_msg_t request = {ZORN_WINDOW_OPEN, width, height, ZORN_WINDOW_PROTOCOL};
+    size_t passed_size = (window_observation_fd >= 0 ? 2u : 1u) * sizeof(int);
+    _Static_assert(CMSG_SPACE(2 * sizeof(int)) <= sizeof table->process_scratch.control, "scratch holds descriptors");
+    zorn_window_open_msg_t request = {window_observation_fd >= 0 ? ZORN_WINDOW_OBSERVED_OPEN : ZORN_WINDOW_OPEN,
+                                     width, height, ZORN_WINDOW_PROTOCOL};
     table->process_scratch.vec = (struct iovec){&request, sizeof request};
     table->process_scratch.msg = (struct msghdr){
         .msg_iov = &table->process_scratch.vec, .msg_iovlen = 1,
-        .msg_control = table->process_scratch.control, .msg_controllen = CMSG_SPACE(sizeof passed)};
+        .msg_control = table->process_scratch.control, .msg_controllen = CMSG_SPACE(passed_size)};
     struct cmsghdr *c = CMSG_FIRSTHDR(&table->process_scratch.msg);
     c->cmsg_level = SOL_SOCKET;
     c->cmsg_type = SCM_RIGHTS;
-    c->cmsg_len = CMSG_LEN(sizeof passed);
+    c->cmsg_len = CMSG_LEN(passed_size);
     memcpy(CMSG_DATA(c), &passed, sizeof passed);
-    if (syscall(SYS_sendmsg, fd, &table->process_scratch.msg, MSG_DONTWAIT | MSG_NOSIGNAL) !=
+    if (window_observation_fd >= 0)
+        memcpy(CMSG_DATA(c) + sizeof passed, &window_observation_fd, sizeof window_observation_fd);
+    long sent = syscall(SYS_sendmsg, fd, &table->process_scratch.msg, MSG_DONTWAIT | MSG_NOSIGNAL);
+    if (sent == (long)sizeof request && window_observation_fd >= 0) {
+        (void)syscall(SYS_close, window_observation_fd);
+        window_observation_fd = -1;
+    }
+    atomic_flag_clear_explicit(&window_observation_lock, memory_order_release);
+    if (sent !=
         (long)sizeof request) {
         (void)syscall(SYS_close, fd);
         (void)syscall(SYS_close, arena);

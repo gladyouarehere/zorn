@@ -52,5 +52,17 @@ the exact presentation's transform for a window-coordinate pick and establish
 that the selected window was visible. A presentation confirms the provider's
 submission to the backend. Establish compositor visibility from the selection context.
 
-Run `sh tests/e2e/linux-language/frame-pick.sh` to exercise the moving rectangle
-fixture and compare the selected objects against native X11 pixels.
+For a raw framebuffer window, a trusted frontend can create a `RawFrameView`
+channel and pass its provider endpoint to the host as the inherited
+`ZORN_WINDOW_OBSERVATION_FD` descriptor. It is consumed by one window open.
+`RawFrameEvidence::prepare` takes the RGBA pixels, depth-tested ID plane, bindings
+and published base from one render. After a successful submission, associate it
+with the exact transport sequence using `record_accepted`; `latest_submission`
+reports confirmed presentations and their provider sequences. If the frontend
+cannot prove which accepted render belongs to that sequence, including after
+rollback or a lost confirmation, it must not register the evidence. Raw pixels
+alone never establish object IDs. Missing or evicted evidence is `frame_missed`;
+pixel evidence does not establish draw geometry for observation-guided edits.
+
+Run `sh tests/e2e/linux-language/frame-pick.sh` to exercise rectangle and raw
+frame picking against native X11 pixels, including depth, resize and backpressure.

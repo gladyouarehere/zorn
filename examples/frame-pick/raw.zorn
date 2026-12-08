@@ -1,0 +1,65 @@
+struct Window { unused: u8 }
+extern "C" fn zorn_window_open(width: u32, height: u32) caps [window] -> Handle<Window>;
+extern "C" fn zorn_window_present(h: Handle<Window>, in pixels: Bytes, width: u32, height: u32) caps [window] -> i64;
+extern "C" fn zorn_window_close(h: Handle<Window>) caps [window] -> bool;
+
+struct Piece { tint: u8 }
+struct RawScene {
+    window: Handle<Window>, pixels: Bytes, ids: Seq<u32>, piece: Piece,
+    width: u32, height: u32, sent: u64, last: i64,
+}
+cell raw_pick { state: RawScene; caps: [window]; }
+
+fn raw_pick.init() caps [window] -> RawScene {
+    return RawScene { window: zorn_window_open(320, 180), pixels: bytes_new(), ids: seq_new(),
+        piece: Piece { tint: 1 }, width: 0, height: 0, sent: 0, last: 0 };
+}
+
+// Draw back to front by depth, not by submission order; id 3 is fully hidden.
+fn raw_pick.setup(inout s: RawScene, width: u32, height: u32, phase: u32) -> void {
+    bytes_clear(inout s.pixels);
+    let mut ids: Seq<u32> = seq_new();
+    swap(inout s.ids, inout ids);
+    let w = cast<usize>(width);
+    let h = cast<usize>(height);
+    let shift = cast<usize>(phase % 3) * (w / 16);
+    for y in 0..h {
+        for x in 0..w {
+            let mut depth = 0u32;
+            let mut id = 0u32;
+            if x >= w / 2 + shift && x < 7 * w / 8 + shift && y >= h / 3 && y < 2 * h / 3 {
+                depth = 30; id = 2;
+            }
+            if x >= w / 8 && x < 3 * w / 4 && y >= h / 4 && y < 3 * h / 4 && depth < 10 {
+                depth = 10; id = 1;
+            }
+            if x >= 9 * w / 16 + shift && x < 5 * w / 8 + shift && y >= 5 * h / 12 && y < 7 * h / 12 && depth < 20 {
+                id = 3;
+            }
+            seq_push(inout s.ids, id);
+            let mut red = 0u8;
+            let mut green = 0u8;
+            if id == 1 { red = 255; }
+            if id == 2 { green = 255; }
+            if id == 3 { red = 255; green = 255; }
+            bytes_push(inout s.pixels, red);
+            bytes_push(inout s.pixels, green);
+            bytes_push(inout s.pixels, 0);
+            bytes_push(inout s.pixels, 255);
+        }
+    }
+    s.width = width;
+    s.height = height;
+}
+
+fn raw_pick.pixel_id(in s: RawScene, x: u32, y: u32) -> u32 {
+    return s.ids[cast<usize>(y) * cast<usize>(s.width) + cast<usize>(x)];
+}
+
+fn submit(inout s: RawScene) caps [window] -> i64 {
+    s.last = zorn_window_present(s.window, in s.pixels, s.width, s.height);
+    if s.last == 0 { s.sent += 1; }
+    return s.last;
+}
+fn raw_pick.step(inout s: RawScene, _dt: f64) caps [window] -> void { submit(inout s); }
+fn raw_pick.destroy(inout s: RawScene) caps [window] -> void { zorn_window_close(s.window); }
