@@ -1299,6 +1299,8 @@ static bool run_trial(zorn_host_t *host, trial_t *t, zorn_host_error_t *err, uin
     zorn_resources_begin(&host->resources);
     uint32_t ran = 0;
     double dt = nominal_dt(host);
+    bool trace = t->tr == ZORN_HOST_TR_PATCH && phase_trace_enabled();
+    uint64_t initial_tick = trace ? run->tick : 0;
     for (; ran < t->probation; ran++) {
         zorn_guard_result_t r;
         run_step(host, t->code, run, dt, t->deadline, &r);
@@ -1324,10 +1326,14 @@ static bool run_trial(zorn_host_t *host, trial_t *t, zorn_host_error_t *err, uin
             goto rollback;
         }
     }
+    if (trace)
+        fprintf(stderr, "ZORN_PHASE {\"phase\":\"probation_complete\",\"time_ns\":%llu,"
+                        "\"initial_tick\":%llu,\"completed_tick\":%llu}\n",
+                (unsigned long long)now_ns(), (unsigned long long)initial_tick,
+                (unsigned long long)run->tick);
 
     zorn_host_commit_t c;
     fill_commit(host, t, gen, seq, &prev, run->state, run->tick, ran, &c);
-    bool trace = t->tr == ZORN_HOST_TR_PATCH && phase_trace_enabled();
     uint64_t publication_start = trace ? now_ns() : 0;
     vote_t vote = decide(host, &c, err, trace ? &publication_start : NULL);
     if (vote == VOTE_VETO) {

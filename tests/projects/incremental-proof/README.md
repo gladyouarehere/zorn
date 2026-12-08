@@ -170,6 +170,17 @@ This verifier measurement met the local-edit targets for rechecked bodies (at mo
 merge/verification time (at most 50% of the cold median). It did not measure the native build.
 In the CLI the warm path also skips fetching, decoding and finalizing the live IR.
 
+### Managed local-edit measurement
+
+After building the runtime and release CLI binaries with `--features bench-managed`,
+run `ZORN_A90_ROOT="$PWD" A90_SIZE=50000 python3 -I tests/projects/incremental-proof/managed_measure.py --cpu 5 --pairs 30 --bin-dir compiler/target/release --host runtime/build/zorn-host --quota 1g`.
+Choose an available CPU and meet the [two-principal prerequisites](../../e2e/managed/README.md).
+The JSON report includes the binary identities, budgets, individual samples and median and
+p95 timings. The host remains running: benchmark-only private inspections delay dispatch
+until the selected live tick, and each trial checks its actual probation tick and state
+against the numeric oracle. Synchronization and tracing overhead are reported separately
+from the build and queue-to-probation intervals.
+
 ## Native build
 
 For ordinary cells with at least 32 user functions, the qualified system GCC/Clang profile
