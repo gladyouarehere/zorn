@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 RUNTIME = ROOT / "runtime"
-SOURCES = ["guard", "domain", "arena", "bytes", "reflect", "json", "platform", "resource", "host"]
+SOURCES = ["guard", "domain", "arena", "bytes", "capture", "reflect", "json", "platform", "resource", "host"]
 
 
 def run(command, *, env=None):

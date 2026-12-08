@@ -29,7 +29,7 @@ def build(out):
     runtime = ROOT / 'runtime'
     host = out / 'wire-host'
     sources = [runtime / 'src' / (x + '.c') for x in
-               ('guard', 'domain', 'arena', 'bytes', 'reflect', 'json', 'platform', 'resource', 'host')]
+               ('guard', 'domain', 'arena', 'bytes', 'capture', 'reflect', 'json', 'platform', 'resource', 'host')]
     flags = ['-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror']
     command('gcc', '-std=c17', *flags, '-I', runtime / 'include', '-I', ROOT / 'bench/ref',
             HERE / 'agent_host.c', *sources, ROOT / 'providers/event/event.c', '-pthread', '-ldl', '-lm', '-o', host)

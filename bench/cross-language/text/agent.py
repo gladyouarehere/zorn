@@ -8,7 +8,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-SOURCES = ("guard", "domain", "arena", "bytes", "reflect", "json", "platform", "resource", "host")
+SOURCES = ("guard", "domain", "arena", "bytes", "capture", "reflect", "json", "platform", "resource", "host")
 sys.path.insert(0, str(HERE))
 
 

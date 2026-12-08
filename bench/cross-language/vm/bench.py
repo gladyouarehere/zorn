@@ -28,7 +28,7 @@ def command(*args, env=None):
 
 def build(out, cli):
     sources = [ROOT / 'runtime/src' / (name + '.c') for name in
-               ('guard', 'domain', 'arena', 'bytes', 'reflect', 'json', 'platform', 'resource', 'host')]
+               ('guard', 'domain', 'arena', 'bytes', 'capture', 'reflect', 'json', 'platform', 'resource', 'host')]
     host = out / 'agent_host'
     command('gcc', '-std=c17', *CFLAGS, '-I', ROOT / 'runtime/include', '-I', ROOT / 'bench/ref',
             HERE / 'agent_host.c', *sources, ROOT / 'providers/event/event.c', '-o', host, '-pthread', '-ldl', '-lm')

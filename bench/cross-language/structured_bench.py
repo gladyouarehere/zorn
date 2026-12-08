@@ -39,7 +39,7 @@ def build(out):
     cli = os.environ.get('ZORN')
     if not cli:
         raise ValueError('ZORN must name the compiler built in the benchmark container')
-    sources = ('guard', 'domain', 'arena', 'bytes', 'reflect', 'json', 'platform', 'resource', 'host')
+    sources = ('guard', 'domain', 'arena', 'bytes', 'capture', 'reflect', 'json', 'platform', 'resource', 'host')
     host = out / 'structured-host'
     command(['gcc', '-std=c17', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
              '-I', ROOT / 'runtime/include', '-I', ROOT / 'bench/ref', SRC / 'host.c',

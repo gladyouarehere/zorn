@@ -67,7 +67,7 @@ SHIPPED_FLAGS = ["-std=c17", "-O2", "-fPIC", "-shared", "-fvisibility=hidden", "
 REF_FLAGS = ["-std=c17", "-O2", "-fPIC", "-shared", "-fno-strict-aliasing", "-ffp-contract=off",
              "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
 HOST_FLAGS = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
-HOST_SOURCES = ["guard", "domain", "arena", "bytes", "reflect", "json", "platform", "resource", "host"]
+HOST_SOURCES = ["guard", "domain", "arena", "bytes", "capture", "reflect", "json", "platform", "resource", "host"]
 PROVIDER_SOURCES = ["event/event.c"]
 
 # Text of the shipped header that the benchmark-only variants replace. Each must occur exactly

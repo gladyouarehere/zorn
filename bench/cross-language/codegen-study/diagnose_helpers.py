@@ -21,7 +21,7 @@ def run(cmd, **kwargs):
 
 includes = root / 'runtime/include'
 sources = [root / ('runtime/src/' + s + '.c') for s in
-           ['guard', 'domain', 'arena', 'bytes', 'reflect', 'json', 'platform', 'resource', 'host']]
+           ['guard', 'domain', 'arena', 'bytes', 'capture', 'reflect', 'json', 'platform', 'resource', 'host']]
 host = out / 'host'
 run(['gcc', '-std=c17', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror', '-I', includes,
      '-I', root / 'bench/ref', root / 'bench/harness/bench_host.c', *sources,

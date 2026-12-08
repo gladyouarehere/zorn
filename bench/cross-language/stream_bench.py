@@ -22,7 +22,7 @@ ROOT = HERE.parents[1]
 SRC = HERE / 'stream'
 MIB = 1024**2
 WORKLOADS = {'words': corpus.words, 'http': corpus.http}
-RUNTIME = ('guard', 'domain', 'arena', 'bytes', 'reflect', 'json', 'platform', 'resource', 'host')
+RUNTIME = ('guard', 'domain', 'arena', 'bytes', 'capture', 'reflect', 'json', 'platform', 'resource', 'host')
 WARNINGS = ['-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror']
 TOOLS = {
     'gcc': ['gcc', '--version'], 'clang': ['clang', '--version'], 'g++': ['g++', '--version'],

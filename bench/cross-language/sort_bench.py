@@ -72,7 +72,7 @@ def build(out, zorn):
     """Build all nine measured implementations in the same container."""
     host = out / "sort_host"
     sources = [ROOT / "runtime/src" / f"{name}.c" for name in
-               ("guard", "domain", "arena", "bytes", "reflect", "json", "platform", "resource", "host")]
+               ("guard", "domain", "arena", "bytes", "capture", "reflect", "json", "platform", "resource", "host")]
     command("gcc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
             "-I", ROOT / "runtime/include", "-I", ROOT / "bench/ref", HERE / "sort_host.c",
             *sources, ROOT / "providers/event/event.c", "-o", host, "-pthread", "-ldl", "-lm")
