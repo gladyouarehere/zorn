@@ -31,14 +31,15 @@ bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/btree_bench.py -
 
 Each implementation runs in a separate process per mode and tier, so the peak
 RSS reported by `wait4` (`../storage_rss.c`) belongs to that mode alone. A
-process runs `--warmup-rounds` (default 1) plus `--rounds` (default 5)
+process runs `--warmup-rounds` (default 1) plus `--rounds` (default 10)
 throughput rounds, each on a fresh tree, without reading the clock inside a
 phase. It then runs one **latency round** that reads the monotonic clock before
 and after every operation (every insert, lookup, scan, delete and WAL mutation,
 and every page write plus `fdatasync`). The p50, p95, p99 and maximum come only
 from that round, so per-operation clock reads never slow the throughput rounds.
-The report gives every round, the median, minimum and maximum of the timed
-rounds, and the throughput at the median.
+The report gives every round, the median, mean, minimum and maximum of the
+timed rounds, and the throughput at the median (for Zorn, at the mean; see
+below).
 
 ## Workload
 
@@ -131,7 +132,24 @@ of DESIGN.md §10.6.20 are run-once only. It runs through `zorn run` with the
 production `zorn-host`; the harness sets `ZORN_FILES_ROOT` to the WAL directory
 and the program opens `btree.wal` beneath it. Each `zorn_files_write` or
 `zorn_files_read` call moves at most 4,096 bytes, which is why every
-implementation uses 4 KiB pages. The clock is `zorn_clock_now_ns`.
+implementation uses 4 KiB pages.
+
+The program times itself with `zorn_clock_now_ns`, which returns the host's
+published monotonic reading. The host's guard thread refreshes it once per
+millisecond (`CLOCK_REFRESH_NS` in `runtime/src/guard.c`), so a Zorn phase reads
+a whole number of 1 ms steps, and a phase shorter than a step often reads 0.
+The harness therefore:
+
+- accepts 0 ns phase times from Zorn only;
+- computes Zorn's throughput from the **mean** of the timed rounds, which is
+  unbiased when phase starts fall at random between clock steps, and reports
+  none (`null`, "below clock resolution") when every round read 0;
+- reports Zorn's per-operation latencies as `unsupported`, keeping the raw
+  values under `raw`.
+
+At 100,000 keys the scan and full-scan phases take well under 1 ms, so their
+Zorn figures carry a large sampling error even with 10 rounds; the other
+phases take several milliseconds. A finer clock is requested in `tk-64463f`.
 
 Zorn has no `fsync` or `fdatasync` import, so its group-commit tiers are
 reported as `unsupported`; its buffered WAL and recovery are measured like the

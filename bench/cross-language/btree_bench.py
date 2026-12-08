@@ -29,6 +29,10 @@ MIB = 1 << 20
 RSS_MARKER = "\n__ZORN_PEAK_RSS_KIB__="
 ZORN_NO_SYNC = ("Zorn programs have no fsync or fdatasync import: the run-once files imports of "
                 "DESIGN.md §10.6.20 read, write, rename and unlink only")
+# runtime/src/guard.c CLOCK_REFRESH_NS: the host publishes the clock the cell reads once per millisecond.
+ZORN_CLOCK_NS = 1_000_000
+ZORN_CLOCK = ("zorn_clock_now_ns returns the host's published monotonic reading, which advances in 1 ms steps "
+              "(runtime/src/guard.c CLOCK_REFRESH_NS), so per-operation latencies read 0 or about 1 ms")
 TIMEOUT = 3600
 
 
@@ -127,7 +131,8 @@ def check_latency(name, latency, phases):
 
 
 def check_report(name, report, mode, n, group, rounds, expected, phases, latency_phases):
-    """Every round must report exactly the oracle's checks and positive timings."""
+    """Every round must report exactly the oracle's checks and positive timings (Zorn's may read 0)."""
+    least = 0 if name == "zorn" else 1
     if (report.get("mode"), report.get("n"), report.get("group")) != (mode, n, group):
         raise ValueError(f"{name}: header {report.get('mode')} {report.get('n')} {report.get('group')}")
     if list(report) != ["mode", "n", "group", "rounds", "latency_round"] or len(report["rounds"]) != rounds:
@@ -136,21 +141,45 @@ def check_report(name, report, mode, n, group, rounds, expected, phases, latency
         if r["check"] != expected:
             raise ValueError(f"{name}: round {index} check {json.dumps(r['check'])} differs from the oracle "
                              f"{json.dumps(expected)}")
-        if list(r["ns"]) != list(phases) or not all(isinstance(v, int) and v > 0 for v in r["ns"].values()):
+        if list(r["ns"]) != list(phases) or not all(isinstance(v, int) and v >= least for v in r["ns"].values()):
             raise ValueError(f"{name}: round {index} timings {r['ns']}")
     check_latency(name, report["latency_round"]["latency"], latency_phases)
 
 
-def summarize(report, warmup, ops):
-    """Median, minimum and maximum of the timed rounds of each phase, and throughput at the median."""
+def summarize(name, report, warmup, ops):
+    """Median, mean, minimum and maximum of the timed rounds of each phase, and the throughput.
+
+    Throughput uses the median, except for Zorn: its clock advances in 1 ms steps, so a phase reads a whole
+    number of steps, and the mean over rounds (unbiased when phase starts fall at random between steps) is
+    used instead. A Zorn phase whose rounds all read 0 has no throughput."""
     timed = report["rounds"][warmup:]
     result = {}
     for phase, count in ops.items():
         values = [r["ns"][phase] for r in timed]
-        median = statistics.median(values)
-        result[phase] = {"timed_ns": values, "median_ns": median, "min_ns": min(values), "max_ns": max(values),
-                         "per_second": count * 1e9 / median}
+        median, mean = statistics.median(values), statistics.fmean(values)
+        statistic = "mean" if name == "zorn" else "median"
+        basis = mean if name == "zorn" else median
+        result[phase] = {"timed_ns": values, "median_ns": median, "mean_ns": mean, "min_ns": min(values),
+                         "max_ns": max(values), "throughput_statistic": statistic,
+                         "per_second": count * 1e9 / basis if basis else None}
     return result
+
+
+def latency_of(name, report):
+    latency = report["latency_round"]["latency"]
+    if name == "zorn":
+        return {"unsupported": ZORN_CLOCK, "raw": latency}
+    return latency
+
+
+def rate(value, unit=""):
+    return "below clock resolution" if value is None else f"{value:,.0f}{unit}"
+
+
+def per(phase, key, amount):
+    """Adds a derived rate (entries, MiB, fsyncs) at the throughput statistic of `phase`."""
+    basis = phase["mean_ns" if phase["throughput_statistic"] == "mean" else "median_ns"]
+    phase[key] = amount * 1e9 / basis if basis else None
 
 
 def memory_run(name, command, cfg, launcher, env, io_dir, expected):
@@ -158,12 +187,12 @@ def memory_run(name, command, cfg, launcher, env, io_dir, expected):
     report, rss, _ = execute(name, command, ["memory", str(cfg.n), str(rounds)], launcher, env, io_dir)
     check_report(name, report, "memory", cfg.n, 0, rounds, expected, MEMORY_PHASES, ("insert", "lookup", "scan", "delete"))
     scans = expected["scan"]["scans"]
-    phases = summarize(report, cfg.warmup_rounds, {"insert": cfg.n, "lookup": cfg.n, "scan": scans,
-                                                     "full_scan": cfg.n, "delete": (cfg.n + 1) // 2})
-    phases["scan"]["entries_per_second"] = expected["scan"]["entries"] * 1e9 / phases["scan"]["median_ns"]
-    print(f"{name} memory: " + ", ".join(f"{p} {v['per_second']:,.0f}/s" for p, v in phases.items()) +
+    phases = summarize(name, report, cfg.warmup_rounds, {"insert": cfg.n, "lookup": cfg.n, "scan": scans,
+                                                           "full_scan": cfg.n, "delete": (cfg.n + 1) // 2})
+    per(phases["scan"], "entries_per_second", expected["scan"]["entries"])
+    print(f"{name} memory: " + ", ".join(f"{p} {rate(v['per_second'], '/s')}" for p, v in phases.items()) +
           f", peak RSS {rss} KiB", file=sys.stderr, flush=True)
-    return {"phases": phases, "latency_ns": report["latency_round"]["latency"], "peak_rss_kib": rss,
+    return {"phases": phases, "latency_ns": latency_of(name, report), "peak_rss_kib": rss,
             "rounds": report["rounds"], "latency_round_ns": report["latency_round"]["ns"]}
 
 
@@ -179,15 +208,17 @@ def wal_run(name, command, cfg, launcher, env, io_dir, deleted, group):
     if wal != oracle.wal_sha256(n):
         raise ValueError(f"{name}: WAL file SHA-256 {wal} differs from the oracle")
     written = expected["written"]
-    phases = summarize(report, cfg.warmup_rounds, {"wal_write": written["records"], "recovery": written["records"]})
+    phases = summarize(name, report, cfg.warmup_rounds, {"wal_write": written["records"],
+                                                           "recovery": written["records"]})
     for phase in WAL_PHASES:
-        phases[phase]["mib_per_second"] = written["bytes"] / MIB * 1e9 / phases[phase]["median_ns"]
+        per(phases[phase], "mib_per_second", written["bytes"] / MIB)
     if group:
-        phases["wal_write"]["fsyncs_per_second"] = written["fsyncs"] * 1e9 / phases["wal_write"]["median_ns"]
+        per(phases["wal_write"], "fsyncs_per_second", written["fsyncs"])
     label = f"group {group}" if group else "buffered"
-    print(f"{name} wal {label}: write {phases['wal_write']['per_second']:,.0f} records/s, "
-          f"recovery {phases['recovery']['per_second']:,.0f} records/s, peak RSS {rss} KiB", file=sys.stderr, flush=True)
-    return {"n": n, "group": group, "phases": phases, "latency_ns": report["latency_round"]["latency"],
+    print(f"{name} wal {label}: write {rate(phases['wal_write']['per_second'], ' records/s')}, "
+          f"recovery {rate(phases['recovery']['per_second'], ' records/s')}, peak RSS {rss} KiB",
+          file=sys.stderr, flush=True)
+    return {"n": n, "group": group, "phases": phases, "latency_ns": latency_of(name, report),
             "peak_rss_kib": rss, "wal_sha256": wal, "rounds": report["rounds"],
             "latency_round_ns": report["latency_round"]["ns"]}
 
@@ -228,7 +259,7 @@ def compare(out, io_dir, cli, cfg):
               "source_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
                                 for p in [Path(__file__), ROOT / "bench/docker/Dockerfile", HERE / "storage_rss.c",
                                           *sorted(SRC.iterdir())] if p.is_file()},
-              "zorn_ir_hash": ir_hash, "toolchains": toolchains(cfg.implementations), "io_filesystem": filesystem(io_dir),
+              "zorn_ir_hash": ir_hash, "zorn_clock_resolution_ns": ZORN_CLOCK_NS, "toolchains": toolchains(cfg.implementations), "io_filesystem": filesystem(io_dir),
               "parameters": {k: v for k, v in vars(cfg).items() if k not in ("zorn", "io_dir")},
               "oracle": {"memory": memory, "wal_sha256": {str(n): oracle.wal_sha256(n) for n in deleted}},
               "runs": {}}
@@ -258,7 +289,7 @@ def main():
     parser.add_argument("--implementations", nargs="+", choices=IMPLEMENTATIONS, default=list(IMPLEMENTATIONS))
     parser.add_argument("--workloads", nargs="+", choices=("memory", "wal"), default=["memory", "wal"])
     parser.add_argument("--n", type=int, default=100000, help="keys inserted per round")
-    parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument("--rounds", type=int, default=10)
     parser.add_argument("--warmup-rounds", type=int, default=1)
     parser.add_argument("--sync-groups", nargs="*", type=int, default=[128],
                         help="fdatasync after every GROUP WAL records (one tier each)")

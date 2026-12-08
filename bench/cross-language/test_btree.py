@@ -120,6 +120,21 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "WAL file SHA-256"):
             bench.wal_run("C", fake, config(), self.launcher, dict(os.environ), self.io, self.deleted, 0)
 
+    def test_zorn_rounds_may_read_zero_and_use_the_mean(self):
+        report = self.memory_report()
+        for r in [*report["rounds"], report["latency_round"]]:
+            r["ns"]["scan"] = 0
+        report["rounds"][1]["ns"]["full_scan"] = 1_000_000
+        report["rounds"][0]["ns"]["full_scan"] = 0
+        bench.check_report("zorn", report, "memory", 300, 0, 2, self.memory, bench.MEMORY_PHASES,
+                           ("insert", "lookup", "scan", "delete"))
+        with self.assertRaisesRegex(ValueError, "timings"):
+            bench.check_report("C", report, "memory", 300, 0, 2, self.memory, bench.MEMORY_PHASES,
+                               ("insert", "lookup", "scan", "delete"))
+        phases = bench.summarize("zorn", report, 0, {"scan": 3, "full_scan": 300})
+        self.assertIsNone(phases["scan"]["per_second"])
+        self.assertEqual(phases["full_scan"]["per_second"], 300 * 1e9 / 500_000)
+
     def test_zorn_sync_tiers_are_reported_unsupported(self):
         result = bench.wal_run("zorn", ["unused"], config(), self.launcher, {}, self.io, self.deleted, 128)
         self.assertIn("fdatasync", result["unsupported"])
@@ -135,6 +150,8 @@ class HarnessTests(unittest.TestCase):
                 self.assertEqual(runs["wal"]["buffered"]["wal_sha256"], oracle.wal_sha256(3000))
                 if name == "zorn":
                     self.assertIn("unsupported", runs["wal"]["group_64"])
+                    self.assertIn("1 ms", runs["memory"]["latency_ns"]["unsupported"])
+                    self.assertEqual(runs["memory"]["phases"]["insert"]["throughput_statistic"], "mean")
                 else:
                     self.assertEqual(set(runs["wal"]["group_64"]["latency_ns"]), {"wal_write", "fsync"})
 
