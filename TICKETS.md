@@ -13,7 +13,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
-| [tk-1c04b2](.tickets/tk-1c04b2.md) | open | medium | bug | Link the capture runtime into the benchmark harness checks |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
 ## Closed tickets
@@ -442,6 +441,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a917ac](.tickets/tk-a917ac.md) | cancelled | medium | task | Run the full sanitizer gate after sandbox capture |  |
 | [tk-c86e2b](.tickets/tk-c86e2b.md) | cancelled | medium | task | Run strict runtime verification after sandbox picking |  |
 | [tk-e28c72](.tickets/tk-e28c72.md) | cancelled | medium | task | Run the compiler workspace gate after sandbox capture |  |
+| [tk-1c04b2](.tickets/tk-1c04b2.md) | done | medium | bug | Link the capture runtime into the benchmark harness checks |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
