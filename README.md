@@ -189,6 +189,8 @@ zorn --json resume "$game_id" >"$work/game-resumed.json"
 
 Closing the window releases its resources but does not stop the cell. Stop the game and providers when finished. A memory rollback cannot retract displayed frames, sent bytes or played sound.
 
+For applications that need mouse look or picking, the [window provider guide](providers/window/README.md) documents mouse events and asynchronous relative mode; these use the same `window` grant.
+
 <!-- guide: linux-cleanup -->
 ```sh
 zorn --json stop "$game_id"

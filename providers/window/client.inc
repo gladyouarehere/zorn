@@ -131,13 +131,27 @@ ZORN_SERVICE static int64_t zorn_window_next(zorn_ctx_t *ctx, zorn_handle_t h)
     long n = syscall(SYS_recvfrom, fd, event, sizeof event, MSG_DONTWAIT | MSG_TRUNC, NULL, NULL);
     if (n < 0) return -(int64_t)errno;
     if (!n) return -EPIPE;
-    if (n != (long)sizeof event || event[0] < 1 || event[0] > 5 ||
+    if (n != (long)sizeof event || event[0] < ZORN_WINDOW_PRESS || event[0] > ZORN_WINDOW_RELATIVE_RESULT ||
         event[1] > 0xffffffu || event[2] > 0xffffffu ||
-        (event[0] != 3 && event[2] != 0) ||
-        (event[0] == 3 && (!event[1] || !event[2])) ||
-        (event[0] == 4 && event[1] != 0) || (event[0] == 5 && !event[1]))
+        (event[0] <= ZORN_WINDOW_ERROR && event[0] != ZORN_WINDOW_RESIZE && event[2] != 0) ||
+        (event[0] == ZORN_WINDOW_RESIZE && (!event[1] || !event[2])) ||
+        (event[0] == ZORN_WINDOW_CLOSE && event[1] != 0) ||
+        (event[0] == ZORN_WINDOW_ERROR && !event[1]) ||
+        ((event[0] == ZORN_WINDOW_BUTTON_PRESS || event[0] == ZORN_WINDOW_BUTTON_RELEASE) &&
+         (!event[1] || event[1] > UINT8_MAX || event[2] != 0)) ||
+        (event[0] == ZORN_WINDOW_RELATIVE_RESULT && event[1] > 1))
         return -EPROTO;
     return (int64_t)(((uint64_t)event[0] << 48) | ((uint64_t)event[1] << 24) | event[2]);
+}
+
+ZORN_SERVICE static int64_t zorn_window_relative(zorn_ctx_t *ctx, zorn_handle_t h, bool enabled)
+{
+    int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_WINDOW, h);
+    if (fd < 0) return -EBADF;
+    const zorn_window_relative_msg_t request = {ZORN_WINDOW_SET_RELATIVE, enabled ? 1u : 0u};
+    long n = syscall(SYS_sendto, fd, &request, sizeof request, MSG_DONTWAIT | MSG_NOSIGNAL, NULL, 0);
+    if (n < 0) return errno == ECONNRESET || errno == ENOTCONN ? -EPIPE : -(int64_t)errno;
+    return n == (long)sizeof request ? 0 : -EIO;
 }
 
 ZORN_SERVICE static void window_unmap(void *addr, uint64_t len)
@@ -248,6 +262,8 @@ ZORN_SERVICE static zorn_handle_t zorn_window_open(zorn_ctx_t *ctx, uint32_t wid
 { (void)ctx; (void)width; (void)height; return (zorn_handle_t){0}; }
 ZORN_SERVICE static int64_t zorn_window_next(zorn_ctx_t *ctx, zorn_handle_t h)
 { (void)ctx; (void)h; return -EBADF; }
+ZORN_SERVICE static int64_t zorn_window_relative(zorn_ctx_t *ctx, zorn_handle_t h, bool enabled)
+{ (void)ctx; (void)h; (void)enabled; return -EBADF; }
 ZORN_SERVICE static int64_t zorn_window_present(zorn_ctx_t *ctx, zorn_handle_t h, const zorn_bytes_t *pixels,
                                             uint32_t width, uint32_t height)
 { (void)ctx; (void)h; (void)pixels; (void)width; (void)height; return -EBADF; }

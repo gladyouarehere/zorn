@@ -40,7 +40,7 @@
 /* A private protocol change increments this; a peer of another version is
  * refused with EPROTO, never served with a reinterpreted request. Version 1
  * was the single-packet frame of A78. */
-#define ZORN_WINDOW_PROTOCOL UINT32_C(2)
+#define ZORN_WINDOW_PROTOCOL UINT32_C(3)
 #define ZORN_WINDOW_ARENA_MAGIC UINT32_C(0x4657525A) /* "ZRWF" */
 /* Ring offsets, slot sizes and the header are multiples of 64 KiB, a multiple
  * of every Linux page size, so a frame's range can be mapped on its own. */
@@ -84,8 +84,17 @@
 
 enum {
     ZORN_WINDOW_OPEN, ZORN_WINDOW_PRESS, ZORN_WINDOW_RELEASE, ZORN_WINDOW_RESIZE, ZORN_WINDOW_CLOSE,
-    ZORN_WINDOW_ERROR, ZORN_WINDOW_FRAME
+    ZORN_WINDOW_ERROR, ZORN_WINDOW_FRAME, ZORN_WINDOW_SET_RELATIVE
 };
+enum {
+    ZORN_WINDOW_MOTION = 6, ZORN_WINDOW_REL_MOTION, ZORN_WINDOW_BUTTON_PRESS,
+    ZORN_WINDOW_BUTTON_RELEASE, ZORN_WINDOW_WHEEL, ZORN_WINDOW_RELATIVE_RESULT
+};
+typedef struct {
+    uint32_t type, enabled;
+} zorn_window_relative_msg_t;
+
+_Static_assert(sizeof(zorn_window_relative_msg_t) == 8, "window relative message layout");
 
 /* Host to provider, once, carrying the arena descriptor as SCM_RIGHTS. */
 typedef struct {
