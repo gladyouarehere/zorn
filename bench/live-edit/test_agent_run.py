@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+import os
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -236,6 +237,157 @@ class ScoringTests(unittest.TestCase):
                                  "--game", "grid"], capture_output=True, text=True, timeout=10)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unavailable", (result.stdout + result.stderr).lower())
+
+
+class HarnessBackendTests(unittest.TestCase):
+    def test_parse_harness_row_and_extract_outcome(self):
+        parsed = agent_run.parse_harness_row("claude-code:claude-haiku-5-5:warm")
+        self.assertEqual(parsed, {
+            "name": "claude-code-warm",
+            "harness": "claude-code",
+            "model": "claude-haiku-5-5",
+            "index": "warm",
+        })
+        default_idx = agent_run.parse_harness_row("omp:opencode-go/deepseek-v4.1-flash")
+        self.assertEqual(default_idx["index"], "warm")
+        self.assertEqual(default_idx["name"], "omp-warm")
+        with self.assertRaises(ValueError):
+            agent_run.parse_harness_row("unknown:model")
+        self.assertEqual(agent_run.extract_outcome('{"outcome":"ok"}'), "ok")
+        self.assertEqual(agent_run.extract_outcome('Done.\n{"outcome":"ambiguous"}'), "ambiguous")
+        self.assertIsNone(agent_run.extract_outcome('{"outcome":"made_up"}'))
+
+    def test_claude_code_and_omp_commands_pin_low_effort_fresh_mcp_only(self):
+        broker = FakeBroker()
+        cc = agent_run.HarnessClient(
+            SimpleNamespace(), broker, {"task": "Edit."}, 1_000_000_000,
+            "claude-code", "claude-haiku-5-5", {"type": "claude-code", "version": "2.1.337"},
+        )
+        cmd = cc._command(Path("/tmp/x/.mcp.json"), "SYS", "USER")
+        self.assertEqual(cmd[:2], ["claude", "-p"])
+        self.assertIn("--model", cmd)
+        self.assertEqual(cmd[cmd.index("--model") + 1], "claude-haiku-5-5")
+        self.assertEqual(cmd[cmd.index("--effort") + 1], "low")
+        self.assertIn("--no-session-persistence", cmd)
+        self.assertEqual(cmd[cmd.index("--output-format") + 1], "stream-json")
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "")
+        self.assertIn("--strict-mcp-config", cmd)
+        allowed = cmd[cmd.index("--allowedTools") + 1].split(",")
+        self.assertEqual(allowed, [f"mcp__live_edit__{t}" for t in sorted(agent_run.TOOLS)])
+        self.assertIn("--restricted", cmd)
+
+        omp = agent_run.HarnessClient(
+            SimpleNamespace(), broker, {"task": "Edit."}, 1_000_000_000,
+            "omp", "opencode-go/deepseek-v4.1-flash", {"type": "omp", "version": "omp/19.4.9"},
+        )
+        ocmd = omp._command(Path("/tmp/x/.mcp.json"), "SYS", "USER")
+        self.assertEqual(ocmd[:2], ["omp", "-p"])
+        self.assertEqual(ocmd[ocmd.index("--thinking") + 1], "low")
+        self.assertIn("--no-session", ocmd)
+        self.assertEqual(ocmd[ocmd.index("--tools") + 1], "")
+        self.assertIn("--only-mcp=live_edit", ocmd)
+
+    def test_stream_parsers_aggregate_without_storing_transcripts(self):
+        cc = agent_run.HarnessClient(
+            SimpleNamespace(), FakeBroker(), {"task": "Edit."}, 1_000_000_000,
+            "claude-code", "claude-haiku-5-5", {"type": "claude-code", "version": "2.1.337"},
+        )
+        # Duplicate message id across content blocks counts as one API call.
+        cc._parse_stream_line(json.dumps({
+            "type": "assistant",
+            "message": {"id": "m1", "content": [{"type": "tool_use", "name": "mcp__live_edit__inspect"}],
+                        "usage": {"input_tokens": 100, "output_tokens": 12}},
+        }))
+        cc._parse_stream_line(json.dumps({
+            "type": "assistant",
+            "message": {"id": "m1", "content": [{"type": "text", "text": "checking"}],
+                        "usage": {"input_tokens": 100, "output_tokens": 12}},
+        }))
+        out = cc._parse_stream_line(json.dumps({
+            "type": "result",
+            "duration_api_ms": 420,
+            "result": '{"outcome":"refused"}',
+            "usage": {"input_tokens": 150, "output_tokens": 25, "cache_read_input_tokens": 50},
+        }))
+        self.assertEqual(out, '{"outcome":"refused"}')
+        self.assertEqual(cc.stats["model_calls"], 1)
+        self.assertEqual(cc.stats["prompt_tokens"], 150)
+        self.assertEqual(cc.stats["output_tokens"], 25)
+        self.assertEqual(cc.stats["cache_read_tokens"], 50)
+        self.assertEqual(cc.stats["api_ns"], 420_000_000)
+        self.assertNotIn("checking", json.dumps(cc.stats))
+
+    def test_harness_uses_fresh_context_and_stops_at_token_budget(self):
+        client = agent_run.HarnessClient(
+            SimpleNamespace(), FakeBroker(), {"task": "Edit."}, 5_000_000_000,
+            "claude-code", "claude-haiku-5-5", {"version": "fixture"},
+        )
+        client.deadline = gb.now() + 5_000_000_000
+        code = (
+            "import json, os; "
+            "print(json.dumps({'type':'result','result':json.dumps({'outcome':"
+            "'error' if 'CLAUDECODE' in os.environ else 'ok'})}), flush=True)"
+        )
+        with patch.dict(os.environ, {"CLAUDECODE": "1"}), \
+             patch.object(client, "_command", return_value=[sys.executable, "-c", code]):
+            client.run()
+        self.assertEqual(client.outcome, "ok")
+
+        client = agent_run.HarnessClient(
+            SimpleNamespace(), FakeBroker(), {"task": "Edit."}, 5_000_000_000,
+            "claude-code", "claude-haiku-5-5", {"version": "fixture"},
+        )
+        client.deadline = gb.now() + 5_000_000_000
+        code = (
+            "import json, time; "
+            "print(json.dumps({'type':'assistant','message':{'id':'m1',"
+            "'usage':{'input_tokens':2},'content':[]}}), flush=True); time.sleep(4)"
+        )
+        with patch.object(agent_run, "TOKEN_BUDGET", 2), \
+             patch.object(client, "_command", return_value=[sys.executable, "-c", code]):
+            client.run()
+        self.assertEqual((client.outcome, client.reason), ("error", "token_budget"))
+        self.assertTrue(client.stats["partial"])
+
+    def test_broker_bridge_and_mcp_server_enforce_allowlist_and_redaction(self):
+        import tempfile
+        broker = FakeBroker()
+        broker.handle = lambda msg: (
+            broker.tools.append({"tool": msg["tool"]}) or broker.calls.append(msg) or
+            {"ok": True, "result": {"path": "/private/work/a.zorn", "sock": "/private/socket"}}
+        )
+        client = agent_run.HarnessClient(
+            SimpleNamespace(), broker, {"task": "Edit."}, 5_000_000_000,
+            "claude-code", "claude-haiku-5-5", {"type": "claude-code", "version": "2.1.337"},
+        )
+        client.deadline = gb.now() + 5_000_000_000
+        client.allowed_calls = {"game.pick"}
+        with tempfile.TemporaryDirectory(dir="/tmp") as td:
+            sock = Path(td) / "b.sock"
+            with agent_run._BrokerBridge(sock, client):
+                requests = "\n".join([
+                    json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+                    json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+                    json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                "params": {"name": "call", "arguments": {"fn": "game.destroy", "args": []}}}),
+                    json.dumps({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                                "params": {"name": "inspect", "arguments": {}}}),
+                ]) + "\n"
+                proc = subprocess.run(
+                    [sys.executable, "-B", str(HERE / "agent_run.py"), "--mcp-server", str(sock)],
+                    input=requests, capture_output=True, text=True, timeout=10, check=True,
+                )
+        replies = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        self.assertEqual([t["name"] for t in replies[1]["result"]["tools"]],
+                         [s["name"] for s in agent_run.MCP_TOOL_SPECS])
+        self.assertTrue(replies[2]["result"]["isError"])
+        self.assertFalse(replies[3]["result"]["isError"])
+        text = replies[3]["result"]["content"][0]["text"]
+        self.assertIn("<work>/a.zorn", text)
+        self.assertIn("<target>", text)
+        self.assertNotIn("/private/", text)
+        self.assertEqual([c["tool"] for c in broker.calls], ["inspect"])
+        self.assertEqual(client.stats["tool_errors"], 1)
 
 
 if __name__ == "__main__":

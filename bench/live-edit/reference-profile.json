@@ -166,13 +166,8 @@
         "ambiguous_region",
         "vertical_dash"
       ],
-      "rows": [
-        "floor",
-        "skill",
-        "warm"
-      ],
-      "recommended_local_backend": "http://127.0.0.1:11434",
-      "recommended_local_model": "qwen3.5:4b",
+      "harness": "claude-code",
+      "model": "claude-haiku-5-5",
       "archived_reference": "bench/live-edit/prompts/agent-run-evidence.tar.gz"
     },
     "native_game_performance": {

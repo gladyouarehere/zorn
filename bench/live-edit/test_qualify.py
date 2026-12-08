@@ -76,7 +76,7 @@ class QualifyProfileAndGateTests(unittest.TestCase):
 
         # Single deterministic standard case over budget flips standard-case gate red
         std_miss = copy.deepcopy(raw)
-        std_miss["sandbox_blind"]["paired"]["s1/brighter_sun"]["sandbox-blind-warm"]["latency_ns"] = 1_500_000_000
+        std_miss["sandbox_blind"]["paired"]["s1/brighter_sun"]["warm"]["latency_ns"] = 1_500_000_000
         rep_s = qualify.evaluate_qualification(self.profile, plan, std_miss, env, env)
         self.assertEqual(rep_s["decision"], "no-go")
         self.assertFalse(rep_s["gates"]["standard_case_gate"]["ok"])
@@ -131,6 +131,10 @@ class QualifyProfileAndGateTests(unittest.TestCase):
         rep = qualify.evaluate_qualification(self.profile, plan, raw, env, env)
         for track in ("low_effort_agent", "migrations_and_high_fanout", "cold_builds", "native_game_performance"):
             self.assertIs(rep["tracks"][track]["substitutable_for_primary_gate"], False)
+        with tempfile.TemporaryDirectory() as tmp:
+            extra = qualify.run_low_effort_agent(self.profile, tmp, "http://127.0.0.1:11434", "qwen3.5:4b")
+            self.assertEqual(extra["status"], "unavailable")
+            self.assertIn("claude-haiku-5-5", extra["reason"])
 
         with tempfile.TemporaryDirectory() as tmp:
             d1, d2 = Path(tmp) / "base", Path(tmp) / "cand"
@@ -147,12 +151,17 @@ class QualifyProfileAndGateTests(unittest.TestCase):
             self.assertFalse(comp_bad["comparable"])
             self.assertTrue(any("cpu_model" in r for r in comp_bad["reasons"]))
 
+            plan["profile_sha256"] = qualify.sha256_file(qualify.DEFAULT_PROFILE)
             # Test --evaluate on saved raw-bundle.json
             qualify.write_json(d1 / "raw-bundle.json", {
                 "schema": qualify.SCHEMA, "plan": plan, "env_before": env, "env_after": env, "raw_data": raw
             })
             reeval = qualify.evaluate_saved_dir(d1, qualify.DEFAULT_PROFILE)
             self.assertEqual(reeval["decision"], "go")
+            different = d1 / "different-profile.json"
+            qualify.write_json(different, self.profile)
+            with self.assertRaisesRegex(ValueError, "exact frozen profile"):
+                qualify.evaluate_saved_dir(d1, different)
 
     def test_verify_native_report_rejects_stale_source_hashes(self):
         archived = qualify.ROOT / "bench/sandbox/reference/matched-report.json"

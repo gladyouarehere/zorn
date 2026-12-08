@@ -1,0 +1,319 @@
+{
+  "agent_opt_in": {
+    "backend": "http://127.0.0.1:11434",
+    "model": "qwen3.5:4b"
+  },
+  "budgets": {
+    "qualifying_edit_classes": [
+      "state",
+      "code_local"
+    ],
+    "qualifying_tiers": [
+      "100k",
+      "million"
+    ],
+    "standard_case_gate_requires_all_correct_and_within_budget": true,
+    "warm_binding_p95_ns": 50000000,
+    "warm_edit_effect_ns": 1000000000
+  },
+  "clock": {
+    "domain": "e259376e-3cf3-4db0-b709-0a11daf9c2c8:time:[4026531834]",
+    "source": "CLOCK_MONOTONIC"
+  },
+  "frozen_ns": 212228647192111,
+  "hardware_software_frozen": {
+    "arch": "x86_64",
+    "binaries": {
+      "debug_cli": {
+        "path": "/home/fff/work-tk-09ee38-agy/compiler/target/debug/zorn",
+        "sha256": "c18912ea94275b52f9b4cd7b7195a4fb35dd861714c6d19d10697311dc957ab8"
+      },
+      "host": {
+        "path": "/home/fff/work-tk-09ee38-agy/runtime/build/zorn-host",
+        "sha256": "528613ffa3ffa58b002db4653e5c6548c1ed680e5b85e41f46b75ce3cd61d4d1"
+      },
+      "release_cli": {
+        "path": "/home/fff/work-tk-09ee38-agy/compiler/target/release/zorn",
+        "sha256": "d9d5fe65d8351398f15e02fcf0b59da13635a644a60a827bfa2c5bf5bc95c73a"
+      },
+      "sandbox_pick": {
+        "path": "/home/fff/work-tk-09ee38-agy/compiler/target/debug/sandbox-pick",
+        "sha256": "13332544ff0ed84002e086b6326c4e7b722931cd3360731f66f5d6dd13345cf1"
+      },
+      "sound_provider": {
+        "path": "/home/fff/work-tk-09ee38-agy/providers/sound/build/zorn-sound",
+        "sha256": "10a861c33eac83f19e2e38b2798444a9730a11268d713983244fd65497a86e35"
+      },
+      "window_provider": {
+        "path": "/home/fff/work-tk-09ee38-agy/providers/window/build/zorn-window",
+        "sha256": "d5463e20dd719e9dd66a754def54a832029f930f7b6acc05800a40878a46b3d6"
+      }
+    },
+    "cohort": "linux-x86_64-workstation",
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "cpu_model": "Intel(R) Core(TM) Ultra 7 255H",
+    "git_dirty": false,
+    "glibc": "ldd (GNU libc) 2.44",
+    "kernel": "7.3.6-11-omarchy",
+    "load_average": [
+      0.84814453125,
+      0.86083984375,
+      1.580078125
+    ],
+    "logical_cpus": 16,
+    "memory_bytes": 32489512960,
+    "os": "Linux",
+    "pkg_config": {
+      "libpulse-simple": "17.0-134-g77d25",
+      "sdl2": "2.32.74",
+      "x11": "1.8.14",
+      "xtst": "1.2.6"
+    },
+    "revision": "6173083024ba3af02d2da2b17843245011b1dd73",
+    "scripts_sha256": {
+      "corpus": "5dbcd36a778f116d4c4eccf21ed80d12c2ea56b10ed38b2c8bc3ac9f51e93668",
+      "driver": "54556fb50655063eb37e4dec21b1b91ffce8e7ddcacb88ffb658c9a57247b74a",
+      "phase_trace": "2a2ab0f0d62284e36bda5f1ba9741f7516aee19c8341c5adabef621c1e1677a0",
+      "qualify": "57efc815fe1e0290c33e5e8eb2ade8e5509cfc71313c204653219a4e3cf7c9aa",
+      "sandbox_compare": "aab3a0655f8a11aea46866b1500547014d3ec77e9b4d06a01e866a6797cc8aad",
+      "scale_local": "aa389cb17861e5f9047735658c0cb6a0151dff9a24aef8f6cfa32c8639a55591",
+      "scale_run": "24264e4b860d5ff3937fe186efb5b8015e368befd15a5035d83d84f5cad929c1",
+      "score": "4dd7f2ea2af662d7a1ff984ec04d00ad78f338c23f1419ad8edde68f5f587a7a",
+      "showcase": "95515f8da4e66af65404ab76854069a5e0d44e9805031a611b0567e6de08cd9d"
+    },
+    "storage": {
+      "available_bytes": 772157415424,
+      "fstype": "btrfs",
+      "mount_options": "rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvolid=256,subvol=/@",
+      "mountpoint": "/",
+      "scratch_parent": "/var/tmp",
+      "total_bytes": 1022042832896
+    },
+    "toolchain": {
+      "bwrap": "bubblewrap 0.13.1",
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "clang": "clang version 23.1.5",
+      "docker": "Docker version 29.10.1, build c48360f51c",
+      "gcc": "gcc (GCC) 16.2.1 20260810",
+      "python": "3.14.10",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+    },
+    "tools_present": {
+      "Xvfb": true,
+      "bwrap": true,
+      "cargo": true,
+      "clang": true,
+      "gcc": true,
+      "pkg-config": true,
+      "python3": true,
+      "rustc": true
+    }
+  },
+  "plan_sha256": "d5b527fa2f4e2973ffec7f8dfcc28efabb8b50e42c9fd6cbe96cb9d012e602e8",
+  "profile": "reference",
+  "profile_sha256": "538f22eb76d8f6082d1ba9d8e433a118706ab2932e5dd19627832f4637ed83a4",
+  "schema": "zorn.live-edit-qualification/v1",
+  "storage_profile": {
+    "cache_isolation": "private_0700_per_run",
+    "native_fragment_cache_policy": "bounded_256x2MiB_base_only",
+    "navigation_index_policy": "per_ir_hash_zornnav_plus_canonical_zorn",
+    "observed": {
+      "available_bytes": 772157415424,
+      "fstype": "btrfs",
+      "mount_options": "rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvolid=256,subvol=/@",
+      "mountpoint": "/",
+      "scratch_parent": "/var/tmp",
+      "total_bytes": 1022042832896
+    },
+    "prebuilt_candidate_patches_allowed": false,
+    "scratch_parent": "/var/tmp",
+    "verified_base_cache_policy": "per_ir_hash_base_only"
+  },
+  "task_classes": {
+    "negative_controls": [
+      "wrong_scope",
+      "stale_target",
+      "lost_inputs",
+      "missing_outputs",
+      "restarting"
+    ],
+    "qualifying": [
+      "binding",
+      "state",
+      "code_local"
+    ],
+    "separate_non_substitutable_tracks": [
+      "sandbox_showcase",
+      "low_effort_agent",
+      "migrations_and_high_fanout",
+      "cold_builds",
+      "native_game_performance"
+    ]
+  },
+  "workloads": {
+    "large_corpus": {
+      "edit_sequences": {
+        "code_local_glyphs": [
+          43,
+          45,
+          61,
+          35,
+          36
+        ],
+        "state_stamina": [
+          11,
+          10,
+          9,
+          8,
+          7
+        ]
+      },
+      "expected_state_size_bytes": {
+        "100k": 296,
+        "million": 296,
+        "small": 296
+      },
+      "initial_room": 0,
+      "logical_frame_cadence_ns": 100000000,
+      "logical_frame_stall_ns": 250000000,
+      "probation_ticks": 0,
+      "seed": 20261207,
+      "tiers": {
+        "100k": {
+          "binding_samples": 10,
+          "code_local_pairs": 3,
+          "command_timeout_seconds": 180,
+          "expected_min_lines": 100000,
+          "fanout_pairs": 1,
+          "qualifying": true,
+          "schema_pairs": 1,
+          "standard_case_gate": true,
+          "state_pairs": 3
+        },
+        "million": {
+          "binding_samples": 5,
+          "code_local_pairs": 1,
+          "command_timeout_seconds": 300,
+          "expected_min_lines": 1000000,
+          "fanout_pairs": 1,
+          "qualifying": true,
+          "schema_pairs": 1,
+          "standard_case_gate": true,
+          "state_pairs": 1
+        },
+        "small": {
+          "binding_samples": 10,
+          "code_local_pairs": 3,
+          "command_timeout_seconds": 120,
+          "expected_min_lines": 1000,
+          "fanout_pairs": 1,
+          "qualifying": false,
+          "schema_pairs": 1,
+          "standard_case_gate": true,
+          "state_pairs": 3
+        }
+      }
+    },
+    "low_effort_agent": {
+      "archived_reference": "bench/live-edit/prompts/agent-run-evidence.tar.gz",
+      "cases": [
+        "wall_color",
+        "ambiguous_region",
+        "vertical_dash"
+      ],
+      "effort": "low",
+      "game": "grid",
+      "held_out": 0,
+      "opt_in_required": true,
+      "recommended_local_backend": "http://127.0.0.1:11434",
+      "recommended_local_model": "qwen3.5:4b",
+      "repeat": 1,
+      "rows": [
+        "floor",
+        "skill",
+        "warm"
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout_ms": 6000
+    },
+    "native_game_performance": {
+      "archived_reference": "bench/sandbox/reference/matched-report.json",
+      "compilers": [
+        "gcc",
+        "clang"
+      ],
+      "cpu": 5,
+      "docker_wrapper": "bench/docker/run.sh",
+      "profile": "matched",
+      "resolutions": [
+        [
+          320,
+          180
+        ],
+        [
+          640,
+          360
+        ],
+        [
+          1280,
+          720
+        ],
+        [
+          1920,
+          1080
+        ]
+      ],
+      "script": "bench/sandbox/compare.py"
+    },
+    "sandbox_showcase": {
+      "blind_driver": "bench/live-edit/driver.py",
+      "control_cases": [
+        "ambiguous_tree",
+        "missing_object",
+        "wrong_scope",
+        "stale_frame"
+      ],
+      "expected_unsupported_cases": [
+        "unsupported_rain"
+      ],
+      "held_out_count": 0,
+      "project": "examples/sandbox/sandbox.zornproj",
+      "rows": [
+        "baseline",
+        "cold",
+        "warm"
+      ],
+      "separate_schema_cases": [
+        "add_cube"
+      ],
+      "showcase_script": "bench/sandbox/showcase.py",
+      "standard_edit_cases": [
+        "car_color",
+        "person_shirt",
+        "shared_trunks",
+        "brighter_sun",
+        "cube_spin"
+      ],
+      "standard_seed": 1
+    }
+  }
+}

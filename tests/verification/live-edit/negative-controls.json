@@ -1,0 +1,29 @@
+{
+  "lost_inputs": {
+    "dropped_inputs": 2,
+    "missed_frames": 2,
+    "ok": true
+  },
+  "missing_outputs": {
+    "missing_effect_rejected": true,
+    "missing_samples_rejected": true,
+    "ok": true
+  },
+  "restarting": {
+    "ok": true,
+    "reasons": [
+      "restart"
+    ]
+  },
+  "stale_target": {
+    "baseline_refusal_ok": true,
+    "ok": true
+  },
+  "wrong_scope": {
+    "ok": true,
+    "reasons": [
+      "wrong_scope",
+      "unresolved"
+    ]
+  }
+}

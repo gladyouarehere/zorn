@@ -1477,19 +1477,21 @@ def run_low_effort_agent(profile, out_dir, backend, model, repo_root=ROOT):
     if not backend or not model:
         result["reason"] = "explicit --agent-backend and --agent-model required (no implicit or paid model runs)"
         return result
+    if backend != "claude-code" or model != "claude-haiku-5-5":
+        result["reason"] = "the reported agent track requires claude-code with claude-haiku-5-5"
+        return result
     agent_dir = Path(out_dir) / "low-effort-agent"
     argv = [
         sys.executable, "-B", str(repo_root / "bench/live-edit/agent_run.py"),
         "--profile", "low-effort", "--game", acfg["game"],
-        "--backend", backend, "--model", model,
         "--seeds", ",".join(str(s) for s in acfg["seeds"]),
         "--held-out", str(acfg["held_out"]),
         "--repeat", str(acfg["repeat"]),
         "--timeout-ms", str(acfg["timeout_ms"]),
         "--cases", ",".join(acfg["cases"]),
-        "--rows", ",".join(acfg["rows"]),
         "--output", str(agent_dir),
     ]
+    argv.extend(["--rows", "", "--harness-row", f"claude-code:{model}:warm"])
     t0 = now_ns()
     proc = subprocess.run(argv, cwd=repo_root, capture_output=True, text=True, timeout=600, check=False)
     elapsed = now_ns() - t0
@@ -1758,10 +1760,10 @@ def _synthetic_green_inputs(profile):
     sp = {}
     for case in scfg["standard_edit_cases"]:
         sp[f"s{scfg['standard_seed']}/{case}"] = {
-            "sandbox-blind-warm": {"success": True, "binding_ns": 20_000_000, "latency_ns": 300_000_000}
+            "warm": {"success": True, "binding_ns": 20_000_000, "latency_ns": 300_000_000}
         }
     for ctrl in scfg["control_cases"]:
-        sp[f"s{scfg['standard_seed']}/{ctrl}"] = {"sandbox-blind-warm": {"success": True}}
+        sp[f"s{scfg['standard_seed']}/{ctrl}"] = {"warm": {"success": True}}
     raw = {
         "corpus_tiers": {t: make_tier(t) for t in ("small", "100k", "million")},
         "sandbox_showcase": {"ok": True, "edits_summary": []},
@@ -2130,7 +2132,8 @@ def evaluate_qualification(profile, plan, raw_data, env_before, env_after, *, in
     scfg = profile["workloads"]["sandbox_showcase"]
     seed_prefix = f"s{scfg['standard_seed']}/"
     for case in scfg["standard_edit_cases"]:
-        warm_row = (sandbox_paired.get(seed_prefix + case) or {}).get("sandbox-blind-warm") or {}
+        case_rows = sandbox_paired.get(seed_prefix + case) or {}
+        warm_row = case_rows.get("warm") or case_rows.get("sandbox-blind-warm") or {}
         lat = warm_row.get("latency_ns")
         bind = warm_row.get("binding_ns")
         ok_corr = warm_row.get("success") is True
@@ -2194,9 +2197,13 @@ def evaluate_qualification(profile, plan, raw_data, env_before, env_after, *, in
     scorer_nc = raw_data.get("scorer_negative_controls") or {}
     small_ctrl = (corpus_tiers.get("small") or {}).get("live_controls") or {}
     k100_ctrl = (corpus_tiers.get("100k") or {}).get("live_controls") or {}
-    sb_wrong_scope = ((sandbox_paired.get(seed_prefix + "wrong_scope") or {}).get("sandbox-blind-warm") or {}).get("success") is True
-    sb_stale_frame = ((sandbox_paired.get(seed_prefix + "stale_frame") or {}).get("sandbox-blind-warm") or {}).get("success") is True
-    sb_missing_obj = ((sandbox_paired.get(seed_prefix + "missing_object") or {}).get("sandbox-blind-warm") or {}).get("success") is True
+    def _sb_ctrl_ok(name):
+        rows = sandbox_paired.get(seed_prefix + name) or {}
+        return ((rows.get("warm") or rows.get("sandbox-blind-warm") or {}).get("success")) is True
+
+    sb_wrong_scope = _sb_ctrl_ok("wrong_scope")
+    sb_stale_frame = _sb_ctrl_ok("stale_frame")
+    sb_missing_obj = _sb_ctrl_ok("missing_object")
 
     neg_controls = {
         "wrong_scope": {
@@ -2494,8 +2501,13 @@ def evaluate_saved_dir(directory, profile_path=DEFAULT_PROFILE):
     bundle = read_json(directory / "raw-bundle.json")
     profile = validate_profile(read_json(profile_path))
     plan = bundle["plan"]
+    if sha256_file(profile_path) != plan["profile_sha256"]:
+        raise ValueError("saved qualification requires its exact frozen profile")
     report = evaluate_qualification(profile, plan, bundle["raw_data"], bundle["env_before"], bundle["env_after"])
-    report["output_dir"] = str(directory)
+    try:
+        report["output_dir"] = str(directory.relative_to(ROOT))
+    except ValueError:
+        report["output_dir"] = str(directory)
     return report
 
 
@@ -2509,7 +2521,7 @@ def main(argv=None):
     mode.add_argument("--self-test", action="store_true", help="run qualification unit tests")
     parser.add_argument("--profile-file", type=Path, default=DEFAULT_PROFILE, help="path to profile JSON")
     parser.add_argument("--output", type=Path, help="directory to store frozen plan, raw reports and qualification.json")
-    parser.add_argument("--agent-backend", help="opt-in Ollama backend URL for the separate low-effort agent track")
+    parser.add_argument("--agent-backend", help="opt in to the required claude-code agent track")
     parser.add_argument("--agent-model", help="opt-in model name for the separate low-effort agent track")
     parser.add_argument("--native-report", type=Path, help="optional fresh same-revision matched-report.json")
     parser.add_argument("--baseline-checkout", type=Path, help="optional clean baseline checkout to pair under identical conditions")

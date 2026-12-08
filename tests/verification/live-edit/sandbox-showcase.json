@@ -1,0 +1,1073 @@
+{
+  "status": "ok",
+  "edits": [
+    {
+      "edit": "01-car.exec.zorn",
+      "request_ns": 213092463768000,
+      "reply_ns": 213092650169350,
+      "cli_elapsed_ns": 186401350,
+      "response": {
+        "command": "exec",
+        "diagnostics": [],
+        "ok": true,
+        "result": {}
+      },
+      "exit_code": 0,
+      "verify_and_build_ns": 179927817,
+      "submit_ns": 213092645213475,
+      "submit_to_reply_ns": 904973,
+      "submit_reply_ns": 213092646118448,
+      "timing_note": "verify_and_build includes local verification, code generation and compilation; submit_to_reply bounds the update-point service time and includes transport and queueing",
+      "observation_after_request_ns": 219043498,
+      "visible_timing_note": "first sampled matching X11 drawable after CLI reply; an upper bound, not the first displayed frame",
+      "pixel_features_before": {
+        "red": 0,
+        "magenta": 0,
+        "cyan": 0,
+        "rain": 0,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 18591385,
+        "red_centroid": null,
+        "cyan_bounds": null,
+        "rain_bounds": null,
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 0,
+        "rain_horizontal": 0
+      },
+      "pixel_features_after": {
+        "red": 87,
+        "magenta": 0,
+        "cyan": 0,
+        "rain": 0,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 18591082,
+        "red_centroid": [
+          187.8735632183908,
+          125.05747126436782
+        ],
+        "cyan_bounds": null,
+        "rain_bounds": null,
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 0,
+        "rain_horizontal": 0
+      },
+      "frame_gaps": {
+        "p50_ns": 16054499,
+        "p95_ns": 16235571,
+        "max_ns": 16235571,
+        "intervals": 15
+      },
+      "update_frame_gaps": {
+        "p50_ns": 16206261,
+        "p95_ns": 16206261,
+        "max_ns": 16206261,
+        "intervals": 1
+      },
+      "update_gap_excess_ns": 206261,
+      "update_gap_note": "observed largest presented-frame gap minus one nominal tick; not an exact host service time",
+      "car_pixel_centroids": [
+        [
+          187.8735632183908,
+          125.05747126436782
+        ],
+        [
+          187.69662921348313,
+          125.66292134831461
+        ]
+      ],
+      "car_phase_before": 0.06483069,
+      "car_phase_after": 0.3240595
+    },
+    {
+      "edit": "02-shirt.exec.zorn",
+      "request_ns": 213093035160228,
+      "reply_ns": 213093229290768,
+      "cli_elapsed_ns": 194130540,
+      "response": {
+        "command": "exec",
+        "diagnostics": [],
+        "ok": true,
+        "result": {}
+      },
+      "exit_code": 0,
+      "verify_and_build_ns": 184524105,
+      "submit_ns": 213093220737919,
+      "submit_to_reply_ns": 4432189,
+      "submit_reply_ns": 213093225170108,
+      "timing_note": "verify_and_build includes local verification, code generation and compilation; submit_to_reply bounds the update-point service time and includes transport and queueing",
+      "observation_after_request_ns": 231940335,
+      "visible_timing_note": "first sampled matching X11 drawable after CLI reply; an upper bound, not the first displayed frame",
+      "pixel_features_before": {
+        "red": 89,
+        "magenta": 0,
+        "cyan": 0,
+        "rain": 0,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 18590790,
+        "red_centroid": [
+          187.69662921348313,
+          125.66292134831461
+        ],
+        "cyan_bounds": null,
+        "rain_bounds": null,
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 0,
+        "rain_horizontal": 0
+      },
+      "pixel_features_after": {
+        "red": 96,
+        "magenta": 50,
+        "cyan": 0,
+        "rain": 0,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 18592400,
+        "red_centroid": [
+          187.72916666666666,
+          126.10416666666667
+        ],
+        "cyan_bounds": null,
+        "rain_bounds": null,
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 0,
+        "rain_horizontal": 0
+      },
+      "frame_gaps": {
+        "p50_ns": 15990361,
+        "p95_ns": 16140174,
+        "max_ns": 16140174,
+        "intervals": 16
+      },
+      "update_frame_gaps": {
+        "p50_ns": 15956009,
+        "p95_ns": 15956009,
+        "max_ns": 15956009,
+        "intervals": 1
+      },
+      "update_gap_excess_ns": 0,
+      "update_gap_note": "observed largest presented-frame gap minus one nominal tick; not an exact host service time",
+      "car_pixel_centroids": [
+        [
+          187.72916666666666,
+          126.10416666666667
+        ],
+        [
+          187.3921568627451,
+          126.56862745098039
+        ]
+      ],
+      "car_phase_before": 0.3240595,
+      "car_phase_after": 0.6049174
+    },
+    {
+      "edit": "03-sun.patch.zorn",
+      "request_ns": 213093948388872,
+      "reply_ns": 213094401191680,
+      "cli_elapsed_ns": 452802808,
+      "response": {
+        "command": "patch",
+        "diagnostics": [],
+        "ok": true,
+        "result": {
+          "base_ir_hash": "7d63298e4e65dd4055e870b4165c0db472c4b505ed28262da2eaf5aa207990b2",
+          "bundle_hash": "68b431479dec792432698ffc397558c36a8bd68985ced6de73cc835559413776",
+          "caps": [
+            "window"
+          ],
+          "cell_name": "sandbox",
+          "ir_hash": "1570abcb38d0a6297ca98a6fa6524b94d708cfb6aa7572e2280a38ed897cefe1",
+          "migrated": false,
+          "migrates": false,
+          "new_gen": 2,
+          "old_gen": 1,
+          "probation_ticks": 1,
+          "state_type": "Sandbox",
+          "state_type_hash": "518578f0ba4bd9b47d18c2eebb59a72a098f587f25519fe3818395193c397926"
+        }
+      },
+      "exit_code": 0,
+      "verify_and_build_ns": 440579644,
+      "submit_ns": 213094390245877,
+      "submit_to_reply_ns": 4167008,
+      "submit_reply_ns": 213094394412885,
+      "timing_note": "verify_and_build includes local verification, code generation and compilation; submit_to_reply bounds the update-point service time and includes transport and queueing",
+      "observation_after_request_ns": 487359392,
+      "visible_timing_note": "first sampled matching X11 drawable after CLI reply; an upper bound, not the first displayed frame",
+      "pixel_features_before": {
+        "red": 109,
+        "magenta": 62,
+        "cyan": 0,
+        "rain": 0,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 18590849,
+        "red_centroid": [
+          186.348623853211,
+          126.95412844036697
+        ],
+        "cyan_bounds": null,
+        "rain_bounds": null,
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 0,
+        "rain_horizontal": 0
+      },
+      "pixel_features_after": {
+        "red": 117,
+        "magenta": 53,
+        "cyan": 0,
+        "rain": 0,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 19261926,
+        "red_centroid": [
+          184.13675213675214,
+          127.76068376068376
+        ],
+        "cyan_bounds": null,
+        "rain_bounds": null,
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 0,
+        "rain_horizontal": 0
+      },
+      "stable_green_pixel_changes": 15127,
+      "stable_green_luminance_delta": 616310,
+      "frame_gaps": {
+        "p50_ns": 15994829,
+        "p95_ns": 16185948,
+        "max_ns": 16241644,
+        "intervals": 33
+      },
+      "update_frame_gaps": {
+        "p50_ns": 7284274,
+        "p95_ns": 8781174,
+        "max_ns": 8781174,
+        "intervals": 2
+      },
+      "update_gap_excess_ns": 0,
+      "update_gap_note": "observed largest presented-frame gap minus one nominal tick; not an exact host service time",
+      "car_pixel_centroids": [
+        [
+          184.13675213675214,
+          127.76068376068376
+        ],
+        [
+          182.51754385964912,
+          128.23684210526315
+        ]
+      ],
+      "car_phase_before": 0.6049174,
+      "car_phase_after": 1.134334
+    },
+    {
+      "edit": "04-cube.patch.zorn",
+      "request_ns": 213094861087333,
+      "reply_ns": 213096061103743,
+      "cli_elapsed_ns": 1200016410,
+      "response": {
+        "command": "patch",
+        "diagnostics": [],
+        "ok": true,
+        "result": {
+          "base_ir_hash": "1570abcb38d0a6297ca98a6fa6524b94d708cfb6aa7572e2280a38ed897cefe1",
+          "bundle_hash": "58b5eb14cd6e22e2581dcc26b1dd38a1a463af79796c805a5b903ac0d14c08d9",
+          "caps": [
+            "window"
+          ],
+          "cell_name": "sandbox",
+          "ir_hash": "072c08ce859de279af10782f29b268fa10c82ed17ad3e336f73aae8f1c55b23e",
+          "migrated": true,
+          "migrates": true,
+          "new_gen": 3,
+          "old_gen": 2,
+          "probation_ticks": 1,
+          "state_type": "Sandbox",
+          "state_type_hash": "538be3d8c6796f79f662a6a32ecebaac106d58649c07f37074de4ff513c1d012"
+        }
+      },
+      "exit_code": 0,
+      "verify_and_build_ns": 1189962157,
+      "submit_ns": 213096052016262,
+      "submit_to_reply_ns": 2866500,
+      "submit_reply_ns": 213096054882762,
+      "timing_note": "verify_and_build includes local verification, code generation and compilation; submit_to_reply bounds the update-point service time and includes transport and queueing",
+      "observation_after_request_ns": 1235097019,
+      "visible_timing_note": "first sampled matching X11 drawable after CLI reply; an upper bound, not the first displayed frame",
+      "pixel_features_before": {
+        "red": 117,
+        "magenta": 53,
+        "cyan": 0,
+        "rain": 0,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 19261673,
+        "red_centroid": [
+          182.42735042735043,
+          128.27350427350427
+        ],
+        "cyan_bounds": null,
+        "rain_bounds": null,
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 0,
+        "rain_horizontal": 0
+      },
+      "pixel_features_after": {
+        "red": 80,
+        "magenta": 48,
+        "cyan": 159,
+        "rain": 0,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 19238668,
+        "red_centroid": [
+          172.5,
+          128.5
+        ],
+        "cyan_bounds": [
+          154,
+          97,
+          166,
+          109
+        ],
+        "rain_bounds": null,
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 0,
+        "rain_horizontal": 0
+      },
+      "motion_bounds": [
+        [
+          154,
+          97,
+          166,
+          109
+        ],
+        [
+          152,
+          96,
+          168,
+          111
+        ]
+      ],
+      "frame_gaps": {
+        "p50_ns": 16000210,
+        "p95_ns": 16237218,
+        "max_ns": 16515361,
+        "intervals": 79
+      },
+      "update_frame_gaps": {
+        "p50_ns": 5152169,
+        "p95_ns": 10563358,
+        "max_ns": 10563358,
+        "intervals": 2
+      },
+      "update_gap_excess_ns": 0,
+      "update_gap_note": "observed largest presented-frame gap minus one nominal tick; not an exact host service time",
+      "car_pixel_centroids": [
+        [
+          172.5,
+          128.5
+        ],
+        [
+          169.6236559139785,
+          128.61290322580646
+        ]
+      ],
+      "car_phase_before": 1.1415721,
+      "car_phase_after": 2.0534685
+    },
+    {
+      "edit": "05-rain.patch.zorn",
+      "request_ns": 213096865712863,
+      "reply_ns": 213098096511452,
+      "cli_elapsed_ns": 1230798589,
+      "response": {
+        "command": "patch",
+        "diagnostics": [],
+        "ok": true,
+        "result": {
+          "base_ir_hash": "072c08ce859de279af10782f29b268fa10c82ed17ad3e336f73aae8f1c55b23e",
+          "bundle_hash": "df92032a6a1bef8bfcac4843f8c5c5a06ebd66634e6ff11f4986617803da187b",
+          "caps": [
+            "window"
+          ],
+          "cell_name": "sandbox",
+          "ir_hash": "ac2db53b03cc6668633e16743d4cbdab6543ce0683e532bec8d833a66a905ed7",
+          "migrated": true,
+          "migrates": true,
+          "new_gen": 4,
+          "old_gen": 3,
+          "probation_ticks": 1,
+          "state_type": "Sandbox",
+          "state_type_hash": "d0f8fd6bcf8014f3b720ecf78471a85c2a5f47e379bc73062cf8219d0b5434a2"
+        }
+      },
+      "exit_code": 0,
+      "verify_and_build_ns": 1211324664,
+      "submit_ns": 213098077922528,
+      "submit_to_reply_ns": 3183615,
+      "submit_reply_ns": 213098081106143,
+      "timing_note": "verify_and_build includes local verification, code generation and compilation; submit_to_reply bounds the update-point service time and includes transport and queueing",
+      "observation_after_request_ns": 1288307647,
+      "visible_timing_note": "first sampled matching X11 drawable after CLI reply; an upper bound, not the first displayed frame",
+      "pixel_features_before": {
+        "red": 102,
+        "magenta": 48,
+        "cyan": 232,
+        "rain": 0,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 19229241,
+        "red_centroid": [
+          166.61764705882354,
+          128.2549019607843
+        ],
+        "cyan_bounds": [
+          151,
+          96,
+          169,
+          111
+        ],
+        "rain_bounds": null,
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 0,
+        "rain_horizontal": 0
+      },
+      "pixel_features_after": {
+        "red": 96,
+        "magenta": 33,
+        "cyan": 190,
+        "rain": 370,
+        "splash": 0,
+        "moon": 0,
+        "luminance": 19187224,
+        "red_centroid": [
+          159.85416666666666,
+          126.35416666666667
+        ],
+        "cyan_bounds": [
+          151,
+          95,
+          169,
+          111
+        ],
+        "rain_bounds": [
+          114,
+          77,
+          202,
+          127
+        ],
+        "splash_bounds": null,
+        "moon_bounds": null,
+        "rain_vertical": 233,
+        "rain_horizontal": 5
+      },
+      "rain_shapes": {
+        "drop_ns": 213098154020510,
+        "drop_pixels": 370,
+        "splash_ns": 213098422335843,
+        "splash_pixels": 21
+      },
+      "frame_gaps": {
+        "p50_ns": 16003605,
+        "p95_ns": 16158338,
+        "max_ns": 16563151,
+        "intervals": 82
+      },
+      "update_frame_gaps": {
+        "p50_ns": 1443003,
+        "p95_ns": 15784681,
+        "max_ns": 15784681,
+        "intervals": 2
+      },
+      "update_gap_excess_ns": 0,
+      "update_gap_note": "observed largest presented-frame gap minus one nominal tick; not an exact host service time",
+      "car_pixel_centroids": [
+        [
+          159.85416666666666,
+          126.35416666666667
+        ],
+        [
+          159.47674418604652,
+          125.74418604651163
+        ]
+      ],
+      "car_phase_before": 2.0534685,
+      "car_phase_after": 2.8600578
+    },
+    {
+      "edit": "06-moon.patch.zorn",
+      "request_ns": 213098656989587,
+      "reply_ns": 213099497850563,
+      "cli_elapsed_ns": 840860976,
+      "response": {
+        "command": "patch",
+        "diagnostics": [],
+        "ok": true,
+        "result": {
+          "base_ir_hash": "ac2db53b03cc6668633e16743d4cbdab6543ce0683e532bec8d833a66a905ed7",
+          "bundle_hash": "262e7e64fab0be5dd26b4973a53d3caac7789c4b6e80688cef946af1ed518430",
+          "caps": [
+            "window"
+          ],
+          "cell_name": "sandbox",
+          "ir_hash": "c23f9b1ba9e95a59ddcaf53bf3ffae2d7cc833a84bbf7f8bf2ed2d26f325ee99",
+          "migrated": false,
+          "migrates": false,
+          "new_gen": 5,
+          "old_gen": 4,
+          "probation_ticks": 1,
+          "state_type": "Sandbox",
+          "state_type_hash": "d0f8fd6bcf8014f3b720ecf78471a85c2a5f47e379bc73062cf8219d0b5434a2"
+        }
+      },
+      "exit_code": 0,
+      "verify_and_build_ns": 823028655,
+      "submit_ns": 213099480815076,
+      "submit_to_reply_ns": 10132421,
+      "submit_reply_ns": 213099490947497,
+      "timing_note": "verify_and_build includes local verification, code generation and compilation; submit_to_reply bounds the update-point service time and includes transport and queueing",
+      "observation_after_request_ns": 4974548737,
+      "visible_timing_note": "first sampled matching X11 drawable after CLI reply; an upper bound, not the first displayed frame",
+      "pixel_features_before": {
+        "red": 93,
+        "magenta": 18,
+        "cyan": 211,
+        "rain": 268,
+        "splash": 93,
+        "moon": 0,
+        "luminance": 19238759,
+        "red_centroid": [
+          158.94623655913978,
+          125.53763440860214
+        ],
+        "cyan_bounds": [
+          151,
+          97,
+          168,
+          110
+        ],
+        "rain_bounds": [
+          119,
+          85,
+          203,
+          136
+        ],
+        "splash_bounds": [
+          110,
+          121,
+          191,
+          135
+        ],
+        "moon_bounds": null,
+        "rain_vertical": 168,
+        "rain_horizontal": 4
+      },
+      "pixel_features_after": {
+        "red": 48,
+        "magenta": 48,
+        "cyan": 220,
+        "rain": 340,
+        "splash": 56,
+        "moon": 65,
+        "luminance": 19245356,
+        "red_centroid": [
+          175.58333333333334,
+          121.77083333333333
+        ],
+        "cyan_bounds": [
+          152,
+          96,
+          168,
+          111
+        ],
+        "rain_bounds": [
+          116,
+          83,
+          203,
+          136
+        ],
+        "splash_bounds": [
+          148,
+          121,
+          191,
+          135
+        ],
+        "moon_bounds": [
+          0,
+          25,
+          5,
+          41
+        ],
+        "rain_vertical": 211,
+        "rain_horizontal": 6
+      },
+      "motion_bounds": [
+        [
+          0,
+          25,
+          5,
+          41
+        ],
+        [
+          21,
+          34,
+          63,
+          63
+        ]
+      ],
+      "moon_camera_tracking": {
+        "camera_before": {
+          "x": 0,
+          "y": 3,
+          "z": 10.0
+        },
+        "camera_after": {
+          "x": 3.958,
+          "y": 3,
+          "z": 10.0
+        },
+        "phase": 5.90836,
+        "expected_center": [
+          126.2454473399996,
+          68.63533549077953
+        ],
+        "observed_bounds": [
+          119,
+          60,
+          136,
+          76
+        ],
+        "observed_ns": 213105463246177
+      },
+      "frame_gaps": {
+        "p50_ns": 16001925,
+        "p95_ns": 16164769,
+        "max_ns": 16458930,
+        "intervals": 313
+      },
+      "update_frame_gaps": {
+        "p50_ns": 10102371,
+        "p95_ns": 16109971,
+        "max_ns": 16109971,
+        "intervals": 3
+      },
+      "update_gap_excess_ns": 109971,
+      "update_gap_note": "observed largest presented-frame gap minus one nominal tick; not an exact host service time",
+      "car_pixel_centroids": [
+        [
+          158.39583333333334,
+          124.0625
+        ],
+        [
+          159.31372549019608,
+          123.82352941176471
+        ]
+      ],
+      "car_phase_before": 2.8600578,
+      "car_phase_after": 0.15797247
+    },
+    {
+      "edit": "07-camera.patch.zorn",
+      "request_ns": 213106614004963,
+      "reply_ns": 213107839921709,
+      "cli_elapsed_ns": 1225916746,
+      "response": {
+        "command": "patch",
+        "diagnostics": [],
+        "ok": true,
+        "result": {
+          "base_ir_hash": "c23f9b1ba9e95a59ddcaf53bf3ffae2d7cc833a84bbf7f8bf2ed2d26f325ee99",
+          "bundle_hash": "0163f7130b6d8a2d72118fe594e6e822ae96b6baa7216fb5cfd2894e2c892426",
+          "caps": [
+            "window"
+          ],
+          "cell_name": "sandbox",
+          "ir_hash": "95d529cc8b5d94f6e0c11000db85ac7f038141ecac5f07a9d91ad925dc3f7f41",
+          "migrated": true,
+          "migrates": true,
+          "new_gen": 6,
+          "old_gen": 5,
+          "probation_ticks": 1,
+          "state_type": "Sandbox",
+          "state_type_hash": "4fca7733521f02e05e7d55196cd0a06247c8c707e38da2687dad772e752ff388"
+        }
+      },
+      "exit_code": 0,
+      "verify_and_build_ns": 1216829161,
+      "submit_ns": 213107831802915,
+      "submit_to_reply_ns": 3013237,
+      "submit_reply_ns": 213107834816152,
+      "timing_note": "verify_and_build includes local verification, code generation and compilation; submit_to_reply bounds the update-point service time and includes transport and queueing",
+      "observation_after_request_ns": 1231657119,
+      "visible_timing_note": "first sampled matching X11 drawable after CLI reply; an upper bound, not the first displayed frame",
+      "pixel_features_before": {
+        "red": 87,
+        "magenta": 33,
+        "cyan": 182,
+        "rain": 288,
+        "splash": 96,
+        "moon": 208,
+        "luminance": 19272684,
+        "red_centroid": [
+          184.13793103448276,
+          124.96551724137932
+        ],
+        "cyan_bounds": [
+          150,
+          96,
+          162,
+          110
+        ],
+        "rain_bounds": [
+          115,
+          72,
+          198,
+          131
+        ],
+        "splash_bounds": [
+          105,
+          121,
+          176,
+          135
+        ],
+        "moon_bounds": [
+          164,
+          62,
+          180,
+          78
+        ],
+        "rain_vertical": 187,
+        "rain_horizontal": 19
+      },
+      "pixel_features_after": {
+        "red": 112,
+        "magenta": 49,
+        "cyan": 199,
+        "rain": 324,
+        "splash": 53,
+        "moon": 464,
+        "luminance": 19338285,
+        "red_centroid": [
+          187.09821428571428,
+          127.04464285714286
+        ],
+        "cyan_bounds": [
+          151,
+          95,
+          169,
+          111
+        ],
+        "rain_bounds": [
+          114,
+          76,
+          206,
+          132
+        ],
+        "splash_bounds": [
+          140,
+          121,
+          174,
+          135
+        ],
+        "moon_bounds": [
+          222,
+          49,
+          248,
+          71
+        ],
+        "rain_vertical": 208,
+        "rain_horizontal": 39
+      },
+      "frame_gaps": {
+        "p50_ns": 16001881,
+        "p95_ns": 16264083,
+        "max_ns": 18531095,
+        "intervals": 79
+      },
+      "update_frame_gaps": {
+        "p50_ns": 9005170,
+        "p95_ns": 9005170,
+        "max_ns": 9005170,
+        "intervals": 1
+      },
+      "update_gap_excess_ns": 0,
+      "update_gap_note": "observed largest presented-frame gap minus one nominal tick; not an exact host service time",
+      "car_pixel_centroids": [
+        [
+          187.09821428571428,
+          127.04464285714286
+        ],
+        [
+          167.10569105691056,
+          132.60162601626016
+        ]
+      ],
+      "car_phase_before": 0.1651748,
+      "car_phase_after": 0.902718,
+      "free_camera_observed_ns": 213108512658409,
+      "camera_position_before": {
+        "x": 10.205176,
+        "y": 3,
+        "z": 5.0532217
+      },
+      "camera_position_after": {
+        "x": 8.854233,
+        "y": 3,
+        "z": 3.9871516
+      }
+    },
+    {
+      "edit": "08-shading.patch.zorn",
+      "request_ns": 213110181628854,
+      "reply_ns": 213110862864837,
+      "cli_elapsed_ns": 681235983,
+      "response": {
+        "command": "patch",
+        "diagnostics": [],
+        "ok": true,
+        "result": {
+          "base_ir_hash": "95d529cc8b5d94f6e0c11000db85ac7f038141ecac5f07a9d91ad925dc3f7f41",
+          "bundle_hash": "e261d3592fff92cb93736ba9adbbc6718832c1e5d5f0a6e1d13155c8b87e22e6",
+          "caps": [
+            "window"
+          ],
+          "cell_name": "sandbox",
+          "ir_hash": "67f7d01d94d499dedca0279c27c9adab1120cc95e62e3bb41bac4a486aeb0702",
+          "migrated": false,
+          "migrates": false,
+          "new_gen": 7,
+          "old_gen": 6,
+          "probation_ticks": 1,
+          "state_type": "Sandbox",
+          "state_type_hash": "4fca7733521f02e05e7d55196cd0a06247c8c707e38da2687dad772e752ff388"
+        }
+      },
+      "exit_code": 0,
+      "verify_and_build_ns": 671340362,
+      "submit_ns": 213110854597225,
+      "submit_to_reply_ns": 2529738,
+      "submit_reply_ns": 213110857126963,
+      "timing_note": "verify_and_build includes local verification, code generation and compilation; submit_to_reply bounds the update-point service time and includes transport and queueing",
+      "observation_after_request_ns": 701324396,
+      "visible_timing_note": "first sampled matching X11 drawable after CLI reply; an upper bound, not the first displayed frame",
+      "pixel_features_before": {
+        "red": 211,
+        "magenta": 67,
+        "cyan": 269,
+        "rain": 576,
+        "splash": 187,
+        "moon": 0,
+        "luminance": 19074727,
+        "red_centroid": [
+          151.72037914691944,
+          136.43601895734596
+        ],
+        "cyan_bounds": [
+          156,
+          96,
+          176,
+          111
+        ],
+        "rain_bounds": [
+          128,
+          54,
+          228,
+          151
+        ],
+        "splash_bounds": [
+          137,
+          123,
+          217,
+          144
+        ],
+        "moon_bounds": null,
+        "rain_vertical": 431,
+        "rain_horizontal": 160
+      },
+      "pixel_features_after": {
+        "red": 170,
+        "magenta": 59,
+        "cyan": 282,
+        "rain": 612,
+        "splash": 106,
+        "moon": 0,
+        "luminance": 18785028,
+        "red_centroid": [
+          150.3235294117647,
+          133.8235294117647
+        ],
+        "cyan_bounds": [
+          158,
+          94,
+          173,
+          113
+        ],
+        "rain_bounds": [
+          127,
+          59,
+          220,
+          151
+        ],
+        "splash_bounds": [
+          152,
+          122,
+          235,
+          138
+        ],
+        "moon_bounds": null,
+        "rain_vertical": 468,
+        "rain_horizontal": 154
+      },
+      "stable_green_pixel_changes": 1694,
+      "stable_green_luminance_delta": -132642,
+      "frame_gaps": {
+        "p50_ns": 15964464,
+        "p95_ns": 16356052,
+        "max_ns": 16623996,
+        "intervals": 46
+      },
+      "update_frame_gaps": {
+        "p50_ns": 7728246,
+        "p95_ns": 7728246,
+        "max_ns": 7728246,
+        "intervals": 1
+      },
+      "update_gap_excess_ns": 0,
+      "update_gap_note": "observed largest presented-frame gap minus one nominal tick; not an exact host service time",
+      "car_pixel_centroids": [
+        [
+          150.3235294117647,
+          133.8235294117647
+        ],
+        [
+          150.69736842105263,
+          132.71052631578948
+        ]
+      ],
+      "car_phase_before": 1.6154267,
+      "car_phase_after": 2.2745082
+    },
+    {
+      "edit": "09-broken.patch.zorn",
+      "request_ns": 213111302478506,
+      "reply_ns": 213111999160654,
+      "cli_elapsed_ns": 696682148,
+      "response": {
+        "command": "patch",
+        "diagnostics": [
+          {
+            "code": "W_UNUSED_PARAM",
+            "details": {
+              "name": "dt"
+            },
+            "message": "dt is never used",
+            "severity": "warning",
+            "span": {
+              "col": 39,
+              "end": 127,
+              "end_col": 41,
+              "end_line": 2,
+              "file": "/tmp/zorn-e2e.CftJjF/09-broken.patch.zorn",
+              "line": 2,
+              "start": 125
+            }
+          },
+          {
+            "code": "W_CAP_UNUSED",
+            "details": {
+              "capability": "window",
+              "function": "sandbox.step"
+            },
+            "message": "sandbox.step does not use capability window",
+            "severity": "warning",
+            "span": {
+              "col": 54,
+              "end": 146,
+              "end_col": 60,
+              "end_line": 2,
+              "file": "/tmp/zorn-e2e.CftJjF/09-broken.patch.zorn",
+              "line": 2,
+              "start": 140
+            }
+          }
+        ],
+        "error": {
+          "code": "E_PROBATION_TRAP",
+          "details": {
+            "base_ir_hash": "67f7d01d94d499dedca0279c27c9adab1120cc95e62e3bb41bac4a486aeb0702",
+            "fault": {
+              "code": 8,
+              "column": 5,
+              "expr": "assert s.frames != s.frames",
+              "function": "sandbox.step",
+              "gen": 8,
+              "kind": "trap",
+              "line": 1499,
+              "phase": "probation",
+              "site": 304,
+              "tainted": false,
+              "tick": 1235,
+              "trap": "TRAP_ASSERT"
+            },
+            "ir_hash": "b886024ffbb07efcfd212a6d9467288058e7cf41b3881e50728687c6645272f0",
+            "rolled_back": true
+          },
+          "message": "probation step 1 trapped"
+        },
+        "ok": false
+      },
+      "exit_code": 4,
+      "verify_and_build_ns": 678883167,
+      "submit_ns": 213111982445907,
+      "submit_to_reply_ns": 6664375,
+      "submit_reply_ns": 213111989110282,
+      "timing_note": "verify_and_build includes local verification, code generation and compilation; submit_to_reply bounds the update-point service time and includes transport and queueing",
+      "unchanged_green_pixels": 15456,
+      "rollback": true,
+      "recovery_observed_after_request_ns": 737589027,
+      "frame_gaps": {
+        "p50_ns": 15993110,
+        "p95_ns": 16215919,
+        "max_ns": 16406515,
+        "intervals": 47
+      },
+      "update_frame_gaps": {
+        "p50_ns": 15888135,
+        "p95_ns": 16406515,
+        "max_ns": 16406515,
+        "intervals": 2
+      },
+      "update_gap_excess_ns": 406515,
+      "update_gap_note": "observed largest presented-frame gap minus one nominal tick; not an exact host service time",
+      "car_pixel_centroids": [
+        [
+          151.4672131147541,
+          130.15573770491804
+        ],
+        [
+          153.77697841726618,
+          129.83453237410072
+        ]
+      ],
+      "car_phase_before": 2.2745082,
+      "car_phase_after": 2.778694
+    }
+  ],
+  "clock": "CLOCK_MONOTONIC nanoseconds",
+  "pixel_source": "independent X11 drawable capture",
+  "frame_source": "provider window_frame present_ns",
+  "window": "2097199",
+  "pid": 4011578,
+  "target": "sandbox-4011578"
+}

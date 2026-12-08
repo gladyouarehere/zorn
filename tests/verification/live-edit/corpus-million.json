@@ -1,0 +1,70 @@
+{
+  "baseline_cold": {
+    "binding": [],
+    "code_fanout": [],
+    "code_local": [],
+    "schema": [],
+    "state": []
+  },
+  "candidate_warm": {
+    "binding": [],
+    "code_fanout": [],
+    "code_local": [],
+    "schema": [],
+    "state": []
+  },
+  "checked_source_lines": 1100299,
+  "cold_build": {
+    "build_native_timings": null,
+    "build_ns": 300490368205,
+    "build_status": "limited",
+    "bundle_bytes": null,
+    "check_ns": 11296508692,
+    "check_status": "ok",
+    "error": {
+      "kind": "timeout",
+      "message": "build exceeded the command timeout",
+      "timeout_seconds": 300,
+      "tool": "build"
+    },
+    "generate_ns": 4067714589,
+    "navigation_cold_ns": null,
+    "navigation_cold_status": "not_run"
+  },
+  "command_timeout_seconds": 300,
+  "expected_state_size_bytes": 296,
+  "failure": "cold build limited: build exceeded the command timeout",
+  "fixture_pin": {
+    "generated_declarations": {
+      "cell": 1,
+      "fn": 118006,
+      "struct": 4
+    },
+    "program_sha256": "89f37c08db9749877254af18ae509284daedb703c1ee6c807366db4103c5225d",
+    "source_bytes": 32354675,
+    "trial_workload_sha256": "d20b787080783d656b3dee19bf9af1cb3ecb2a04f713c820498eeecb41b4907d",
+    "workload_sha256": "4c7ffdd2a0fcd45c067726247ff6c4b3fb5e8379942ad8d5d376dff253554aa9"
+  },
+  "live_controls": {},
+  "qualifying": true,
+  "resources": {
+    "disk_samples": 148,
+    "disk_scan_incomplete": false,
+    "disk_scope": "logical file sizes under tier scratch, sampled every two seconds",
+    "rss_samples": 1163,
+    "rss_scope": "launcher and visible descendants; shared pages counted per process; detached processes excluded",
+    "sampled_peak_disk_bytes": 149880225,
+    "sampled_peak_rss_bytes": 15846678528
+  },
+  "seed": 20261207,
+  "standard_case_gate": true,
+  "state_size_bytes": null,
+  "status": "limited",
+  "tier": "million",
+  "warm_priming": {
+    "native_fragments_seed_bytes": 0,
+    "native_fragments_seed_count": 0,
+    "navigation_index_build_ns": null,
+    "verified_base_seed_ns": null
+  }
+}

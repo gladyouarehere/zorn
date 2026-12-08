@@ -1,0 +1,363 @@
+{
+  "accepted": false,
+  "archived_reference": "bench/live-edit/prompts/agent-run-evidence.tar.gz",
+  "backend": "claude-code",
+  "effort": "low",
+  "elapsed_ns": 53321028875,
+  "exit_code": 1,
+  "model": "claude-haiku-5-5",
+  "plan_sha256": "2e6ac2b1ce8b6f8121701778248f42c89d4fa6ea0f127acccd0d3f0788eea58e",
+  "raw_report_dir": "low-effort-agent",
+  "reason": null,
+  "rows": [
+    {
+      "groups": {
+        "code": {
+          "ambiguity_rate": 0.0,
+          "ambiguous": 0,
+          "binding_ns": {
+            "count": 0,
+            "max": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "controls": 0,
+          "controls_passed": 0,
+          "eligible": 1,
+          "latency_ns": {
+            "count": 0,
+            "max": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "metrics": {
+            "agent_elapsed_ns": {
+              "count": 1,
+              "max": 5994011164,
+              "p50": 5994011164,
+              "p95": 5994011164,
+              "p99": 5994011164,
+              "total": 5994011164
+            },
+            "agent_reasoning_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "total": null
+            },
+            "agent_wait_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "total": null
+            },
+            "bytes_read": {
+              "count": 1,
+              "max": 10133,
+              "p50": 10133,
+              "p95": 10133,
+              "p99": 10133,
+              "total": 10133
+            },
+            "bytes_returned": {
+              "count": 1,
+              "max": 10857,
+              "p50": 10857,
+              "p95": 10857,
+              "p99": 10857,
+              "total": 10857
+            },
+            "dropped_inputs": {
+              "count": 1,
+              "max": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "total": 0
+            },
+            "index_build_ns": {
+              "count": 1,
+              "max": 47166582,
+              "p50": 47166582,
+              "p95": 47166582,
+              "p99": 47166582,
+              "total": 47166582
+            },
+            "index_update_ns": {
+              "count": 1,
+              "max": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "total": 0
+            },
+            "peak_rss_bytes": {
+              "count": 1,
+              "max": 3604480,
+              "p50": 3604480,
+              "p95": 3604480,
+              "p99": 3604480
+            },
+            "stalls": {
+              "count": 1,
+              "max": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "total": 0
+            },
+            "tool_calls": {
+              "count": 1,
+              "max": 2,
+              "p50": 2,
+              "p95": 2,
+              "p99": 2,
+              "total": 2
+            }
+          },
+          "observer_lag_ns": {
+            "count": 0,
+            "max": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "outcomes": {
+            "timeout": 1
+          },
+          "runner_elapsed_ns": {
+            "count": 1,
+            "max": 6000000000,
+            "p50": 6000000000,
+            "p95": 6000000000,
+            "p99": 6000000000
+          },
+          "scheduled_delay_ns": {
+            "count": 0,
+            "max": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "score": 0.0,
+          "stages_ns": {
+            "built": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "committed": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "patch_ready": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "verified": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            }
+          },
+          "success_rate": 0.0,
+          "successful": 0,
+          "trials": 1,
+          "warm_binding_budget_met": null,
+          "within_1000ms": 0
+        },
+        "state": {
+          "ambiguity_rate": 0.0,
+          "ambiguous": 0,
+          "binding_ns": {
+            "count": 0,
+            "max": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "controls": 1,
+          "controls_passed": 0,
+          "eligible": 1,
+          "latency_ns": {
+            "count": 0,
+            "max": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "metrics": {
+            "agent_elapsed_ns": {
+              "count": 2,
+              "max": 5994982522,
+              "p50": 5993359548,
+              "p95": 5994982522,
+              "p99": 5994982522,
+              "total": 11988342070
+            },
+            "agent_reasoning_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "total": null
+            },
+            "agent_wait_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "total": null
+            },
+            "bytes_read": {
+              "count": 2,
+              "max": 10133,
+              "p50": 10133,
+              "p95": 10133,
+              "p99": 10133,
+              "total": 20266
+            },
+            "bytes_returned": {
+              "count": 2,
+              "max": 10936,
+              "p50": 10857,
+              "p95": 10936,
+              "p99": 10936,
+              "total": 21793
+            },
+            "dropped_inputs": {
+              "count": 2,
+              "max": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "total": 0
+            },
+            "index_build_ns": {
+              "count": 2,
+              "max": 45919108,
+              "p50": 44079092,
+              "p95": 45919108,
+              "p99": 45919108,
+              "total": 89998200
+            },
+            "index_update_ns": {
+              "count": 2,
+              "max": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "total": 0
+            },
+            "peak_rss_bytes": {
+              "count": 2,
+              "max": 3710976,
+              "p50": 3694592,
+              "p95": 3710976,
+              "p99": 3710976
+            },
+            "stalls": {
+              "count": 2,
+              "max": 0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "total": 0
+            },
+            "tool_calls": {
+              "count": 2,
+              "max": 3,
+              "p50": 2,
+              "p95": 3,
+              "p99": 3,
+              "total": 5
+            }
+          },
+          "observer_lag_ns": {
+            "count": 0,
+            "max": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "outcomes": {
+            "timeout": 2
+          },
+          "runner_elapsed_ns": {
+            "count": 1,
+            "max": 6000000000,
+            "p50": 6000000000,
+            "p95": 6000000000,
+            "p99": 6000000000
+          },
+          "scheduled_delay_ns": {
+            "count": 0,
+            "max": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "score": 0.0,
+          "stages_ns": {
+            "built": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "committed": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "patch_ready": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "verified": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            }
+          },
+          "success_rate": 0.0,
+          "successful": 0,
+          "trials": 2,
+          "warm_binding_budget_met": null,
+          "within_1000ms": 0
+        }
+      },
+      "id": "grid-agent-claude-code-warm",
+      "index": "warm",
+      "mode": "agent"
+    }
+  ],
+  "status": "failed_controls_or_budget",
+  "substitutable_for_primary_gate": false
+}
