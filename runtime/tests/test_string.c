@@ -322,12 +322,26 @@ static void test_eq_cmp(void)
         {"abc", 3, "abc", 3, 0}, {"ab", 2, "abc", 3, -1}, {"abd", 3, "abc", 3, 1},
         {"\xC3\xA9", 2, "z", 1, 1}, {"\x7F", 1, "\xC2\x80", 2, -1}, {"a\0", 2, "a", 1, 1},
         {"\xEF\xBF\xBD", 3, "\xF0\x90\x80\x80", 4, -1}, {"", 0, "\0", 1, -1},
+        {"abcdefgh", 8, "abcdxfgh", 8, -1}, {"abcde\0xy", 8, "abcde\0xz", 8, -1},
+        {"\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9", 8, "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9", 8, 0},
+        {"\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9", 8, "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xAA", 8, -1},
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         set_raw(&a, cases[i].x, cases[i].xn);
         set_raw(&b, cases[i].y, cases[i].yn);
         CHECK(zorn_string_cmp(&ctx, &a, &b, 1) == cases[i].cmp && zorn_string_cmp(&ctx, &b, &a, 1) == -cases[i].cmp);
         CHECK(zorn_string_eq(&ctx, &a, &b, 1) == (cases[i].cmp == 0) && zorn_string_eq(&ctx, &b, &a, 1) == (cases[i].cmp == 0));
+    }
+    static const char short_text[] = "ab\0cdefghijklmnop";
+    for (size_t n = 0; n <= 17; ++n) {
+        set_raw(&a, short_text, n);
+        set_raw(&b, short_text, n);
+        CHECK(zorn_string_eq(&ctx, &a, &b, 1));
+        for (size_t i = 0; i < n; ++i) {
+            b.data[i] ^= 1u;
+            CHECK(!zorn_string_eq(&ctx, &a, &b, 1));
+            b.data[i] ^= 1u;
+        }
     }
     reset(&a);
     reset(&b);
@@ -928,11 +942,22 @@ static void test_interrupt(void)
 {
     enum { N = 8192 };
     static char text[N];
-    static zorn_bytes_t dst, input, pattern;
+    static zorn_bytes_t dst, input, pattern, short_input;
     static size_t match;
     memset(text, 'x', sizeof text);
     set_raw(&input, text, sizeof text);
     zorn_string_push_str(&ctx, &pattern, LIT("a"), 1);
+    set_raw(&short_input, "abcdefgh", 8);
+
+    interrupt_after(1);
+    CHECK(!zorn_string_eq(&ctx, &short_input, &pattern, 86));
+    TRAPS(ZORN_TRAP_INTERRUPT, 86, (void)zorn_string_eq(&ctx, &short_input, &short_input, 86));
+    reset(&short_input);
+
+    interrupt_after(1);
+    TRAPS(ZORN_TRAP_INTERRUPT, 84, (void)zorn_string_eq(&ctx, &pattern, &pattern, 84));
+    interrupt_after(2);
+    TRAPS(ZORN_TRAP_INTERRUPT, 85, (void)zorn_string_eq(&ctx, &input, &input, 85));
 
     interrupt_after(2);
     TRAPS(ZORN_TRAP_INTERRUPT, 79, (void)zorn_utf8_valid_prefix(&ctx, input.data, input.len, 79));

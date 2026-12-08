@@ -740,7 +740,20 @@ ZORN_PRIVATE_INLINE bool zorn_string_find(zorn_ctx_t *ctx, const zorn_bytes_t *t
 
 ZORN_PRIVATE_INLINE bool zorn_string_eq(zorn_ctx_t *ctx, const zorn_bytes_t *a, const zorn_bytes_t *b, uint32_t site)
 {
-    return a->len == b->len && zorn_private_string_memcmp(ctx, a->data, b->data, a->len, site) == 0;
+    size_t n = a->len;
+    if (n != b->len) return false;
+    if (n >= sizeof(uint64_t) && n <= 2 * sizeof(uint64_t)) {
+        zorn_safepoint(ctx, site);
+        uint64_t x, y;
+        __builtin_memcpy(&x, a->data, sizeof x);
+        __builtin_memcpy(&y, b->data, sizeof y);
+        if (x != y) return false;
+        if (n == sizeof x) return true;
+        __builtin_memcpy(&x, a->data + n - sizeof x, sizeof x);
+        __builtin_memcpy(&y, b->data + n - sizeof y, sizeof y);
+        return x == y;
+    }
+    return zorn_private_string_memcmp(ctx, a->data, b->data, n, site) == 0;
 }
 
 ZORN_PRIVATE_INLINE int32_t zorn_string_cmp(zorn_ctx_t *ctx, const zorn_bytes_t *a, const zorn_bytes_t *b,
