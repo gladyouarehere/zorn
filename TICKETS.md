@@ -12,6 +12,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
+| [tk-288af1](.tickets/tk-288af1.md) | in_progress | high | task | Support guarded point edits from confirmed raster-frame evidence | swarm/omp until 2026-12-08T07:21:57Z |
+| [tk-627f38](.tickets/tk-627f38.md) | in_progress | high | task | Capture sandbox ID evidence at the exact raw-frame submission | swarm/omp until 2026-12-08T07:21:58Z |
 | [tk-f35f70](.tickets/tk-f35f70.md) | open | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
