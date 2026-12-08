@@ -1,0 +1,43 @@
+import math3d;
+import render;
+
+struct Bench { frame: render::Frame, triangles: usize }
+cell raster_bench { state: Bench; caps: []; }
+
+fn raster_bench.init() -> Bench {
+    return Bench { frame: render::default_frame(), triangles: 1000usize };
+}
+
+fn raster_bench.configure(inout s: Bench, width: usize, height: usize, triangles: usize) -> void {
+    s.frame = render::frame(width, height);
+    s.triangles = triangles;
+}
+
+fn raster_bench.step(inout s: Bench, _dt: f64) -> void {
+    render::clear(inout s.frame);
+    let normal = math3d::Vec3 { x: 0.0, y: 0.0, z: 1.0 };
+    let color = math3d::Vec3 { x: 0.8, y: 0.5, z: 0.2 };
+    let mut i = 0usize;
+    while i < s.triangles {
+        let col = i % 40usize;
+        let row = (i / 40usize) % 25usize;
+        let layer = i / 1000usize;
+        let x = -3.4 + cast<f32>(col) * 0.17;
+        let y = -1.9 + cast<f32>(row) * 0.15;
+        let z = -2.0 + cast<f32>(layer) * 0.02;
+        let a = render::Vertex { position: math3d::Vec3 { x: x, y: y, z: z }, normal: normal };
+        let b = render::Vertex { position: math3d::Vec3 { x: x + 0.14, y: y, z: z }, normal: normal };
+        let c = render::Vertex { position: math3d::Vec3 { x: x, y: y + 0.12, z: z }, normal: normal };
+        render::triangle(inout s.frame, a, b, c, color, 1u32, true);
+        i += 1usize;
+    }
+}
+
+fn raster_bench.visible(in s: Bench) -> bool {
+    let mut i = 0usize;
+    while i < s.frame.width * s.frame.height {
+        if s.frame.ids[i] != 0u32 { return true; }
+        i += 1usize;
+    }
+    return false;
+}

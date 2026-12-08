@@ -1,0 +1,89 @@
+import render;
+import math3d;
+
+struct Window { unused: u8 }
+extern "C" fn zorn_window_open(width: u32, height: u32) caps [window] -> Handle<Window>;
+extern "C" fn zorn_window_present(h: Handle<Window>, in pixels: Bytes, width: u32, height: u32) caps [window] -> i64;
+extern "C" fn zorn_window_close(h: Handle<Window>) caps [window] -> bool;
+
+struct State { window: Handle<Window>, image: render::Frame, scene: u32, presented: i64 }
+cell fixture { state: State; caps: [window]; }
+
+fn v(x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32) -> render::Vertex {
+    return render::Vertex { position: math3d::Vec3 { x: x, y: y, z: z }, normal: math3d::Vec3 { x: nx, y: ny, z: nz } };
+}
+fn color(r: f32, g: f32, b: f32) -> math3d::Vec3 { return math3d::Vec3 { x: r, y: g, z: b }; }
+fn face(inout f: render::Frame, x: f32, y: f32, z: f32, size: f32, id: u32) -> void {
+    let a = v(x, y, z, 0.0, 0.0, 1.0);
+    let b = v(x + size, y, z, 0.0, 0.0, 1.0);
+    let c = v(x + size, y + size, z, 0.0, 0.0, 1.0);
+    let d = v(x, y + size, z, 0.0, 0.0, 1.0);
+    render::triangle(inout f, a, b, c, color(0.9, 0.4, 0.15), id, false);
+    render::triangle(inout f, a, c, d, color(0.9, 0.4, 0.15), id, false);
+}
+fn quad(inout f: render::Frame, a: render::Vertex, b: render::Vertex, c: render::Vertex, d: render::Vertex, id: u32) -> void {
+    render::triangle(inout f, a, b, c, color(0.9, 0.4, 0.15), id, false);
+    render::triangle(inout f, a, c, d, color(0.9, 0.4, 0.15), id, false);
+}
+fn cube(inout f: render::Frame, x: f32, y: f32, z: f32, id: u32) -> void {
+    let a = v(x, y, z, 0.0, 0.0, 1.0); let b = v(x + 1.0, y, z, 0.0, 0.0, 1.0);
+    let c = v(x + 1.0, y + 1.0, z, 0.0, 0.0, 1.0); let d = v(x, y + 1.0, z, 0.0, 0.0, 1.0);
+    let e = v(x + 0.4, y, z - 0.4, 0.0, 0.0, 1.0); let g = v(x + 1.4, y, z - 0.4, 0.0, 0.0, 1.0);
+    let h = v(x + 1.4, y + 1.0, z - 0.4, 0.0, 0.0, 1.0); let j = v(x + 0.4, y + 1.0, z - 0.4, 0.0, 0.0, 1.0);
+    quad(inout f, a, b, c, d, id); quad(inout f, b, g, h, c, id);
+    quad(inout f, g, e, j, h, id); quad(inout f, e, a, d, j, id);
+    quad(inout f, d, c, h, j, id); quad(inout f, e, g, b, a, id);
+}
+fn seam(inout f: render::Frame, reverse: bool) -> void {
+    let a = v(-1.0, -1.0, -2.0, 0.0, 0.0, 1.0);
+    let b = v(1.0, -1.0, -2.0, 0.0, 0.0, 1.0);
+    let c = v(1.0, 1.0, -2.0, 0.0, 0.0, 1.0);
+    let d = v(-1.0, 1.0, -2.0, 0.0, 0.0, 1.0);
+    if reverse {
+        render::triangle(inout f, a, c, d, color(0.2, 0.8, 0.2), 51, false);
+        render::triangle(inout f, a, b, c, color(0.8, 0.2, 0.2), 50, false);
+    } else {
+        render::triangle(inout f, a, b, c, color(0.8, 0.2, 0.2), 50, false);
+        render::triangle(inout f, a, c, d, color(0.2, 0.8, 0.2), 51, false);
+    }
+}
+fn draw(inout f: render::Frame, scene: u32) -> void {
+    render::clear(inout f);
+    if scene == 0 {
+        face(inout f, -1.5, -1.5, -4.0, 3.0, 1);
+        face(inout f, -0.5, -0.5, -2.0, 1.0, 2);
+        // A later, farther triangle must not overwrite the nearer id.
+        face(inout f, -1.5, -1.5, -4.0, 3.0, 3);
+    } else if scene == 1 {
+        for row in 0..3usize {
+            for col in 0..3usize {
+                let x = cast<f32>(col) * 1.25 - 1.75;
+                let y = cast<f32>(row) * 1.25 - 1.75;
+                let z = -4.0 - cast<f32>(row + col) * 2.0;
+                cube(inout f, x, y, z, cast<u32>(row * 3 + col + 10));
+            }
+        }
+    } else if scene == 2 {
+        render::triangle(inout f, v(-0.7, -0.5, -1.0, 0.0, 0.0, 1.0), v(0.7, -0.5, -1.0, 0.0, 0.0, 1.0), v(0.0, 0.1, -0.1, 0.0, 0.0, 1.0), color(0.2, 0.9, 0.3), 30, false);
+        render::triangle(inout f, v(-1.0, -1.0, -2.0, 0.0, 0.0, 1.0), v(0.0, -1.0, -2.0, 0.0, 1.0, 0.0), v(-0.5, 0.5, -2.0, 0.0, 0.0, -1.0), color(0.3, 0.5, 1.0), 31, true);
+        render::triangle(inout f, v(1.0, 1.0, -1.0, 0.0, 0.0, 1.0), v(1.0, 1.0, -1.0, 0.0, 0.0, 1.0), v(2.0, 2.0, -1.0, 0.0, 0.0, 1.0), color(1.0, 1.0, 1.0), 32, false);
+        face(inout f, 100.0, 100.0, -1.0, 1.0, 33);
+    } else if scene == 3 {
+        render::triangle(inout f, v(-3.0, -3.0, -4.0, 0.0, 0.0, 1.0), v(3.0, -3.0, -4.0, 0.0, 0.0, 1.0), v(0.0, 3.0, -4.0, 0.0, 0.0, 1.0), color(0.8, 0.2, 0.2), 40, false);
+        render::triangle(inout f, v(-1.5, -1.5, -2.0, 0.0, 0.0, 1.0), v(6.0, -6.0, -8.0, 0.0, 0.0, 1.0), v(0.0, 6.0, -8.0, 0.0, 0.0, 1.0), color(0.2, 0.8, 0.2), 41, false);
+    } else if scene == 4 || scene == 5 {
+        seam(inout f, scene == 5);
+    } else if scene == 6 {
+        face(inout f, -3.4, -0.8, -4.0, 1.6, 60);
+        face(inout f, -3.6, -3.6, -18.0, 7.2, 61);
+        face(inout f, 14.4, -6.4, -32.0, 12.8, 62);
+    }
+}
+fn fixture.init() caps [window] -> State {
+    return State { window: zorn_window_open(64, 64), image: render::frame(64, 64), scene: 0, presented: -1 };
+}
+fn fixture.step(inout s: State, dt: f64) caps [window] -> void {
+    draw(inout s.image, s.scene);
+    s.presented = zorn_window_present(s.window, in s.image.rgba, 64, 64);
+}
+fn fixture.destroy(inout s: State) caps [window] -> void { zorn_window_close(s.window); }

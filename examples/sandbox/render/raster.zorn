@@ -1,0 +1,178 @@
+import math3d;
+
+/// Keep one frame in cell state. RGBA is tightly packed; id 0 is the clear value.
+/// Depth stores reciprocal eye distance: a larger positive value is closer.
+pub struct Frame {
+    width: usize, height: usize, rgba: Bytes, depth: Seq<f32>, ids: Seq<u32>,
+    projection: math3d::Mat4,
+}
+
+/// View-space position and normal; camera looks down -Z, front faces wind CCW.
+pub struct Vertex { position: math3d::Vec3, normal: math3d::Vec3 }
+
+pub fn frame(width: usize, height: usize) -> Frame {
+    assert width > 0 && height > 0;
+    let mut rgba = bytes_new();
+    let mut depth: Seq<f32> = seq_new();
+    let mut ids: Seq<u32> = seq_new();
+    for _i in 0..width * height {
+        bytes_push(inout rgba, 0); bytes_push(inout rgba, 0);
+        bytes_push(inout rgba, 0); bytes_push(inout rgba, 255);
+        seq_push(inout depth, 0.0); seq_push(inout ids, 0);
+    }
+    let projection = math3d::mat4_perspective(1.57079632679, cast<f32>(width) / cast<f32>(height), 0.25, 32.0);
+    return Frame { width: width, height: height, rgba: move rgba, depth: move depth, ids: move ids, projection: projection };
+}
+
+pub fn default_frame() -> Frame { return frame(320, 180); }
+
+pub fn clear(inout f: Frame) -> void {
+    for i in 0..seq_len(in f.depth) {
+        if f.depth[i] != 0.0 {
+            f.depth[i] = 0.0;
+            f.ids[i] = 0;
+            let p = i * 4;
+            bytes_set(inout f.rgba, p, 0); bytes_set(inout f.rgba, p + 1, 0); bytes_set(inout f.rgba, p + 2, 0);
+        }
+    }
+}
+
+struct Corner { pos: math3d::Vec3, light: f32 }
+struct PixelVertex { x: f64, y: f64, q: f64, light_q: f64 }
+struct Edge { x: f64, y: f64, constant: f64, inclusive: bool }
+
+fn unit(x: f32) -> f32 {
+    if x >= 1.0 { return 1.0; }
+    if x > 0.0 { return x; }
+    return 0.0;
+}
+
+fn intensity(normal: math3d::Vec3) -> f32 {
+    let n = math3d::vec3_normalize(normal);
+    return 0.25 + 0.75 * unit(n.z);
+}
+
+// Always intersect from the inside endpoint, even on a reversed shared edge.
+fn near_hit(inside: Corner, outside: Corner) -> Corner {
+    let t = (-0.25 - inside.pos.z) / (outside.pos.z - inside.pos.z);
+    let p = math3d::Vec3 { x: inside.pos.x + (outside.pos.x - inside.pos.x) * t,
+        y: inside.pos.y + (outside.pos.y - inside.pos.y) * t, z: -0.25 };
+    return Corner { pos: p, light: inside.light + (outside.light - inside.light) * t };
+}
+
+fn project(in f: Frame, v: Corner) -> PixelVertex {
+    let p = math3d::mat4_transform_point(f.projection, v.pos);
+    let q = -1.0 / cast<f64>(v.pos.z);
+    return PixelVertex { x: (1.0 + cast<f64>(p.x)) * (0.5 * cast<f64>(f.width)),
+        y: (1.0 - cast<f64>(p.y)) * (0.5 * cast<f64>(f.height)), q: q, light_q: q * cast<f64>(v.light) };
+}
+
+fn edge(a: PixelVertex, b: PixelVertex) -> Edge {
+    let dy = b.y - a.y;
+    let dx = b.x - a.x;
+    return Edge { x: dy, y: -dx, constant: b.x * a.y - a.x * b.y,
+        inclusive: dy > 0.0 || (dy == 0.0 && dx < 0.0) };
+}
+
+fn min3(a: f64, b: f64, c: f64) -> f64 {
+    let mut m = a;
+    if b < m { m = b; }
+    if c < m { m = c; }
+    return m;
+}
+
+fn bound(value: f64, limit: usize) -> usize {
+    if value >= cast<f64>(limit) { return limit; }
+    if value > 0.0 { return cast<usize>(value); }
+    return 0;
+}
+
+fn fill(inout f: Frame, a: PixelVertex, b: PixelVertex, c: PixelVertex, color: math3d::Vec3, id: u32) -> void {
+    let ab = edge(a, b);
+    let area = (c.x - a.x) * ab.x + (c.y - a.y) * ab.y;
+    if !(area > 0.0) { return; }
+    let x0 = bound(min3(a.x, b.x, c.x), f.width);
+    let x1 = bound(1.0 - min3(-a.x, -b.x, -c.x), f.width);
+    let y0 = bound(min3(a.y, b.y, c.y), f.height);
+    let y1 = bound(1.0 - min3(-a.y, -b.y, -c.y), f.height);
+    if x0 >= x1 || y0 >= y1 { return; }
+    let ca = edge(c, a);
+    let bc = edge(b, c);
+    let dq_b = (b.q - a.q) / area;
+    let dq_c = (c.q - a.q) / area;
+    let dl_b = (b.light_q - a.light_q) / area;
+    let dl_c = (c.light_q - a.light_q) / area;
+    for y in y0..y1 {
+        let sy = cast<f64>(y) + 0.5;
+        let row = y * f.width;
+        let r0 = bc.y * sy + bc.constant;
+        let r1 = ca.y * sy + ca.constant;
+        let r2 = ab.y * sy + ab.constant;
+        for x in x0..x1 {
+            let sx = cast<f64>(x) + 0.5;
+            let w0 = bc.x * sx + r0;
+            let w1 = ca.x * sx + r1;
+            let w2 = ab.x * sx + r2;
+            if w0 < 0.0 || (w0 == 0.0 && !bc.inclusive) || w1 < 0.0 || (w1 == 0.0 && !ca.inclusive) || w2 < 0.0 || (w2 == 0.0 && !ab.inclusive) { continue; }
+            let q = a.q + w1 * dq_b + w2 * dq_c;
+            let z = cast<f32>(q);
+            let i = row + x;
+            if z > f.depth[i] {
+                let distance = 1.0 / q;
+                let light = cast<f32>((a.light_q + w1 * dl_b + w2 * dl_c) * distance);
+                let shade = unit(light) * unit((32.0 - cast<f32>(distance)) / 28.0) * 255.0;
+                f.depth[i] = z;
+                f.ids[i] = id;
+                let p = i * 4;
+                bytes_set(inout f.rgba, p, cast<u8>(color.x * shade));
+                bytes_set(inout f.rgba, p + 1, cast<u8>(color.y * shade));
+                bytes_set(inout f.rgba, p + 2, cast<u8>(color.z * shade));
+            }
+        }
+    }
+}
+
+/// Color channels are in [0,1]. Flat mode uses the face normal; Gouraud mode
+/// lights each vertex before clipping. Equal f32 depths retain the first writer.
+pub fn triangle(inout f: Frame, a: Vertex, b: Vertex, c: Vertex, color: math3d::Vec3, id: u32, gouraud: bool) -> void {
+    let ia = a.position.z <= -0.25;
+    let ib = b.position.z <= -0.25;
+    let ic = c.position.z <= -0.25;
+    if !ia && !ib && !ic { return; }
+    let mut la = 0.0f32; let mut lb = 0.0f32; let mut lc = 0.0f32;
+    if gouraud {
+        la = intensity(a.normal); lb = intensity(b.normal); lc = intensity(c.normal);
+    } else {
+        la = intensity(math3d::vec3_cross(math3d::vec3_sub(b.position, a.position), math3d::vec3_sub(c.position, a.position)));
+        lb = la; lc = la;
+    }
+    let va = Corner { pos: a.position, light: la };
+    let vb = Corner { pos: b.position, light: lb };
+    let vc = Corner { pos: c.position, light: lc };
+    let rgb = math3d::Vec3 { x: unit(color.x), y: unit(color.y), z: unit(color.z) };
+    if ia && ib && ic {
+        let pa = project(in f, va); let pb = project(in f, vb); let pc = project(in f, vc);
+        fill(inout f, pa, pb, pc, rgb, id);
+        return;
+    }
+    let corners = [va, vb, vc];
+    let mut clipped = [va; 4];
+    let mut n = 0usize;
+    let mut prev = vc;
+    let mut prev_in = ic;
+    for i in 0usize..3usize {
+        let cur = corners[i];
+        let cur_in = cur.pos.z <= -0.25;
+        if prev_in != cur_in {
+            if prev_in { clipped[n] = near_hit(prev, cur); }
+            else { clipped[n] = near_hit(cur, prev); }
+            n = n + 1;
+        }
+        if cur_in { clipped[n] = cur; n = n + 1; }
+        prev = cur; prev_in = cur_in;
+    }
+    let p0 = project(in f, clipped[0]); let p2 = project(in f, clipped[2]);
+    let p1 = project(in f, clipped[1]);
+    fill(inout f, p0, p1, p2, rgb, id);
+    if n == 4 { let p3 = project(in f, clipped[3]); fill(inout f, p0, p2, p3, rgb, id); }
+}
