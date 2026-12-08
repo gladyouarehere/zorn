@@ -1,0 +1,2933 @@
+{
+  "benchmark": "regex state machines and source lexer",
+  "bundle": {
+    "build": {
+      "cc": "gcc 16.2.1",
+      "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+    },
+    "bundle_hash": "70318cf06c6fd54ee71ad32fbc9ce2b8c4c897285ff52767dc964413835895cc",
+    "compiler_version": "1.0.0",
+    "ir_hash": "48b78b7dc599d5f01314c51bf5e0f461fbff3e02ce00b0666bd3c44b8d11f5ab"
+  },
+  "cases": [
+    {
+      "expected": {
+        "dfa_states": 8,
+        "lines": 162938,
+        "linesum": 671014283,
+        "matched": 8204,
+        "nfa_steps": 10453995
+      },
+      "implementations": {
+        "C POSIX regex": [
+          {
+            "kernel_mib_per_second": 494.7211766290154,
+            "kernel_ns": 20213406,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 12200,
+            "wall_ns": 28147304,
+            "work": 0
+          }
+        ],
+        "C dfa": [
+          {
+            "kernel_mib_per_second": 434.1394782477019,
+            "kernel_ns": 23034072,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 12276,
+            "wall_ns": 30539398,
+            "work": 8
+          }
+        ],
+        "C nfa": [
+          {
+            "kernel_mib_per_second": 161.76430765668968,
+            "kernel_ns": 61818334,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 12164,
+            "wall_ns": 69167624,
+            "work": 10453995
+          }
+        ],
+        "C++ dfa": [
+          {
+            "kernel_mib_per_second": 433.6307158328158,
+            "kernel_ns": 23061097,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 14308,
+            "wall_ns": 31426890,
+            "work": 8
+          }
+        ],
+        "C++ nfa": [
+          {
+            "kernel_mib_per_second": 187.87010645809877,
+            "kernel_ns": 53228266,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 14308,
+            "wall_ns": 61217111,
+            "work": 10453995
+          }
+        ],
+        "C++ std::regex": [
+          {
+            "kernel_mib_per_second": 37.44137504378394,
+            "kernel_ns": 267084208,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 19376,
+            "wall_ns": 302961956,
+            "work": 0
+          }
+        ],
+        "Go dfa": [
+          {
+            "kernel_mib_per_second": 388.40383076483823,
+            "kernel_ns": 25746399,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 12720,
+            "wall_ns": 33669566,
+            "work": 8
+          }
+        ],
+        "Go nfa": [
+          {
+            "kernel_mib_per_second": 113.73378696433376,
+            "kernel_ns": 87924620,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 12336,
+            "wall_ns": 95645633,
+            "work": 10453995
+          }
+        ],
+        "Go regexp": [
+          {
+            "kernel_mib_per_second": 738.7182396403447,
+            "kernel_ns": 13536961,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 12844,
+            "wall_ns": 21855384,
+            "work": 0
+          }
+        ],
+        "Java dfa": [
+          {
+            "kernel_mib_per_second": 98.00596668165635,
+            "kernel_ns": 102034604,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 66072,
+            "wall_ns": 149694052,
+            "work": 8
+          }
+        ],
+        "Java java.util.regex": [
+          {
+            "kernel_mib_per_second": 97.59843817513719,
+            "kernel_ns": 102460656,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 75780,
+            "wall_ns": 185802859,
+            "work": 0
+          }
+        ],
+        "Java nfa": [
+          {
+            "kernel_mib_per_second": 79.84909479273311,
+            "kernel_ns": 125236235,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 54040,
+            "wall_ns": 171546276,
+            "work": 10453995
+          }
+        ],
+        "Node.js (V8) dfa": [
+          {
+            "kernel_mib_per_second": 164.2096901254769,
+            "kernel_ns": 60897746,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 64848,
+            "wall_ns": 102256368,
+            "work": 8
+          }
+        ],
+        "Node.js (V8) nfa": [
+          {
+            "kernel_mib_per_second": 59.40531748521442,
+            "kernel_ns": 168335099,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 67188,
+            "wall_ns": 207356324,
+            "work": 10453995
+          }
+        ],
+        "Node.js RegExp": [
+          {
+            "kernel_mib_per_second": 595.0931121364301,
+            "kernel_ns": 16804093,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 73992,
+            "wall_ns": 62773426,
+            "work": 0
+          }
+        ],
+        "Python dfa": [
+          {
+            "kernel_mib_per_second": 10.393272806175998,
+            "kernel_ns": 962160831,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 21128,
+            "wall_ns": 986021692,
+            "work": 8
+          }
+        ],
+        "Python nfa": [
+          {
+            "kernel_mib_per_second": 1.9500037200708469,
+            "kernel_ns": 5128195345,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 21040,
+            "wall_ns": 5150558262,
+            "work": 10453995
+          }
+        ],
+        "Python re": [
+          {
+            "kernel_mib_per_second": 233.02362318924332,
+            "kernel_ns": 42914104,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 21052,
+            "wall_ns": 69845712,
+            "work": 0
+          }
+        ],
+        "Rust dfa": [
+          {
+            "kernel_mib_per_second": 413.0775562612664,
+            "kernel_ns": 24208529,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 12888,
+            "wall_ns": 31843227,
+            "work": 8
+          }
+        ],
+        "Rust nfa": [
+          {
+            "kernel_mib_per_second": 133.45168006256856,
+            "kernel_ns": 74933489,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 12936,
+            "wall_ns": 82412751,
+            "work": 10453995
+          }
+        ],
+        "Zig dfa": [
+          {
+            "kernel_mib_per_second": 451.0807647027858,
+            "kernel_ns": 22168979,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 13372,
+            "wall_ns": 29895155,
+            "work": 8
+          }
+        ],
+        "Zig nfa": [
+          {
+            "kernel_mib_per_second": 151.8478201797462,
+            "kernel_ns": 65855407,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 12948,
+            "wall_ns": 73303037,
+            "work": 10453995
+          }
+        ],
+        "Zorn dfa": [
+          {
+            "kernel_mib_per_second": 391.6769432904662,
+            "kernel_ns": 25531245,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 19220,
+            "wall_ns": 41460422,
+            "work": 8
+          }
+        ],
+        "Zorn nfa": [
+          {
+            "kernel_mib_per_second": 86.46434413639024,
+            "kernel_ns": 115654610,
+            "lines": 162938,
+            "linesum": 671014283,
+            "matched": 8204,
+            "peak_rss_kib": 19320,
+            "wall_ns": 130910634,
+            "work": 10453995
+          }
+        ]
+      },
+      "input": "log",
+      "input_bytes": 10485760,
+      "input_sha256": "f5dd282081759cb15f9bed514d323c15e2afccf73e72f7646e1c624f9cfb9a77",
+      "nfa_instructions": 8,
+      "order": [
+        [
+          "Zorn nfa",
+          "C nfa",
+          "C++ nfa",
+          "Rust nfa",
+          "Zig nfa",
+          "Go nfa",
+          "Java nfa",
+          "Node.js (V8) nfa",
+          "Python nfa",
+          "Zorn dfa",
+          "C dfa",
+          "C++ dfa",
+          "Rust dfa",
+          "Zig dfa",
+          "Go dfa",
+          "Java dfa",
+          "Node.js (V8) dfa",
+          "Python dfa",
+          "C POSIX regex",
+          "C++ std::regex",
+          "Go regexp",
+          "Java java.util.regex",
+          "Node.js RegExp",
+          "Python re"
+        ]
+      ],
+      "pattern": "timeout",
+      "pattern_name": "literal",
+      "size": "10 MiB",
+      "workload": "regex"
+    },
+    {
+      "expected": {
+        "dfa_states": 38,
+        "lines": 162938,
+        "linesum": 2377877627,
+        "matched": 29292,
+        "nfa_steps": 30791547
+      },
+      "implementations": {
+        "C POSIX regex": [
+          {
+            "kernel_mib_per_second": 596.5301511392652,
+            "kernel_ns": 16763612,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 12152,
+            "wall_ns": 23807514,
+            "work": 0
+          }
+        ],
+        "C dfa": [
+          {
+            "kernel_mib_per_second": 451.40647650025284,
+            "kernel_ns": 22152983,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 12172,
+            "wall_ns": 29301847,
+            "work": 38
+          }
+        ],
+        "C nfa": [
+          {
+            "kernel_mib_per_second": 60.44896400661343,
+            "kernel_ns": 165428807,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 12200,
+            "wall_ns": 172832370,
+            "work": 30791547
+          }
+        ],
+        "C++ dfa": [
+          {
+            "kernel_mib_per_second": 452.65063839809113,
+            "kernel_ns": 22092093,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 14280,
+            "wall_ns": 30063955,
+            "work": 38
+          }
+        ],
+        "C++ nfa": [
+          {
+            "kernel_mib_per_second": 61.546040601959916,
+            "kernel_ns": 162479989,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 14416,
+            "wall_ns": 170752532,
+            "work": 30791547
+          }
+        ],
+        "C++ std::regex": [
+          {
+            "kernel_mib_per_second": 19.513257176186677,
+            "kernel_ns": 512472106,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 19132,
+            "wall_ns": 548272348,
+            "work": 0
+          }
+        ],
+        "Go dfa": [
+          {
+            "kernel_mib_per_second": 407.71509488896106,
+            "kernel_ns": 24526931,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 12848,
+            "wall_ns": 32157492,
+            "work": 38
+          }
+        ],
+        "Go nfa": [
+          {
+            "kernel_mib_per_second": 31.606073031078346,
+            "kernel_ns": 316394890,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 12464,
+            "wall_ns": 324551045,
+            "work": 30791547
+          }
+        ],
+        "Go regexp": [
+          {
+            "kernel_mib_per_second": 33.43354078756236,
+            "kernel_ns": 299100836,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 12844,
+            "wall_ns": 306782210,
+            "work": 0
+          }
+        ],
+        "Java dfa": [
+          {
+            "kernel_mib_per_second": 155.86251118508346,
+            "kernel_ns": 64159110,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 64968,
+            "wall_ns": 115597239,
+            "work": 38
+          }
+        ],
+        "Java java.util.regex": [
+          {
+            "kernel_mib_per_second": 39.314129935078654,
+            "kernel_ns": 254361473,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 75504,
+            "wall_ns": 310686689,
+            "work": 0
+          }
+        ],
+        "Java nfa": [
+          {
+            "kernel_mib_per_second": 19.865771984872755,
+            "kernel_ns": 503378374,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 57900,
+            "wall_ns": 547728977,
+            "work": 30791547
+          }
+        ],
+        "Node.js (V8) dfa": [
+          {
+            "kernel_mib_per_second": 127.2783201135282,
+            "kernel_ns": 78567976,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 68204,
+            "wall_ns": 118110858,
+            "work": 38
+          }
+        ],
+        "Node.js (V8) nfa": [
+          {
+            "kernel_mib_per_second": 25.03853198466018,
+            "kernel_ns": 399384437,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 68020,
+            "wall_ns": 436671367,
+            "work": 30791547
+          }
+        ],
+        "Node.js RegExp": [
+          {
+            "kernel_mib_per_second": 563.4652300256647,
+            "kernel_ns": 17747324,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 74060,
+            "wall_ns": 61607741,
+            "work": 0
+          }
+        ],
+        "Python dfa": [
+          {
+            "kernel_mib_per_second": 11.776476595402151,
+            "kernel_ns": 849150416,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 21064,
+            "wall_ns": 871254302,
+            "work": 38
+          }
+        ],
+        "Python nfa": [
+          {
+            "kernel_mib_per_second": 0.939528359931404,
+            "kernel_ns": 10643638262,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 20936,
+            "wall_ns": 10665756831,
+            "work": 30791547
+          }
+        ],
+        "Python re": [
+          {
+            "kernel_mib_per_second": 154.42001425451153,
+            "kernel_ns": 64758445,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 21116,
+            "wall_ns": 90851259,
+            "work": 0
+          }
+        ],
+        "Rust dfa": [
+          {
+            "kernel_mib_per_second": 429.6132222233249,
+            "kernel_ns": 23276751,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 13104,
+            "wall_ns": 30589020,
+            "work": 38
+          }
+        ],
+        "Rust nfa": [
+          {
+            "kernel_mib_per_second": 47.94124842194189,
+            "kernel_ns": 208588644,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 13088,
+            "wall_ns": 216613865,
+            "work": 30791547
+          }
+        ],
+        "Zig dfa": [
+          {
+            "kernel_mib_per_second": 471.2816958148112,
+            "kernel_ns": 21218732,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 13244,
+            "wall_ns": 28981982,
+            "work": 38
+          }
+        ],
+        "Zig nfa": [
+          {
+            "kernel_mib_per_second": 53.37744046461774,
+            "kernel_ns": 187345064,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 13096,
+            "wall_ns": 194885906,
+            "work": 30791547
+          }
+        ],
+        "Zorn dfa": [
+          {
+            "kernel_mib_per_second": 406.84343200100244,
+            "kernel_ns": 24579480,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 19356,
+            "wall_ns": 39153944,
+            "work": 38
+          }
+        ],
+        "Zorn nfa": [
+          {
+            "kernel_mib_per_second": 39.22880577170595,
+            "kernel_ns": 254914719,
+            "lines": 162938,
+            "linesum": 2377877627,
+            "matched": 29292,
+            "peak_rss_kib": 19164,
+            "wall_ns": 269522476,
+            "work": 30791547
+          }
+        ]
+      },
+      "input": "log",
+      "input_bytes": 10485760,
+      "input_sha256": "f5dd282081759cb15f9bed514d323c15e2afccf73e72f7646e1c624f9cfb9a77",
+      "nfa_instructions": 48,
+      "order": [
+        [
+          "C nfa",
+          "C++ nfa",
+          "Rust nfa",
+          "Zig nfa",
+          "Go nfa",
+          "Java nfa",
+          "Node.js (V8) nfa",
+          "Python nfa",
+          "Zorn dfa",
+          "C dfa",
+          "C++ dfa",
+          "Rust dfa",
+          "Zig dfa",
+          "Go dfa",
+          "Java dfa",
+          "Node.js (V8) dfa",
+          "Python dfa",
+          "C POSIX regex",
+          "C++ std::regex",
+          "Go regexp",
+          "Java java.util.regex",
+          "Node.js RegExp",
+          "Python re",
+          "Zorn nfa"
+        ]
+      ],
+      "pattern": "(GET|POST|DELETE) /api/v[0-9]+/(users|orders|items)/[0-9]+ ",
+      "pattern_name": "alternation",
+      "size": "10 MiB",
+      "workload": "regex"
+    },
+    {
+      "expected": {
+        "dfa_states": 12,
+        "lines": 162938,
+        "linesum": 1606865255,
+        "matched": 19664,
+        "nfa_steps": 48331160
+      },
+      "implementations": {
+        "C POSIX regex": [
+          {
+            "kernel_mib_per_second": 90.78907435563453,
+            "kernel_ns": 110145412,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 12344,
+            "wall_ns": 116579400,
+            "work": 0
+          }
+        ],
+        "C dfa": [
+          {
+            "kernel_mib_per_second": 503.3306648419252,
+            "kernel_ns": 19867655,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 12172,
+            "wall_ns": 26743655,
+            "work": 12
+          }
+        ],
+        "C nfa": [
+          {
+            "kernel_mib_per_second": 32.874776553842175,
+            "kernel_ns": 304184577,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 12160,
+            "wall_ns": 310957307,
+            "work": 48331160
+          }
+        ],
+        "C++ dfa": [
+          {
+            "kernel_mib_per_second": 504.53595482142885,
+            "kernel_ns": 19820193,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 14228,
+            "wall_ns": 27465403,
+            "work": 12
+          }
+        ],
+        "C++ nfa": [
+          {
+            "kernel_mib_per_second": 30.76441448181897,
+            "kernel_ns": 325050880,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 14300,
+            "wall_ns": 333443726,
+            "work": 48331160
+          }
+        ],
+        "C++ std::regex": [
+          {
+            "kernel_mib_per_second": 11.232471361980252,
+            "kernel_ns": 890276029,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 19504,
+            "wall_ns": 920459468,
+            "work": 0
+          }
+        ],
+        "Go dfa": [
+          {
+            "kernel_mib_per_second": 514.827018121911,
+            "kernel_ns": 19424000,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 12720,
+            "wall_ns": 26379655,
+            "work": 12
+          }
+        ],
+        "Go nfa": [
+          {
+            "kernel_mib_per_second": 20.063180198361813,
+            "kernel_ns": 498425469,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 12464,
+            "wall_ns": 506236242,
+            "work": 48331160
+          }
+        ],
+        "Go regexp": [
+          {
+            "kernel_mib_per_second": 44.665807391819506,
+            "kernel_ns": 223884904,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 12844,
+            "wall_ns": 231616341,
+            "work": 0
+          }
+        ],
+        "Java dfa": [
+          {
+            "kernel_mib_per_second": 221.28230350983384,
+            "kernel_ns": 45191142,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 63804,
+            "wall_ns": 84531183,
+            "work": 12
+          }
+        ],
+        "Java java.util.regex": [
+          {
+            "kernel_mib_per_second": 35.18713938768086,
+            "kernel_ns": 284194742,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 71820,
+            "wall_ns": 339934277,
+            "work": 0
+          }
+        ],
+        "Java nfa": [
+          {
+            "kernel_mib_per_second": 18.730938741154144,
+            "kernel_ns": 533876072,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 57400,
+            "wall_ns": 578695735,
+            "work": 48331160
+          }
+        ],
+        "Node.js (V8) dfa": [
+          {
+            "kernel_mib_per_second": 194.82027060496623,
+            "kernel_ns": 51329361,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 67016,
+            "wall_ns": 84599011,
+            "work": 12
+          }
+        ],
+        "Node.js (V8) nfa": [
+          {
+            "kernel_mib_per_second": 15.612695439565385,
+            "kernel_ns": 640504392,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 67052,
+            "wall_ns": 679008387,
+            "work": 48331160
+          }
+        ],
+        "Node.js RegExp": [
+          {
+            "kernel_mib_per_second": 110.52644708325846,
+            "kernel_ns": 90476083,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 73812,
+            "wall_ns": 131248929,
+            "work": 0
+          }
+        ],
+        "Python dfa": [
+          {
+            "kernel_mib_per_second": 11.540499155624376,
+            "kernel_ns": 866513646,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 20904,
+            "wall_ns": 885381506,
+            "work": 12
+          }
+        ],
+        "Python nfa": [
+          {
+            "kernel_mib_per_second": 0.6098805037008325,
+            "kernel_ns": 16396654655,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 21000,
+            "wall_ns": 16418314854,
+            "work": 48331160
+          }
+        ],
+        "Python re": [
+          {
+            "kernel_mib_per_second": 64.27230230893875,
+            "kernel_ns": 155588016,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 20920,
+            "wall_ns": 179329448,
+            "work": 0
+          }
+        ],
+        "Rust dfa": [
+          {
+            "kernel_mib_per_second": 478.60183175279064,
+            "kernel_ns": 20894195,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 12900,
+            "wall_ns": 27791364,
+            "work": 12
+          }
+        ],
+        "Rust nfa": [
+          {
+            "kernel_mib_per_second": 26.481357050488658,
+            "kernel_ns": 377624152,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 12936,
+            "wall_ns": 385158129,
+            "work": 48331160
+          }
+        ],
+        "Zig dfa": [
+          {
+            "kernel_mib_per_second": 598.022745436309,
+            "kernel_ns": 16721772,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 13180,
+            "wall_ns": 23980334,
+            "work": 12
+          }
+        ],
+        "Zig nfa": [
+          {
+            "kernel_mib_per_second": 33.49263334051181,
+            "kernel_ns": 298573119,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 12880,
+            "wall_ns": 305928467,
+            "work": 48331160
+          }
+        ],
+        "Zorn dfa": [
+          {
+            "kernel_mib_per_second": 518.1460981318968,
+            "kernel_ns": 19299576,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 19164,
+            "wall_ns": 31886410,
+            "work": 12
+          }
+        ],
+        "Zorn nfa": [
+          {
+            "kernel_mib_per_second": 26.236317527562058,
+            "kernel_ns": 381151051,
+            "lines": 162938,
+            "linesum": 1606865255,
+            "matched": 19664,
+            "peak_rss_kib": 19284,
+            "wall_ns": 394386767,
+            "work": 48331160
+          }
+        ]
+      },
+      "input": "log",
+      "input_bytes": 10485760,
+      "input_sha256": "f5dd282081759cb15f9bed514d323c15e2afccf73e72f7646e1c624f9cfb9a77",
+      "nfa_instructions": 26,
+      "order": [
+        [
+          "C++ nfa",
+          "Rust nfa",
+          "Zig nfa",
+          "Go nfa",
+          "Java nfa",
+          "Node.js (V8) nfa",
+          "Python nfa",
+          "Zorn dfa",
+          "C dfa",
+          "C++ dfa",
+          "Rust dfa",
+          "Zig dfa",
+          "Go dfa",
+          "Java dfa",
+          "Node.js (V8) dfa",
+          "Python dfa",
+          "C POSIX regex",
+          "C++ std::regex",
+          "Go regexp",
+          "Java java.util.regex",
+          "Node.js RegExp",
+          "Python re",
+          "Zorn nfa",
+          "C nfa"
+        ]
+      ],
+      "pattern": "[a-z0-9._]+@[a-z0-9]+\\.(com|org|net)",
+      "pattern_name": "email",
+      "size": "10 MiB",
+      "workload": "regex"
+    },
+    {
+      "expected": {
+        "dfa_states": 37,
+        "lines": 162938,
+        "linesum": 1976584738,
+        "matched": 24248,
+        "nfa_steps": 43857475
+      },
+      "implementations": {
+        "C POSIX regex": [
+          {
+            "kernel_mib_per_second": 106.43238599569477,
+            "kernel_ns": 93956364,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 12232,
+            "wall_ns": 101861395,
+            "work": 0
+          }
+        ],
+        "C dfa": [
+          {
+            "kernel_mib_per_second": 450.0860834643234,
+            "kernel_ns": 22217972,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 12276,
+            "wall_ns": 30027299,
+            "work": 37
+          }
+        ],
+        "C nfa": [
+          {
+            "kernel_mib_per_second": 45.22124125994373,
+            "kernel_ns": 221135018,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 12152,
+            "wall_ns": 228168812,
+            "work": 43857475
+          }
+        ],
+        "C++ dfa": [
+          {
+            "kernel_mib_per_second": 403.4715499097333,
+            "kernel_ns": 24784895,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 14340,
+            "wall_ns": 35688326,
+            "work": 37
+          }
+        ],
+        "C++ nfa": [
+          {
+            "kernel_mib_per_second": 55.27400085002569,
+            "kernel_ns": 180916884,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 14236,
+            "wall_ns": 188821177,
+            "work": 43857475
+          }
+        ],
+        "C++ std::regex": [
+          {
+            "kernel_mib_per_second": 28.7754945126283,
+            "kernel_ns": 347517920,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 19192,
+            "wall_ns": 385414209,
+            "work": 0
+          }
+        ],
+        "Go dfa": [
+          {
+            "kernel_mib_per_second": 384.57407248521343,
+            "kernel_ns": 26002793,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 12720,
+            "wall_ns": 33668178,
+            "work": 37
+          }
+        ],
+        "Go nfa": [
+          {
+            "kernel_mib_per_second": 29.09176470615616,
+            "kernel_ns": 343739890,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 12464,
+            "wall_ns": 350996377,
+            "work": 43857475
+          }
+        ],
+        "Go regexp": [
+          {
+            "kernel_mib_per_second": 40.785229873712616,
+            "kernel_ns": 245186800,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 12844,
+            "wall_ns": 253382536,
+            "work": 0
+          }
+        ],
+        "Java dfa": [
+          {
+            "kernel_mib_per_second": 99.24614612327682,
+            "kernel_ns": 100759580,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 67956,
+            "wall_ns": 148703644,
+            "work": 37
+          }
+        ],
+        "Java java.util.regex": [
+          {
+            "kernel_mib_per_second": 63.387267234823646,
+            "kernel_ns": 157760390,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 72548,
+            "wall_ns": 215269632,
+            "work": 0
+          }
+        ],
+        "Java nfa": [
+          {
+            "kernel_mib_per_second": 22.09992374885409,
+            "kernel_ns": 452490249,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 56776,
+            "wall_ns": 494539902,
+            "work": 43857475
+          }
+        ],
+        "Node.js (V8) dfa": [
+          {
+            "kernel_mib_per_second": 139.28594475420786,
+            "kernel_ns": 71794753,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 67676,
+            "wall_ns": 108361932,
+            "work": 37
+          }
+        ],
+        "Node.js (V8) nfa": [
+          {
+            "kernel_mib_per_second": 19.785961757641672,
+            "kernel_ns": 505408841,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 67820,
+            "wall_ns": 541579288,
+            "work": 43857475
+          }
+        ],
+        "Node.js RegExp": [
+          {
+            "kernel_mib_per_second": 113.99288285435898,
+            "kernel_ns": 87724775,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 73804,
+            "wall_ns": 129802085,
+            "work": 0
+          }
+        ],
+        "Python dfa": [
+          {
+            "kernel_mib_per_second": 9.011594703441702,
+            "kernel_ns": 1109681508,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 20868,
+            "wall_ns": 1132566408,
+            "work": 37
+          }
+        ],
+        "Python nfa": [
+          {
+            "kernel_mib_per_second": 0.6374338427422073,
+            "kernel_ns": 15687902539,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 20944,
+            "wall_ns": 15709559850,
+            "work": 43857475
+          }
+        ],
+        "Python re": [
+          {
+            "kernel_mib_per_second": 99.37872199400782,
+            "kernel_ns": 100625162,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 21160,
+            "wall_ns": 129327216,
+            "work": 0
+          }
+        ],
+        "Rust dfa": [
+          {
+            "kernel_mib_per_second": 393.0110838950936,
+            "kernel_ns": 25444575,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 12972,
+            "wall_ns": 33805099,
+            "work": 37
+          }
+        ],
+        "Rust nfa": [
+          {
+            "kernel_mib_per_second": 40.331745871782644,
+            "kernel_ns": 247943643,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 12788,
+            "wall_ns": 255381598,
+            "work": 43857475
+          }
+        ],
+        "Zig dfa": [
+          {
+            "kernel_mib_per_second": 434.4771712442675,
+            "kernel_ns": 23016169,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 13280,
+            "wall_ns": 30653822,
+            "work": 37
+          }
+        ],
+        "Zig nfa": [
+          {
+            "kernel_mib_per_second": 46.303916720516575,
+            "kernel_ns": 215964452,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 12972,
+            "wall_ns": 222776393,
+            "work": 43857475
+          }
+        ],
+        "Zorn dfa": [
+          {
+            "kernel_mib_per_second": 366.9112533772805,
+            "kernel_ns": 27254547,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 19212,
+            "wall_ns": 43475174,
+            "work": 37
+          }
+        ],
+        "Zorn nfa": [
+          {
+            "kernel_mib_per_second": 30.427880136693236,
+            "kernel_ns": 328645964,
+            "lines": 162938,
+            "linesum": 1976584738,
+            "matched": 24248,
+            "peak_rss_kib": 19312,
+            "wall_ns": 343036535,
+            "work": 43857475
+          }
+        ]
+      },
+      "input": "log",
+      "input_bytes": 10485760,
+      "input_sha256": "f5dd282081759cb15f9bed514d323c15e2afccf73e72f7646e1c624f9cfb9a77",
+      "nfa_instructions": 101,
+      "order": [
+        [
+          "Rust nfa",
+          "Zig nfa",
+          "Go nfa",
+          "Java nfa",
+          "Node.js (V8) nfa",
+          "Python nfa",
+          "Zorn dfa",
+          "C dfa",
+          "C++ dfa",
+          "Rust dfa",
+          "Zig dfa",
+          "Go dfa",
+          "Java dfa",
+          "Node.js (V8) dfa",
+          "Python dfa",
+          "C POSIX regex",
+          "C++ std::regex",
+          "Go regexp",
+          "Java java.util.regex",
+          "Node.js RegExp",
+          "Python re",
+          "Zorn nfa",
+          "C nfa",
+          "C++ nfa"
+        ]
+      ],
+      "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "pattern_name": "uuid",
+      "size": "10 MiB",
+      "workload": "regex"
+    },
+    {
+      "expected": {
+        "dfa_states": 25,
+        "lines": 10880,
+        "linesum": 3704640,
+        "matched": 680,
+        "nfa_steps": 9041280
+      },
+      "implementations": {
+        "C POSIX regex": [
+          {
+            "kernel_mib_per_second": 28.11682011052225,
+            "kernel_ns": 8879807,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 2308,
+            "wall_ns": 11167354,
+            "work": 0
+          }
+        ],
+        "C dfa": [
+          {
+            "kernel_mib_per_second": 573.5760895843144,
+            "kernel_ns": 435290,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 2180,
+            "wall_ns": 1525365,
+            "work": 25
+          }
+        ],
+        "C nfa": [
+          {
+            "kernel_mib_per_second": 3.7645972916363313,
+            "kernel_ns": 66321021,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 2280,
+            "wall_ns": 67829157,
+            "work": 9041280
+          }
+        ],
+        "C++ dfa": [
+          {
+            "kernel_mib_per_second": 523.0078869219847,
+            "kernel_ns": 477377,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 4244,
+            "wall_ns": 2049938,
+            "work": 25
+          }
+        ],
+        "C++ nfa": [
+          {
+            "kernel_mib_per_second": 5.377203265088578,
+            "kernel_ns": 46431560,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 4516,
+            "wall_ns": 49046330,
+            "work": 9041280
+          }
+        ],
+        "C++ std::regex": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Go dfa": [
+          {
+            "kernel_mib_per_second": 301.21275108628083,
+            "kernel_ns": 828889,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 2608,
+            "wall_ns": 2341670,
+            "work": 25
+          }
+        ],
+        "Go nfa": [
+          {
+            "kernel_mib_per_second": 2.736500450846174,
+            "kernel_ns": 91237674,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 2224,
+            "wall_ns": 93461175,
+            "work": 9041280
+          }
+        ],
+        "Go regexp": [
+          {
+            "kernel_mib_per_second": 59.979689664545944,
+            "kernel_ns": 4162608,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 2732,
+            "wall_ns": 6361534,
+            "work": 0
+          }
+        ],
+        "Java dfa": [
+          {
+            "kernel_mib_per_second": 14.237967880458582,
+            "kernel_ns": 17535644,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 51836,
+            "wall_ns": 47386981,
+            "work": 25
+          }
+        ],
+        "Java java.util.regex": [
+          {
+            "kernel_mib_per_second": 0.6616866881592885,
+            "kernel_ns": 377326521,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 46892,
+            "wall_ns": 417583358,
+            "work": 0
+          }
+        ],
+        "Java nfa": [
+          {
+            "kernel_mib_per_second": 0.8029048782396371,
+            "kernel_ns": 310960791,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 47036,
+            "wall_ns": 351427344,
+            "work": 9041280
+          }
+        ],
+        "Node.js (V8) dfa": [
+          {
+            "kernel_mib_per_second": 32.660835548814894,
+            "kernel_ns": 7644383,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 56508,
+            "wall_ns": 36343033,
+            "work": 25
+          }
+        ],
+        "Node.js (V8) nfa": [
+          {
+            "kernel_mib_per_second": 1.548699337643272,
+            "kernel_ns": 161213949,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 57804,
+            "wall_ns": 194465707,
+            "work": 9041280
+          }
+        ],
+        "Node.js RegExp": [
+          {
+            "kernel_mib_per_second": 108.57874410899811,
+            "kernel_ns": 2299455,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 54360,
+            "wall_ns": 33403118,
+            "work": 0
+          }
+        ],
+        "Python dfa": [
+          {
+            "kernel_mib_per_second": 10.995213265282896,
+            "kernel_ns": 22707330,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 10948,
+            "wall_ns": 38970735,
+            "work": 25
+          }
+        ],
+        "Python nfa": [
+          {
+            "kernel_mib_per_second": 0.08169561506927897,
+            "kernel_ns": 3056124075,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 11136,
+            "wall_ns": 3072250941,
+            "work": 9041280
+          }
+        ],
+        "Python re": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Rust dfa": [
+          {
+            "kernel_mib_per_second": 434.3359428344019,
+            "kernel_ns": 574836,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 3120,
+            "wall_ns": 1700186,
+            "work": 25
+          }
+        ],
+        "Rust nfa": [
+          {
+            "kernel_mib_per_second": 2.913550310552697,
+            "kernel_ns": 85693367,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 3136,
+            "wall_ns": 87563286,
+            "work": 9041280
+          }
+        ],
+        "Zig dfa": [
+          {
+            "kernel_mib_per_second": 473.95054952771653,
+            "kernel_ns": 526789,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 3140,
+            "wall_ns": 1589620,
+            "work": 25
+          }
+        ],
+        "Zig nfa": [
+          {
+            "kernel_mib_per_second": 4.218477349056808,
+            "kernel_ns": 59185321,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 3156,
+            "wall_ns": 60909357,
+            "work": 9041280
+          }
+        ],
+        "Zorn dfa": [
+          {
+            "kernel_mib_per_second": 380.176140215274,
+            "kernel_ns": 656727,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 3320,
+            "wall_ns": 11520666,
+            "work": 25
+          }
+        ],
+        "Zorn nfa": [
+          {
+            "kernel_mib_per_second": 2.9384899397151845,
+            "kernel_ns": 84966068,
+            "lines": 10880,
+            "linesum": 3704640,
+            "matched": 680,
+            "peak_rss_kib": 3084,
+            "wall_ns": 88056276,
+            "work": 9041280
+          }
+        ]
+      },
+      "input": "pathological",
+      "input_bytes": 261800,
+      "input_sha256": "8064dd16dbd510d1fc8ac96bf474d308518e286e325aad02f1b6e366d57f5297",
+      "nfa_instructions": 73,
+      "order": [
+        [
+          "Zig nfa",
+          "Go nfa",
+          "Java nfa",
+          "Node.js (V8) nfa",
+          "Python nfa",
+          "Zorn dfa",
+          "C dfa",
+          "C++ dfa",
+          "Rust dfa",
+          "Zig dfa",
+          "Go dfa",
+          "Java dfa",
+          "Node.js (V8) dfa",
+          "Python dfa",
+          "C POSIX regex",
+          "C++ std::regex",
+          "Go regexp",
+          "Java java.util.regex",
+          "Node.js RegExp",
+          "Python re",
+          "Zorn nfa",
+          "C nfa",
+          "C++ nfa",
+          "Rust nfa"
+        ]
+      ],
+      "pattern": "(a?){24}a{24}",
+      "pattern_name": "optional-24",
+      "size": "256 KiB",
+      "workload": "regex"
+    },
+    {
+      "expected": {
+        "dfa_states": 2,
+        "lines": 10880,
+        "linesum": 0,
+        "matched": 0,
+        "nfa_steps": 490960
+      },
+      "implementations": {
+        "C POSIX regex": [
+          {
+            "kernel_mib_per_second": 22.254425829227085,
+            "kernel_ns": 11218979,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2248,
+            "wall_ns": 13008374,
+            "work": 0
+          }
+        ],
+        "C dfa": [
+          {
+            "kernel_mib_per_second": 528.7340849143623,
+            "kernel_ns": 472207,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2188,
+            "wall_ns": 1863624,
+            "work": 2
+          }
+        ],
+        "C nfa": [
+          {
+            "kernel_mib_per_second": 44.9057513584134,
+            "kernel_ns": 5559910,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2216,
+            "wall_ns": 7281630,
+            "work": 490960
+          }
+        ],
+        "C++ dfa": [
+          {
+            "kernel_mib_per_second": 541.2636600108314,
+            "kernel_ns": 461276,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 4252,
+            "wall_ns": 2562040,
+            "work": 2
+          }
+        ],
+        "C++ nfa": [
+          {
+            "kernel_mib_per_second": 69.69421708438756,
+            "kernel_ns": 3582391,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 4348,
+            "wall_ns": 5990496,
+            "work": 490960
+          }
+        ],
+        "C++ std::regex": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Go dfa": [
+          {
+            "kernel_mib_per_second": 247.7083519294118,
+            "kernel_ns": 1007927,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2608,
+            "wall_ns": 3035400,
+            "work": 2
+          }
+        ],
+        "Go nfa": [
+          {
+            "kernel_mib_per_second": 31.099808352221967,
+            "kernel_ns": 8028086,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2224,
+            "wall_ns": 10350379,
+            "work": 490960
+          }
+        ],
+        "Go regexp": [
+          {
+            "kernel_mib_per_second": 24.106674517921544,
+            "kernel_ns": 10356963,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2604,
+            "wall_ns": 12617417,
+            "work": 0
+          }
+        ],
+        "Java dfa": [
+          {
+            "kernel_mib_per_second": 12.686829663503406,
+            "kernel_ns": 19679616,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 52300,
+            "wall_ns": 56074522,
+            "work": 2
+          }
+        ],
+        "Java java.util.regex": [
+          {
+            "kernel_mib_per_second": 0.9686763866899467,
+            "kernel_ns": 257745455,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 45176,
+            "wall_ns": 315598970,
+            "work": 0
+          }
+        ],
+        "Java nfa": [
+          {
+            "kernel_mib_per_second": 8.454416684316936,
+            "kernel_ns": 29531539,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 42268,
+            "wall_ns": 68411022,
+            "work": 490960
+          }
+        ],
+        "Node.js (V8) dfa": [
+          {
+            "kernel_mib_per_second": 33.37524124044147,
+            "kernel_ns": 7480753,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 54700,
+            "wall_ns": 42845733,
+            "work": 2
+          }
+        ],
+        "Node.js (V8) nfa": [
+          {
+            "kernel_mib_per_second": 10.163221530832022,
+            "kernel_ns": 24566220,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 57164,
+            "wall_ns": 59478277,
+            "work": 490960
+          }
+        ],
+        "Node.js RegExp": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Python dfa": [
+          {
+            "kernel_mib_per_second": 9.37399584415943,
+            "kernel_ns": 26634526,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 11248,
+            "wall_ns": 44369648,
+            "work": 2
+          }
+        ],
+        "Python nfa": [
+          {
+            "kernel_mib_per_second": 0.9484874486670575,
+            "kernel_ns": 263231671,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 11132,
+            "wall_ns": 282313389,
+            "work": 490960
+          }
+        ],
+        "Python re": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Rust dfa": [
+          {
+            "kernel_mib_per_second": 375.2445090239484,
+            "kernel_ns": 665358,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3160,
+            "wall_ns": 2095082,
+            "work": 2
+          }
+        ],
+        "Rust nfa": [
+          {
+            "kernel_mib_per_second": 50.77427495360378,
+            "kernel_ns": 4917292,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2856,
+            "wall_ns": 6734378,
+            "work": 490960
+          }
+        ],
+        "Zig dfa": [
+          {
+            "kernel_mib_per_second": 482.2556262111467,
+            "kernel_ns": 517717,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3100,
+            "wall_ns": 1910077,
+            "work": 2
+          }
+        ],
+        "Zig nfa": [
+          {
+            "kernel_mib_per_second": 57.51072338175179,
+            "kernel_ns": 4341311,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3104,
+            "wall_ns": 6089513,
+            "work": 490960
+          }
+        ],
+        "Zorn dfa": [
+          {
+            "kernel_mib_per_second": 337.40681894495646,
+            "kernel_ns": 739973,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3436,
+            "wall_ns": 11884514,
+            "work": 2
+          }
+        ],
+        "Zorn nfa": [
+          {
+            "kernel_mib_per_second": 38.17490537157842,
+            "kernel_ns": 6540211,
+            "lines": 10880,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3076,
+            "wall_ns": 9296870,
+            "work": 490960
+          }
+        ]
+      },
+      "input": "pathological",
+      "input_bytes": 261800,
+      "input_sha256": "8064dd16dbd510d1fc8ac96bf474d308518e286e325aad02f1b6e366d57f5297",
+      "nfa_instructions": 5,
+      "order": [
+        [
+          "Go nfa",
+          "Java nfa",
+          "Node.js (V8) nfa",
+          "Python nfa",
+          "Zorn dfa",
+          "C dfa",
+          "C++ dfa",
+          "Rust dfa",
+          "Zig dfa",
+          "Go dfa",
+          "Java dfa",
+          "Node.js (V8) dfa",
+          "Python dfa",
+          "C POSIX regex",
+          "C++ std::regex",
+          "Go regexp",
+          "Java java.util.regex",
+          "Node.js RegExp",
+          "Python re",
+          "Zorn nfa",
+          "C nfa",
+          "C++ nfa",
+          "Rust nfa",
+          "Zig nfa"
+        ]
+      ],
+      "pattern": "(a+)+b",
+      "pattern_name": "nested-plus",
+      "size": "256 KiB",
+      "workload": "regex"
+    },
+    {
+      "expected": {
+        "dfa_states": 25,
+        "lines": 43568,
+        "linesum": 59339616,
+        "matched": 2723,
+        "nfa_steps": 36205008
+      },
+      "implementations": {
+        "C POSIX regex": [
+          {
+            "kernel_mib_per_second": 15.056290893804753,
+            "kernel_ns": 66403422,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 3084,
+            "wall_ns": 69917657,
+            "work": 0
+          }
+        ],
+        "C dfa": [
+          {
+            "kernel_mib_per_second": 362.3041742528888,
+            "kernel_ns": 2759530,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 3048,
+            "wall_ns": 6843159,
+            "work": 25
+          }
+        ],
+        "C nfa": [
+          {
+            "kernel_mib_per_second": 3.2345642291129018,
+            "kernel_ns": 309095497,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 2956,
+            "wall_ns": 311553245,
+            "work": 36205008
+          }
+        ],
+        "C++ dfa": [
+          {
+            "kernel_mib_per_second": 340.03198266018006,
+            "kernel_ns": 2940280,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 5020,
+            "wall_ns": 7840542,
+            "work": 25
+          }
+        ],
+        "C++ nfa": [
+          {
+            "kernel_mib_per_second": 4.5133233401859165,
+            "kernel_ns": 221519524,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 5012,
+            "wall_ns": 225181840,
+            "work": 36205008
+          }
+        ],
+        "C++ std::regex": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Go dfa": [
+          {
+            "kernel_mib_per_second": 291.79697797346137,
+            "kernel_ns": 3426318,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 3376,
+            "wall_ns": 6836910,
+            "work": 25
+          }
+        ],
+        "Go nfa": [
+          {
+            "kernel_mib_per_second": 2.240449783306026,
+            "kernel_ns": 446244877,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 2992,
+            "wall_ns": 449515478,
+            "work": 36205008
+          }
+        ],
+        "Go regexp": [
+          {
+            "kernel_mib_per_second": 31.503368655615482,
+            "kernel_ns": 31735947,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 3500,
+            "wall_ns": 36946139,
+            "work": 0
+          }
+        ],
+        "Java dfa": [
+          {
+            "kernel_mib_per_second": 19.687095821936516,
+            "kernel_ns": 50783988,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 54464,
+            "wall_ns": 105523725,
+            "work": 25
+          }
+        ],
+        "Java java.util.regex": [
+          {
+            "kernel_mib_per_second": 0.8806273203259821,
+            "kernel_ns": 1135314809,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 60772,
+            "wall_ns": 1214866402,
+            "work": 0
+          }
+        ],
+        "Java nfa": [
+          {
+            "kernel_mib_per_second": 1.4668581904701183,
+            "kernel_ns": 681585476,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 46960,
+            "wall_ns": 717456980,
+            "work": 36205008
+          }
+        ],
+        "Node.js (V8) dfa": [
+          {
+            "kernel_mib_per_second": 36.93210097843321,
+            "kernel_ns": 27071009,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 56196,
+            "wall_ns": 79734028,
+            "work": 25
+          }
+        ],
+        "Node.js (V8) nfa": [
+          {
+            "kernel_mib_per_second": 1.8346372016088635,
+            "kernel_ns": 544952014,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 59392,
+            "wall_ns": 578857413,
+            "work": 36205008
+          }
+        ],
+        "Node.js RegExp": [
+          {
+            "kernel_mib_per_second": 68.58062762143486,
+            "kernel_ns": 14578304,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 56064,
+            "wall_ns": 60196053,
+            "work": 0
+          }
+        ],
+        "Python dfa": [
+          {
+            "kernel_mib_per_second": 6.340210330694892,
+            "kernel_ns": 157690232,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 11648,
+            "wall_ns": 185452427,
+            "work": 25
+          }
+        ],
+        "Python nfa": [
+          {
+            "kernel_mib_per_second": 0.06220330349543263,
+            "kernel_ns": 16072928314,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 11564,
+            "wall_ns": 16093446588,
+            "work": 36205008
+          }
+        ],
+        "Python re": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Rust dfa": [
+          {
+            "kernel_mib_per_second": 264.99343816812615,
+            "kernel_ns": 3772883,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 3684,
+            "wall_ns": 7194575,
+            "work": 25
+          }
+        ],
+        "Rust nfa": [
+          {
+            "kernel_mib_per_second": 2.897286100099085,
+            "kernel_ns": 345077843,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 3740,
+            "wall_ns": 347721734,
+            "work": 36205008
+          }
+        ],
+        "Zig dfa": [
+          {
+            "kernel_mib_per_second": 349.57323423969075,
+            "kernel_ns": 2860028,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 3900,
+            "wall_ns": 5778915,
+            "work": 25
+          }
+        ],
+        "Zig nfa": [
+          {
+            "kernel_mib_per_second": 3.1794805058239493,
+            "kernel_ns": 314450501,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 3896,
+            "wall_ns": 317139944,
+            "work": 36205008
+          }
+        ],
+        "Zorn dfa": [
+          {
+            "kernel_mib_per_second": 258.5581357276918,
+            "kernel_ns": 3866787,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 3948,
+            "wall_ns": 18598796,
+            "work": 25
+          }
+        ],
+        "Zorn nfa": [
+          {
+            "kernel_mib_per_second": 2.390403935407717,
+            "kernel_ns": 418251168,
+            "lines": 43568,
+            "linesum": 59339616,
+            "matched": 2723,
+            "peak_rss_kib": 4232,
+            "wall_ns": 422676188,
+            "work": 36205008
+          }
+        ]
+      },
+      "input": "pathological",
+      "input_bytes": 1048355,
+      "input_sha256": "1931f5aeaa0fd11666e61fe17fe72ac6b3941820aa15a2992c82fe88ad0c5488",
+      "nfa_instructions": 73,
+      "order": [
+        [
+          "Java nfa",
+          "Node.js (V8) nfa",
+          "Python nfa",
+          "Zorn dfa",
+          "C dfa",
+          "C++ dfa",
+          "Rust dfa",
+          "Zig dfa",
+          "Go dfa",
+          "Java dfa",
+          "Node.js (V8) dfa",
+          "Python dfa",
+          "C POSIX regex",
+          "C++ std::regex",
+          "Go regexp",
+          "Java java.util.regex",
+          "Node.js RegExp",
+          "Python re",
+          "Zorn nfa",
+          "C nfa",
+          "C++ nfa",
+          "Rust nfa",
+          "Zig nfa",
+          "Go nfa"
+        ]
+      ],
+      "pattern": "(a?){24}a{24}",
+      "pattern_name": "optional-24",
+      "size": "1024 KiB",
+      "workload": "regex"
+    },
+    {
+      "expected": {
+        "dfa_states": 2,
+        "lines": 43568,
+        "linesum": 0,
+        "matched": 0,
+        "nfa_steps": 1966006
+      },
+      "implementations": {
+        "C POSIX regex": [
+          {
+            "kernel_mib_per_second": 18.256264026182706,
+            "kernel_ns": 54764175,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3128,
+            "wall_ns": 58652481,
+            "work": 0
+          }
+        ],
+        "C dfa": [
+          {
+            "kernel_mib_per_second": 414.9000597897732,
+            "kernel_ns": 2409711,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2944,
+            "wall_ns": 5348267,
+            "work": 2
+          }
+        ],
+        "C nfa": [
+          {
+            "kernel_mib_per_second": 38.566643127417116,
+            "kernel_ns": 25923678,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2940,
+            "wall_ns": 28300482,
+            "work": 1966006
+          }
+        ],
+        "C++ dfa": [
+          {
+            "kernel_mib_per_second": 438.19558511489686,
+            "kernel_ns": 2281605,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 5200,
+            "wall_ns": 6053013,
+            "work": 2
+          }
+        ],
+        "C++ nfa": [
+          {
+            "kernel_mib_per_second": 39.60585600854693,
+            "kernel_ns": 25243470,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 5064,
+            "wall_ns": 28619646,
+            "work": 1966006
+          }
+        ],
+        "C++ std::regex": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Go dfa": [
+          {
+            "kernel_mib_per_second": 285.48147405056665,
+            "kernel_ns": 3502116,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3376,
+            "wall_ns": 7184479,
+            "work": 2
+          }
+        ],
+        "Go nfa": [
+          {
+            "kernel_mib_per_second": 30.101215537864178,
+            "kernel_ns": 33214248,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 2992,
+            "wall_ns": 36213174,
+            "work": 1966006
+          }
+        ],
+        "Go regexp": [
+          {
+            "kernel_mib_per_second": 15.07738702203749,
+            "kernel_ns": 66310511,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3500,
+            "wall_ns": 69893277,
+            "work": 0
+          }
+        ],
+        "Java dfa": [
+          {
+            "kernel_mib_per_second": 29.54772601604426,
+            "kernel_ns": 33836419,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 53660,
+            "wall_ns": 82013353,
+            "work": 2
+          }
+        ],
+        "Java java.util.regex": [
+          {
+            "kernel_mib_per_second": 1.7511137819639053,
+            "kernel_ns": 570944760,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 49572,
+            "wall_ns": 622757903,
+            "work": 0
+          }
+        ],
+        "Java nfa": [
+          {
+            "kernel_mib_per_second": 9.657719025414519,
+            "kernel_ns": 103522295,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 46240,
+            "wall_ns": 148137766,
+            "work": 1966006
+          }
+        ],
+        "Node.js (V8) dfa": [
+          {
+            "kernel_mib_per_second": 81.24990962910978,
+            "kernel_ns": 12305112,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 54564,
+            "wall_ns": 60764658,
+            "work": 2
+          }
+        ],
+        "Node.js (V8) nfa": [
+          {
+            "kernel_mib_per_second": 14.954587821307209,
+            "kernel_ns": 66855018,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 57708,
+            "wall_ns": 114119959,
+            "work": 1966006
+          }
+        ],
+        "Node.js RegExp": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Python dfa": [
+          {
+            "kernel_mib_per_second": 7.543315932034054,
+            "kernel_ns": 132539754,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 11968,
+            "wall_ns": 157288116,
+            "work": 2
+          }
+        ],
+        "Python nfa": [
+          {
+            "kernel_mib_per_second": 0.79738491585909,
+            "kernel_ns": 1253835153,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 11712,
+            "wall_ns": 1277040712,
+            "work": 1966006
+          }
+        ],
+        "Python re": [
+          {
+            "timed_out": true,
+            "timeout_s": 10.0
+          }
+        ],
+        "Rust dfa": [
+          {
+            "kernel_mib_per_second": 311.3746845035,
+            "kernel_ns": 3210888,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3860,
+            "wall_ns": 6188716,
+            "work": 2
+          }
+        ],
+        "Rust nfa": [
+          {
+            "kernel_mib_per_second": 46.2116758802626,
+            "kernel_ns": 21634992,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3684,
+            "wall_ns": 24297540,
+            "work": 1966006
+          }
+        ],
+        "Zig dfa": [
+          {
+            "kernel_mib_per_second": 387.60234392850884,
+            "kernel_ns": 2579420,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 4004,
+            "wall_ns": 5446329,
+            "work": 2
+          }
+        ],
+        "Zig nfa": [
+          {
+            "kernel_mib_per_second": 51.22569676131418,
+            "kernel_ns": 19517338,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3980,
+            "wall_ns": 22043392,
+            "work": 1966006
+          }
+        ],
+        "Zorn dfa": [
+          {
+            "kernel_mib_per_second": 319.49967243615345,
+            "kernel_ns": 3129234,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3920,
+            "wall_ns": 12432036,
+            "work": 2
+          }
+        ],
+        "Zorn nfa": [
+          {
+            "kernel_mib_per_second": 34.54825554747097,
+            "kernel_ns": 28938921,
+            "lines": 43568,
+            "linesum": 0,
+            "matched": 0,
+            "peak_rss_kib": 3904,
+            "wall_ns": 33229146,
+            "work": 1966006
+          }
+        ]
+      },
+      "input": "pathological",
+      "input_bytes": 1048355,
+      "input_sha256": "1931f5aeaa0fd11666e61fe17fe72ac6b3941820aa15a2992c82fe88ad0c5488",
+      "nfa_instructions": 5,
+      "order": [
+        [
+          "Node.js (V8) nfa",
+          "Python nfa",
+          "Zorn dfa",
+          "C dfa",
+          "C++ dfa",
+          "Rust dfa",
+          "Zig dfa",
+          "Go dfa",
+          "Java dfa",
+          "Node.js (V8) dfa",
+          "Python dfa",
+          "C POSIX regex",
+          "C++ std::regex",
+          "Go regexp",
+          "Java java.util.regex",
+          "Node.js RegExp",
+          "Python re",
+          "Zorn nfa",
+          "C nfa",
+          "C++ nfa",
+          "Rust nfa",
+          "Zig nfa",
+          "Go nfa",
+          "Java nfa"
+        ]
+      ],
+      "pattern": "(a+)+b",
+      "pattern_name": "nested-plus",
+      "size": "1024 KiB",
+      "workload": "regex"
+    },
+    {
+      "expected": {
+        "kind_counts": [
+          590473,
+          216360,
+          183103,
+          52724,
+          150430,
+          1278113,
+          45722
+        ],
+        "token_hash": 2526677990,
+        "tokens": 2516925
+      },
+      "implementations": {
+        "C": [
+          {
+            "kernel_mib_per_second": 353.1063471572114,
+            "kernel_ns": 28320080,
+            "kind_counts": [
+              590473,
+              216360,
+              183103,
+              52724,
+              150430,
+              1278113,
+              45722
+            ],
+            "peak_rss_kib": 12040,
+            "token_hash": 2526677990,
+            "tokens": 2516925,
+            "wall_ns": 37411733
+          }
+        ],
+        "C++": [
+          {
+            "kernel_mib_per_second": 345.29827538359274,
+            "kernel_ns": 28960469,
+            "kind_counts": [
+              590473,
+              216360,
+              183103,
+              52724,
+              150430,
+              1278113,
+              45722
+            ],
+            "peak_rss_kib": 14292,
+            "token_hash": 2526677990,
+            "tokens": 2516925,
+            "wall_ns": 39163668
+          }
+        ],
+        "Go": [
+          {
+            "kernel_mib_per_second": 287.83125996004094,
+            "kernel_ns": 34742578,
+            "kind_counts": [
+              590473,
+              216360,
+              183103,
+              52724,
+              150430,
+              1278113,
+              45722
+            ],
+            "peak_rss_kib": 12464,
+            "token_hash": 2526677990,
+            "tokens": 2516925,
+            "wall_ns": 45030196
+          }
+        ],
+        "Java": [
+          {
+            "kernel_mib_per_second": 61.88269268007141,
+            "kernel_ns": 161596071,
+            "kind_counts": [
+              590473,
+              216360,
+              183103,
+              52724,
+              150430,
+              1278113,
+              45722
+            ],
+            "peak_rss_kib": 55356,
+            "token_hash": 2526677990,
+            "tokens": 2516925,
+            "wall_ns": 234777475
+          }
+        ],
+        "Node.js (V8)": [
+          {
+            "kernel_mib_per_second": 79.93633933884126,
+            "kernel_ns": 125099549,
+            "kind_counts": [
+              590473,
+              216360,
+              183103,
+              52724,
+              150430,
+              1278113,
+              45722
+            ],
+            "peak_rss_kib": 67296,
+            "token_hash": 2526677990,
+            "tokens": 2516925,
+            "wall_ns": 183650424
+          }
+        ],
+        "Python": [
+          {
+            "kernel_mib_per_second": 3.9376941226352002,
+            "kernel_ns": 2539557337,
+            "kind_counts": [
+              590473,
+              216360,
+              183103,
+              52724,
+              150430,
+              1278113,
+              45722
+            ],
+            "peak_rss_kib": 20948,
+            "token_hash": 2526677990,
+            "tokens": 2516925,
+            "wall_ns": 2567738766
+          }
+        ],
+        "Rust": [
+          {
+            "kernel_mib_per_second": 291.44465384418993,
+            "kernel_ns": 34311832,
+            "kind_counts": [
+              590473,
+              216360,
+              183103,
+              52724,
+              150430,
+              1278113,
+              45722
+            ],
+            "peak_rss_kib": 12688,
+            "token_hash": 2526677990,
+            "tokens": 2516925,
+            "wall_ns": 43933649
+          }
+        ],
+        "Zig": [
+          {
+            "kernel_mib_per_second": 319.5219338387659,
+            "kernel_ns": 31296756,
+            "kind_counts": [
+              590473,
+              216360,
+              183103,
+              52724,
+              150430,
+              1278113,
+              45722
+            ],
+            "peak_rss_kib": 12944,
+            "token_hash": 2526677990,
+            "tokens": 2516925,
+            "wall_ns": 41283521
+          }
+        ],
+        "Zorn": [
+          {
+            "kernel_mib_per_second": 263.00359468053136,
+            "kernel_ns": 38022294,
+            "kind_counts": [
+              590473,
+              216360,
+              183103,
+              52724,
+              150430,
+              1278113,
+              45722
+            ],
+            "peak_rss_kib": 19308,
+            "token_hash": 2526677990,
+            "tokens": 2516925,
+            "wall_ns": 57844037
+          }
+        ]
+      },
+      "input_bytes": 10485760,
+      "input_sha256": "52c592ea739cef4eef994afce60415167a36663fb01d130c727a35557a158061",
+      "order": [
+        [
+          "Python",
+          "Zorn",
+          "C",
+          "C++",
+          "Rust",
+          "Zig",
+          "Go",
+          "Java",
+          "Node.js (V8)"
+        ]
+      ],
+      "size": "10 MiB",
+      "workload": "lexer"
+    }
+  ],
+  "conditions_after": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 13,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "conditions_before": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 13,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "control_timeout_s": 10.0,
+  "cpu": 13,
+  "flags": {
+    "c": "-std=c17 -O2",
+    "cpp": "-std=c++17 -O2",
+    "go": {
+      "CGO_ENABLED": "0",
+      "GOENV": "off",
+      "GOEXPERIMENT": "",
+      "GOFLAGS": "",
+      "GOTOOLCHAIN": "local"
+    },
+    "java": "HotSpot defaults (G1, tiered JIT)",
+    "rust": [
+      "--edition=2024",
+      "-C",
+      "opt-level=2",
+      "-C",
+      "relocation-model=pic",
+      "--crate-type=staticlib"
+    ],
+    "zig": [
+      "-target",
+      "native",
+      "-mcpu",
+      "baseline",
+      "-fPIC",
+      "-fcompiler-rt",
+      "-O",
+      "ReleaseSafe"
+    ]
+  },
+  "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.44",
+  "revision": "1059d587d52194c28b0777bbcd9de8b6ea1c4ced",
+  "rounds": 1,
+  "sources_sha256": {
+    "bench/cross-language/regex_lexer/ControlRegex.java": "9c5cbcd2e17e85e7ffb7ae7d118735409f61b4822f261b40531e4f2b1ad2a6f4",
+    "bench/cross-language/regex_lexer/README.md": "cd5e7463a91b58c062b5f07e0936f0ac5002dfc2b3302bd362c52d9f18aaa664",
+    "bench/cross-language/regex_lexer/RegexLexer.java": "d4de31a11fd87d22d3ad991c8841def59a74e0de2a8c5262e9578ab8f54d425c",
+    "bench/cross-language/regex_lexer/agent_host.c": "0be8677431df6145002bd7e9a98fc87decbb92d5e21b0520b13d25808fcb7855",
+    "bench/cross-language/regex_lexer/bench.go": "9ca42a9aa22848d5d22e357ba99798d57c5e16853cddd575c7a041526f89af50",
+    "bench/cross-language/regex_lexer/bench.js": "45c71c45623398c1dcecd852a5addbcbac6a8fc35da2922740493ceb22b111f7",
+    "bench/cross-language/regex_lexer/bench.py": "2ba2b43ab5b4d21a2c394211dbbcf71e408c59af935f2619b4d2fb1274a70dd5",
+    "bench/cross-language/regex_lexer/control.go": "db8955c654f7eba92a1b35c70a161068fb138c17bf2c5ef1ba4c98e7f3e35b26",
+    "bench/cross-language/regex_lexer/control.js": "f9aa2ce04a32d5be61509962149b5ed91ab96d681481a1087f6b03aeceda4816",
+    "bench/cross-language/regex_lexer/control.py": "704700fec74de7afedf3f6d419b48c15f1281ec59d102c5468faf1bebe854b5f",
+    "bench/cross-language/regex_lexer/control_posix.c": "70062ca0ca3b96d8ed2d8534464a2dbd48b858bdd6708c42d18f1c9033112da5",
+    "bench/cross-language/regex_lexer/control_std.cpp": "310826a7d9715dfa66628b222119b77667b6333fa48b5b2edfdd5d9f81de7bf1",
+    "bench/cross-language/regex_lexer/kernels.c": "774ed505ff60ecf58a3a2989ee2547758cb2d865237b5199cc0ec596ea8fe741",
+    "bench/cross-language/regex_lexer/kernels.cpp": "1a5d849dbb87cbc2a8ee36814eec5874600a64409d3743f26baa365420cb6ed7",
+    "bench/cross-language/regex_lexer/kernels.rs": "109ae63f8ab848cc4cceae1b14d4e06f56dd879669e37762e81c7339e16dbad7",
+    "bench/cross-language/regex_lexer/kernels.zig": "4d3397cc4c98462045b1884c8045bd7a9e0ea2d75de8a47b3431925db7889c88",
+    "bench/cross-language/regex_lexer/native.c": "13a89675265218e87ba6717888c4ab063fbae14e0a8c38f2df3d499136528e0f",
+    "bench/cross-language/regex_lexer/native.h": "0c1486114f35fe0e1761c461b2daefbde7fb88046e9d8283d1121fe43e5185c6",
+    "bench/cross-language/regex_lexer/oracle.py": "c8eab007845244f8816bab8de7cf199e9659a09f960b873fb70791c993b8f99f",
+    "bench/cross-language/regex_lexer/workload.zorn": "7d39cdb0824bac20b82d62b2df14b71fb455a8aa0ee3c72fc8027da278ca06c8",
+    "bench/cross-language/regex_lexer_bench.py": "0fe7bdd4a61af69d7e1a9316b1f29e07a0430a429ce93c59f7ea14fbb5213b00",
+    "bench/cross-language/storage_rss.c": "7eb4d1005e23811b287ac26e5a14cb601f6960cb5fd80706c96683d7db0aedd2",
+    "bench/cross-language/test_regex_lexer.py": "7a897306b56ae82c60f263316378ca2ccd49295c1c51de814f9adb0bc29c98d4"
+  },
+  "tool_versions": {
+    "g++": "g++ (GCC) 16.2.1 20260810",
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64",
+    "java": "openjdk version \"27.0.1.1\" 2026-11-17",
+    "javac": "javac 27.0.1.1",
+    "node": "v26.14.0",
+    "python3": "Python 3.14.10",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)",
+    "zig": "0.17.1"
+  },
+  "worktree_dirty": false
+}

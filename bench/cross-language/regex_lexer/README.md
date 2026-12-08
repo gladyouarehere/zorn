@@ -22,7 +22,13 @@ By default the run covers four patterns over a 10 MiB request log in both
 matcher modes, two pathological patterns over 256 KiB and 1 MiB inputs, and the
 lexer over 10 MiB of generated source. `--sizes`, `--pathological-kib`,
 `--workloads`, `--patterns`, `--modes`, `--no-controls` and `--rounds` select
-a subset; see `--help`. A round starts a fresh process for every
+a subset; see `--help`.
+
+The [verification run](../regex-lexer-verification-run.json) covers the
+default matrix with one round on one pinned CPU on 8 December 2026. Other
+container work was running on the shared host. It shows that every port and
+control was built in the container and matched the oracle. Its timings are not
+a comparison of performance. A round starts a fresh process for every
 implementation and case. The order of implementations rotates between cases
 and rounds. The Python ports take minutes on the default sizes.
 
