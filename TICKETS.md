@@ -9,7 +9,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-ecb580](.tickets/tk-ecb580.md) | in_progress | medium | task | Attribute owned String construction cost before optimizing UTF-8 again | swarm/claude until 2026-12-08T14:49:12Z |
 
 ## Closed tickets
 
@@ -453,6 +452,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a7f773](.tickets/tk-a7f773.md) | done | medium | bug | Standalone native cache stays cold in rootless user namespaces |  |
 | [tk-edae0f](.tickets/tk-edae0f.md) | done | medium | bug | Allow A102 eval&#95;prepare/eval&#95;run/eval&#95;release in bench/live-edit/driver.py proxy |  |
 | [tk-aaa64e](.tickets/tk-aaa64e.md) | done | medium | improvement | Skip proven ASCII words during strict UTF-8 validation without widening a safepoint chunk |  |
+| [tk-ecb580](.tickets/tk-ecb580.md) | done | medium | task | Attribute owned String construction cost before optimizing UTF-8 again |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
