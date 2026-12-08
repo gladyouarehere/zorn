@@ -837,6 +837,9 @@ fn select_frame_pinned(frames: &mut dyn FrameSource, req: &Request, current: &Ba
         Lookup::Missed => return Ok(Located::empty(&req.base, "frame_missed")),
         Lookup::Found(observed) => observed,
     };
+    if observed.is_pixel() {
+        return Ok(Located::empty(&req.base, "unsupported"));
+    }
     let mut located = match req.select.at {
         Some(at) => select_at(frames, &observed, req, at)?,
         None => select_filtered(&observed, req),

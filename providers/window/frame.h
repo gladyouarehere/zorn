@@ -84,7 +84,7 @@
 
 enum {
     ZORN_WINDOW_OPEN, ZORN_WINDOW_PRESS, ZORN_WINDOW_RELEASE, ZORN_WINDOW_RESIZE, ZORN_WINDOW_CLOSE,
-    ZORN_WINDOW_ERROR, ZORN_WINDOW_FRAME, ZORN_WINDOW_SET_RELATIVE
+    ZORN_WINDOW_ERROR, ZORN_WINDOW_FRAME, ZORN_WINDOW_SET_RELATIVE, ZORN_WINDOW_OBSERVED_OPEN = 9
 };
 enum {
     ZORN_WINDOW_MOTION = 6, ZORN_WINDOW_REL_MOTION, ZORN_WINDOW_BUTTON_PRESS,
@@ -220,6 +220,7 @@ typedef struct {
     size_t size;
     uint64_t capacity, done;
     uint32_t width, height; /* requested window size */
+    int view_fd;
 } zorn_window_rx_t;
 
 /* Closes every descriptor of a received control message. */
@@ -248,23 +249,43 @@ ZORN_WINDOW_FN void zorn_window_rx_drop_fds(struct msghdr *m)
  * sequence number 1 like any other. */
 ZORN_WINDOW_FN int zorn_window_rx_open(int fd, uint64_t limit, zorn_window_rx_t *rx)
 {
-    zorn_window_open_msg_t open;
+    rx->view_fd = -1;
+    zorn_window_open_msg_t open = {0};
     _Alignas(struct cmsghdr) unsigned char control[CMSG_SPACE(2 * sizeof(int))];
     struct iovec vec = {&open, sizeof open};
     struct msghdr m = {.msg_iov = &vec, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof control};
     ssize_t n = recvmsg(fd, &m, MSG_TRUNC | MSG_CMSG_CLOEXEC | MSG_DONTWAIT);
     if (n < 0) return EPROTO;
-    int arena = -1, result = 0;
+    int arena = -1, view = -1, result = 0;
     struct cmsghdr *c = CMSG_FIRSTHDR(&m);
+    size_t descriptors = open.type == ZORN_WINDOW_OBSERVED_OPEN ? 2 : 1;
     if (!(m.msg_flags & MSG_CTRUNC) && c && c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS &&
-        c->cmsg_len == CMSG_LEN(sizeof(int)) && !CMSG_NXTHDR(&m, c))
+        c->cmsg_len == CMSG_LEN(descriptors * sizeof(int)) && !CMSG_NXTHDR(&m, c)) {
         memcpy(&arena, CMSG_DATA(c), sizeof arena);
-    else
+        if (descriptors == 2) memcpy(&view, CMSG_DATA(c) + sizeof arena, sizeof view);
+    } else {
         zorn_window_rx_drop_fds(&m);
-    if (n != (ssize_t)sizeof open || (m.msg_flags & MSG_TRUNC) || open.type != ZORN_WINDOW_OPEN ||
-        open.protocol != ZORN_WINDOW_PROTOCOL || arena < 0) {
+    }
+    if (n != (ssize_t)sizeof open || (m.msg_flags & MSG_TRUNC) ||
+        (open.type != ZORN_WINDOW_OPEN && open.type != ZORN_WINDOW_OBSERVED_OPEN) ||
+        open.protocol != ZORN_WINDOW_PROTOCOL || arena < 0 ||
+        (open.type == ZORN_WINDOW_OBSERVED_OPEN && view < 0)) {
         result = EPROTO;
         goto out;
+    }
+    if (view >= 0) {
+        int type;
+        socklen_t len = sizeof type;
+        struct sockaddr_un peer;
+        socklen_t peer_len = sizeof peer;
+        struct stat view_stat, transport_stat;
+        if (getsockopt(view, SOL_SOCKET, SO_TYPE, &type, &len) < 0 || len != sizeof type ||
+            type != SOCK_SEQPACKET || getpeername(view, (struct sockaddr *)&peer, &peer_len) < 0 ||
+            peer.sun_family != AF_UNIX || fstat(view, &view_stat) < 0 || fstat(fd, &transport_stat) < 0 ||
+            (view_stat.st_dev == transport_stat.st_dev && view_stat.st_ino == transport_stat.st_ino)) {
+            result = EPROTO;
+            goto out;
+        }
     }
     if (!open.width || open.width > 0xffffffu || !open.height || open.height > 0xffffffu) {
         result = EINVAL;
@@ -299,9 +320,11 @@ ZORN_WINDOW_FN int zorn_window_rx_open(int fd, uint64_t limit, zorn_window_rx_t 
         goto out;
     }
     *rx = (zorn_window_rx_t){.base = base, .size = (size_t)st.st_size, .capacity = capacity,
-                           .width = open.width, .height = open.height};
+                           .width = open.width, .height = open.height, .view_fd = view};
+    view = -1;
 out:
     if (arena >= 0) (void)close(arena);
+    if (view >= 0) (void)close(view);
     return result;
 }
 
@@ -336,6 +359,8 @@ ZORN_WINDOW_FN void zorn_window_rx_release(zorn_window_rx_t *rx, uint64_t seq)
 ZORN_WINDOW_FN void zorn_window_rx_close(zorn_window_rx_t *rx)
 {
     if (rx->base) (void)munmap(rx->base, rx->size);
+    if (rx->view_fd >= 0) (void)close(rx->view_fd);
+    rx->view_fd = -1;
     rx->base = NULL;
 }
 #endif

@@ -57,9 +57,23 @@ pub(super) fn valid_binding(binding: &Binding) -> bool {
 }
 
 pub(super) fn encode_evidence(evidence: &Evidence) -> Option<Vec<u8>> {
-    if !valid_id(&evidence.base.target) || !hash(&evidence.base.ir_hash) {
+    if !valid_base(&evidence.base) {
         return None;
     }
+    bounded_json(evidence)
+}
+
+fn valid_base(base: &Base) -> bool {
+    valid_id(&base.target) && hash(&base.ir_hash)
+}
+
+pub(super) fn valid_pixel_metadata(base: &Base, bindings: &[Option<Binding>]) -> bool {
+    valid_base(base)
+        && bindings.iter().flatten().all(valid_binding)
+        && bounded_json(&(base, bindings)).is_some()
+}
+
+fn bounded_json(value: &impl serde::Serialize) -> Option<Vec<u8>> {
     // Stop serializing when the whole observation would exceed the budget.
     struct Budget(Vec<u8>);
     impl std::io::Write for Budget {
@@ -78,7 +92,7 @@ pub(super) fn encode_evidence(evidence: &Evidence) -> Option<Vec<u8>> {
         }
     }
     let mut budget = Budget(Vec::new());
-    serde_json::to_writer(&mut budget, evidence).ok()?;
+    serde_json::to_writer(&mut budget, value).ok()?;
     Some(budget.0)
 }
 
@@ -216,21 +230,22 @@ pub(super) fn serve(
             });
         }
         let empty = |status| page(&base, status, Vec::new(), offset, limit);
-        let (size, evidence) = match source.lookup(&frame, &base) {
+        let observed = match source.lookup(&frame, &base) {
             Lookup::Unsupported => return empty("unsupported_renderer"),
             Lookup::Missed => return empty("frame_missed"),
-            Lookup::Found(observed) => (observed.size, observed.evidence),
+            Lookup::Found(observed) if observed.base() == &base => observed,
+            Lookup::Found(_) => return empty("frame_missed"),
         };
-        if at.is_some_and(|p| p.x >= size[0] || p.y >= size[1]) {
+        if at.is_some_and(|p| p.x >= observed.size()[0] || p.y >= observed.size()[1]) {
             return empty("no_match");
         }
 
-        let visible = evidence.visible(size, at);
+        let visible = observed.visible_bindings(at);
         let mut objects = BTreeMap::<&ObjectId, BTreeSet<&str>>::new();
         let mut owners = BTreeMap::new();
         let mut unmapped = false;
-        for draw in visible {
-            let Some(binding) = &draw.binding else {
+        for binding in visible {
+            let Some(binding) = binding else {
                 unmapped = true;
                 continue;
             };
@@ -246,12 +261,13 @@ pub(super) fn serve(
                 owners.insert(row.to_string(), row);
             }
         }
+        let pixel_unmapped = observed.is_pixel() && unmapped;
         let overlap = at.is_some() && (objects.len() > 1 || (unmapped && !objects.is_empty()));
         let rows: Vec<Value>;
         let ambiguous;
         if property {
             rows = owners.into_values().collect();
-            ambiguous = (selected.is_none() && overlap) || rows.len() > 1;
+            ambiguous = pixel_unmapped || (selected.is_none() && overlap) || rows.len() > 1;
         } else {
             let mut rows_by_json = BTreeMap::new();
             for (object, roles) in objects {
@@ -259,7 +275,7 @@ pub(super) fn serve(
                 rows_by_json.insert(row.to_string(), row);
             }
             rows = rows_by_json.into_values().collect();
-            ambiguous = overlap;
+            ambiguous = pixel_unmapped || overlap;
         }
         let status = if ambiguous {
             "ambiguous"
