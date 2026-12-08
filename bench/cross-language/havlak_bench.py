@@ -83,9 +83,9 @@ PROFILES = {
     "Node.js (upstream)": (
         ("allocation_objects", "allocation_bytes"),
         "V8 heap-profiler allocation tracking: heap objects allocated inside the invocation, including "
-        "objects collected before the snapshot; allocation folding is disabled in this process "
-        "(--no-turbo-allocation-folding, --maglev-allocation-folding=0) so that each object is counted, "
-        "while escape analysis stays enabled"),
+        "objects collected before the snapshot; this process uses --disable-optimizing-compilers to avoid "
+        "a V8 allocation-tracker crash during deoptimization, so counts can differ from the timed "
+        "process with optimizing compilers enabled"),
     "Python (upstream)": (
         ("object", "mem", "raw"),
         "CPython RAW, MEM and OBJ allocator calls (malloc, calloc, realloc) inside the invocation; nested "
@@ -296,7 +296,8 @@ def build(out, upstream, cli, common):
     }
     profiles = {
         "Java (upstream)": ["java", "-XX:-UseTLAB", "-cp", classes, "HavlakJava", "--profile"],
-        "Node.js (upstream)": ["node", HERE / "havlak.js", "--profile", javascript],
+        "Node.js (upstream)": ["node", "--disable-optimizing-compilers",
+                               HERE / "havlak.js", "--profile", javascript],
         "Python (upstream)": [sys.executable, "-IB", HERE / "havlak_bench.py", "--python-profile", upstream, counter],
     }
     bundle_data = {key: manifest[key] for key in ("ir_hash", "bundle_hash", "compiler_version", "build")}
