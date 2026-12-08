@@ -1,0 +1,5 @@
+patch sandbox base #{{ir_hash}} {
+    fn sandbox.step(inout s: Sandbox, dt: f64) caps [window] -> void {
+        assert s.frames != s.frames;
+    }
+}

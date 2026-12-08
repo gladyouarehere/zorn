@@ -1,0 +1,1 @@
+state.world.car.material_override = Some(material(1.0, 0.0, 0.0, 0.0));
