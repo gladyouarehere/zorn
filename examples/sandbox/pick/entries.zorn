@@ -1,0 +1,213 @@
+import render;
+
+// IDs are the depth-tested IDs passed to draw_entity; zero is the sky.
+enum PickEntity { Sky, Terrain, House, TreeATrunk, TreeACrown, TreeBTrunk, TreeBCrown, Car, Person, Sun }
+enum PickMesh { Absent, Terrain, Box, Cylinder, Sphere }
+enum PickMaterial { Absent, Terrain, House, Trunk, Leaves, Car, Person, Sun }
+enum PickProducer { DrawWorld, Surface }
+enum PickStatus { Ready, NoFrame, Stale, Outside, Closed }
+
+// Entity names map to state.world fields: Terrain=terrain, House=house,
+// TreeATrunk=tree_a_trunk, TreeACrown=tree_a_crown, TreeBTrunk=tree_b_trunk,
+// TreeBCrown=tree_b_crown, Car=car, Person=person, Sun=sun. Sky has no entity.
+// Material names map to the corresponding lowercase field of state.world.materials.
+// Instance color is the entire Option<Material> at state.world.<entity>.material_override;
+// override_active says whether that option supplied this frame's color. Shared color is
+// state.world.materials.<material>.base_color and is hidden when overridden.
+// Transform, speed and path are fields of state.world.<entity>. DrawWorld and Surface
+// identify functions draw_world and surface.
+struct PickObject {
+    entity: PickEntity, mesh: PickMesh, material: PickMaterial,
+    instance_color: bool, shared_color: bool, override_active: bool, brightness_producer: PickProducer,
+}
+struct PickRegion { visible: bool, x: usize, y: usize, width: usize, height: usize }
+struct PickText { length: usize, bytes: [u8; 128] }
+struct PickResult {
+    status: PickStatus, accepted_frame: u64, width: usize, height: usize,
+    object: PickObject, region: PickRegion, name: PickName,
+    entity_path: PickText, instance_path: PickText, shared_path: PickText, producer: PickText,
+}
+// Regions are indexed by the depth-tested ID (PickEntity declaration order).
+struct PickList {
+    status: PickStatus, accepted_frame: u64, width: usize, height: usize,
+    regions: [PickRegion; 10], objects: [PickObject; 10],
+}
+// Names are UTF-8 bytes, paged without truncation because entry results must be Copy.
+struct PickName {
+    status: PickStatus, accepted_frame: u64, total: usize, offset: usize,
+    length: usize, bytes: [u8; 128],
+}
+
+fn empty_names() -> [String; 10] {
+    return [string_new(), string_new(), string_new(), string_new(), string_new(),
+        string_new(), string_new(), string_new(), string_new(), string_new()];
+}
+fn copy_name(inout dst: String, in src: String) -> void {
+    string_clear(inout dst);
+    string_append(inout dst, in src);
+}
+fn snapshot_names(inout names: [String; 10], in world: World) -> void {
+    string_clear(inout names[0]);
+    string_push_str(inout names[0], "sky");
+    copy_name(inout names[1], in world.terrain.name);
+    copy_name(inout names[2], in world.house.name);
+    copy_name(inout names[3], in world.tree_a_trunk.name);
+    copy_name(inout names[4], in world.tree_a_crown.name);
+    copy_name(inout names[5], in world.tree_b_trunk.name);
+    copy_name(inout names[6], in world.tree_b_crown.name);
+    copy_name(inout names[7], in world.car.name);
+    copy_name(inout names[8], in world.person.name);
+    copy_name(inout names[9], in world.sun.name);
+}
+
+fn empty_region() -> PickRegion { return PickRegion { visible: false, x: 0, y: 0, width: 0, height: 0 }; }
+fn pick_object(id: u32) -> PickObject {
+    let mut object = PickObject { entity: PickEntity::Sky, mesh: PickMesh::Absent, material: PickMaterial::Absent,
+        instance_color: false, shared_color: false, override_active: false, brightness_producer: PickProducer::DrawWorld };
+    if id == 0 { return object; }
+    object.instance_color = true;
+    object.shared_color = true;
+    object.brightness_producer = PickProducer::Surface;
+    if id == 1 { object.entity = PickEntity::Terrain; object.mesh = PickMesh::Terrain; object.material = PickMaterial::Terrain; }
+    else if id == 2 { object.entity = PickEntity::House; object.mesh = PickMesh::Box; object.material = PickMaterial::House; }
+    else if id == 3 { object.entity = PickEntity::TreeATrunk; object.mesh = PickMesh::Cylinder; object.material = PickMaterial::Trunk; }
+    else if id == 4 { object.entity = PickEntity::TreeACrown; object.mesh = PickMesh::Sphere; object.material = PickMaterial::Leaves; }
+    else if id == 5 { object.entity = PickEntity::TreeBTrunk; object.mesh = PickMesh::Cylinder; object.material = PickMaterial::Trunk; }
+    else if id == 6 { object.entity = PickEntity::TreeBCrown; object.mesh = PickMesh::Sphere; object.material = PickMaterial::Leaves; }
+    else if id == 7 { object.entity = PickEntity::Car; object.mesh = PickMesh::Box; object.material = PickMaterial::Car; }
+    else if id == 8 { object.entity = PickEntity::Person; object.mesh = PickMesh::Cylinder; object.material = PickMaterial::Person; }
+    else if id == 9 { object.entity = PickEntity::Sun; object.mesh = PickMesh::Sphere; object.material = PickMaterial::Sun; }
+    return object;
+}
+
+fn entity_object(id: u32, in entity: Entity) -> PickObject {
+    let mut object = pick_object(id);
+    if entity.mesh == Mesh::Terrain { object.mesh = PickMesh::Terrain; }
+    else if entity.mesh == Mesh::Box { object.mesh = PickMesh::Box; }
+    else if entity.mesh == Mesh::Cylinder { object.mesh = PickMesh::Cylinder; }
+    else { object.mesh = PickMesh::Sphere; }
+    if entity.material == MaterialId::Terrain { object.material = PickMaterial::Terrain; }
+    else if entity.material == MaterialId::House { object.material = PickMaterial::House; }
+    else if entity.material == MaterialId::Trunk { object.material = PickMaterial::Trunk; }
+    else if entity.material == MaterialId::Leaves { object.material = PickMaterial::Leaves; }
+    else if entity.material == MaterialId::Car { object.material = PickMaterial::Car; }
+    else if entity.material == MaterialId::Person { object.material = PickMaterial::Person; }
+    else { object.material = PickMaterial::Sun; }
+    match entity.material_override {
+        Some(_material) => { object.override_active = true; },
+        None => {},
+    }
+    return object;
+}
+fn world_objects(in world: World) -> [PickObject; 10] {
+    return [pick_object(0), entity_object(1, in world.terrain), entity_object(2, in world.house),
+        entity_object(3, in world.tree_a_trunk), entity_object(4, in world.tree_a_crown),
+        entity_object(5, in world.tree_b_trunk), entity_object(6, in world.tree_b_crown),
+        entity_object(7, in world.car), entity_object(8, in world.person), entity_object(9, in world.sun)];
+}
+
+// Bound each object from the completed depth-tested candidate frame.
+fn accepted_regions(in image: render::Frame) -> [PickRegion; 10] {
+    let mut regions = [empty_region(); 10];
+    for y in 0usize..image.height {
+        for x in 0usize..image.width {
+            let id = cast<usize>(image.ids[y * image.width + x]);
+            if !regions[id].visible {
+                regions[id] = PickRegion { visible: true, x: x, y: y, width: 1, height: 1 };
+            } else {
+                if x < regions[id].x { regions[id].width += regions[id].x - x; regions[id].x = x; }
+                if y < regions[id].y { regions[id].height += regions[id].y - y; regions[id].y = y; }
+                if x >= regions[id].x + regions[id].width { regions[id].width = x - regions[id].x + 1; }
+                if y >= regions[id].y + regions[id].height { regions[id].height = y - regions[id].y + 1; }
+            }
+        }
+    }
+    return regions;
+}
+fn pick_text(in text: String) -> PickText {
+    let mut result = PickText { length: string_len(in text), bytes: [0u8; 128] };
+    assert result.length <= 128;
+    for i in 0usize..result.length { result.bytes[i] = string_byte(in text, i); }
+    return result;
+}
+fn entity_path(id: u32) -> String {
+    if id == 1 { return string_from("state.world.terrain"); }
+    else if id == 2 { return string_from("state.world.house"); }
+    else if id == 3 { return string_from("state.world.tree_a_trunk"); }
+    else if id == 4 { return string_from("state.world.tree_a_crown"); }
+    else if id == 5 { return string_from("state.world.tree_b_trunk"); }
+    else if id == 6 { return string_from("state.world.tree_b_crown"); }
+    else if id == 7 { return string_from("state.world.car"); }
+    else if id == 8 { return string_from("state.world.person"); }
+    else if id == 9 { return string_from("state.world.sun"); }
+    return string_new();
+}
+fn material_path(material: PickMaterial) -> String {
+    if material == PickMaterial::Terrain { return string_from("state.world.materials.terrain.base_color"); }
+    else if material == PickMaterial::House { return string_from("state.world.materials.house.base_color"); }
+    else if material == PickMaterial::Trunk { return string_from("state.world.materials.trunk.base_color"); }
+    else if material == PickMaterial::Leaves { return string_from("state.world.materials.leaves.base_color"); }
+    else if material == PickMaterial::Car { return string_from("state.world.materials.car.base_color"); }
+    else if material == PickMaterial::Person { return string_from("state.world.materials.person.base_color"); }
+    else if material == PickMaterial::Sun { return string_from("state.world.materials.sun.base_color"); }
+    return string_new();
+}
+fn pick_status(closed: bool, accepted_frame: u64, requested_frame: u64) -> PickStatus {
+    if closed { return PickStatus::Closed; }
+    if accepted_frame == 0 { return PickStatus::NoFrame; }
+    if requested_frame != accepted_frame { return PickStatus::Stale; }
+    return PickStatus::Ready;
+}
+fn sandbox.pick(in s: Sandbox, frame: u64, x: i64, y: i64) -> PickResult {
+    let empty = pick_text(in string_new());
+    let mut result = PickResult { status: pick_status(s.closed, s.frames, frame), accepted_frame: s.frames,
+        width: s.image.width, height: s.image.height, object: pick_object(0), region: empty_region(),
+        name: accepted_name(in s, frame, 0, 0), entity_path: empty, instance_path: empty,
+        shared_path: empty, producer: empty };
+    if result.status != PickStatus::Ready { return result; }
+    if x < 0 || y < 0 || cast<u64>(x) >= cast<u64>(s.image.width) || cast<u64>(y) >= cast<u64>(s.image.height) {
+        result.status = PickStatus::Outside;
+        return result;
+    }
+    let id = s.image.ids[cast<usize>(y) * s.image.width + cast<usize>(x)];
+    result.object = s.pick_objects[cast<usize>(id)];
+    result.region = s.pick_regions[cast<usize>(id)];
+    result.name = accepted_name(in s, frame, id, 0);
+    let mut path = entity_path(id);
+    result.entity_path = pick_text(in path);
+    if id != 0 {
+        string_push_str(inout path, ".material_override");
+        result.instance_path = pick_text(in path);
+        result.shared_path = pick_text(in material_path(result.object.material));
+        result.producer = pick_text(in string_from("surface"));
+    } else {
+        result.producer = pick_text(in string_from("draw_world"));
+    }
+    return result;
+}
+fn sandbox.visible(in s: Sandbox, frame: u64) -> PickList {
+    let mut result = PickList { status: pick_status(s.closed, s.frames, frame), accepted_frame: s.frames,
+        width: s.image.width, height: s.image.height, regions: [empty_region(); 10], objects: [pick_object(0); 10] };
+    if result.status == PickStatus::Ready { result.regions = s.pick_regions; result.objects = s.pick_objects; }
+    return result;
+}
+// Concatenate bytes[0..length] pages until offset + length == total.
+fn accepted_name(in s: Sandbox, frame: u64, id: u32, offset: usize) -> PickName {
+    let mut result = PickName { status: pick_status(s.closed, s.frames, frame), accepted_frame: s.frames,
+        total: 0, offset: offset, length: 0, bytes: [0u8; 128] };
+    if result.status != PickStatus::Ready { return result; }
+    if id >= 10 { result.status = PickStatus::Outside; return result; }
+    let index = cast<usize>(id);
+    result.total = string_len(in s.pick_names[index]);
+    if offset > result.total { result.status = PickStatus::Outside; return result; }
+    let remaining = result.total - offset;
+    result.length = remaining;
+    if result.length > 128 { result.length = 128; }
+    for i in 0usize..result.length {
+        result.bytes[i] = string_byte(in s.pick_names[index], offset + i);
+    }
+    return result;
+}
+fn sandbox.pick_name(in s: Sandbox, frame: u64, id: u32, offset: usize) -> PickName {
+    return accepted_name(in s, frame, id, offset);
+}
