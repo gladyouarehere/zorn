@@ -28,6 +28,7 @@ dependencies = [
 name = "zorn-codegen-c"
 version = "1.0.0"
 dependencies = [
+ "libc",
  "zorn-check",
  "zorn-ir",
  "zorn-syntax",
