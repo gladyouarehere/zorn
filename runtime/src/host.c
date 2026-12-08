@@ -11,6 +11,8 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -18,6 +20,8 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -87,6 +91,8 @@ typedef struct host_ctx {
 struct zorn_host {
     zorn_resources_t resources;
     zorn_capture_t *capture;
+    int observation_guard_fd;
+    uint64_t observation_guard_nonce;
     zorn_ctx_t ctx;
     host_ctx_t hctx;
     zorn_host_api_t api;
@@ -130,6 +136,71 @@ static uint64_t now_ns(void)
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint64_t)t.tv_sec * NS_PER_SEC + (uint64_t)t.tv_nsec;
+}
+
+static int observation_guard_open(bool controlled)
+{
+    const char *text = getenv("ZORN_OBSERVATION_GUARD_FD");
+    int fd = -1;
+    if (text && *text) {
+        char *end;
+        errno = 0;
+        long value = strtol(text, &end, 10);
+        if (!errno && end != text && !*end && value >= 0 && value <= INT_MAX) {
+            int candidate = (int)value, type = 0;
+            socklen_t len = sizeof(type);
+            struct sockaddr_un peer;
+            socklen_t peer_len = sizeof(peer);
+            if (!controlled && getsockopt(candidate, SOL_SOCKET, SO_TYPE, &type, &len) == 0 &&
+                len == sizeof(type) && type == SOCK_SEQPACKET &&
+                getpeername(candidate, (struct sockaddr *)&peer, &peer_len) == 0 &&
+                peer.sun_family == AF_UNIX && fcntl(candidate, F_SETFD, FD_CLOEXEC) == 0)
+                fd = candidate;
+        }
+    }
+    (void)unsetenv("ZORN_OBSERVATION_GUARD_FD");
+    return fd;
+}
+
+static void observation_guard_close(zorn_host_t *host)
+{
+    if (host->observation_guard_fd >= 0) close(host->observation_guard_fd);
+    host->observation_guard_fd = -1;
+}
+
+static bool guard_ready(int fd, short events, uint64_t deadline)
+{
+    uint64_t now = now_ns();
+    if (now >= deadline) return false;
+    int ms = (int)((deadline - now + NS_PER_MS - 1) / NS_PER_MS);
+    struct pollfd p = {fd, events, 0};
+    return poll(&p, 1, ms) == 1 && (p.revents & events) &&
+           !(p.revents & (POLLERR | POLLHUP | POLLNVAL));
+}
+
+bool zorn_host_frame_gate(zorn_host_t *host, uint64_t nonce, zorn_host_error_t *err)
+{
+    if (!nonce) return true;
+    int fd = host->observation_guard_fd;
+    uint64_t response[3], sequence;
+    uint64_t deadline = now_ns() + NS_PER_SEC;
+    if (fd < 0 || nonce <= host->observation_guard_nonce ||
+        !guard_ready(fd, POLLOUT, deadline) ||
+        send(fd, &nonce, sizeof(nonce), MSG_DONTWAIT | MSG_NOSIGNAL) != (ssize_t)sizeof(nonce) ||
+        !guard_ready(fd, POLLIN, deadline) ||
+        recv(fd, response, sizeof(response), MSG_DONTWAIT | MSG_TRUNC) != (ssize_t)sizeof(response) ||
+        response[0] != nonce || response[1] > 1) {
+        observation_guard_close(host);
+        goto stale;
+    }
+    host->observation_guard_nonce = nonce;
+    if (response[1] == 1 &&
+        (!response[2] || (zorn_window_observation_watermark(&host->resources, &sequence) &&
+                          sequence == response[2]))) return true;
+stale:
+    zorn_host_error_set(err, "E_NAVIGATION_STALE_SELECTION", "the selected frame is no longer available");
+    zorn_host_error_str(err, "reason", "frame");
+    return false;
 }
 
 static bool phase_trace_enabled(void)
@@ -1404,7 +1475,7 @@ rollback:
 typedef struct patch_req {
     const char *so_path, *ir_hash, *base_ir_hash, *note;
     bool snapshot_full, has_base_generation;
-    uint64_t base_generation;
+    uint64_t base_generation, frame_guard_nonce;
     uint32_t probation, deadline;
     const char **grant;
     uint32_t grant_n;
@@ -1541,6 +1612,13 @@ static bool do_patch(zorn_host_t *host, const patch_req_t *p, zorn_host_error_t 
                        host->active.code->state_hash, err) ||
         !resolve_imports(host, t.code, t.grants, t.grant_count, err))
         return reject(host, &t, err, p->ir_hash);
+    if (!t.code->d->migrate && !p->snapshot_full && p->probation > 0) {
+        zorn_host_error_set(err, "E_BAD_REQUEST",
+                            "a code-only patch with snapshot none requires probation_ticks 0");
+        return reject(host, &t, err, NULL);
+    }
+    if (!zorn_host_frame_gate(host, p->frame_guard_nonce, err))
+        return reject(host, &t, err, NULL);
     if (t.code->d->migrate) {
         t.in_place = false;
         bool trace = phase_trace_enabled();
@@ -1551,11 +1629,6 @@ static bool do_patch(zorn_host_t *host, const patch_req_t *p, zorn_host_error_t 
         if (!ok) return reject(host, &t, err, NULL);
     } else {
         t.in_place = true;
-        if (!p->snapshot_full && p->probation > 0) {
-            zorn_host_error_set(err, "E_BAD_REQUEST",
-                              "a code-only patch with snapshot none requires probation_ticks 0");
-            return reject(host, &t, err, NULL);
-        }
         if (p->snapshot_full) {
             bool trace = phase_trace_enabled();
             uint64_t start = trace ? now_ns() : 0;
@@ -1894,6 +1967,58 @@ bool zorn_host_check_base_generation(const zorn_host_t *host, const zorn_host_re
     return false;
 }
 
+bool zorn_host_guard_nonce(const zorn_host_req_t *req, zorn_host_reply_t *reply, bool allowed, uint64_t *nonce)
+{
+    *nonce = 0;
+    const zorn_json_value_t *found = NULL;
+    for (const zorn_json_value_t *v = zorn_json_first(req->params); v; v = zorn_json_next(req->params, v)) {
+        size_t len;
+        const char *key = zorn_json_get_key(req->doc, v, &len);
+        if (len == sizeof("frame_guard_nonce") - 1 && !memcmp(key, "frame_guard_nonce", len)) {
+            if (found) return bad_param(reply, "frame_guard_nonce", "a single positive integer");
+            found = v;
+        }
+    }
+    if (!found) return true;
+    if (!allowed || req->wire != 1 || !zorn_json_is_integer_literal(found) ||
+        !zorn_json_get_u64(found, nonce) || !*nonce)
+        return bad_param(reply, "frame_guard_nonce", "a positive integer on standalone exec or patch");
+    return true;
+}
+
+static void m_observation_watermark(zorn_host_t *host, const zorn_host_req_t *req,
+                                    zorn_host_reply_t *reply, void *user)
+{
+    (void)user;
+    if (req->wire != 1 || host->cfg.controlled) {
+        zorn_host_reply_error(reply, "E_UNKNOWN_METHOD", "unknown method");
+        return;
+    }
+    size_t len;
+    const char *base = zorn_json_get_string(req->doc, zorn_json_get(req->doc, req->params, "base_ir_hash"), &len);
+    uint64_t generation, sequence;
+    if (!base || !len || memchr(base, 0, len)) {
+        bad_param(reply, "base_ir_hash", "a nonempty string without NULs");
+        return;
+    }
+    if (!zorn_json_get_u64(zorn_json_get(req->doc, req->params, "base_generation"), &generation)) {
+        bad_param(reply, "base_generation", "a non-negative integer");
+        return;
+    }
+    if (generation != host->active.gen || strcmp(base, host->active.code->ir_hash)) {
+        zorn_host_reply_error(reply, "E_UNIT_STALE_BASE", "the running base differs from the request");
+        return;
+    }
+    if (!zorn_window_observation_watermark(&host->resources, &sequence)) {
+        zorn_json_t *j = zorn_host_reply_error(reply, "E_NAVIGATION_STALE_SELECTION",
+                                              "the observed window is unavailable");
+        (void)kv_str(j, "reason", "frame");
+        return;
+    }
+    zorn_json_t *j = zorn_host_reply_result(reply);
+    (void)kv_u64(j, "sequence", sequence);
+}
+
 bool zorn_host_param_bool(const zorn_host_req_t *req, zorn_host_reply_t *reply, const char *key,
                         bool fallback, bool *out)
 {
@@ -2172,6 +2297,7 @@ static void m_patch(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_rep
         return;
     }
     p.has_base_generation = base_gen != NULL;
+    if (!zorn_host_guard_nonce(req, reply, !host->cfg.controlled, &p.frame_guard_nonce)) return;
     if (!read_grants(req, reply, &p.grant, &p.grant_n)) return;
     zorn_host_error_t err;
     zorn_host_error_init(&err);
@@ -2387,6 +2513,7 @@ static const struct {
 } builtin_methods[] = {
     {"inspect", m_inspect}, {"source", m_source}, {"state", m_state},
     {"patch", m_patch}, {"rollback", m_rollback}, {"resume", m_resume},
+    {"observation_watermark", m_observation_watermark},
     {"pause", m_pause}, {"tick", m_tick}, {"history", m_history},
     {"shutdown", m_shutdown},
 };
@@ -2747,6 +2874,7 @@ static bool start_recovered(zorn_host_t *host, code_t *code, zorn_host_error_t *
 static void host_free(zorn_host_t *host)
 {
     if (host->unit_data_destroy) host->unit_data_destroy(host, host->unit_data);
+    observation_guard_close(host);
     zorn_window_capture_forget(&host->resources);
     free(host->capture);
     zorn_resources_destroy(&host->resources);
@@ -2857,6 +2985,7 @@ zorn_host_t *zorn_host_create(const zorn_host_config_t *cfg, zorn_json_t *err_js
     zorn_host_error_init(&err);
     zorn_host_t *h = calloc(1, sizeof(*h));
     if (h) {
+        h->observation_guard_fd = observation_guard_open(cfg->controlled);
         h->cfg = *cfg;
         if (!h->cfg.tick_ms) h->cfg.tick_ms = 16;
         h->api = (zorn_host_api_t){

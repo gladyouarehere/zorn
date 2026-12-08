@@ -5,10 +5,13 @@
 #include "fixtures/unit_fixture.h"
 
 #include <dirent.h>
+#include <fcntl.h>
+#include <pthread.h>
 #include <link.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -698,9 +701,140 @@ static void test_prepared(void)
     stop(&other);
 }
 
+typedef struct {
+    int fd;
+    uint64_t status, sequence;
+    size_t size;
+    bool wrong_nonce;
+} frame_response_t;
+
+static void *frame_responder(void *arg)
+{
+    frame_response_t *r = arg;
+    uint64_t packet[4] = {0, r->status, r->sequence, 0};
+    CHECK(recv(r->fd, packet, sizeof(uint64_t), 0) == (ssize_t)sizeof(uint64_t));
+    if (r->wrong_nonce) packet[0]++;
+    CHECK(send(r->fd, packet, r->size, 0) == (ssize_t)r->size);
+    return NULL;
+}
+
+static reply_t guarded_patch(test_host_t *t, uint64_t nonce)
+{
+    char params[1536];
+    snprintf(params, sizeof(params), "{\"so_path\":\"%s\",\"ir_hash\":\"%s\","
+             "\"base_ir_hash\":\"%s\",\"base_generation\":1,\"probation_ticks\":0,"
+             "\"frame_guard_nonce\":%llu}", fixture("unit_cell_next"), UNIT_IR2, UNIT_IR1,
+             (unsigned long long)nonce);
+    return call(t->host, "patch", params);
+}
+
+static void stale_frame(reply_t *r)
+{
+    error_is(r, "E_NAVIGATION_STALE_SELECTION");
+    EXPECT(r, text_is(r, "error.details.reason", "frame"));
+    drop(r);
+}
+
+static void test_frame_gate(void)
+{
+    int pair[2];
+    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair) == 0);
+    char fd[32];
+    snprintf(fd, sizeof(fd), "%d", pair[0]);
+    CHECK(setenv("ZORN_OBSERVATION_GUARD_FD", fd, 1) == 0);
+    test_host_t t = {0};
+    start(&t, "unit_cell", 0);
+    CHECK(!getenv("ZORN_OBSERVATION_GUARD_FD"));
+    CHECK(fcntl(pair[0], F_GETFD) & FD_CLOEXEC);
+
+    char params[256];
+    snprintf(params, sizeof(params), "{\"base_ir_hash\":\"%s\",\"base_generation\":1}", UNIT_IR1);
+    reply_t r = call(t.host, "observation_watermark", params);
+    stale_frame(&r);
+    snprintf(params, sizeof(params), "{\"base_ir_hash\":\"%s\",\"base_generation\":2}", UNIT_IR1);
+    r = call(t.host, "observation_watermark", params);
+    error_is(&r, "E_UNIT_STALE_BASE"); drop(&r);
+
+    frame_response_t response = {pair[1], 0, 0, 3 * sizeof(uint64_t), false};
+    pthread_t thread;
+    CHECK(pthread_create(&thread, NULL, frame_responder, &response) == 0);
+    r = guarded_patch(&t, 1);
+    CHECK(pthread_join(thread, NULL) == 0);
+    stale_frame(&r);
+    CHECK(zorn_host_generation(t.host) == 1 && live(&t)->amount == 4);
+
+    response.status = 1;
+    CHECK(pthread_create(&thread, NULL, frame_responder, &response) == 0);
+    r = guarded_patch(&t, 2);
+    CHECK(pthread_join(thread, NULL) == 0);
+    EXPECT(&r, flag(&r, "ok") && unum(&r, "result.new_gen") == 2);
+    drop(&r);
+    r = unit(&t, "eval", "unit_eval", UNIT_IR2, ",\"frame_guard_nonce\":3");
+    error_is(&r, "E_BAD_REQUEST"); drop(&r);
+    r = unit(&t, "exec", "unit_repair", UNIT_IR2,
+             ",\"base_generation\":1,\"frame_guard_nonce\":3");
+    error_is(&r, "E_UNIT_STALE_BASE"); drop(&r);
+    response.sequence = 42;
+    CHECK(pthread_create(&thread, NULL, frame_responder, &response) == 0);
+    r = unit(&t, "exec", "unit_repair", UNIT_IR2, ",\"frame_guard_nonce\":3");
+    CHECK(pthread_join(thread, NULL) == 0);
+    stale_frame(&r);
+    CHECK(live(&t)->amount == 4);
+    response.sequence = 0;
+    CHECK(pthread_create(&thread, NULL, frame_responder, &response) == 0);
+    r = unit(&t, "exec", "unit_repair", UNIT_IR2, ",\"frame_guard_nonce\":4");
+    CHECK(pthread_join(thread, NULL) == 0);
+    EXPECT(&r, flag(&r, "ok")); drop(&r);
+    CHECK(live(&t)->amount == 3);
+    r = unit(&t, "exec", "unit_repair", UNIT_IR2, ",\"frame_guard_nonce\":4");
+    stale_frame(&r);
+    r = unit(&t, "exec", "unit_repair", UNIT_IR2, ",\"frame_guard_nonce\":5");
+    stale_frame(&r);
+    stop(&t);
+    close(pair[1]);
+
+    /* Each protocol error permanently retires its channel. */
+    for (unsigned mode = 0; mode < 5; mode++) {
+        CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair) == 0);
+        snprintf(fd, sizeof(fd), "%d", pair[0]);
+        CHECK(setenv("ZORN_OBSERVATION_GUARD_FD", fd, 1) == 0);
+        memset(&t, 0, sizeof(t));
+        start(&t, "unit_cell", 0);
+        response = (frame_response_t){pair[1], mode == 2 ? 2 : 1, 0,
+                                     mode == 0 ? 8 : mode == 1 ? 32 : 24, mode == 3};
+        if (mode < 4) CHECK(pthread_create(&thread, NULL, frame_responder, &response) == 0);
+        else CHECK(close(pair[1]) == 0);
+        r = guarded_patch(&t, 1);
+        if (mode < 4) CHECK(pthread_join(thread, NULL) == 0);
+        stale_frame(&r);
+        CHECK(zorn_host_generation(t.host) == 1 && live(&t)->amount == 4);
+        r = guarded_patch(&t, 2);
+        stale_frame(&r);
+        stop(&t);
+        if (mode < 4) close(pair[1]);
+    }
+
+    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair) == 0);
+    snprintf(fd, sizeof(fd), "%d", pair[0]);
+    CHECK(setenv("ZORN_OBSERVATION_GUARD_FD", fd, 1) == 0);
+    memset(&t, 0, sizeof(t));
+    start(&t, "unit_cell", 0);
+    uint64_t begin = now_ns();
+    r = guarded_patch(&t, 1);
+    stale_frame(&r);
+    CHECK(now_ns() - begin < UINT64_C(2000000000));
+    CHECK(zorn_host_generation(t.host) == 1 && live(&t)->amount == 4);
+    stop(&t);
+    close(pair[1]);
+}
+
 static void *run(void *arg)
 {
-    (void)arg;
+    if (arg) {
+        test_frame_gate();
+        return NULL;
+    }
+    test_frame_gate();
     test_units();
     test_unit_deadlines();
     test_quota();
@@ -709,10 +843,10 @@ static void *run(void *arg)
     return NULL;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     build = getenv("ZORN_BUILD_DIR");
     if (!build) build = "build";
-    CHECK(zorn_host_run_cell_thread(0, run, NULL, NULL) == 0);
+    CHECK(zorn_host_run_cell_thread(0, run, argc > 1 && !strcmp(argv[1], "frame_gate") ? argv : NULL, NULL) == 0);
     return 0;
 }

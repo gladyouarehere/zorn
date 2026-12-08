@@ -185,7 +185,7 @@ static void m_unit(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_repl
     bool exec = strcmp(req->method, "exec") == 0;
     const char *phase = exec ? "exec" : "eval";
     const char *path, *base;
-    uint64_t deadline;
+    uint64_t deadline, frame_guard_nonce;
     if (!required_string(req, reply, "so_path", &path) ||
         !required_string(req, reply, "base_ir_hash", &base) ||
         !zorn_host_param_u64(req, reply, "deadline_ms", 200, &deadline)) return;
@@ -193,6 +193,7 @@ static void m_unit(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_repl
         bad_param(reply, "deadline_ms", "an integer below 2^32");
         return;
     }
+    if (!zorn_host_guard_nonce(req, reply, exec, &frame_guard_nonce)) return;
     if (!zorn_host_check_base_generation(host, req, reply, "E_UNIT_STALE_BASE")) return;
 
     zorn_host_error_t err;
@@ -230,6 +231,7 @@ static void m_unit(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_repl
 
     zorn_guard_result_t r;
     if (exec) {
+        if (!zorn_host_frame_gate(host, frame_guard_nonce, &err)) goto done;
         snapshot = zorn_host_snapshot_take(host, &err);
         if (!snapshot) goto done;
         zorn_resources_begin(zorn_host_resources(host));
