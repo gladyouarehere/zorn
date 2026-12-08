@@ -5,7 +5,7 @@ status: done
 priority: low
 title: Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks
 created_at: 2026-12-06T18:17:01Z
-updated_at: 2026-12-08T10:07:32Z
+updated_at: 2026-12-08T10:08:02Z
 created_by: agent
 tags: benchmark, dotnet, csharp, cross-language
 depends_on: tk-5ba5fd
@@ -131,3 +131,4 @@ Run `bench/docker/run.sh test` (zero skips) and the affected workload via `bench
 - 2026-12-08T10:05:40Z [swarm/agy] heartbeat (ttl=30m)
 - 2026-12-08T10:06:40Z [swarm/agy] heartbeat (ttl=30m)
 - 2026-12-08T10:07:32Z [swarm/agy] done: Implemented in 43c4602036a45cf0b83346e6dc8b6e1f00c11dd8 (report test updated in 131701b43d8df22091fc4649959fe26ab7e115eb) and fixed SBCL CLOCK_MONOTONIC timing in d286acec6b7bd9c5087ec549fce9a2606bca31ee (SBCL get-internal-real-time had 1ms granularity and clamped sub-ms kernels to 1000ns). Checks in bench/docker/run.sh container: targeted suite (test_compiled_bench, test_dotnet_adapter, test_ocaml_adapter, test_sbcl_adapter, test_dynamic, test_c, test_sweep: 38 tests, 0 skips); post-fix test_c (12 tests, 0 skips) and compiled adapter suite on d286acec (9 tests, 0 skips); CPU-pinned Sieve workload (bench/docker/run.sh --cpu 5 -- python3 -IB bench/cross-language/run.py /opt/awfy --cpu 5 --workload sieve --rounds 36 --java-warmup 10 --java-samples 2 --script-warmup 10 --script-samples 2 --dynamic-warmup 10 --dynamic-samples 2) verifying all 36 languages including Zorn, .NET CoreCLR/NativeAOT, SBCL, and OCaml with realistic nanosecond timings, startup, warmup, peak RSS, and binary sizes. Skipped full benc
+- 2026-12-08T10:08:02Z [swarm/agy] note: Skipped full bench/docker/run.sh test gate on d286acec6b7bd9c5087ec549fce9a2606bca31ee per AGENTS.md rule 5 (deferred to final main run; full 264-test 0-skip gate previously passed in tk-5ba5fd).
