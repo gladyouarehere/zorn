@@ -9,6 +9,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
+| [tk-ecb580](.tickets/tk-ecb580.md) | in_progress | medium | task | Attribute owned String construction cost before optimizing UTF-8 again | swarm/claude until 2026-12-08T14:49:12Z |
 
 ## Closed tickets
 
