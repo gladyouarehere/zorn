@@ -55,6 +55,12 @@ If a proposed feature violates any of the 10 Core Principles or touches an Expli
 
 ---
 
+## Tests that involve an agent
+
+Whenever a test, benchmark or qualification simulates an agent working with Zorn (blind natural-language edits, the agent rows of [the live-edit benchmark](bench/live-edit/PROTOCOL.md), agent usability), the agent is Claude Haiku 5.5 (`claude-haiku-5-5`) through Claude Code at low effort, in a fresh session. The language, tools, diagnostics and documentation must be good enough for Haiku to succeed. Never switch to a stronger model, such as Fable 5.2 at maximum effort, to make a run pass. A Haiku failure is a finding about Zorn's environment and is filed as a bug. Other models may run as extra rows but never replace Haiku as the reported result.
+
+---
+
 ## Working with `agenticket`
 
 The shared ticket store is `.tickets/*.md`. **Every open ticket in `.tickets/` is actionable work.** The only automatic gate is the structured `depends_on` graph — if `agenticket list --available --json` lists a ticket, any implementing agent may claim and execute it immediately.
