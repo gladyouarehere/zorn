@@ -329,12 +329,19 @@ The local route drives scheduled wait inputs and logical game frames at a
 logical-frame pacing on the original cell, not physical window presentation.
 Counts are unknown when a route cannot observe them.
 
-As in [`latency/OWNED.md`](../latency/OWNED.md), verification, C generation,
-C compilation, snapshot clone, migration, publication and full
-request-to-observation time are different boundaries. Do not equate an
-end-to-end CLI or managed submission duration with any one of those phases.
-When the production path does not expose a phase boundary, the route reports
-it as unavailable; the isolated owned-state microbenchmark remains separate.
+The opt-in production trace brackets verification, C generation, and the complete native builder
+inside the CLI or confined worker. C compilation/build is the builder interval with C generation
+removed: its two recorded segments also include profile detection, qualification, symbol checks
+and bundle writes, as in [`latency/OWNED.md`](../latency/OWNED.md). The host records the actual
+snapshot clone, migration, and publication through the active history entry. Migrating patches
+retain the old state instead of cloning it; phases not reached are null, not zero. Failed phases
+retain their interval and cannot establish a commit. Publication is a commit only with a matching
+successful receipt. Managed verification and submission are separate requests, each with its own
+phase records. Events carry absolute `CLOCK_MONOTONIC` timestamps and are matched to the request
+window and, when available, the base and candidate hashes. Ambiguous records remain unavailable.
+The benchmark enables `ZORN_PHASE_TRACE=1` only in the trusted operator environment; the sandbox
+passes bounded worker stderr back through the supervisor and inherits no operator descriptor.
+The trace does not alter CLI output, authorization, managed wire messages or native artifacts.
 
 ### Recorded scaling run
 

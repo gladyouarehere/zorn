@@ -883,6 +883,55 @@ static void test_migration_failures(void)
     stop(&l);
 }
 
+static void test_phase_trace(void)
+{
+    live_host_t l = start_default("cell_flock_v1");
+    const char *old = getenv("ZORN_PHASE_TRACE");
+    char *saved = old ? strdup(old) : NULL;
+    CHECK(!old || saved);
+    FILE *capture = tmpfile();
+    CHECK(capture);
+    int saved_stderr = dup(STDERR_FILENO);
+    CHECK(saved_stderr >= 0 && fflush(stderr) == 0 && dup2(fileno(capture), STDERR_FILENO) >= 0);
+
+    CHECK(setenv("ZORN_PHASE_TRACE", "0", 1) == 0);
+    reply_t r = patch(l.h, "cell_flock_migtrap", IR_F3, IR_F1, NULL);
+    expect_error(&r, "E_MIGRATION_TRAP");
+    drop(&r);
+    CHECK(setenv("ZORN_PHASE_TRACE", "1", 1) == 0);
+    r = patch(l.h, "cell_flock_migtrap", IR_F3, IR_F1, NULL);
+    expect_error(&r, "E_MIGRATION_TRAP");
+    drop(&r);
+    r = patch(l.h, "cell_flock_v2trap", IR_FC, IR_F1, "\"probation_ticks\":2");
+    expect_error(&r, "E_PROBATION_TRAP");
+    drop(&r);
+
+    CHECK(fflush(stderr) == 0 && dup2(saved_stderr, STDERR_FILENO) >= 0 && close(saved_stderr) == 0);
+    if (saved) {
+        CHECK(setenv("ZORN_PHASE_TRACE", saved, 1) == 0);
+        free(saved);
+    } else {
+        CHECK(unsetenv("ZORN_PHASE_TRACE") == 0);
+    }
+    rewind(capture);
+    const char *hashes[] = {IR_F3, IR_FC};
+    for (size_t i = 0; i < 2; i++) {
+        char line[512];
+        CHECK(fgets(line, sizeof(line), capture));
+        CHECK(strncmp(line, "ZORN_PHASE ", 11) == 0);
+        reply_t event = {0};
+        event.text = line + 11;
+        CHECK(zorn_json_parse(&event.doc, event.text, strlen(event.text), NULL));
+        event.root = zorn_json_root(&event.doc);
+        CHECK(is_str(&event, "phase", "migration") && flag(&event, "ok") == (i == 1));
+        CHECK(is_str(&event, "base_ir_hash", IR_F1) && is_str(&event, "ir_hash", hashes[i]));
+        CHECK(num(&event, "start_ns") > 0 && num(&event, "end_ns") >= num(&event, "start_ns"));
+        zorn_json_doc_destroy(&event.doc);
+    }
+    CHECK(fgetc(capture) == EOF && fclose(capture) == 0);
+    stop(&l);
+}
+
 /* ---- 5. Probation failures roll back ---------------------------------------- */
 
 static void test_probation(void)
@@ -3903,7 +3952,7 @@ static void *cell_main(void *arg)
     (void)arg;
     static const struct { const char *name; void (*fn)(void); } tests[] = {
         {"basics", test_basics}, {"swaps", test_swaps}, {"gates", test_gates},
-        {"migration_failures", test_migration_failures}, {"probation", test_probation},
+        {"migration_failures", test_migration_failures}, {"phase_trace", test_phase_trace}, {"probation", test_probation},
         {"snapshot_none", test_snapshot_none}, {"park", test_park}, {"on_fault", test_on_fault},
         {"rollback", test_rollback}, {"history", test_history}, {"loading_safety", test_loading_safety},
         {"dt", test_dt}, {"lifecycle", test_lifecycle}, {"extension", test_extension},

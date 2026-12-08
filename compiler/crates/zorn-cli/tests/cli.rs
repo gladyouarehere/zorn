@@ -173,6 +173,68 @@ fn template(text: &str, inspect: &Value) -> String {
     text
 }
 
+fn phase_lines(run: &Run) -> Vec<Value> {
+    run.stderr.lines().filter_map(|line| line.strip_prefix("ZORN_PHASE "))
+        .map(|line| serde_json::from_str(line).unwrap()).collect()
+}
+
+fn assert_phase(event: &Value, name: &str, ok: bool) {
+    assert_eq!(event["phase"], name);
+    assert_eq!(event["ok"], ok);
+    assert!(event["start_ns"].as_u64().unwrap() <= event["end_ns"].as_u64().unwrap());
+}
+
+#[test]
+fn build_phase_trace_reports_success_and_reached_failures() {
+    let t = Tmp::new("phase-build");
+    let source = fixture("counter.zorn");
+    let src = source.to_str().unwrap();
+    let disabled = t.run_env(&["build", src, "-o", "disabled"], &[("ZORN_PHASE_TRACE", "0")]);
+    assert_eq!(disabled.code, Some(0), "{}", disabled.stderr);
+    assert!(phase_lines(&disabled).is_empty());
+
+    let success = t.run_env(&["build", src, "-o", "success"], &[("ZORN_PHASE_TRACE", "1")]);
+    assert_eq!(success.code, Some(0), "{}", success.stderr);
+    let events = phase_lines(&success);
+    assert_eq!(events.len(), 2);
+    assert_phase(&events[0], "c_generation", true);
+    assert_phase(&events[1], "c_build", true);
+    assert!(events[1]["start_ns"].as_u64() <= events[0]["start_ns"].as_u64());
+    assert!(events[0]["end_ns"].as_u64() <= events[1]["end_ns"].as_u64());
+    assert!(events.iter().all(|e| e["base_ir_hash"].is_null() && e["ir_hash"].is_null()));
+
+    let early = t.run_env(&["build", src, "-o", "early"], &[("ZORN_PHASE_TRACE", "1"), ("CC", "/no-such-zorn-compiler")]);
+    assert_ne!(early.code, Some(0));
+    let events = phase_lines(&early);
+    assert_eq!(events.len(), 1);
+    assert_phase(&events[0], "c_build", false);
+
+    t.write("not-a-directory", "file");
+    let late = t.run_env(&["build", src, "-o", "not-a-directory"], &[("ZORN_PHASE_TRACE", "1")]);
+    assert_ne!(late.code, Some(0));
+    let events = phase_lines(&late);
+    assert_eq!(events.len(), 2);
+    assert_phase(&events[0], "c_generation", true);
+    assert_phase(&events[1], "c_build", false);
+}
+
+#[test]
+fn live_verification_phase_trace_reports_success_and_failure() {
+    let t = Tmp::new("phase-verify");
+    let Some(_) = start(&t, "counter.zorn", &["--paused"]) else { return skip_note() };
+    let inspect = t.json(&["inspect", "counter"], 0)["result"].clone();
+    for (fixture_name, ok) in [("patch_v2.zorn", true), ("patch_rejected.zorn", false)] {
+        let patch = t.write(fixture_name, &template(&std::fs::read_to_string(fixture(fixture_name)).unwrap(), &inspect));
+        let run = t.run_env(&["--json", "verify", "counter", patch.to_str().unwrap()], &[("ZORN_PHASE_TRACE", "1")]);
+        assert_eq!(run.code, Some(if ok { 0 } else { 1 }), "{}", run.stderr);
+        let events = phase_lines(&run);
+        assert_eq!(events.len(), 1);
+        assert_phase(&events[0], "verification", ok);
+        assert_eq!(events[0]["base_ir_hash"], inspect["ir_hash"]);
+        assert_eq!(events[0]["ir_hash"].is_string(), ok);
+    }
+}
+
 #[test]
 fn cli_failure_envelopes_report_io_usage_and_missing_targets() {
     let t = Tmp::new("failures");
