@@ -210,6 +210,7 @@ endif
 
 $(BUILD)/tests/test_guard: private override LDFLAGS += -Wl,--wrap=pthread_mutex_lock
 $(BUILD)/tests/test_host $(BUILD)/tests/test_store: private override LDFLAGS += -Wl,--wrap=realloc -Wl,--wrap=strdup
+$(BUILD)/tests/test_unit: private override LDFLAGS += -Wl,--wrap=zorn_window_observation_watermark
 $(BUILD)/tests/test_host: private override LDFLAGS += -Wl,--wrap=zorn_domain_alloc
 
 ifneq ($(strip $(tools) $(tests)),)

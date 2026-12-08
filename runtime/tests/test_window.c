@@ -61,6 +61,14 @@ static void watermark_child(void)
     assert(present(&ctx, h, &pixels, 1, 1) == 0);
     zorn_resources_finish(&table, false);
     assert(zorn_window_observation_watermark(&table, &seq) && seq == 2);
+    uint64_t exhausted = UINT64_MAX;
+    assert(pwrite(arena, &exhausted, sizeof(exhausted), offsetof(zorn_window_arena_t, seq)) == sizeof(exhausted));
+    assert(pwrite(arena, &exhausted, sizeof(exhausted), offsetof(zorn_window_arena_t, done)) == sizeof(exhausted));
+    assert(present(&ctx, h, &pixels, 1, 1) == -EOVERFLOW);
+    assert(zorn_window_observation_watermark(&table, &seq) && seq == UINT64_MAX);
+    uint64_t queued = 2;
+    assert(pwrite(arena, &queued, sizeof(queued), offsetof(zorn_window_arena_t, seq)) == sizeof(queued));
+    assert(pwrite(arena, &done, sizeof(done), offsetof(zorn_window_arena_t, done)) == sizeof(done));
     zorn_resources_begin(&table);
     assert(close_window(&ctx, h));
     assert(!zorn_window_observation_watermark(&table, &seq));
@@ -68,6 +76,13 @@ static void watermark_child(void)
     assert(zorn_window_observation_watermark(&table, &seq) && seq == 2);
     assert(close_window(&ctx, h));
     assert(!zorn_window_observation_watermark(&table, &seq));
+    zorn_handle_t replacement = open_window(&ctx, 1, 1);
+    assert(zorn_resource_token(replacement) && replacement.gen != h.gen);
+    int replacement_server = accept(atoi(getenv("ZORN_TEST_LISTENER")), NULL, NULL);
+    assert(replacement_server >= 0);
+    assert(!zorn_window_observation_watermark(&table, &seq));
+    assert(close_window(&ctx, replacement));
+    close(replacement_server);
     zorn_resources_destroy(&table);
     close(server);
 }

@@ -24,6 +24,15 @@
 
 static const char *build;
 
+static bool fake_window_watermark;
+bool __real_zorn_window_observation_watermark(void *resources, uint64_t *sequence);
+bool __wrap_zorn_window_observation_watermark(void *resources, uint64_t *sequence)
+{
+    if (!fake_window_watermark) return __real_zorn_window_observation_watermark(resources, sequence);
+    *sequence = 42;
+    return true;
+}
+
 static const char *fixture(const char *name)
 {
     static char path[1024];
@@ -828,18 +837,71 @@ static void test_frame_gate(void)
     close(pair[1]);
 }
 
+static void test_tainted_frame_watermark(void)
+{
+    int pair[2];
+    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair) == 0);
+    char fd[32];
+    snprintf(fd, sizeof(fd), "%d", pair[0]);
+    CHECK(setenv("ZORN_OBSERVATION_GUARD_FD", fd, 1) == 0);
+    test_host_t t = {0};
+    start(&t, "unit_cell", 0);
+    patch(&t, "unit_cell_next", UNIT_IR2, UNIT_IR1);
+    CHECK(!zorn_host_tainted(t.host));
+    fake_window_watermark = true;
+
+    char params[256];
+    snprintf(params, sizeof(params), "{\"base_ir_hash\":\"%s\",\"base_generation\":2}", UNIT_IR2);
+    reply_t r = call(t.host, "observation_watermark", params);
+    EXPECT(&r, flag(&r, "ok") && unum(&r, "result.sequence") == 42);
+    drop(&r);
+    frame_response_t response = {pair[1], 1, 42, 3 * sizeof(uint64_t), false};
+    pthread_t thread;
+    CHECK(pthread_create(&thread, NULL, frame_responder, &response) == 0);
+    r = unit(&t, "exec", "unit_repair", UNIT_IR2, ",\"frame_guard_nonce\":1");
+    CHECK(pthread_join(thread, NULL) == 0);
+    EXPECT(&r, flag(&r, "ok"));
+    drop(&r);
+
+    r = unit(&t, "exec", "unit_signal_exec", UNIT_IR2, "");
+    error_is(&r, "E_EXEC_TRAP");
+    EXPECT(&r, text_is(&r, "error.details.fault.kind", "signal") &&
+               flag(&r, "error.details.restored"));
+    drop(&r);
+    CHECK(zorn_host_tainted(t.host) && live(&t)->amount == 3);
+    r = call(t.host, "observation_watermark", params);
+    stale_frame(&r);
+    CHECK(pthread_create(&thread, NULL, frame_responder, &response) == 0);
+    r = unit(&t, "exec", "unit_repair", UNIT_IR2, ",\"frame_guard_nonce\":2");
+    CHECK(pthread_join(thread, NULL) == 0);
+    stale_frame(&r);
+    CHECK(live(&t)->amount == 3);
+
+    response.sequence = 0;
+    CHECK(pthread_create(&thread, NULL, frame_responder, &response) == 0);
+    r = unit(&t, "exec", "unit_repair", UNIT_IR2, ",\"frame_guard_nonce\":3");
+    CHECK(pthread_join(thread, NULL) == 0);
+    EXPECT(&r, flag(&r, "ok"));
+    drop(&r);
+    fake_window_watermark = false;
+    stop(&t);
+    close(pair[1]);
+}
+
 static void *run(void *arg)
 {
     if (arg) {
-        test_frame_gate();
+        if (!strcmp(arg, "tainted_frame")) test_tainted_frame_watermark();
+        else test_frame_gate();
         return NULL;
     }
     test_frame_gate();
     test_units();
     test_unit_deadlines();
     test_quota();
-    test_unit_signals();
     test_prepared();
+    test_tainted_frame_watermark();
+    test_unit_signals();
     return NULL;
 }
 
@@ -847,6 +909,6 @@ int main(int argc, char **argv)
 {
     build = getenv("ZORN_BUILD_DIR");
     if (!build) build = "build";
-    CHECK(zorn_host_run_cell_thread(0, run, argc > 1 && !strcmp(argv[1], "frame_gate") ? argv : NULL, NULL) == 0);
+    CHECK(zorn_host_run_cell_thread(0, run, argc > 1 ? argv[1] : NULL, NULL) == 0);
     return 0;
 }

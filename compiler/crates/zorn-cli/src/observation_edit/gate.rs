@@ -78,7 +78,8 @@ fn respond(fd: i32, cancel: i32, nonce: u64, frames: &mut dyn FrameSource, req: 
         libc::pollfd { fd, events: libc::POLLIN, revents: 0 },
         libc::pollfd { fd: cancel, events: libc::POLLIN, revents: 0 },
     ];
-    let ready = unsafe { libc::poll(poll.as_mut_ptr(), poll.len() as _, 1000) };
+    // The host's deadline starts at its gate, not while the request is queued.
+    let ready = unsafe { libc::poll(poll.as_mut_ptr(), poll.len() as _, -1) };
     if ready > 0 && poll[0].revents == 0 && poll[1].revents & libc::POLLIN != 0 {
         return Response::Cancelled;
     }
@@ -312,19 +313,29 @@ mod tests {
     }
 
     #[test]
-    fn disconnect_and_timeout_retire_channel() {
-        for disconnect in [true, false] {
-            let (mut frames, req, guard, _) = setup();
-            let (mut gate, peer) = FrameGate::channel(&mut Command::new("unused")).unwrap();
-            let result = gate.call(&mut frames, &req, &guard, |_| {
-                if disconnect { drop(peer); } else {
-                    let mut byte = [0u8; 1];
-                    assert_eq!(unsafe { libc::recv(peer.as_raw_fd(), byte.as_mut_ptr().cast(), 1, 0) }, 0);
-                }
-                Ok(json!({}))
-            });
-            assert_eq!(result.unwrap_err().details["reason"], "frame");
-            assert!(gate.socket.is_none());
-        }
+    fn queued_dispatch_waits_for_the_host_gate() {
+        let (mut frames, req, guard, _) = setup();
+        let (mut gate, peer) = FrameGate::channel(&mut Command::new("unused")).unwrap();
+        gate.call(&mut frames, &req, &guard, |nonce| {
+            std::thread::sleep(std::time::Duration::from_millis(1100));
+            assert_eq!(exchange(&peer, nonce), [nonce, 1, 0]);
+            Ok(json!({}))
+        }).unwrap();
+        gate.call(&mut frames, &req, &guard, |nonce| {
+            assert_eq!(exchange(&peer, nonce), [nonce, 1, 0]);
+            Ok(json!({}))
+        }).unwrap();
+    }
+
+    #[test]
+    fn disconnect_retires_channel() {
+        let (mut frames, req, guard, _) = setup();
+        let (mut gate, peer) = FrameGate::channel(&mut Command::new("unused")).unwrap();
+        let result = gate.call(&mut frames, &req, &guard, |_| {
+            drop(peer);
+            Ok(json!({}))
+        });
+        assert_eq!(result.unwrap_err().details["reason"], "frame");
+        assert!(gate.socket.is_none());
     }
 }

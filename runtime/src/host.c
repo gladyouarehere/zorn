@@ -195,7 +195,8 @@ bool zorn_host_frame_gate(zorn_host_t *host, uint64_t nonce, zorn_host_error_t *
     }
     host->observation_guard_nonce = nonce;
     if (response[1] == 1 &&
-        (!response[2] || (zorn_window_observation_watermark(&host->resources, &sequence) &&
+        (!response[2] || (!host->tainted &&
+                          zorn_window_observation_watermark(&host->resources, &sequence) &&
                           sequence == response[2]))) return true;
 stale:
     zorn_host_error_set(err, "E_NAVIGATION_STALE_SELECTION", "the selected frame is no longer available");
@@ -2015,7 +2016,7 @@ static void m_observation_watermark(zorn_host_t *host, const zorn_host_req_t *re
         zorn_host_reply_error(reply, "E_UNIT_STALE_BASE", "the running base differs from the request");
         return;
     }
-    if (!zorn_window_observation_watermark(&host->resources, &sequence)) {
+    if (host->tainted || !zorn_window_observation_watermark(&host->resources, &sequence)) {
         zorn_json_t *j = zorn_host_reply_error(reply, "E_NAVIGATION_STALE_SELECTION",
                                               "the observed window is unavailable");
         (void)kv_str(j, "reason", "frame");

@@ -680,6 +680,65 @@ fn recyclable_producer_is_refused_even_during_a_cell_thread_reuse() {
 
 // ---- Stale bases and frames ---------------------------------------------------------------
 
+struct LoseFrameAtGate<'a> {
+    frames: &'a mut RecordedFrames,
+    close: bool,
+    lookups: usize,
+}
+
+impl FrameSource for LoseFrameAtGate<'_> {
+    fn window_id(&self) -> &str { self.frames.window_id() }
+
+    fn lookup(&mut self, frame: &FrameId, base: &Base) -> Lookup {
+        self.lookups += 1;
+        if self.lookups == 2 {
+            if self.close {
+                self.frames.close();
+            } else {
+                for _ in 0..8 {
+                    self.frames.present(SIZE, [0; 3], &[], Some(base)).unwrap();
+                }
+            }
+        }
+        self.frames.lookup(frame, base)
+    }
+}
+
+#[test]
+fn frame_loss_after_selection_refuses_state_and_producer_dispatch() {
+    let Some((_t, mut f)) = live() else { return };
+    for producer in [false, true] {
+        for close in [false, true] {
+            let (base, frame) = f.render();
+            let select = request(&base, &frame, if producer {
+                json!({"role": "glow_color"})
+            } else {
+                json!({"role": "fill_color", "object": object(0, 1)})
+            });
+            let located = f.locate(&select);
+            let edit = if producer {
+                edit_from(&select, &located, "producer", json!({"patch": shade_patch(&base, "return 99u8;", "")}))
+            } else {
+                edit_from(&select, &located, "instance", json!({"value": 99}))
+            };
+            let before = f.snapshot();
+            let bytes = serde_json::to_vec(&edit).unwrap();
+            let error = f.session(|session, frames, gate| {
+                let mut raced = LoseFrameAtGate { frames, close, lookups: 0 };
+                let result = session.edit(&mut raced, gate, &bytes, |_| true);
+                assert_eq!(raced.lookups, 2, "loss must occur at dispatch");
+                result.unwrap_err()
+            });
+            assert_eq!(code(&error), ("E_NAVIGATION_STALE_SELECTION", Some("frame")), "{error:?}");
+            let after = f.snapshot();
+            for key in ["scene", "generation", "ir_hash", "granted"] {
+                assert_eq!(after[key], before[key], "{key}");
+            }
+            f.frames = RecordedFrames::new("play-1", true).unwrap();
+        }
+    }
+}
+
 #[test]
 fn stale_generation_and_frames_are_refused_without_mutation() {
     let Some((t, mut f)) = live() else { return };

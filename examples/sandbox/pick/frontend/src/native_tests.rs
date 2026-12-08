@@ -6,6 +6,10 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use zorn_cli::client::Client;
 use zorn_cli::navigation_resolver;
+use std::os::unix::fs::PermissionsExt;
+use zorn_cli::navigation_index::{Def, DefKind};
+use zorn_cli::observation_edit::{FrameGate, NamedObjectBinding, Session, StateBindings, SCHEMA};
+use zorn_cli::window_scene::{ObjectId, Owner};
 
 struct Host(String);
 impl Host {
@@ -212,4 +216,170 @@ fn sandbox_confirmed_frames_and_occlusion() {
     assert!(capture.snapshot(&last_frame, &base).is_none());
     drop(host);
     assert!(capture.snapshot(&last_frame, &base).is_none());
+}
+
+fn bound_confirmed(capture: &mut Capture, base: &Base, after: u64, binding: &Binding) -> (FrameId, Snapshot) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        capture.collect(base, |id, _| Some((id == 7).then(|| vec![binding.clone()])));
+        if let Some(frame) = capture.latest(base) {
+            if let Some(snapshot) = capture.snapshot(&frame.frame, base) {
+                if snapshot.sequence > after { return (frame.frame, snapshot.clone()); }
+            }
+        }
+        assert!(Instant::now() < deadline, "no bound sandbox frame after {after}");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn speed_edit(session: &mut Session<'_>, capture: &mut Capture, base: &Base,
+              frame: &FrameId, snapshot: &Snapshot, value: f32) -> Vec<u8> {
+    let point = snapshot.ids.iter().position(|id| *id == 7).expect("visible car");
+    let mut request = json!({
+        "schema": SCHEMA, "base": base, "frame": frame,
+        "select": {"role": "speed", "at": {
+            "x": point % snapshot.size[0] as usize, "y": point / snapshot.size[0] as usize
+        }}
+    });
+    let located = session.locate(capture, &serde_json::to_vec(&request).unwrap(), |_| true).unwrap();
+    assert_eq!(located["status"], "ok", "{located}");
+    request["guard"] = located["guard"].clone();
+    request["scope"] = json!("instance");
+    request["change"] = json!({"value": value});
+    serde_json::to_vec(&request).unwrap()
+}
+
+fn watermark(client: &mut Client, base: &Base) -> u64 {
+    client.call("observation_watermark", json!({
+        "base_ir_hash": base.ir_hash, "base_generation": base.generation
+    })).unwrap()["sequence"].as_u64().unwrap()
+}
+
+fn stale_edit(session: &mut Session<'_>, capture: &mut Capture, gate: &mut FrameGate, request: &[u8]) {
+    let error = session.edit(capture, gate, request, |_| true).unwrap_err();
+    assert_eq!(error.code, "E_NAVIGATION_STALE_SELECTION", "{error:?}");
+    assert_eq!(error.details["reason"], "frame");
+}
+
+#[test]
+#[ignore = "requires the isolated native X11 provider in sandbox-frame-association.sh"]
+fn sandbox_last_accepted_guard_at_dispatch() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut command = Command::new(std::env::var_os("FRAME_PICK_ZORN").unwrap());
+    command.args(["--json", "run"]).arg(root.join("sandbox.zornproj"))
+        .args(["--paused", "--tick-ms", "100", "--grant", "window", "--detach"])
+        .stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (mut gate, endpoint) = FrameGate::channel(&mut command).unwrap();
+    let (mut capture, child) = Capture::spawn(&mut command).unwrap();
+    drop(endpoint);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(reply["ok"], true, "{reply}");
+    let host = Host(reply["result"]["id"].as_str().unwrap().into());
+    let socket = Path::new(reply["result"]["socket"].as_str().unwrap());
+    let mut client = Client::connect(socket).unwrap();
+    let mut observer = Client::connect(socket).unwrap();
+    let inspect = client.call("inspect", json!({"brief": true})).unwrap();
+    let base = Base { target: navigation_resolver::target_id(&client).unwrap(),
+        generation: inspect["generation"].as_u64().unwrap(),
+        ir_hash: inspect["ir_hash"].as_str().unwrap().into(), commit_id: None };
+    capture.reattest(base.clone());
+    host.command(&["exec", "state.world.car.speed = 0.0; state.world.person.speed = 0.0; state.world.car.path.radius = 0.0; state.world.person.path.radius = 0.0; state.world.car.path.center.x = 1.8; state.world.car.path.center.z = -3.0; state.world.person.path.center.x = -20.0;"]);
+    let type_hash = observer.call("state", json!({"path": "world.car.speed"})).unwrap()["type_hash"].as_str().unwrap().to_string();
+    let binding = Binding {
+        object: ObjectId { space: "entities".into(), index: 7, generation: base.generation },
+        role: "speed".into(),
+        owner: Some(Owner::Instance {
+            field: Def { kind: DefKind::Field, name: "Entity.speed".into() },
+            place: "speed".into(), type_hash,
+        }),
+    };
+    let mut bindings = StateBindings::default();
+    bindings.named_spaces.entry("entities".into()).or_default().insert(7, NamedObjectBinding {
+        root: "world.car".into(), shared_assets: Default::default(), producer_roles: Default::default(),
+    });
+    let temp = std::path::PathBuf::from(std::env::var_os("E2E_TMP").unwrap());
+    let store = temp.join("sandbox-guard-nav");
+    let mut session = Session::new(&mut client, &bindings, Some(store)).unwrap();
+
+    host.command(&["tick", "1"]);
+    let (_, first) = bound_confirmed(&mut capture, &base, 0, &binding);
+    let stopped = Stopped::provider();
+    host.command(&["tick", "40"]);
+    let queued = watermark(&mut observer, &base);
+    assert!(queued > first.sequence);
+    assert!(capture.collect(&base, |id, _| Some((id == 7).then(|| vec![binding.clone()]))));
+    host.command(&["tick", "1"]);
+    assert_eq!(watermark(&mut observer, &base), queued, "EAGAIN must not advance the watermark");
+    drop(stopped);
+    let (frame, snapshot) = bound_confirmed(&mut capture, &base, first.sequence, &binding);
+    assert_eq!(snapshot.sequence, queued);
+    let edit = speed_edit(&mut session, &mut capture, &base, &frame, &snapshot, 0.125);
+    session.edit(&mut capture, &mut gate, &edit, |_| true).unwrap();
+
+    host.command(&["tick", "1"]);
+    let (frame, snapshot) = bound_confirmed(&mut capture, &base, queued, &binding);
+    let edit = speed_edit(&mut session, &mut capture, &base, &frame, &snapshot, 0.5);
+    let stopped = Stopped::provider();
+    let held = Lock::acquire(capture.mailbox.as_raw_fd()).unwrap();
+    host.command(&["tick", "1"]);
+    let lost = watermark(&mut observer, &base);
+    assert!(lost > snapshot.sequence, "accepted before provider confirmation");
+    drop(held);
+    drop(stopped);
+    assert!(!capture.collect(&base, |_, _| Some(None)), "contended capture must be dropped");
+    assert!(matches!(capture.lookup(&frame, &base), Lookup::Found(_)));
+    stale_edit(&mut session, &mut capture, &mut gate, &edit);
+    assert_eq!(observer.call("state", json!({"path": "world.car.speed"})).unwrap()["value"], json!(0.125));
+
+    host.command(&["tick", "1"]);
+    let (frame, snapshot) = bound_confirmed(&mut capture, &base, lost, &binding);
+    let edit = speed_edit(&mut session, &mut capture, &base, &frame, &snapshot, 0.5);
+    let wrapper = temp.join("sandbox-guard-cc");
+    let marker = wrapper.with_extension("json");
+    std::fs::write(&wrapper, "#!/bin/sh\ncase \" $* \" in *\" generated.c \"*) \"$FRAME_PICK_ZORN\" --json tick \"$FRAME_PICK_GUARD_HOST\" 1 >\"$FRAME_PICK_GUARD_MARKER\" || exit 1;; esac\nexec cc \"$@\"\n").unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let old_cc = std::env::var_os("CC");
+    std::env::set_var("CC", &wrapper);
+    std::env::set_var("FRAME_PICK_GUARD_HOST", &host.0);
+    std::env::set_var("FRAME_PICK_GUARD_MARKER", &marker);
+    let held = Lock::acquire(capture.mailbox.as_raw_fd()).unwrap();
+    let result = session.edit(&mut capture, &mut gate, &edit, |_| true);
+    drop(held);
+    match old_cc { Some(cc) => std::env::set_var("CC", cc), None => std::env::remove_var("CC") }
+    std::env::remove_var("FRAME_PICK_GUARD_HOST");
+    std::env::remove_var("FRAME_PICK_GUARD_MARKER");
+    let tick: Value = serde_json::from_slice(&std::fs::read(&marker).unwrap()).unwrap();
+    assert_eq!(tick["ok"], true, "{tick}");
+    std::fs::remove_file(wrapper).unwrap();
+    std::fs::remove_file(marker).unwrap();
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "E_NAVIGATION_STALE_SELECTION", "{error:?}");
+    assert_eq!(error.details["reason"], "frame");
+    let during_compile = watermark(&mut observer, &base);
+    assert!(during_compile > snapshot.sequence);
+    assert_eq!(observer.call("state", json!({"path": "world.car.speed"})).unwrap()["value"], json!(0.125));
+
+    host.command(&["tick", "1"]);
+    let (frame, snapshot) = bound_confirmed(&mut capture, &base, during_compile, &binding);
+    let edit = speed_edit(&mut session, &mut capture, &base, &frame, &snapshot, 0.5);
+    let oversized = format!("state.world.car.name = string_from(\"{}\");", "x".repeat(16384));
+    host.command(&["exec", &oversized]);
+    host.command(&["tick", "1"]);
+    let oversized_sequence = watermark(&mut observer, &base);
+    assert!(oversized_sequence > snapshot.sequence);
+    assert!(!capture.collect(&base, |_, _| Some(None)));
+    stale_edit(&mut session, &mut capture, &mut gate, &edit);
+
+    host.command(&["exec", "state.world.car.name = string_from(\"restored\");"]);
+    host.command(&["tick", "1"]);
+    let (frame, snapshot) = bound_confirmed(&mut capture, &base, oversized_sequence, &binding);
+    let edit = speed_edit(&mut session, &mut capture, &base, &frame, &snapshot, 0.5);
+    let failed = Command::new(std::env::var_os("FRAME_PICK_ZORN").unwrap())
+        .args(["--json", "exec", &host.0, "present_frame(inout state); assert false;"]).output().unwrap();
+    assert!(!failed.status.success());
+    assert!(watermark(&mut observer, &base) > snapshot.sequence, "rolled-back sends still count");
+    stale_edit(&mut session, &mut capture, &mut gate, &edit);
+    assert_eq!(observer.call("state", json!({"path": "world.car.speed"})).unwrap()["value"], json!(0.125));
 }
