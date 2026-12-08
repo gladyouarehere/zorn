@@ -20,6 +20,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
 | [tk-b33b55](.tickets/tk-b33b55.md) | in_progress | medium | bug | Keep scaling pacing observations across stale-unit races | swarm/omp until 2026-12-08T07:32:06Z |
+| [tk-7544b7](.tickets/tk-7544b7.md) | in_progress | medium | bug | Keep managed benchmark replies correlated after a timeout | swarm/omp until 2026-12-08T07:32:07Z |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
 ## Closed tickets
