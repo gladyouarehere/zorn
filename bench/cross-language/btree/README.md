@@ -159,7 +159,9 @@ waits for (the larger of the two, as `wait4` reports it).
 ## Reference run
 
 The [raw run](../btree-reference-run.json) was recorded on 8 December 2026 from
-revision `1c73833` with the default parameters (N = 100,000, one warmup and ten
+revision `1c73833` (the branch before its final rebase onto `main`; the
+recorded `source_sha256` values identify the measured benchmark sources, and
+only this README has changed since) with the default parameters (N = 100,000, one warmup and ten
 timed rounds, group commit every 128 records) on CPU 10 of an Intel Core Ultra 7
 255H (`powersave` governor). The WAL lived on a btrfs `--io-dir` (zstd
 compression, NVMe SSD). The load average was 12.3 at the start and 14.5 at the
