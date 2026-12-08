@@ -47,6 +47,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-7e301b](.tickets/tk-7e301b.md) | open | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
 | [tk-a51df9](.tickets/tk-a51df9.md) | open | medium | task | Load a 3D model into the running sandbox |  |
 | [tk-7120db](.tickets/tk-7120db.md) | open | medium | bug | E&#95;UNKNOWN&#95;FIELD span lands on the next line when a doc comment follows a field in assert() |  |
+| [tk-1585b7](.tickets/tk-1585b7.md) | open | medium | bug | Avoid rebuilding an unchanged compiler on repeated benchmark-container invocations |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-76484b](.tickets/tk-76484b.md) | open | low | bug | Wire 3 managed build test can miss its 10 s build-job wall deadline on a loaded host |  |
