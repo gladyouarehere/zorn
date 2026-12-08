@@ -16,8 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SRC = HERE / 'benchgame_dna'
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(SRC))
-import oracle
+from benchgame_dna import oracle
 import run as common
 
 RSS_MARKER = '__ZORN_PEAK_RSS_KIB__='

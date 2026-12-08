@@ -1,11 +1,33 @@
 """Cross-language tree and DNA ports checked against independent vectors."""
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
 import benchgame_dna_bench as runner
+
+
+class DiscoveryImportTests(unittest.TestCase):
+    def test_dna_import_preserves_sandbox_package(self):
+        script = """
+import sys
+from pathlib import Path
+here = Path(sys.argv[1])
+root = here.parents[1]
+sys.path[:0] = [str(here), str(root)]
+import benchgame_dna_bench as runner
+from bench.sandbox import parallel, showcase
+assert Path(runner.oracle.__file__).resolve() == here / 'benchgame_dna/oracle.py'
+assert Path(runner.common.__file__).resolve() == here / 'run.py'
+assert Path(parallel.__file__).resolve() == root / 'bench/sandbox/parallel.py'
+assert Path(showcase.__file__).resolve() == root / 'bench/sandbox/showcase.py'
+"""
+        subprocess.run([sys.executable, '-IB', '-c', script, str(HERE)], check=True)
 
 
 class BenchGameDNATests(unittest.TestCase):

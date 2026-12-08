@@ -1,9 +1,12 @@
+import sys
 import tempfile
 import threading
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from bench.sandbox import parallel
 
