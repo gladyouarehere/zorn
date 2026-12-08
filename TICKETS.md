@@ -8,7 +8,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
-| [tk-55ee78](.tickets/tk-55ee78.md) | in_progress | critical | improvement | Optimize checked GEMM in the C backend: implement and test the measured 5.27x gap | claude/gemm-continuation until 2026-12-08T16:34:27Z |
+| [tk-55ee78](.tickets/tk-55ee78.md) | in_progress | critical | improvement | Optimize checked GEMM in the C backend: implement and test the measured 5.27x gap | claude/gemm-continuation until 2026-12-08T16:39:28Z |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-ecb580](.tickets/tk-ecb580.md) | open | high | task | Reduce the measured native domain growth cost of owned Strings without changing Zorn code |  |
 | [tk-867c8b](.tickets/tk-867c8b.md) | open | high | task | Optimize the runtime string-key comparison path used by map lookups |  |

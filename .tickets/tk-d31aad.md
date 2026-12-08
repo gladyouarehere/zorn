@@ -5,7 +5,7 @@ status: open
 priority: high
 title: Optimize fixed-array indexing by proving masked bounds in the backend
 created_at: 2026-12-08T14:34:11Z
-updated_at: 2026-12-08T15:05:30Z
+updated_at: 2026-12-08T15:09:27Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
 tags: performance, c-parity, fast-bench, optimization, production-optimization
@@ -25,7 +25,7 @@ Pick CPU from the allowed affinity mask, for example `CPU=$(python3 -c 'import o
 - Run the targeted array/codegen tests. Cover mask == len-1, mask == len (a reachable bounds trap), non-power-of-two array, a changed index binding and an effectful index expression evaluated exactly once. Keep the existing three-step checksum and final results.
 - Preserve traps, evaluation order, stack limits and deadline safepoints; never remove a dynamically required check or use an unchecked build as the headline. Only keep a candidate on the established `advance` rule (>=10% in both absolute and normalized time, stable C within 5%, separated paired ranges). Then check the existing matrix case in a separate short run; reject a regression in any checked out-of-bounds test. When the first proof yields no machine-code difference, test a distinct supported hot-path simplification on this case rather than closing on static analysis. No universal C-speed claim from a single result.
 
-## Required: change and test shipped Zorn code
+## Required: optimize the shipped compiler or runtime
 Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line, not the deliverable. Build one real, generally applicable candidate in the shipped compiler, code generator, verifier-backed lowering or native target runtime on this case's hot path so ordinary unchanged programs benefit. The same agent who establishes the baseline owns this trial. Do NOT rewrite Zorn source (including benchmarks, examples, apps or Zorn libraries), change the algorithm/representation of the test program or tune the peer. Benchmark-only edits, running the same binary twice, disassembly by itself, adjusting inputs/C, or a recommendation for later do not satisfy this ticket. Keep the workload, C control, oracle, compiler flags, safety checks and timed scope fixed across the comparison.
 
 1. Get an unchanged baseline on the same core/image. Locate a cost in the real execution path and state a falsifiable hypothesis (symbol, cost, expected effect). Implement the production diff in the claimed worktree; preserve the first failing trap, evaluation order, safepoints, checked bounds/overflow, borrow and ABI contracts. No benchmark-specific branch or delegating the Zorn work to C.
@@ -35,3 +35,4 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 ## Log
 - 2026-12-08T14:34:11Z [omp-perf-planning] created
 - 2026-12-08T15:05:30Z [omp-perf-planning] updated
+- 2026-12-08T15:09:27Z [omp-perf-planning] updated

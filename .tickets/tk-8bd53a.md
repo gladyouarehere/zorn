@@ -5,7 +5,7 @@ status: open
 priority: medium
 title: Use the coverage map to find and optimize an uncovered compiler or runtime hot path
 created_at: 2026-12-08T14:36:31Z
-updated_at: 2026-12-08T15:05:30Z
+updated_at: 2026-12-08T15:09:28Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
 tags: performance, c-parity, fast-bench, catalog, production-optimization
@@ -26,7 +26,7 @@ Catalog: bench/README.md (a compact index or single link), bench/cross-language/
 ## Verification
 Cross-check paths/selector names against bench/steady/focus.py, the case list and the upstream bench/cross-language runners, and ticket IDs against `agenticket show`. Confirm examples run only the named case or the cheap catalog listing (`bench/docker/run.sh focus -- --list`); also test the production candidate and compare its fixed workload before and after; never run a full suite to write the index.
 
-## Required: change and test shipped Zorn code
+## Required: optimize the shipped compiler or runtime
 Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line, not the deliverable. Build one real, generally applicable candidate in the shipped compiler, code generator, verifier-backed lowering or native target runtime on this case's hot path so ordinary unchanged programs benefit. The same agent who establishes the baseline owns this trial. Do NOT rewrite Zorn source (including benchmarks, examples, apps or Zorn libraries), change the algorithm/representation of the test program or tune the peer. Benchmark-only edits, running the same binary twice, disassembly by itself, adjusting inputs/C, or a recommendation for later do not satisfy this ticket. Keep the workload, C control, oracle, compiler flags, safety checks and timed scope fixed across the comparison.
 
 1. Get an unchanged baseline on the same core/image. Locate a cost in the real execution path and state a falsifiable hypothesis (symbol, cost, expected effect). Implement the production diff in the claimed worktree; preserve the first failing trap, evaluation order, safepoints, checked bounds/overflow, borrow and ABI contracts. No benchmark-specific branch or delegating the Zorn work to C.
@@ -36,3 +36,4 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 ## Log
 - 2026-12-08T14:36:31Z [omp-perf-planning] created
 - 2026-12-08T15:05:30Z [omp-perf-planning] updated
+- 2026-12-08T15:09:28Z [omp-perf-planning] updated
