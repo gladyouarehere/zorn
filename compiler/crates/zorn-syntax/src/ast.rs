@@ -20,8 +20,8 @@ pub struct Node<T> {
     pub kind: T,
     #[serde(skip, default = "wire_span")]
     pub span: Span,
-    /// Declaration name or array count, or the name bound by a `let`, `for` or `Some(…)` arm,
-    /// when a diagnostic must identify that token.
+    /// Declaration name, array count, grouped projection name, or the name bound by a `let`,
+    /// `for` or `Some(…)` arm, when a diagnostic must identify that token.
     #[serde(skip)]
     pub focus: Option<Box<Span>>,
     /// Source-only edit anchors on function signatures and cell capability lists.

@@ -1211,6 +1211,10 @@ impl Parser<'_> {
         let start = self.span().clone();
         self.bump();
         let mut inner = self.expr(true, 1, depth + 1)?;
+        // Grouping replaces the expression span; save the field's token first.
+        if matches!(&inner.expr.kind, ExprKind::Field(..)) && inner.expr.focus.is_none() {
+            inner.expr.focus = Some(Box::new(self.last.clone()));
+        }
         self.expect(K::RParen, ")")?;
         inner.expr.span = start.through(&self.last);
         inner.place = false;

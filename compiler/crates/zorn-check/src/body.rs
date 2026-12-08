@@ -1456,6 +1456,7 @@ impl<'a> Body<'a> {
                 // Borrowing an extent reads the underlying place now, not at call entry.
                 let base_access = if access == Access::Deferred && self.is_extent(e) { Access::Read } else { access };
                 let Place { ty: base_ty, mut path } = self.place(base, base_access);
+                let field_span = || e.focus.as_deref().cloned().unwrap_or_else(|| tail(&e.span, field.len()));
                 if let Ty::Array(..) = base_ty && field == EXTENT {
                     return self.extent_place(e, base, &base_ty, access);
                 }
@@ -1467,14 +1468,14 @@ impl<'a> Body<'a> {
                             Some((_, t)) => t.clone(),
                             None => {
                                 let known: Vec<_> = fields.iter().map(|(f, _)| f.clone()).collect();
-                                self.report("E_UNKNOWN_FIELD", &tail(&e.span, field.len()), format!("{name} has no field {field}"),
+                                self.report("E_UNKNOWN_FIELD", &field_span(), format!("{name} has no field {field}"),
                                     json!({"type": name, "field": field, "fields": known}));
                                 Ty::Error
                             }
                         }
                     }
                     other => {
-                        self.report("E_UNKNOWN_FIELD", &tail(&e.span, field.len()), format!("{} has no fields", other.spelling()),
+                        self.report("E_UNKNOWN_FIELD", &field_span(), format!("{} has no fields", other.spelling()),
                             json!({"type": other.spelling(), "field": field, "fields": []}));
                         Ty::Error
                     }

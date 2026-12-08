@@ -230,6 +230,33 @@ fn variant_and_call_diagnostics_use_authored_token_spans() {
     }
 }
 
+#[test]
+fn unknown_field_diagnostics_identify_the_field_token() {
+    let cases = [
+        (include_str!("../../zorn-fuzz/corpus/check/field-doc-comment-across-lines.zorn"),
+            "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"),
+        ("struct S { n: i64 }\nfn f(s: S) -> void {\n    assert(s.m/// d\n);\n}", "m"),
+        ("struct S { n: i64 }\nfn f(s: S) -> void { assert(((s.m/// d\n))); }", "m"),
+        ("struct S { n: i64 }\nfn f(s: S) -> void { assert((s./// café\nmissing/// d\n)); }", "missing"),
+        ("struct S { n: i64 }\nfn f(s: S) -> void { assert((s.n.missing/// d\n)); }", "missing"),
+        ("struct S { n: i64 }\nfn f(s: S) -> void { assert s.m; }", "m"),
+        ("struct S { n: i64 }\nfn f(s: S) -> bool { return (s.missing); }", "missing"),
+    ];
+    for (source, field) in cases {
+        let (_, diagnostics) = check_full(source);
+        let found: Vec<_> = diagnostics.iter().filter(|d| d.code == "E_UNKNOWN_FIELD").collect();
+        assert_eq!(found.len(), 1, "{diagnostics:?}\n{source}");
+        let span = &found[0].span;
+        assert_eq!(&source[span.start..span.end], field, "{source}");
+        let coordinates = |offset| {
+            let before = &source[..offset];
+            (before.bytes().filter(|&b| b == b'\n').count() + 1, before.rsplit('\n').next().unwrap().chars().count() + 1)
+        };
+        assert_eq!((span.line, span.col), coordinates(span.start), "{source}");
+        assert_eq!((span.end_line, span.end_col), coordinates(span.end), "{source}");
+    }
+}
+
 /// One rejected neighbor per diagnostic: (snippet, expected `CODE @ line:col`, fix applies).
 const NEGATIVE: &[(&str, &str, bool)] = &[
     ("fn f(x: u8, y: i8) -> u8 {\n    return x + y;\n}", "E_TYPE_MISMATCH @ 2:16", true),
