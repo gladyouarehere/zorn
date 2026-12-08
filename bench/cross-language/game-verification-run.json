@@ -1,0 +1,2361 @@
+{
+  "bundles": {
+    "clang": {
+      "build": {
+        "cc": "clang 23.1.5",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "bundle_hash": "2680f60b9f0a0e7523427c2d21e71d12312e13f467a2acea0b6a985e067a2cad",
+      "compiler_version": "1.0.0",
+      "ir_hash": "682548f76bba770ba634caa6a5f6466386f08641322a72e1f9abc8957f84912e"
+    },
+    "gcc": {
+      "build": {
+        "cc": "gcc 16.2.1",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "bundle_hash": "2680f60b9f0a0e7523427c2d21e71d12312e13f467a2acea0b6a985e067a2cad",
+      "compiler_version": "1.0.0",
+      "ir_hash": "682548f76bba770ba634caa6a5f6466386f08641322a72e1f9abc8957f84912e"
+    }
+  },
+  "conditions_after": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 10,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "conditions_before": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 10,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "cpu": 10,
+  "flags": {
+    "c": [
+      "-std=c17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror"
+    ],
+    "cpp": [
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror"
+    ],
+    "go": [
+      "build"
+    ],
+    "rust": [
+      "--edition=2024",
+      "-C",
+      "opt-level=2",
+      "--crate-type=staticlib"
+    ],
+    "zig": [
+      "-O",
+      "ReleaseFast",
+      "-lc"
+    ],
+    "zorn": "see bundle build flags"
+  },
+  "kernel": "7.3.6-11-omarchy",
+  "results": {
+    "alpha/8/0": {
+      "expected": {
+        "best": 3,
+        "nodes": 137443,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scores": [
+          -101,
+          0,
+          0,
+          102,
+          102,
+          0,
+          0
+        ],
+        "visits": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "implementations": {
+        "C": {
+          "median_nodes_per_sec": 27275566.91218904,
+          "median_ns": 5039052,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 5039052,
+              "nodes": 137443,
+              "nodes_per_sec": 27275566.91218904,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "C++": {
+          "median_nodes_per_sec": 18812024.157812793,
+          "median_ns": 7306125,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 7306125,
+              "nodes": 137443,
+              "nodes_per_sec": 18812024.157812793,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Go": {
+          "median_nodes_per_sec": 21881047.643731337,
+          "median_ns": 6281372,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 6281372,
+              "nodes": 137443,
+              "nodes_per_sec": 21881047.643731337,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Java": {
+          "median_nodes_per_sec": 2653595.8044754975,
+          "median_ns": 51795002,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 51795002,
+              "nodes": 137443,
+              "nodes_per_sec": 2653595.8044754975,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Node.js": {
+          "median_nodes_per_sec": 650152.3224351738,
+          "median_ns": 211401229,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 211401229,
+              "nodes": 137443,
+              "nodes_per_sec": 650152.3224351738,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "median_nodes_per_sec": 288137.6239362272,
+          "median_ns": 477004697,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 477004697,
+              "nodes": 137443,
+              "nodes_per_sec": 288137.6239362272,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Rust": {
+          "median_nodes_per_sec": 45797678.24434514,
+          "median_ns": 3001091,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 3001091,
+              "nodes": 137443,
+              "nodes_per_sec": 45797678.24434514,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Zig": {
+          "median_nodes_per_sec": 42722678.240662314,
+          "median_ns": 3217097,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 3217097,
+              "nodes": 137443,
+              "nodes_per_sec": 42722678.240662314,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "median_nodes_per_sec": 24132536.424515482,
+          "median_ns": 5695340,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 5695340,
+              "nodes": 137443,
+              "nodes_per_sec": 24132536.424515482,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "median_nodes_per_sec": 18558549.094487067,
+          "median_ns": 7405913,
+          "runs": [
+            {
+              "best": 3,
+              "elapsed_ns": 7405913,
+              "nodes": 137443,
+              "nodes_per_sec": 18558549.094487067,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                -101,
+                0,
+                0,
+                102,
+                102,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "alpha/8/1": {
+      "expected": {
+        "best": 0,
+        "nodes": 44994,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scores": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "visits": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "implementations": {
+        "C": {
+          "median_nodes_per_sec": 27217147.3956673,
+          "median_ns": 1653149,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 1653149,
+              "nodes": 44994,
+              "nodes_per_sec": 27217147.3956673,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "C++": {
+          "median_nodes_per_sec": 26171155.42446259,
+          "median_ns": 1719221,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 1719221,
+              "nodes": 44994,
+              "nodes_per_sec": 26171155.42446259,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Go": {
+          "median_nodes_per_sec": 20914951.25701674,
+          "median_ns": 2151284,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 2151284,
+              "nodes": 44994,
+              "nodes_per_sec": 20914951.25701674,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Java": {
+          "median_nodes_per_sec": 2286179.0734587843,
+          "median_ns": 19680873,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 19680873,
+              "nodes": 44994,
+              "nodes_per_sec": 2286179.0734587843,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Node.js": {
+          "median_nodes_per_sec": 436282.90955999953,
+          "median_ns": 103130329,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 103130329,
+              "nodes": 44994,
+              "nodes_per_sec": 436282.90955999953,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "median_nodes_per_sec": 313433.950921192,
+          "median_ns": 143551775,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 143551775,
+              "nodes": 44994,
+              "nodes_per_sec": 313433.950921192,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Rust": {
+          "median_nodes_per_sec": 45139122.27812417,
+          "median_ns": 996785,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 996785,
+              "nodes": 44994,
+              "nodes_per_sec": 45139122.27812417,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Zig": {
+          "median_nodes_per_sec": 35204837.320226,
+          "median_ns": 1278063,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 1278063,
+              "nodes": 44994,
+              "nodes_per_sec": 35204837.320226,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "median_nodes_per_sec": 26990937.03434425,
+          "median_ns": 1667004,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 1667004,
+              "nodes": 44994,
+              "nodes_per_sec": 26990937.03434425,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "median_nodes_per_sec": 21887030.351143967,
+          "median_ns": 2055738,
+          "runs": [
+            {
+              "best": 0,
+              "elapsed_ns": 2055738,
+              "nodes": 44994,
+              "nodes_per_sec": 21887030.351143967,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "life/200/1024": {
+      "expected": {
+        "best": 0,
+        "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+        "nodes": 0,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scores": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "visits": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "implementations": {
+        "C": {
+          "median_cells_per_sec": 836838616.304599,
+          "median_ns": 250604114,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 836838616.304599,
+              "elapsed_ns": 250604114,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "C++": {
+          "median_cells_per_sec": 837556995.1270536,
+          "median_ns": 250389169,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 837556995.1270536,
+              "elapsed_ns": 250389169,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Go": {
+          "median_cells_per_sec": 470330337.3855048,
+          "median_ns": 445889162,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 470330337.3855048,
+              "elapsed_ns": 445889162,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Java": {
+          "median_cells_per_sec": 265001982.44898403,
+          "median_ns": 791372193,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 265001982.44898403,
+              "elapsed_ns": 791372193,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Node.js": {
+          "median_cells_per_sec": 171749709.88236856,
+          "median_ns": 1221051262,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 171749709.88236856,
+              "elapsed_ns": 1221051262,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "median_cells_per_sec": 3581701.2909130407,
+          "median_ns": 58551839745,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 3581701.2909130407,
+              "elapsed_ns": 58551839745,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Rust": {
+          "median_cells_per_sec": 1034890090.819507,
+          "median_ns": 202644901,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 1034890090.819507,
+              "elapsed_ns": 202644901,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "Zig": {
+          "median_cells_per_sec": 1490272342.9870803,
+          "median_ns": 140722735,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 1490272342.9870803,
+              "elapsed_ns": 140722735,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "median_cells_per_sec": 800289029.5557907,
+          "median_ns": 262049325,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 800289029.5557907,
+              "elapsed_ns": 262049325,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "median_cells_per_sec": 514300871.10072994,
+          "median_ns": 407767538,
+          "runs": [
+            {
+              "best": 0,
+              "cells_per_sec": 514300871.10072994,
+              "elapsed_ns": 407767538,
+              "grid_sha256": "7d15742cc3cadc3df4191055a0e769387fa94d0119b720bd490ca8dbbff94708",
+              "nodes": 0,
+              "points": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "visits": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "mcts/4096/0": {
+      "expected": {
+        "best": 2,
+        "nodes": 3722,
+        "points": [
+          602,
+          779,
+          840,
+          840,
+          728,
+          814,
+          806
+        ],
+        "scores": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "visits": [
+          565,
+          586,
+          593,
+          593,
+          580,
+          590,
+          589
+        ]
+      },
+      "implementations": {
+        "C": {
+          "median_nodes_per_sec": 494321.9382519916,
+          "median_ns": 7529506,
+          "median_simulations_per_sec": 543993.1915852115,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 7529506,
+              "nodes": 3722,
+              "nodes_per_sec": 494321.9382519916,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 543993.1915852115,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        },
+        "C++": {
+          "median_nodes_per_sec": 509459.42413017194,
+          "median_ns": 7305783,
+          "median_simulations_per_sec": 560651.7467053155,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 7305783,
+              "nodes": 3722,
+              "nodes_per_sec": 509459.42413017194,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 560651.7467053155,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        },
+        "Go": {
+          "median_nodes_per_sec": 377406.32018697937,
+          "median_ns": 9862050,
+          "median_simulations_per_sec": 415329.4700391906,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 9862050,
+              "nodes": 3722,
+              "nodes_per_sec": 377406.32018697937,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 415329.4700391906,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        },
+        "Java": {
+          "median_nodes_per_sec": 38009.52162004465,
+          "median_ns": 97922832,
+          "median_simulations_per_sec": 41828.85560335918,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 97922832,
+              "nodes": 3722,
+              "nodes_per_sec": 38009.52162004465,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 41828.85560335918,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        },
+        "Node.js": {
+          "median_nodes_per_sec": 9917.46822565217,
+          "median_ns": 375297396,
+          "median_simulations_per_sec": 10914.011244565098,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 375297396,
+              "nodes": 3722,
+              "nodes_per_sec": 9917.46822565217,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 10914.011244565098,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "median_nodes_per_sec": 11208.000997433795,
+          "median_ns": 332084196,
+          "median_simulations_per_sec": 12334.221409319942,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 332084196,
+              "nodes": 3722,
+              "nodes_per_sec": 11208.000997433795,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 12334.221409319942,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        },
+        "Rust": {
+          "median_nodes_per_sec": 712783.4903869982,
+          "median_ns": 5221782,
+          "median_simulations_per_sec": 784406.5493350737,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 5221782,
+              "nodes": 3722,
+              "nodes_per_sec": 712783.4903869982,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 784406.5493350737,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        },
+        "Zig": {
+          "median_nodes_per_sec": 657319.6123898212,
+          "median_ns": 5662390,
+          "median_simulations_per_sec": 723369.4605987931,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 5662390,
+              "nodes": 3722,
+              "nodes_per_sec": 657319.6123898212,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 723369.4605987931,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "median_nodes_per_sec": 452360.6065132392,
+          "median_ns": 8227949,
+          "median_simulations_per_sec": 497815.43371258135,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 8227949,
+              "nodes": 3722,
+              "nodes_per_sec": 452360.6065132392,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 497815.43371258135,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "median_nodes_per_sec": 332907.1072894671,
+          "median_ns": 11180296,
+          "median_simulations_per_sec": 366358.81554477627,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 11180296,
+              "nodes": 3722,
+              "nodes_per_sec": 332907.1072894671,
+              "points": [
+                602,
+                779,
+                840,
+                840,
+                728,
+                814,
+                806
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 366358.81554477627,
+              "visits": [
+                565,
+                586,
+                593,
+                593,
+                580,
+                590,
+                589
+              ]
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    },
+    "mcts/4096/1": {
+      "expected": {
+        "best": 2,
+        "nodes": 3854,
+        "points": [
+          732,
+          776,
+          781,
+          684,
+          754,
+          531,
+          547
+        ],
+        "scores": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "visits": [
+          591,
+          596,
+          597,
+          585,
+          593,
+          566,
+          568
+        ]
+      },
+      "implementations": {
+        "C": {
+          "median_nodes_per_sec": 630406.566435185,
+          "median_ns": 6113515,
+          "median_simulations_per_sec": 669990.9953602797,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 6113515,
+              "nodes": 3854,
+              "nodes_per_sec": 630406.566435185,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 669990.9953602797,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        },
+        "C++": {
+          "median_nodes_per_sec": 517548.2982410341,
+          "median_ns": 7446648,
+          "median_simulations_per_sec": 550046.141565977,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 7446648,
+              "nodes": 3854,
+              "nodes_per_sec": 517548.2982410341,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 550046.141565977,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        },
+        "Go": {
+          "median_nodes_per_sec": 387226.4698128131,
+          "median_ns": 9952832,
+          "median_simulations_per_sec": 411541.1573308984,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 9952832,
+              "nodes": 3854,
+              "nodes_per_sec": 387226.4698128131,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 411541.1573308984,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        },
+        "Java": {
+          "median_nodes_per_sec": 45327.12932657976,
+          "median_ns": 85026342,
+          "median_simulations_per_sec": 48173.30610318388,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 85026342,
+              "nodes": 3854,
+              "nodes_per_sec": 45327.12932657976,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 48173.30610318388,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        },
+        "Node.js": {
+          "median_nodes_per_sec": 9831.477732046043,
+          "median_ns": 392006177,
+          "median_simulations_per_sec": 10448.81494303596,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 392006177,
+              "nodes": 3854,
+              "nodes_per_sec": 9831.477732046043,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 10448.81494303596,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        },
+        "Python": {
+          "median_nodes_per_sec": 7542.190581621604,
+          "median_ns": 510992126,
+          "median_simulations_per_sec": 8015.779092455135,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 510992126,
+              "nodes": 3854,
+              "nodes_per_sec": 7542.190581621604,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 8015.779092455135,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        },
+        "Rust": {
+          "median_nodes_per_sec": 668271.6283147418,
+          "median_ns": 5767116,
+          "median_simulations_per_sec": 710233.6765898241,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 5767116,
+              "nodes": 3854,
+              "nodes_per_sec": 668271.6283147418,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 710233.6765898241,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        },
+        "Zig": {
+          "median_nodes_per_sec": 621490.4094709075,
+          "median_ns": 6201222,
+          "median_simulations_per_sec": 660514.9759192624,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 6201222,
+              "nodes": 3854,
+              "nodes_per_sec": 621490.4094709075,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 660514.9759192624,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "median_nodes_per_sec": 221537.05790739568,
+          "median_ns": 17396638,
+          "median_simulations_per_sec": 235447.79169400432,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 17396638,
+              "nodes": 3854,
+              "nodes_per_sec": 221537.05790739568,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 235447.79169400432,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "median_nodes_per_sec": 293338.1639496987,
+          "median_ns": 13138420,
+          "median_simulations_per_sec": 311757.4259309719,
+          "runs": [
+            {
+              "best": 2,
+              "elapsed_ns": 13138420,
+              "nodes": 3854,
+              "nodes_per_sec": 293338.1639496987,
+              "points": [
+                732,
+                776,
+                781,
+                684,
+                754,
+                531,
+                547
+              ],
+              "scores": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "simulations_per_sec": 311757.4259309719,
+              "visits": [
+                591,
+                596,
+                597,
+                585,
+                593,
+                566,
+                568
+              ]
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ]
+    }
+  },
+  "revision": "ac379f9246cc4d05134f4bcb8fe79be8ffd2200f",
+  "rounds": 1,
+  "schema_version": 1,
+  "source_sha256": {
+    "bench/cross-language/game/Game.java": "a6da26dc5f3f9bfb15eadf887c19e38733dd4ae36e31316d66baf07325f4d28d",
+    "bench/cross-language/game/README.md": "8ccd1f5c06974683816ea2d9fbadfd8a0afdd8892aa7ab96845beef0922a535e",
+    "bench/cross-language/game/agent_host.c": "c36118080911667035b37c09137a058c830d29181d478c0883fecdeb146a1cf1",
+    "bench/cross-language/game/bench.go": "15cc01d0900bb94886b26fcffbc974392c57ff919ed080a430986388433bb242",
+    "bench/cross-language/game/bench.js": "8092a21b5aaf347a4cdf893fbc3c9fda29c63874c37fed9d131823758391a85d",
+    "bench/cross-language/game/bench.py": "184a7c1319800d9b9932fe49f883ac98fd0e6749688678957097f1acdf93c4db",
+    "bench/cross-language/game/kernel.h": "be53ae62dedfa9f9fa8afc2d30483f8498952a0d4745b5d4a57b110fc48ec60b",
+    "bench/cross-language/game/kernel.rs": "1641c4da8bf670ed4d8ce1da02e40364c81d612fd67c0a81be7f9d518030919b",
+    "bench/cross-language/game/kernel.zig": "bef77edf7e3b3332fe1a6987de0a8cd4750ec75557ea52d9492a928b77fd4915",
+    "bench/cross-language/game/native.c": "b09e83bf268a5c0927691168402a8fc1307689af2d2ac0b968e03abc5e00c0ba",
+    "bench/cross-language/game/native_main.c": "d0e720ffe77d6fd4be25e8ab163fddbe13b1240d32341d51de6b33d3ecc38932",
+    "bench/cross-language/game/oracle.py": "7d0419b317ac576ea160383b3fafe37785fbe2a2bf74b7e1a18649790533e5da",
+    "bench/cross-language/game/runner.py": "22290ceea6f932c845d4bc1ad6e8865c664d6ab450db1ae521576b1f6587bec2",
+    "bench/cross-language/game/workload.zorn": "243220f18ecec84d39faa1b629e6bff988722389dcd94568b7b712f21e08e835",
+    "bench/harness/bench_host.c": "5788bc52fae9474301f2a8ea0035bdc000a15b5de22eff5da4f91e03699e37d3"
+  },
+  "started_utc": "2026-12-08T03:41:42.492543+00:00",
+  "tools": {
+    "clang": "clang version 23.1.5",
+    "g++": "g++ (GCC) 16.2.1 20260810",
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64",
+    "java": "openjdk version \"27.0.1.1\" 2026-11-17",
+    "javac": "javac 27.0.1.1",
+    "node": "v26.14.0",
+    "python": "CPython 3.14.10",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)",
+    "zig": "0.17.1"
+  },
+  "worktree_dirty": true
+}
