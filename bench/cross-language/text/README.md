@@ -38,6 +38,67 @@ unchanged C++ control moved by 0.2%. On valid multilingual text the medians
 were 276 and 254 µs, but the paired ranges overlapped. Neither comparison is
 a claim about the full parsers or about parity with C.
 
+### Owned String construction in `validate` (`tk-ecb580`)
+
+`text/text_attribution.py` splits the cost of the String the `validate` step
+builds. It runs the real cell and labelled diagnostics on 4 KiB and 256 KiB
+ASCII and multilingual text, valid and with a malformed last byte, plus the
+C++ program as a native drift control. Every result must match the oracle and
+stay constant across invocations:
+
+```sh
+bench/docker/run.sh --cpu 4 -- python3 -IB bench/cross-language/text/text_attribution.py --cpu 4 > attribution.json
+bench/docker/run.sh --cpu 4 -- python3 -IB bench/cross-language/test_text.py TextAttributionCheckTests TextAttributionTests
+```
+
+`fresh` is the real cell and the end-to-end result. `fresh-timed` is the same
+cell with each domain growth and destroy call timed in the same invocation.
+`retained` is diagnostic: the host keeps the buffer the step destroys and
+returns it on the next growth, as a String kept in state would. The remaining
+controls are host code using the runtime helpers: `validate-only`,
+`copy-only` (copy into a warm buffer), and `copy-fresh` (one exact-size
+allocation, the copy into its untouched pages, and the destroy). Each process
+warms up for 3 steps before timing. Minor faults are read outside the timer.
+
+[`attribution-run.json`](attribution-run.json) (revision `eca6188`, CPU 4,
+GCC 16.2.1, 5 rounds × 15 samples) gives these medians for valid 256 KiB input
+in µs:
+
+| | ASCII | multilingual |
+|---|---:|---:|
+| `fresh`, real cell | 206.3 | 293.2 |
+| `fresh-timed` total | 203.5 | 291.9 |
+| ↳ 15 growth calls | 135.1 | 127.8 |
+| ↳ destroy call | 5.3 | 5.0 |
+| ↳ rest of the step | 62.6 | 159.0 |
+| `retained` | 17.7 | 116.2 |
+| `validate-only` | 12.5 | 116.6 |
+| `copy-only` | 5.3 | 4.8 |
+| `copy-fresh` copy (65 faults) | 104.9 | 96.2 |
+| minor faults, `fresh` / `retained` | 135 / 0 | 135 / 0 |
+| C++ control | 174.9 | 213.0 |
+
+For ASCII, the growth calls take 66% of the step, the destroy 3% and the rest
+31%. With retained capacity the step takes 9% of the fresh time, close to
+validation plus a warm copy. Validation itself is 6% of the fresh step, so a
+faster validator could save at most 12.5 µs of 206.
+
+Most of the growth cost is fresh memory. Every domain block is its own
+`mmap`, and freeing it calls `munmap` (`runtime/src/domain.c`). A fresh String
+therefore touches about 135 new pages per step. Filling one exact-size 256 KiB
+block takes 105 µs, compared with 5.3 µs for the same copy into warm pages.
+The rest of the step covers validation and the final copy. That copy fills the
+half of the last block that the last growth did not touch.
+
+For multilingual text, validation takes 117 µs and construction takes most of
+the remaining time. At 4 KiB, `fresh` takes 8.7 µs and `retained` 0.45 µs, of
+which 9 growth calls take 6.0 µs. The C++ control varied by up to 1.35× between
+rounds at that size, so the 4 KiB values only show the order of magnitude.
+
+The governor was `powersave`. An earlier run with an uncommitted tree measured
+all variants, C++ included, about 20% faster (C++ 140.5 µs on ASCII). Its
+ASCII growth/destroy/rest shares were the same, 66/3/31%.
+
 `--sizes` accepts distinct values from `1 16 64` MiB; `--operations`,
 `--alphabets`, and `--input-cases` select subsets. Defaults cover all six
 operations, ASCII and multilingual text, valid and malformed cases, and all

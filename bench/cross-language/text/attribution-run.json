@@ -1,0 +1,1235 @@
+{
+ "revision": "eca6188e52fe2ae417231e02f77b6d98ac5089ac",
+ "worktree_dirty": false,
+ "cpu": 4,
+ "rounds": 5,
+ "warmup": 3,
+ "samples": 15,
+ "stable_ratio": 1.1,
+ "cases": [
+  {
+   "size_bytes": 4096,
+   "alphabet": "ascii",
+   "input": "valid",
+   "expected": {
+    "accepted": true,
+    "checksum": 4096
+   },
+   "variants": {
+    "fresh": {
+     "median_ns": 8723,
+     "round_medians_ns": [
+      8162,
+      9497,
+      9547,
+      8542,
+      8280
+     ],
+     "max_over_min": 1.1696888017642735,
+     "domain_growths": 9,
+     "destroys": 1,
+     "median_minor_faults": 3
+    },
+    "fresh-timed": {
+     "median_ns": 10126,
+     "round_medians_ns": [
+      11848,
+      11759,
+      10883,
+      8642,
+      8343
+     ],
+     "max_over_min": 1.420112669303608,
+     "domain_growths": 9,
+     "destroys": 1,
+     "median_minor_faults": 3,
+     "median_grow_ns": 5999,
+     "median_destroy_ns": 1257,
+     "median_remainder_ns": 2631,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "retained": {
+     "median_ns": 445,
+     "round_medians_ns": [
+      463,
+      451,
+      444,
+      414,
+      393
+     ],
+     "max_over_min": 1.178117048346056,
+     "domain_growths": 0,
+     "destroys": 1,
+     "median_minor_faults": 0
+    },
+    "validate-only": {
+     "median_ns": 385,
+     "round_medians_ns": [
+      400,
+      385,
+      386,
+      357,
+      343
+     ],
+     "max_over_min": 1.1661807580174928,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "copy-only": {
+     "median_ns": 145,
+     "round_medians_ns": [
+      152,
+      145,
+      147,
+      129,
+      136
+     ],
+     "max_over_min": 1.178294573643411,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "copy-fresh": {
+     "median_ns": 5452,
+     "round_medians_ns": [
+      5773,
+      5499,
+      5386,
+      5341,
+      5337
+     ],
+     "max_over_min": 1.0816938354881018,
+     "domain_growths": 1,
+     "destroys": 1,
+     "median_minor_faults": 2,
+     "median_grow_ns": 1965,
+     "median_destroy_ns": 1524,
+     "median_remainder_ns": 1953,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "C++": {
+     "median_ns": 4636,
+     "round_medians_ns": [
+      5411,
+      5416,
+      4337,
+      4027,
+      4635
+     ],
+     "max_over_min": 1.34492177799851
+    }
+   },
+   "attribution": {
+    "end_to_end_fresh_ns": 8723,
+    "retained_capacity_ns": 445,
+    "fresh_minus_retained_paired_round_ns": [
+     7699,
+     9046,
+     9103,
+     8128,
+     7887
+    ],
+    "growth_calls_ns": 5999,
+    "destroy_call_ns": 1257,
+    "in_step_remainder_ns": 2631,
+    "validate_only_ns": 385,
+    "copy_into_warm_buffer_ns": 145,
+    "exact_allocation_ns": 1965,
+    "copy_into_untouched_pages_ns": 1953,
+    "minor_faults_copy_fresh": 2,
+    "minor_faults_fresh_vs_retained": [
+     3,
+     0
+    ],
+    "instrumentation_overhead_ns": 1403
+   },
+   "native_control_stable": false,
+   "order": [
+    [
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "copy-only",
+     "copy-fresh",
+     "C++"
+    ],
+    [
+     "fresh",
+     "C++",
+     "copy-fresh",
+     "copy-only",
+     "validate-only",
+     "retained",
+     "fresh-timed"
+    ],
+    [
+     "retained",
+     "validate-only",
+     "copy-only",
+     "copy-fresh",
+     "C++",
+     "fresh",
+     "fresh-timed"
+    ],
+    [
+     "retained",
+     "fresh-timed",
+     "fresh",
+     "C++",
+     "copy-fresh",
+     "copy-only",
+     "validate-only"
+    ],
+    [
+     "copy-only",
+     "copy-fresh",
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only"
+    ]
+   ]
+  },
+  {
+   "size_bytes": 4096,
+   "alphabet": "ascii",
+   "input": "malformed",
+   "expected": {
+    "accepted": false,
+    "checksum": 0
+   },
+   "variants": {
+    "fresh": {
+     "median_ns": 349,
+     "round_medians_ns": [
+      359,
+      350,
+      349,
+      337,
+      336
+     ],
+     "max_over_min": 1.068452380952381,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "fresh-timed": {
+     "median_ns": 385,
+     "round_medians_ns": [
+      394,
+      394,
+      383,
+      370,
+      368
+     ],
+     "max_over_min": 1.0706521739130435,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0,
+     "median_grow_ns": 0,
+     "median_destroy_ns": 20,
+     "median_remainder_ns": 365,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "retained": {
+     "median_ns": 348,
+     "round_medians_ns": [
+      357,
+      352,
+      347,
+      345,
+      339
+     ],
+     "max_over_min": 1.0530973451327434,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "validate-only": {
+     "median_ns": 340,
+     "round_medians_ns": [
+      352,
+      339,
+      340,
+      340,
+      329
+     ],
+     "max_over_min": 1.0699088145896656,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "C++": {
+     "median_ns": 3682,
+     "round_medians_ns": [
+      3805,
+      3675,
+      3678,
+      4216,
+      3556
+     ],
+     "max_over_min": 1.185601799775028
+    }
+   },
+   "native_control_stable": false,
+   "order": [
+    [
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "C++",
+     "fresh"
+    ],
+    [
+     "fresh-timed",
+     "fresh",
+     "C++",
+     "validate-only",
+     "retained"
+    ],
+    [
+     "validate-only",
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained"
+    ],
+    [
+     "validate-only",
+     "retained",
+     "fresh-timed",
+     "fresh",
+     "C++"
+    ],
+    [
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "C++"
+    ]
+   ]
+  },
+  {
+   "size_bytes": 4096,
+   "alphabet": "multilingual",
+   "input": "valid",
+   "expected": {
+    "accepted": true,
+    "checksum": 4096
+   },
+   "variants": {
+    "fresh": {
+     "median_ns": 9894,
+     "round_medians_ns": [
+      10504,
+      10906,
+      10503,
+      9242,
+      9666
+     ],
+     "max_over_min": 1.1800476087426963,
+     "domain_growths": 9,
+     "destroys": 1,
+     "median_minor_faults": 3
+    },
+    "fresh-timed": {
+     "median_ns": 9599,
+     "round_medians_ns": [
+      9816,
+      9790,
+      9616,
+      9560,
+      8760
+     ],
+     "max_over_min": 1.1205479452054794,
+     "domain_growths": 9,
+     "destroys": 1,
+     "median_minor_faults": 3,
+     "median_grow_ns": 4630,
+     "median_destroy_ns": 869,
+     "median_remainder_ns": 4036,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "retained": {
+     "median_ns": 2396,
+     "round_medians_ns": [
+      2621,
+      2505,
+      2375,
+      2387,
+      2265
+     ],
+     "max_over_min": 1.1571743929359823,
+     "domain_growths": 0,
+     "destroys": 1,
+     "median_minor_faults": 0
+    },
+    "validate-only": {
+     "median_ns": 2349,
+     "round_medians_ns": [
+      2460,
+      2383,
+      2331,
+      2343,
+      2211
+     ],
+     "max_over_min": 1.112618724559023,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "copy-only": {
+     "median_ns": 111,
+     "round_medians_ns": [
+      114,
+      113,
+      110,
+      108,
+      101
+     ],
+     "max_over_min": 1.1287128712871286,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "copy-fresh": {
+     "median_ns": 4161,
+     "round_medians_ns": [
+      4796,
+      3987,
+      4350,
+      4158,
+      3921
+     ],
+     "max_over_min": 1.2231573578168835,
+     "domain_growths": 1,
+     "destroys": 1,
+     "median_minor_faults": 2,
+     "median_grow_ns": 1476,
+     "median_destroy_ns": 1174,
+     "median_remainder_ns": 1531,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "C++": {
+     "median_ns": 4461,
+     "round_medians_ns": [
+      4594,
+      4461,
+      4514,
+      4093,
+      4055
+     ],
+     "max_over_min": 1.1329223181257706
+    }
+   },
+   "attribution": {
+    "end_to_end_fresh_ns": 9894,
+    "retained_capacity_ns": 2396,
+    "fresh_minus_retained_paired_round_ns": [
+     7883,
+     8401,
+     8128,
+     6855,
+     7401
+    ],
+    "growth_calls_ns": 4630,
+    "destroy_call_ns": 869,
+    "in_step_remainder_ns": 4036,
+    "validate_only_ns": 2349,
+    "copy_into_warm_buffer_ns": 111,
+    "exact_allocation_ns": 1476,
+    "copy_into_untouched_pages_ns": 1531,
+    "minor_faults_copy_fresh": 2,
+    "minor_faults_fresh_vs_retained": [
+     3,
+     0
+    ],
+    "instrumentation_overhead_ns": -295
+   },
+   "native_control_stable": false,
+   "order": [
+    [
+     "retained",
+     "validate-only",
+     "copy-only",
+     "copy-fresh",
+     "C++",
+     "fresh",
+     "fresh-timed"
+    ],
+    [
+     "retained",
+     "fresh-timed",
+     "fresh",
+     "C++",
+     "copy-fresh",
+     "copy-only",
+     "validate-only"
+    ],
+    [
+     "copy-only",
+     "copy-fresh",
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only"
+    ],
+    [
+     "copy-only",
+     "validate-only",
+     "retained",
+     "fresh-timed",
+     "fresh",
+     "C++",
+     "copy-fresh"
+    ],
+    [
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "copy-only",
+     "copy-fresh"
+    ]
+   ]
+  },
+  {
+   "size_bytes": 4096,
+   "alphabet": "multilingual",
+   "input": "malformed",
+   "expected": {
+    "accepted": false,
+    "checksum": 0
+   },
+   "variants": {
+    "fresh": {
+     "median_ns": 2110,
+     "round_medians_ns": [
+      2221,
+      2220,
+      2100,
+      2087,
+      2014
+     ],
+     "max_over_min": 1.1027805362462761,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "fresh-timed": {
+     "median_ns": 2142,
+     "round_medians_ns": [
+      2271,
+      2247,
+      2134,
+      2133,
+      2040
+     ],
+     "max_over_min": 1.113235294117647,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0,
+     "median_grow_ns": 0,
+     "median_destroy_ns": 16,
+     "median_remainder_ns": 2127,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "retained": {
+     "median_ns": 2083,
+     "round_medians_ns": [
+      2179,
+      2219,
+      2059,
+      2063,
+      2057
+     ],
+     "max_over_min": 1.0787554691298007,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "validate-only": {
+     "median_ns": 2138,
+     "round_medians_ns": [
+      2182,
+      2194,
+      2089,
+      2137,
+      2014
+     ],
+     "max_over_min": 1.0893743793445878,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "C++": {
+     "median_ns": 3860,
+     "round_medians_ns": [
+      4037,
+      4391,
+      3844,
+      3859,
+      3753
+     ],
+     "max_over_min": 1.1699973354649613
+    }
+   },
+   "native_control_stable": false,
+   "order": [
+    [
+     "validate-only",
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained"
+    ],
+    [
+     "validate-only",
+     "retained",
+     "fresh-timed",
+     "fresh",
+     "C++"
+    ],
+    [
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "C++"
+    ],
+    [
+     "fresh",
+     "C++",
+     "validate-only",
+     "retained",
+     "fresh-timed"
+    ],
+    [
+     "retained",
+     "validate-only",
+     "C++",
+     "fresh",
+     "fresh-timed"
+    ]
+   ]
+  },
+  {
+   "size_bytes": 262144,
+   "alphabet": "ascii",
+   "input": "valid",
+   "expected": {
+    "accepted": true,
+    "checksum": 262144
+   },
+   "variants": {
+    "fresh": {
+     "median_ns": 206274,
+     "round_medians_ns": [
+      208347,
+      208562,
+      201493,
+      206274,
+      199362
+     ],
+     "max_over_min": 1.0461472095986195,
+     "domain_growths": 15,
+     "destroys": 1,
+     "median_minor_faults": 135
+    },
+    "fresh-timed": {
+     "median_ns": 203508,
+     "round_medians_ns": [
+      215388,
+      201897,
+      203716,
+      198991,
+      204116
+     ],
+     "max_over_min": 1.0824007115899714,
+     "domain_growths": 15,
+     "destroys": 1,
+     "median_minor_faults": 135,
+     "median_grow_ns": 135096,
+     "median_destroy_ns": 5257,
+     "median_remainder_ns": 62551,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "retained": {
+     "median_ns": 17689,
+     "round_medians_ns": [
+      20041,
+      17562,
+      17081,
+      17744,
+      18931
+     ],
+     "max_over_min": 1.1732919618289328,
+     "domain_growths": 0,
+     "destroys": 1,
+     "median_minor_faults": 0
+    },
+    "validate-only": {
+     "median_ns": 12519,
+     "round_medians_ns": [
+      12859,
+      12807,
+      12503,
+      12188,
+      12212
+     ],
+     "max_over_min": 1.0550541516245486,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "copy-only": {
+     "median_ns": 5338,
+     "round_medians_ns": [
+      5417,
+      5266,
+      5151,
+      5818,
+      5902
+     ],
+     "max_over_min": 1.14579693263444,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "copy-fresh": {
+     "median_ns": 111934,
+     "round_medians_ns": [
+      115768,
+      110300,
+      112953,
+      109590,
+      113164
+     ],
+     "max_over_min": 1.0563737567296285,
+     "domain_growths": 1,
+     "destroys": 1,
+     "median_minor_faults": 65,
+     "median_grow_ns": 1152,
+     "median_destroy_ns": 5702,
+     "median_remainder_ns": 104891,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "C++": {
+     "median_ns": 174879,
+     "round_medians_ns": [
+      179086,
+      174759,
+      174747,
+      175190,
+      171557
+     ],
+     "max_over_min": 1.0438862885221822
+    }
+   },
+   "attribution": {
+    "end_to_end_fresh_ns": 206274,
+    "retained_capacity_ns": 17689,
+    "fresh_minus_retained_paired_round_ns": [
+     188306,
+     191000,
+     184412,
+     188530,
+     180431
+    ],
+    "growth_calls_ns": 135096,
+    "destroy_call_ns": 5257,
+    "in_step_remainder_ns": 62551,
+    "validate_only_ns": 12519,
+    "copy_into_warm_buffer_ns": 5338,
+    "exact_allocation_ns": 1152,
+    "copy_into_untouched_pages_ns": 104891,
+    "minor_faults_copy_fresh": 65,
+    "minor_faults_fresh_vs_retained": [
+     135,
+     0
+    ],
+    "instrumentation_overhead_ns": -2766
+   },
+   "native_control_stable": true,
+   "order": [
+    [
+     "copy-only",
+     "copy-fresh",
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only"
+    ],
+    [
+     "copy-only",
+     "validate-only",
+     "retained",
+     "fresh-timed",
+     "fresh",
+     "C++",
+     "copy-fresh"
+    ],
+    [
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "copy-only",
+     "copy-fresh"
+    ],
+    [
+     "C++",
+     "copy-fresh",
+     "copy-only",
+     "validate-only",
+     "retained",
+     "fresh-timed",
+     "fresh"
+    ],
+    [
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "copy-only",
+     "copy-fresh",
+     "C++",
+     "fresh"
+    ]
+   ]
+  },
+  {
+   "size_bytes": 262144,
+   "alphabet": "ascii",
+   "input": "malformed",
+   "expected": {
+    "accepted": false,
+    "checksum": 0
+   },
+   "variants": {
+    "fresh": {
+     "median_ns": 11564,
+     "round_medians_ns": [
+      12118,
+      12808,
+      11504,
+      11508,
+      11557
+     ],
+     "max_over_min": 1.1133518776077886,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "fresh-timed": {
+     "median_ns": 11810,
+     "round_medians_ns": [
+      12154,
+      11601,
+      11534,
+      11822,
+      11836
+     ],
+     "max_over_min": 1.0537541182590602,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0,
+     "median_grow_ns": 0,
+     "median_destroy_ns": 14,
+     "median_remainder_ns": 11796,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "retained": {
+     "median_ns": 11804,
+     "round_medians_ns": [
+      12126,
+      11521,
+      11819,
+      11861,
+      11576
+     ],
+     "max_over_min": 1.0525128027080983,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "validate-only": {
+     "median_ns": 11939,
+     "round_medians_ns": [
+      12211,
+      11910,
+      11926,
+      14685,
+      11657
+     ],
+     "max_over_min": 1.259758085270653,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "C++": {
+     "median_ns": 162989,
+     "round_medians_ns": [
+      163069,
+      162989,
+      162972,
+      162961,
+      163000
+     ],
+     "max_over_min": 1.0006627352556747
+    }
+   },
+   "native_control_stable": true,
+   "order": [
+    [
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "C++"
+    ],
+    [
+     "fresh",
+     "C++",
+     "validate-only",
+     "retained",
+     "fresh-timed"
+    ],
+    [
+     "retained",
+     "validate-only",
+     "C++",
+     "fresh",
+     "fresh-timed"
+    ],
+    [
+     "retained",
+     "fresh-timed",
+     "fresh",
+     "C++",
+     "validate-only"
+    ],
+    [
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only"
+    ]
+   ]
+  },
+  {
+   "size_bytes": 262144,
+   "alphabet": "multilingual",
+   "input": "valid",
+   "expected": {
+    "accepted": true,
+    "checksum": 262144
+   },
+   "variants": {
+    "fresh": {
+     "median_ns": 293247,
+     "round_medians_ns": [
+      293236,
+      298946,
+      291105,
+      282528,
+      299834
+     ],
+     "max_over_min": 1.061254105787745,
+     "domain_growths": 15,
+     "destroys": 1,
+     "median_minor_faults": 135
+    },
+    "fresh-timed": {
+     "median_ns": 291903,
+     "round_medians_ns": [
+      289580,
+      307191,
+      290329,
+      291903,
+      289887
+     ],
+     "max_over_min": 1.0608156640651978,
+     "domain_growths": 15,
+     "destroys": 1,
+     "median_minor_faults": 135,
+     "median_grow_ns": 127788,
+     "median_destroy_ns": 5011,
+     "median_remainder_ns": 158963,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "retained": {
+     "median_ns": 116197,
+     "round_medians_ns": [
+      115911,
+      115873,
+      119034,
+      115903,
+      116059
+     ],
+     "max_over_min": 1.0272798667506666,
+     "domain_growths": 0,
+     "destroys": 1,
+     "median_minor_faults": 0
+    },
+    "validate-only": {
+     "median_ns": 116627,
+     "round_medians_ns": [
+      116021,
+      117167,
+      115896,
+      128888,
+      115932
+     ],
+     "max_over_min": 1.1121005039000482,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "copy-only": {
+     "median_ns": 4822,
+     "round_medians_ns": [
+      4781,
+      4755,
+      4783,
+      4976,
+      7219
+     ],
+     "max_over_min": 1.5181913774973712,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "copy-fresh": {
+     "median_ns": 103161,
+     "round_medians_ns": [
+      102657,
+      101817,
+      101061,
+      114363,
+      103835
+     ],
+     "max_over_min": 1.1316234749309824,
+     "domain_growths": 1,
+     "destroys": 1,
+     "median_minor_faults": 65,
+     "median_grow_ns": 1124,
+     "median_destroy_ns": 5521,
+     "median_remainder_ns": 96243,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "C++": {
+     "median_ns": 213041,
+     "round_medians_ns": [
+      211978,
+      230187,
+      206018,
+      215166,
+      221267
+     ],
+     "max_over_min": 1.1173149918939123
+    }
+   },
+   "attribution": {
+    "end_to_end_fresh_ns": 293247,
+    "retained_capacity_ns": 116197,
+    "fresh_minus_retained_paired_round_ns": [
+     177325,
+     183073,
+     172071,
+     166625,
+     183775
+    ],
+    "growth_calls_ns": 127788,
+    "destroy_call_ns": 5011,
+    "in_step_remainder_ns": 158963,
+    "validate_only_ns": 116627,
+    "copy_into_warm_buffer_ns": 4822,
+    "exact_allocation_ns": 1124,
+    "copy_into_untouched_pages_ns": 96243,
+    "minor_faults_copy_fresh": 65,
+    "minor_faults_fresh_vs_retained": [
+     135,
+     0
+    ],
+    "instrumentation_overhead_ns": -1344
+   },
+   "native_control_stable": false,
+   "order": [
+    [
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "copy-only",
+     "copy-fresh"
+    ],
+    [
+     "C++",
+     "copy-fresh",
+     "copy-only",
+     "validate-only",
+     "retained",
+     "fresh-timed",
+     "fresh"
+    ],
+    [
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "copy-only",
+     "copy-fresh",
+     "C++",
+     "fresh"
+    ],
+    [
+     "fresh-timed",
+     "fresh",
+     "C++",
+     "copy-fresh",
+     "copy-only",
+     "validate-only",
+     "retained"
+    ],
+    [
+     "validate-only",
+     "copy-only",
+     "copy-fresh",
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained"
+    ]
+   ]
+  },
+  {
+   "size_bytes": 262144,
+   "alphabet": "multilingual",
+   "input": "malformed",
+   "expected": {
+    "accepted": false,
+    "checksum": 0
+   },
+   "variants": {
+    "fresh": {
+     "median_ns": 110175,
+     "round_medians_ns": [
+      109685,
+      110426,
+      108589,
+      109362,
+      111716
+     ],
+     "max_over_min": 1.028796655278159,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "fresh-timed": {
+     "median_ns": 109459,
+     "round_medians_ns": [
+      108747,
+      113321,
+      109157,
+      110020,
+      109163
+     ],
+     "max_over_min": 1.0420609304164712,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0,
+     "median_grow_ns": 0,
+     "median_destroy_ns": 14,
+     "median_remainder_ns": 109445,
+     "remainder_scope": "same invocation: step time minus its timed growth and destroy calls"
+    },
+    "retained": {
+     "median_ns": 109833,
+     "round_medians_ns": [
+      111228,
+      109240,
+      109740,
+      110610,
+      110670
+     ],
+     "max_over_min": 1.0181984621017943,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "validate-only": {
+     "median_ns": 112076,
+     "round_medians_ns": [
+      115871,
+      110524,
+      114617,
+      110999,
+      111254
+     ],
+     "max_over_min": 1.0483786326951612,
+     "domain_growths": 0,
+     "destroys": 0,
+     "median_minor_faults": 0
+    },
+    "C++": {
+     "median_ns": 204193,
+     "round_medians_ns": [
+      203466,
+      210300,
+      206748,
+      201946,
+      201863
+     ],
+     "max_over_min": 1.0417956733031808
+    }
+   },
+   "native_control_stable": true,
+   "order": [
+    [
+     "retained",
+     "validate-only",
+     "C++",
+     "fresh",
+     "fresh-timed"
+    ],
+    [
+     "retained",
+     "fresh-timed",
+     "fresh",
+     "C++",
+     "validate-only"
+    ],
+    [
+     "C++",
+     "fresh",
+     "fresh-timed",
+     "retained",
+     "validate-only"
+    ],
+    [
+     "C++",
+     "validate-only",
+     "retained",
+     "fresh-timed",
+     "fresh"
+    ],
+    [
+     "fresh-timed",
+     "retained",
+     "validate-only",
+     "C++",
+     "fresh"
+    ]
+   ]
+  }
+ ]
+}
