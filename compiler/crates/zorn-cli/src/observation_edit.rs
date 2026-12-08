@@ -302,9 +302,9 @@ fn parse_request(bytes: &[u8]) -> Result<Request, Refusal> {
     let guard = object
         .get("guard")
         .map(|guard| -> Result<Guard, Refusal> {
-            let g = fields(guard, &["base", "select", "object", "owner", "current"], &[])?;
-            // A guard belongs to exactly this base and selection.
-            if parse_base(&g["base"])? != base || g["select"] != select_json {
+            let g = fields(guard, &["base", "frame", "select", "object", "owner", "current"], &[])?;
+            // A guard belongs to exactly this base, presentation and selection.
+            if parse_base(&g["base"])? != base || g["frame"] != object["frame"] || g["select"] != select_json {
                 return Err(bad_reason("guard"));
             }
             Ok(Guard { object: parse_object(&g["object"])?, owner: decode(&g["owner"])?, current: g["current"].clone() })
@@ -396,7 +396,7 @@ impl Located {
         self.target.as_ref().and_then(|t| t.owner.as_ref())
     }
 
-    fn json(&self, select: &Value, role: &str) -> Value {
+    fn json(&self, req: &Request) -> Value {
         let target = self.target.as_ref().filter(|_| matches!(self.status, "ok" | "scope_mismatch" | "unsupported"));
         let owner = target.and_then(|t| t.owner.as_ref());
         let scope = owner.map(|o| Scope::of(o).name());
@@ -405,7 +405,7 @@ impl Located {
         });
         let guard = (self.status == "ok").then(|| {
             json!({
-                "base": self.base, "select": select, "object": target.and_then(|t| t.object.clone()),
+                "base": self.base, "frame": req.frame, "select": req.select_json, "object": target.and_then(|t| t.object.clone()),
                 "owner": owner, "current": current.as_ref().map_or(Value::Null, |c| c["value"].clone()),
             })
         });
@@ -415,7 +415,7 @@ impl Located {
             "reason": self.reason,
             "candidates": self.candidates.iter().map(Candidate::json).collect::<Vec<_>>(),
             "target": target.map(|t| json!({
-                "object": t.object, "role": role, "owner": t.owner, "bounds": t.bounds, "rgba": t.rgba,
+                "object": t.object, "role": req.select.role, "owner": t.owner, "bounds": t.bounds, "rgba": t.rgba,
             })),
             "scope": scope,
             "current": current,
@@ -561,7 +561,7 @@ impl<'a> Session<'a> {
         if located.status == "ok" {
             self.enrich(&mut located, &req.select.role)?;
         }
-        Ok(located.json(&req.select_json, &req.select.role))
+        Ok(located.json(&req))
     }
 
     /// Apply a request with `scope`, `guard` and `change` as one guarded edit (§8.8.2).
@@ -846,7 +846,7 @@ pub fn select_frame(
     if !authorized(&req.frame.window) {
         return Err(denied().into());
     }
-    Ok(select_frame_pinned(frames, &req, current)?.json(&req.select_json, &req.select.role))
+    Ok(select_frame_pinned(frames, &req, current)?.json(&req))
 }
 
 fn select_frame_pinned(frames: &mut dyn FrameSource, req: &Request, current: &Base) -> Result<Located, EditError> {
