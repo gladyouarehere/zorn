@@ -10,7 +10,7 @@
 //! The cache belongs to the user running the compiler: `$XDG_CACHE_HOME/zorn/verified-bases`
 //! (or `~/.cache/…`), a `0700` directory owned by the effective user. No request, workspace or
 //! wire input selects the path, and the managed build worker never opens it. Packs are written
-//! to a private temporary file and published by a hard link, so a reader sees a complete pack or
+//! to a private temporary file and published by atomic rename, so a reader sees a complete pack or
 //! none and a published pack is never replaced. Readers check ownership, file type, permissions,
 //! format, toolchain identity, the exact `ir_hash`, every section length and digest, and that the
 //! IR bytes hash to the name, all from the bytes they read. Anything else (missing, corrupt,
@@ -18,8 +18,8 @@
 //! reuse altogether, for cold qualification runs.
 use std::{
     fs::{self, OpenOptions},
-    io::{Read, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+    io::{self, Read, Write},
+    os::unix::{ffi::OsStrExt, fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt}},
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -79,6 +79,14 @@ pub struct Store {
 
 fn hex(bytes: &[u8]) -> String { format!("{:x}", Sha256::digest(bytes)) }
 
+pub(crate) fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    let cstr = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput));
+    let (a, b) = (cstr(from)?, cstr(to)?);
+    // SAFETY: valid NUL-terminated paths.
+    let r = unsafe { libc::renameat2(libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::RENAME_NOREPLACE) };
+    if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
 fn euid() -> u32 { unsafe { libc::geteuid() } }
 
 fn private_dir(path: &Path) -> bool {
@@ -106,6 +114,8 @@ impl Store {
     /// Packs of different toolchains for the same program coexist.
     fn path(&self, ir_hash: &str) -> PathBuf { self.dir.join(format!("{ir_hash}-{}.pack", &TOOLCHAIN[..16])) }
 
+    pub(crate) fn root(&self) -> &Path { self.dir.parent().expect("cache directory has a parent") }
+
     /// The verified base recorded for exactly `ir_hash`, or `None` to do the work afresh.
     pub fn load(&self, ir_hash: &str) -> Option<VerifiedBase> {
         if !full_hash(ir_hash) { return None; }
@@ -121,6 +131,29 @@ impl Store {
         base
     }
 
+    /// Read a validated pack only when it fits the caller's exchange budget.
+    pub fn load_pack(&self, ir_hash: &str, limit: u64) -> Option<Vec<u8>> {
+        if !full_hash(ir_hash) { return None; }
+        let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(self.path(ir_hash)).ok()?;
+        let meta = file.metadata().ok()?;
+        if !meta.is_file() || meta.uid() != euid() || meta.mode() & 0o077 != 0 || meta.len() > MAX_PACK.min(limit) { return None; }
+        let mut bytes = Vec::new();
+        file.take(meta.len() + 1).read_to_end(&mut bytes).ok()?;
+        if bytes.len() as u64 != meta.len() || unpack(&bytes, ir_hash).is_none() {
+            let _ = fs::remove_file(self.path(ir_hash));
+            return None;
+        }
+        Some(bytes)
+    }
+
+    /// Publish a validated worker result after the entire job has succeeded.
+    pub fn publish_pack(&self, ir_hash: &str, bytes: &[u8]) {
+        if !full_hash(ir_hash) || bytes.len() as u64 > MAX_PACK { return; }
+        let target = self.path(ir_hash);
+        if target.exists() || unpack(bytes, ir_hash).is_none() { return; }
+        self.write_pack(&target, bytes);
+    }
+
     /// Record a completely verified program. Failures only cost a later cold verification.
     pub fn publish(&self, ir_hash: &str, ir_json: &[u8], source: &str, manifest: &Manifest, slots: &[Option<String>],
         certificates: Option<&Certificates>)
@@ -129,12 +162,16 @@ impl Store {
         let target = self.path(ir_hash);
         if target.exists() { return; }
         let Some(bytes) = encode(ir_hash, ir_json, source, manifest, slots, certificates) else { return };
+        self.write_pack(&target, &bytes);
+    }
+
+    fn write_pack(&self, target: &Path, bytes: &[u8]) {
         let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let temporary = self.dir.join(format!(".tmp-{}-{nanos}", std::process::id()));
         let written = OpenOptions::new().write(true).create_new(true).mode(0o600)
             .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(&temporary)
-            .and_then(|mut f| { f.write_all(&bytes)?; f.set_permissions(fs::Permissions::from_mode(0o600)) });
-        if written.is_ok() { let _ = fs::hard_link(&temporary, &target); }
+            .and_then(|mut f| { f.write_all(bytes)?; f.set_permissions(fs::Permissions::from_mode(0o600)) });
+        if written.is_ok() { let _ = rename_noreplace(&temporary, target); }
         let _ = fs::remove_file(&temporary);
         self.evict();
     }
@@ -162,6 +199,21 @@ impl Store {
     }
 }
 
+/// Encode a verified result for the private job channel.
+pub fn encode_pack(ir_hash: &str, ir_json: &[u8], source: &str, manifest: &Manifest, slots: &[Option<String>],
+    certificates: Option<&Certificates>) -> Option<Vec<u8>>
+{
+    if !full_hash(ir_hash) || hex(ir_json) != ir_hash { return None; }
+    let bytes = encode(ir_hash, ir_json, source, manifest, slots, certificates)?;
+    (bytes.len() as u64 <= MAX_PACK).then_some(bytes)
+}
+
+/// Validate a pack received from the private job channel.
+pub fn decode_pack(bytes: &[u8], ir_hash: &str) -> Option<VerifiedBase> {
+    if !full_hash(ir_hash) || bytes.len() as u64 > MAX_PACK { return None; }
+    decode(bytes, ir_hash)
+}
+
 fn encode(ir_hash: &str, ir_json: &[u8], source: &str, manifest: &Manifest, slots: &[Option<String>],
     certificates: Option<&Certificates>) -> Option<Vec<u8>>
 {
@@ -176,7 +228,7 @@ fn encode(ir_hash: &str, ir_json: &[u8], source: &str, manifest: &Manifest, slot
     Some(out)
 }
 
-fn decode(bytes: &[u8], ir_hash: &str) -> Option<VerifiedBase> {
+fn unpack<'a>(bytes: &'a [u8], ir_hash: &str) -> Option<([&'a [u8]; 3], Facts)> {
     let rest = bytes.strip_prefix(format!("{FORMAT}\n").as_bytes())?;
     let newline = rest.iter().position(|&b| b == b'\n')?;
     let length: usize = std::str::from_utf8(&rest[..newline]).ok()?.parse().ok()?;
@@ -186,18 +238,23 @@ fn decode(bytes: &[u8], ir_hash: &str) -> Option<VerifiedBase> {
     let names: Vec<_> = header.sections.iter().map(|s| s.name.as_str()).collect();
     if names != ["ir.json", "source.zorn", "facts.json"] { return None; }
     let mut body = &rest[length..];
-    let mut parts = Vec::new();
-    for section in &header.sections {
+    let mut parts = [&[][..]; 3];
+    for (part, section) in parts.iter_mut().zip(&header.sections) {
         let n = usize::try_from(section.length).ok()?;
-        let part = body.get(..n)?;
+        *part = body.get(..n)?;
         if hex(part) != section.sha256 { return None; }
-        parts.push(part);
         body = &body[n..];
     }
     if !body.is_empty() || hex(parts[0]) != ir_hash { return None; }
-    let source = std::str::from_utf8(parts[1]).ok()?.to_string();
+    std::str::from_utf8(parts[1]).ok()?;
     let facts: Facts = serde_json::from_slice(parts[2]).ok()?;
     if facts.manifest.ir_hash != ir_hash { return None; }
+    Some((parts, facts))
+}
+
+fn decode(bytes: &[u8], ir_hash: &str) -> Option<VerifiedBase> {
+    let (parts, facts) = unpack(bytes, ir_hash)?;
+    let source = std::str::from_utf8(parts[1]).ok()?.to_string();
     let ir = zorn_ir::rebuild(&source, facts.slots).ok()?;
     Some(VerifiedBase { ir, ir_hash: ir_hash.into(), ir_json: parts[0].to_vec(), source, manifest: facts.manifest,
         certificates: facts.certificates })
@@ -247,6 +304,14 @@ mod tests {
         assert!(!store.path(&other).exists());
         // A published pack is never replaced.
         let before = fs::read(&pack).unwrap();
+        let received = Store::at(&dir.join("received")).unwrap();
+        let mut damaged = before.clone();
+        *damaged.last_mut().unwrap() ^= 1;
+        received.publish_pack(&fin.ir_hash, &damaged);
+        assert!(received.load(&fin.ir_hash).is_none());
+        received.publish_pack(&fin.ir_hash, &before);
+        assert_eq!(received.load_pack(&fin.ir_hash, before.len() as u64).as_deref(), Some(before.as_slice()));
+        assert_eq!(received.load(&fin.ir_hash).unwrap().certificates.as_ref(), Some(&certificates));
         store.publish(&fin.ir_hash, &fin.ir_json, &fin.source, &fin.manifest, &ir.expression_types, None);
         assert_eq!(fs::read(&pack).unwrap(), before);
         // Any changed byte is detected and the pack is removed.
