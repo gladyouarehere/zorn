@@ -88,6 +88,8 @@ def gone(pid):
 
 
 class Demo:
+    ready_timeout = 75
+
     def __init__(self, args):
         self.args = args
         self.operator = parse_ids(args.operator)
@@ -255,8 +257,8 @@ class Demo:
                                       stdout=subprocess.PIPE, stderr=err)
                 self.daemon = {"proc": proc, "agent_end": ours, "log": log_path, "pid": proc.pid}
                 # Bootstrap builds the seed before the native host's 60 s readiness deadline.
-                if not select.select([proc.stdout], [], [], 75)[0]:
-                    raise DemoError("zornd did not become ready in 75 seconds")
+                if not select.select([proc.stdout], [], [], self.ready_timeout)[0]:
+                    raise DemoError(f"zornd did not become ready in {self.ready_timeout} seconds")
                 line = proc.stdout.readline()
                 if line:
                     break

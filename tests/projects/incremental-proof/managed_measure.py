@@ -93,6 +93,7 @@ def command_output(*command):
 
 class Measurement(Demo):
     cold = False
+    ready_timeout = 240
 
     def operator_env(self):
         env = super().operator_env()
@@ -287,12 +288,13 @@ class Measurement(Demo):
                 "memory": next(line for line in Path("/proc/meminfo").read_text().splitlines() if line.startswith("MemTotal:")),
                 "load_average_at_end": os.getloadavg(), "cc": command_output("cc", "--version").splitlines()[0],
                 "rustc": command_output("rustc", "--version"), "operator_budgets": BUDGETS,
+                "seed_ready_timeout_seconds": self.ready_timeout,
                 "store_quota": self.args.quota, "isolation": "two_uid", "wire": 3,
                 "binary_sha256": {name: sha256(Path(self.bin, name)) for name in
                                   ("zorn", "zornd", "zorn-build-job", "zorn-build-worker", "zorn-host", "zorn-host.profile")},
                 "instrumentation_sha256": {name: sha256(ROOT / name) for name in
                     ("runtime/src/host.c", "runtime/src/rpc.c", "compiler/crates/zorn-cli/src/managed_host/rpc.rs",
-                     "tests/projects/incremental-proof/managed_measure.py")},
+                     "examples/managed-counter/launcher.py", "tests/projects/incremental-proof/managed_measure.py")},
                 "source_sha256": base["source_sha256"], "base_source_sha256": source_digest,
                 "candidate_source_sha256": edited_digest, "base_ir_hash": base_hash, "candidate_ir_hash": candidate_hash,
                 "initial_state_at_patch": state(target_value, target), "direct_callers": ["m0::run", "m1::run"],
@@ -315,7 +317,7 @@ def outer():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--pairs", type=int, default=30)
-    parser.add_argument("--patch-tick", type=int, default=5000)
+    parser.add_argument("--patch-tick", type=int, default=15000)
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "compiler/target/release")
     parser.add_argument("--host", type=Path, default=ROOT / "runtime/build/zorn-host")
     parser.add_argument("--quota", default="1g")
