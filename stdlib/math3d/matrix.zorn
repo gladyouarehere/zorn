@@ -1,0 +1,89 @@
+/// Row-major storage; column vectors; translation occupies indices 3, 7, 11.
+pub struct Mat4 { values: [f32; 16] }
+
+// Some transform formulas do not otherwise read the homogeneous row or
+// translation column. Preserve nonfinite input even in those positions.
+fn nonfinite_marker(x: f32) -> f32 {
+    if finite(x) { return 0.0; }
+    return x - x;
+}
+fn homogeneous_marker(a: Mat4) -> f32 {
+    return nonfinite_marker(a.values[12]) + nonfinite_marker(a.values[13]) +
+        nonfinite_marker(a.values[14]) + nonfinite_marker(a.values[15]);
+}
+
+pub fn mat4_identity() -> Mat4 {
+    return Mat4 { values: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] };
+}
+pub fn mat4_mul(a: Mat4, b: Mat4) -> Mat4 {
+    let mut result = Mat4 { values: [0.0; 16] };
+    for row in 0usize..4usize {
+        for col in 0usize..4usize {
+            let mut value = 0.0f32;
+            for k in 0usize..4usize { value = value + a.values[row * 4 + k] * b.values[k * 4 + col]; }
+            result.values[row * 4 + col] = value;
+        }
+    }
+    return result;
+}
+pub fn mat4_transpose(a: Mat4) -> Mat4 {
+    let mut result = Mat4 { values: [0.0; 16] };
+    for row in 0usize..4usize {
+        for col in 0usize..4usize { result.values[row * 4 + col] = a.values[col * 4 + row]; }
+    }
+    return result;
+}
+/// Inverse of an affine rigid transform with an orthonormal upper-left 3x3.
+pub fn mat4_inverse_rigid(a: Mat4) -> Mat4 {
+    let invalid = homogeneous_marker(a);
+    if invalid != invalid { return Mat4 { values: [invalid; 16] }; }
+    let mut result = mat4_identity();
+    for row in 0usize..3usize {
+        for col in 0usize..3usize { result.values[row * 4 + col] = a.values[col * 4 + row]; }
+        result.values[row * 4 + 3] = -(result.values[row * 4] * a.values[3] +
+            result.values[row * 4 + 1] * a.values[7] + result.values[row * 4 + 2] * a.values[11]);
+    }
+    return result;
+}
+/// Right-handed perspective, with vertical FOV in radians and depth in [-1, 1].
+pub fn mat4_perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
+    if !finite(aspect) {
+        let invalid = aspect - aspect;
+        return Mat4 { values: [invalid; 16] };
+    }
+    let half = fov * 0.5;
+    let f = cos(half) / sin(half);
+    let depth = near - far;
+    return Mat4 { values: [f / aspect, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0,
+        0.0, 0.0, (far + near) / depth, (2.0 * far * near) / depth,
+        0.0, 0.0, -1.0, 0.0] };
+}
+/// Right-handed view matrix looking from eye towards target with the given up direction.
+pub fn mat4_look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
+    let f = vec3_normalize(vec3_sub(target, eye));
+    let s = vec3_normalize(vec3_cross(f, up));
+    let u = vec3_cross(s, f);
+    return Mat4 { values: [s.x, s.y, s.z, -vec3_dot(s, eye),
+        u.x, u.y, u.z, -vec3_dot(u, eye), -f.x, -f.y, -f.z, vec3_dot(f, eye),
+        0.0, 0.0, 0.0, 1.0] };
+}
+/// Transform a point with homogeneous w=1 and divide by the resulting w.
+pub fn mat4_transform_point(m: Mat4, p: Vec3) -> Vec3 {
+    let invalid = homogeneous_marker(m);
+    if invalid != invalid { return Vec3 { x: invalid, y: invalid, z: invalid }; }
+    let x = m.values[0] * p.x + m.values[1] * p.y + m.values[2] * p.z + m.values[3];
+    let y = m.values[4] * p.x + m.values[5] * p.y + m.values[6] * p.z + m.values[7];
+    let z = m.values[8] * p.x + m.values[9] * p.y + m.values[10] * p.z + m.values[11];
+    let w = m.values[12] * p.x + m.values[13] * p.y + m.values[14] * p.z + m.values[15];
+    return Vec3 { x: x / w, y: y / w, z: z / w };
+}
+/// Transform a direction with homogeneous w=0, without a perspective divide.
+pub fn mat4_transform_direction(m: Mat4, p: Vec3) -> Vec3 {
+    let invalid = homogeneous_marker(m) + nonfinite_marker(m.values[3]) +
+        nonfinite_marker(m.values[7]) + nonfinite_marker(m.values[11]);
+    if invalid != invalid { return Vec3 { x: invalid, y: invalid, z: invalid }; }
+    return Vec3 { x: m.values[0] * p.x + m.values[1] * p.y + m.values[2] * p.z,
+        y: m.values[4] * p.x + m.values[5] * p.y + m.values[6] * p.z,
+        z: m.values[8] * p.x + m.values[9] * p.y + m.values[10] * p.z };
+}
