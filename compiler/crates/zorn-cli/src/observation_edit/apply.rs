@@ -259,6 +259,10 @@ pub(super) fn state_edit(
     current: &Current,
     material: Option<&Material>,
     value: &Value,
+    gate: &mut super::FrameGate,
+    frames: &mut dyn crate::window_scene::FrameSource,
+    req: &super::Request,
+    guard: &super::Guard,
 ) -> Result<Value, EditError> {
     let live = fetch_live(client, base)?;
     let state = pipeline::finalize(&live.ir)?.manifest.state_type;
@@ -316,10 +320,10 @@ pub(super) fn state_edit(
     })?;
     let scratch = Scratch::new("observation-edit")?;
     let artifact = build_unit(&live.ir, &unit, Platform::base(), &scratch.0, &BuildOptions::default()).map_err(pipeline::codegen_failure)?;
-    let reply = client.call(
+    let reply = gate.call(frames, req, guard, |nonce| client.call(
         "exec",
-        json!({"so_path": artifact.so_path, "base_ir_hash": base.ir_hash, "base_generation": base.generation}),
-    )?;
+        json!({"so_path": artifact.so_path, "base_ir_hash": base.ir_hash, "base_generation": base.generation, "frame_guard_nonce": nonce}),
+    ).map_err(EditError::from))?;
     drop(scratch);
     match reply["value"].as_u64() {
         Some(APPLIED) => {}
@@ -358,7 +362,9 @@ fn declarations(ir_json: &[u8]) -> Result<BTreeMap<Def, String>, EditError> {
 }
 
 /// Verify the patch, check that it changes exactly the producer, and submit it.
-pub(super) fn producer_edit(client: &mut Client, base: &Base, function: &str, patch: &str) -> Result<Value, EditError> {
+pub(super) fn producer_edit(client: &mut Client, base: &Base, function: &str, patch: &str,
+    gate: &mut super::FrameGate, frames: &mut dyn crate::window_scene::FrameSource,
+    req: &super::Request, guard: &super::Guard) -> Result<Value, EditError> {
     let live = fetch_live(client, base)?;
     let mut ctx = Ctx::new(true, None);
     let diagnostics = |ctx: &Ctx, e: crate::output::Failure| {
@@ -389,10 +395,11 @@ pub(super) fn producer_edit(client: &mut Client, base: &Base, function: &str, pa
 
     let scratch = Scratch::new("observation-edit")?;
     let report = pipeline::build_patch(&live, &verified, &scratch.0)?;
-    let reply = client.call("patch", json!({
+    let reply = gate.call(frames, req, guard, |nonce| client.call("patch", json!({
         "so_path": report.binary, "ir_hash": report.manifest.ir_hash, "base_ir_hash": base.ir_hash,
         "base_generation": base.generation, "grant": [], "note": format!("observation-guided edit of {function}"),
-    }))?;
+        "frame_guard_nonce": nonce,
+    })).map_err(EditError::from))?;
     drop(scratch);
     Ok(json!({
         "base": base,

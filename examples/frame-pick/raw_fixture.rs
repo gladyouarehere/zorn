@@ -13,7 +13,7 @@ use super::super::{Binding, FrameId, ObjectId, Owner, Point, Presented, WindowPo
 use crate::client::Client;
 use crate::navigation_index::{Base, Def, DefKind, SCHEMA};
 use crate::navigation_resolver;
-use crate::observation_edit::{self, EditError, MaterialBinding, NamedObjectBinding, OwnerCheck, Session, SpaceBinding, StateBindings};
+use crate::observation_edit::{self, EditError, FrameGate, MaterialBinding, NamedObjectBinding, OwnerCheck, Session, SpaceBinding, StateBindings};
 
 const TINT: &str = "edfb5a6c3dd5f392a0ffe9faa3a025b44d2e57f6a7bca5064b5fc94b8fea8ac2";
 
@@ -30,6 +30,7 @@ fn command(args: &[&str]) -> Value {
 struct Host {
     id: String,
     client: Client,
+    gate: FrameGate,
     stopped: bool,
 }
 
@@ -42,6 +43,7 @@ impl Host {
         command.args(["--json", "run", program, "--paused", "--grant", "window", "--detach"])
             .env("ZORN_WINDOW_OBSERVATION_FD", "200")
             .env("ZORN_WINDOW_FRAME_BUDGET", "8388608");
+        let (gate, host_endpoint) = FrameGate::channel(&mut command).unwrap();
         // The channel is private to this host and this one raw window.
         unsafe {
             command.pre_exec(move || {
@@ -52,6 +54,7 @@ impl Host {
             });
         }
         let output = command.output().unwrap();
+        drop(host_endpoint);
         drop(peer);
         let reply: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|_| {
             panic!("launch raw host: {}", String::from_utf8_lossy(&output.stderr))
@@ -59,7 +62,7 @@ impl Host {
         assert!(output.status.success(), "launch raw host: {reply} {}", String::from_utf8_lossy(&output.stderr));
         let result = &reply["result"];
         let client = Client::connect(Path::new(result["socket"].as_str().unwrap())).unwrap();
-        (Self { id: result["id"].as_str().unwrap().into(), client, stopped: false }, view)
+        (Self { id: result["id"].as_str().unwrap().into(), client, gate, stopped: false }, view)
     }
 
     fn setup(&self, size: [u32; 2], phase: u32) {
@@ -419,7 +422,7 @@ fn guided(
 ) -> Result<Value, EditError> {
     let mut session = Session::new(&mut host.client, bindings, None).unwrap();
     let bytes = serde_json::to_vec(request).unwrap();
-    if edit { session.edit(view, &bytes, |_| true) } else { session.locate(view, &bytes, |_| true) }
+    if edit { session.edit(view, &mut host.gate, &bytes, |_| true) } else { session.locate(view, &bytes, |_| true) }
 }
 
 fn guided_edit(request: &Value, located: &Value, scope: &str, change: Value) -> Value {
