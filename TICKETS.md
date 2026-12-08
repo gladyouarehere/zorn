@@ -16,7 +16,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-dc4d07](.tickets/tk-dc4d07.md) | open | high | task | Start the 3D sandbox world with named entities, a day sky and a keyboard camera |  |
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
-| [tk-3cfb02](.tickets/tk-3cfb02.md) | in_progress | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages | swarm/codex until 2026-12-08T04:21:15Z |
 | [tk-57c2fe](.tickets/tk-57c2fe.md) | open | medium | task | Add bytecode VM interpreter and AST evaluator dispatch benchmark across languages |  |
 | [tk-5905de](.tickets/tk-5905de.md) | open | medium | task | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
 | [tk-7ef1c2](.tickets/tk-7ef1c2.md) | open | medium | task | Add binary wire-protocol codec benchmark (MessagePack, CBOR, Protobuf varint, WebSocket framing) |  |
@@ -393,6 +392,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ebd23a](.tickets/tk-ebd23a.md) | done | medium | task | Add benchmark history tracker, regression alert dashboard, and Linux aarch64 portability benchmark target |  |
 | [tk-025c77](.tickets/tk-025c77.md) | done | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
 | [tk-3c5f06](.tickets/tk-3c5f06.md) | done | medium | task | Build a Language Server Protocol (LSP) prototype reusing zorn-syntax and zorn-check |  |
+| [tk-3cfb02](.tickets/tk-3cfb02.md) | done | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
 | [tk-4570b7](.tickets/tk-4570b7.md) | done | medium | task | Add canonical source formatter (zorn fmt) built on zorn-syntax |  |
 | [tk-6f3d64](.tickets/tk-6f3d64.md) | done | medium | task | Add game AI search and cellular-automata benchmark (alpha-beta pruning, MCTS, Game of Life) |  |
 | [tk-5ea4eb](.tickets/tk-5ea4eb.md) | done | medium | bug | Explicitly reject excess client connections in providers/sound/sound.c when CLIENTS&#95;MAX is reached |  |
