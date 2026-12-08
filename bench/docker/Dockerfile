@@ -4,8 +4,7 @@
 # same container so compiler versions, libc, and OS environment match fairly
 # without polluting the host machine with extra language toolchains.
 #
-# To add a new benchmark language (for example .NET, PyPy, Bun, Deno,
-# OCaml, SBCL, or Erlang/BEAM), add it in a cached layer below and rebuild via:
+# Add benchmark runtimes here and rebuild the shared image via:
 #   ./bench/docker/run.sh build
 # Native kernel and steady-state portability workloads on amd64 and arm64.
 FROM rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS portable
@@ -119,8 +118,15 @@ ENV AWFY_CHECKOUT=/opt/awfy \
 RUN curl -fsSL https://repo.maven.apache.org/maven2/io/netty/netty-all/4.1.68.Final/netty-all-4.1.68.Final.jar -o /opt/netty-all.jar && \
     echo '21e9d45194ee99b1415cc85463555417e494baf87c5d285877a7584328122f02  /opt/netty-all.jar' | sha256sum -c -
 
-# .NET SDK with both reference packs for offline restore, and GNU time for peak RSS.
-RUN pacman -S --noconfirm --needed dotnet-sdk aspnet-targeting-pack time && pacman -Scc --noconfirm
+# NativeAOT's compiler and runtime packs are restored during the image build so
+# the unprivileged benchmark container can build without network access.
+RUN pacman -S --noconfirm --needed dotnet-sdk aspnet-targeting-pack time sbcl ocaml && pacman -Scc --noconfirm && \
+    mkdir -p /tmp/aot-preload /tmp/zorn-home /opt/nuget && \
+    printf '%s\n' '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><PublishAot>true</PublishAot></PropertyGroup></Project>' > /tmp/aot-preload/preload.csproj && \
+    printf '%s\n' 'System.Console.WriteLine("ready");' > /tmp/aot-preload/Program.cs && \
+    DOTNET_CLI_HOME=/tmp/zorn-home NUGET_PACKAGES=/opt/nuget dotnet publish /tmp/aot-preload/preload.csproj -c Release -r linux-x64 --self-contained -o /tmp/aot-preload/out && \
+    chmod -R a+rX /opt/nuget && rm -rf /tmp/aot-preload
+ENV NUGET_PACKAGES=/opt/nuget
 
 # CE supplies the Graal JIT and Serial Native Image. The Oracle distribution
 # supplies the G1 Native Image builder.

@@ -18,6 +18,7 @@ from typing import NamedTuple
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(ROOT / "bench/steady")]
+import compiled_bench
 import dynamic_bench
 import go_bench
 import steady
@@ -388,12 +389,14 @@ def build(out, upstream, cli, has_clang, java, java_warmup, java_samples, worklo
 
 def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
             script_languages=(), script_samples=None,
-            dynamic_languages=(), dynamic_budgets=None, dynamic_versions=None, pmu=False):
+            dynamic_languages=(), dynamic_budgets=None, dynamic_versions=None, pmu=False,
+            compiled_languages=(), compiled_budgets=None, compiled_builds=None):
     samples = {lang: [] for lang in languages}
     pmu_batches = {lang: [] for lang in languages if pmu and "--pmu" in commands[lang]}
     java_runs = {lang: [] for lang in languages if lang.startswith("Java ")}
     script_runs = {lang: [] for lang in script_languages}
     dynamic_runs = {lang: [] for lang in dynamic_languages}
+    compiled_runs = {lang: [] for lang in compiled_languages}
     go_runs = []
     orders = []
     for i in range(rounds):
@@ -416,6 +419,12 @@ def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
                         if len(sample["steady_ns"]) != sample_count or len(sample["warmup_ns"]) > warmup:
                             raise ValueError(f"{name} {case.size} {lang}: incorrect sample count")
                     dynamic_runs[lang].append(sample)
+                elif lang in compiled_runs:
+                    sample = compiled_bench.sample(commands[lang], lang)
+                    warmup, sample_count = compiled_budgets[lang]
+                    if len(sample["steady_ns"]) != sample_count or len(sample["warmup_ns"]) > warmup:
+                        raise ValueError(f"{name} {case.size} {lang}: incorrect sample count")
+                    compiled_runs[lang].append(sample)
                 elif lang == "Go":
                     sample = go_bench.sample(commands[lang], rss_launcher)
                     go_runs.append(sample)
@@ -495,6 +504,13 @@ def measure(name, case, commands, languages, rounds, compilers, rss_launcher,
             )
             for lang, runs in dynamic_runs.items()
         }
+    if compiled_runs:
+        report["compiled"] = {
+            lang: compiled_bench.summarize(
+                runs, lang, commands[lang], compiled_builds[lang], compiled_budgets[lang], stats,
+            )
+            for lang, runs in compiled_runs.items()
+        }
     return report
 
 
@@ -511,6 +527,7 @@ def run():
     java = java_tools()
     scripts = script_tools()
     dynamic = dynamic_tools()
+    compiled = compiled_bench.discover_tools()
     if not dynamic.get("cpython"):
         dynamic = {**dynamic, "cpython": sys.executable}
 
@@ -525,8 +542,8 @@ def run():
     p.add_argument("--java-samples", type=int, default=100, help="warm Java invocations per process")
     p.add_argument("--script-warmup", type=int, default=1000, help="maximum script warmup invocations, including the first")
     p.add_argument("--script-samples", type=int, default=100, help="warm script invocations per process")
-    p.add_argument("--dynamic-warmup", type=int, default=None, help="override maximum warmup invocations for Lua/Python/Ruby runtimes")
-    p.add_argument("--dynamic-samples", type=int, default=None, help="override warm invocations per process for Lua/Python/Ruby runtimes")
+    p.add_argument("--dynamic-warmup", type=int, default=None, help="override maximum warmup invocations for dynamic and compiled runtimes")
+    p.add_argument("--dynamic-samples", type=int, default=None, help="override warm invocations per process for dynamic and compiled runtimes")
     p.add_argument("--workload", choices=CASES, action="append", help="select workloads (default: all)")
     args = p.parse_args()
     if "gcc" not in compilers:
@@ -551,6 +568,8 @@ def run():
     languages += script_languages
     dynamic_languages = dynamic_bench.labels(dynamic)
     languages += dynamic_languages
+    compiled_languages = compiled_bench.labels(compiled)
+    languages += compiled_languages
     n_langs = len(languages)
     if args.rounds is None:
         args.rounds = 2 * n_langs
@@ -617,7 +636,7 @@ def run():
         "flags": flags,
         "python": platform.python_implementation() + " " + platform.python_version(),
         "sha256": {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(HERE.iterdir())
-                   if f.suffix in (".c", ".rs", ".zig", ".zorn", ".cpp", ".go", ".py", ".java", ".cts", ".lua", ".rb")},
+                   if f.suffix in (".c", ".rs", ".zig", ".zorn", ".cpp", ".go", ".py", ".java", ".cts", ".lua", ".rb", ".lisp", ".ml")},
         "java": {"available": all(java.values()), "missing": [name for name, path in java.items() if not path],
                  "warmup_max_iterations": args.java_warmup, "warm_invocations": args.java_samples},
         "scripts": {"available": [tool for tool in ("node", "bun", "deno") if scripts[tool]],
@@ -628,8 +647,14 @@ def run():
                     "default_budgets": dynamic_bench.DEFAULT_BUDGETS,
                     "warmup_override": args.dynamic_warmup,
                     "samples_override": args.dynamic_samples},
+        "compiled": {"available": compiled_languages,
+                     "missing_optional": compiled_bench.missing_labels(compiled)},
         "workloads": {},
     }
+    data["sha256"].update({
+        str(f.relative_to(HERE)): hashlib.sha256(f.read_bytes()).hexdigest()
+        for f in sorted((HERE / "dotnet").rglob("*")) if f.is_file()
+    })
     cases = {name: measurement_cases(name, args.sweep, args.java_warmup, args.java_samples)
              for name in CASES if not args.workload or name in args.workload}
     if args.sweep:
@@ -642,6 +667,7 @@ def run():
             out, upstream, args.zorn.resolve(), compilers, java, args.sweep, args.workload)
         output(scripts["tsc"], *TYPESCRIPT_FLAGS, "--outDir", out, HERE / "CrossLanguageScript.cts")
         lua_clock = dynamic_bench.build_lua_clock(out) if dynamic.get("lua") else None
+        compiled_artifacts, data["compiled"]["builds"] = compiled_bench.build(out, compiled)
         data["tools"]["go"] = data["go"]["version"]
         data["conditions_before"] = conditions(args.cpu)
         for name, workload_cases in cases.items():
@@ -659,10 +685,17 @@ def run():
                     lua_clock=lua_clock, base_work=base_work,
                     warmup_override=args.dynamic_warmup, samples_override=args.dynamic_samples,
                 )
+                compiled_cmds, compiled_budgets = compiled_bench.commands(
+                    out, compiled_artifacts, name, case, args.sweep, base_work,
+                    args.dynamic_warmup, args.dynamic_samples,
+                )
                 commands.update(dyn_cmds)
+                commands.update(compiled_cmds)
                 point = measure(name, case, commands, languages, args.rounds, compilers, out / "storage_rss",
                                 script_languages, sample_count,
-                                dynamic_languages, dyn_budgets, dynamic_versions, pmu=args.pmu)
+                                dynamic_languages, dyn_budgets, dynamic_versions, pmu=args.pmu,
+                                compiled_languages=compiled_languages, compiled_budgets=compiled_budgets,
+                                compiled_builds=data["compiled"]["builds"])
                 if args.sweep:
                     point["work_units"] = case.work_units
                     point["working_set_bytes"] = case.size if name == "sieve" else None
@@ -675,6 +708,12 @@ def run():
                     }
                     point["warmup_steps"]["dynamic_max_iterations"] = {
                         lang: budget[0] for lang, budget in dyn_budgets.items()
+                    }
+                    point["steps_per_sample"]["compiled"] = {
+                        lang: budget[1] for lang, budget in compiled_budgets.items()
+                    }
+                    point["warmup_steps"]["compiled_max_iterations"] = {
+                        lang: budget[0] for lang, budget in compiled_budgets.items()
                     }
                 points.append(point)
             if args.sweep:
