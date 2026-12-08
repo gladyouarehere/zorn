@@ -3,7 +3,7 @@ mod common;
 use std::fs;
 use std::process::Command;
 
-use zorn_check::{Platform, check_eval, check_exec};
+use zorn_check::{Platform, check_eval, check_exec, check_parameterized_eval};
 use zorn_codegen_c::{BuildOptions, build_unit, generate_unit};
 use sha2::{Digest, Sha256};
 
@@ -16,6 +16,7 @@ fn counter.init() -> State { return State { x: 7 }; }
 fn counter.step(inout s: State, dt: f64) caps [log] -> void { zorn_log_i64(cast<i64>(s.x)); }
 fn inner(x: i32) -> i32 { return x * 2; }
 fn outer(in a: Arg) -> i32 { return inner(a.delta); }
+fn counter.compare(in s: State, x: i64, y: u64) -> bool { return x < cast<i64>(s.x) && y > 0; }
 ";
 
 const PROBE: &str = r#"
@@ -112,4 +113,50 @@ fn checked_unit_cannot_be_rebound_to_a_different_generation() {
     let unit = check_eval(&common::program(LIVE), "state.x").unwrap();
     let changed = common::program(&LIVE.replace("x: 7", "x: 8"));
     assert_eq!(generate_unit(&changed, &unit, Platform::base()).unwrap_err().code, "E_INTERNAL");
+}
+
+#[test]
+fn parameterized_unit_forwards_changing_values_and_qualifies_dispatch() {
+    let live = common::program(LIVE);
+    let params = vec![("arg0".into(), "i64".into()), ("arg1".into(), "u64".into())];
+    let unit = check_parameterized_eval(&live, "counter.compare(in state, arg0, arg1)", &params).unwrap();
+    let dir = common::TempDir::new("parameterized");
+    let opts = BuildOptions { cc: Some("gcc".into()), opt: "-O0".into(), ..BuildOptions::default() };
+    let built = build_unit(&live, &unit, Platform::base(), dir.path(), &opts).unwrap();
+    let stack = built.stack.as_ref().unwrap();
+    for name in ["zorn_g_run", "zorn_g_unit", "zorn_ce_7_counter_compare"] {
+        assert!(stack.checked.iter().any(|frame| frame.function == name), "missing {name}");
+    }
+    let probe_c = dir.path().join("params.c");
+    let probe = dir.path().join("params");
+    fs::write(&probe_c, r#"
+#include "zorn_rt.h"
+#include <assert.h>
+struct zorn_t_State { int32_t f_x; };
+int main(void) {
+    const zorn_unit_descriptor_t *base = zorn_unit_describe();
+    assert(base->descriptor_size == sizeof(zorn_param_unit_descriptor_t));
+    assert(base->kind == ZORN_UNIT_EVAL && !base->run_eval && !base->run_exec);
+    const zorn_param_unit_descriptor_t *unit = (const zorn_param_unit_descriptor_t *)base;
+    assert(unit->param_count == 2 && unit->param_types[0] == ZORN_UNIT_ARG_I64 && unit->param_types[1] == ZORN_UNIT_ARG_U64);
+    zorn_ctx_t ctx = {0};
+    struct zorn_t_State state = {7};
+    zorn_unit_arg_t args[2] = {{.i64 = -3}, {.u64 = UINT64_MAX}};
+    _Bool result = 0;
+    unit->run_eval_params(&ctx, &state, args, &result);
+    assert(result);
+    args[0].i64 = 8;
+    unit->run_eval_params(&ctx, &state, args, &result);
+    assert(!result);
+    args[0].i64 = -3;
+    args[1].u64 = 0;
+    unit->run_eval_params(&ctx, &state, args, &result);
+    assert(!result);
+}
+"#).unwrap();
+    let output = Command::new("gcc").args(["-std=c17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-I"])
+        .arg(common::repo().join("runtime/include")).arg(&probe_c).arg(&built.so_path).arg("-o").arg(&probe).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let output = Command::new(&probe).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 }

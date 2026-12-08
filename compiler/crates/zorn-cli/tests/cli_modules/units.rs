@@ -101,6 +101,129 @@ fn live_calls_route_by_signature_and_preserve_exact_integers() {
     t.assert_clean();
 }
 
+#[test]
+fn prepared_eval_reuses_verified_code_for_changing_arguments() {
+    let t = Tmp::new("prepared");
+    let Some(started) = start(&t, SOURCE, &["--paused", "--grant", "log"]) else { return skip_note() };
+    let socket = started["socket"].as_str().unwrap();
+    let inspect = t.json(&["inspect", CELL, "--brief"], 0);
+    let hash = inspect["result"]["ir_hash"].clone();
+    let generation = inspect["result"]["generation"].clone();
+    let mut ctx = zorn_cli::output::Ctx::new(false, None);
+    let ir = zorn_cli::pipeline::check_file(&mut ctx, fixture(SOURCE).to_str().unwrap()).unwrap();
+    let types = vec![("arg0".into(), "u64".into()), ("arg1".into(), "i64".into()), ("arg2".into(), "i64".into())];
+    let unit = zorn_check::check_parameterized_eval(&ir,
+        "unitcounter.triple(in state, arg0, arg1, arg2)", &types).unwrap();
+    let artifact = zorn_codegen_c::build_unit(&ir, &unit, zorn_check::Platform::base(), &t.path("unit"),
+        &zorn_codegen_c::BuildOptions::default()).unwrap();
+    let mut client = zorn_cli::client::Client::connect(std::path::Path::new(socket)).unwrap();
+    use zorn_cli::parameterized_call::{Argument, PreparedCall};
+    assert!(PreparedCall::prepare(&mut ctx, &mut client, "add").is_err());
+    let api = PreparedCall::prepare(&mut ctx, &mut client, "triple").unwrap();
+    assert!(api.run(&mut client, &[Argument::I64(0)], None).is_err());
+    std::thread::scope(|scope| {
+        for i in 0..8u64 {
+            let api = &api;
+            scope.spawn(move || {
+                let mut client = zorn_cli::client::Client::connect(std::path::Path::new(socket)).unwrap();
+                let (reply, _) = api.run(&mut client,
+                    &[Argument::U64(i), Argument::I64(-(i as i64)), Argument::I64(i64::MAX)], None).unwrap();
+                assert_eq!(reply["value"], json!({"count": 41, "a": i, "b": -(i as i64), "c": i64::MAX}));
+            });
+        }
+    });
+    api.release(&mut client).unwrap();
+
+    let request = |method, params| serde_json::from_str::<Value>(&wire(socket, method, params)).unwrap();
+    let prepared = request("eval_prepare", json!({"so_path": artifact.so_path, "base_ir_hash": hash, "base_generation": generation}));
+    let id = prepared["result"]["unit_id"].as_str().expect("prepared unit");
+    let run = |values: Value, gen_value: Value| request("eval_run", json!({
+        "unit_id": id, "base_ir_hash": hash, "base_generation": gen_value, "args": values
+    }));
+    for i in 0..24i64 {
+        let values = json!([i as u64, -i, i64::MAX - i]);
+        let reply = run(values.clone(), generation.clone());
+        let ordinary = t.json(&["call", CELL, "triple", &i.to_string(), &(-i).to_string(),
+            &(i64::MAX - i).to_string()], 0);
+        assert_eq!(reply["result"], ordinary["result"], "{reply}");
+        assert_eq!(reply["result"]["value"], json!({"count": 41, "a": i, "b": -i, "c": i64::MAX - i}));
+    }
+    let extremes = run(json!([u64::MAX, i64::MIN, i64::MAX]), generation.clone());
+    assert_eq!(extremes["result"]["value"], json!({"count": 41, "a": u64::MAX, "b": i64::MIN, "c": i64::MAX}));
+    for args in [json!([1, 2]), json!([-1, 2, 3]), json!([1, 2.0, 3]), json!([1, 2, 9223372036854775808u64]), json!([1, 2, 3, 4])] {
+        assert!(run(args, generation.clone()).get("error").is_some());
+    }
+    let stale = run(json!([1, 2, 3]), json!(generation.as_u64().unwrap() + 1));
+    assert_eq!(stale["error"]["code"], "E_UNIT_STALE_BASE");
+    let failed = t.json(&["call", CELL, "fail", "0"], 4);
+    assert_eq!(error_code(&failed), "E_EVAL_TRAP");
+    let timeout = t.json(&["call", CELL, "wait", "0", "--deadline-ms", "30"], 4);
+    assert_eq!(error_code(&timeout), "E_EVAL_TIMEOUT");
+    assert_eq!(t.json(&["call", CELL, "ends", "-0", "-0"], 0)["result"]["value"],
+        json!({"low": 0, "high": 0}));
+    t.json(&["call", CELL, "add", "1"], 0);
+    assert_eq!(run(json!([1, 2, 3]), generation.clone())["result"]["value"]["count"], 42);
+    assert!(request("eval_release", json!({"unit_id": id})).get("result").is_some());
+    assert!(run(json!([1, 2, 3]), generation.clone()).get("error").is_some());
+    let retained = request("eval_prepare", json!({"so_path": artifact.so_path, "base_ir_hash": hash, "base_generation": generation}));
+    let old_id = retained["result"]["unit_id"].as_str().unwrap().to_owned();
+    let other = Tmp::new("prepared-other");
+    let other_started = start(&other, SOURCE, &["--paused", "--grant", "log"]).unwrap();
+    let other_socket = other_started["socket"].as_str().unwrap();
+    let foreign: Value = serde_json::from_str(&wire(other_socket, "eval_run", json!({
+        "unit_id": old_id, "base_ir_hash": hash, "base_generation": generation, "args": [1, 2, 3]
+    }))).unwrap();
+    assert!(foreign.get("error").is_some(), "{foreign}");
+    let own = request("eval_run", json!({"unit_id": old_id, "base_ir_hash": hash,
+        "base_generation": generation, "args": [1, 2, 3]}));
+    assert_eq!(own["result"]["value"]["count"], 42);
+    other.json(&["stop", CELL], 0);
+    other.assert_clean();
+    let patch = t.write("change.zorn", &format!("patch unitcounter base #{} {{\n\
+        fn unitcounter.read(in s: State) -> i64 {{ return s.count + 1; }}\n}}", hash.as_str().unwrap()));
+    t.json(&["patch", CELL, patch.to_str().unwrap()], 0);
+    let stale = request("eval_run", json!({"unit_id": old_id, "base_ir_hash": hash,
+        "base_generation": generation, "args": [1, 2, 3]}));
+    assert_eq!(stale["error"]["code"], "E_UNIT_STALE_BASE");
+    t.json(&["stop", CELL], 0);
+    t.assert_clean();
+    let restarted = start(&t, SOURCE, &["--paused", "--grant", "log"]).unwrap();
+    let restarted_socket = restarted["socket"].as_str().unwrap();
+    let reply: Value = serde_json::from_str(&wire(restarted_socket, "eval_run", json!({
+        "unit_id": old_id, "base_ir_hash": hash, "base_generation": generation, "args": [1, 2, 3]
+    }))).unwrap();
+    assert!(reply.get("error").is_some());
+    t.json(&["stop", CELL], 0);
+    t.assert_clean();
+}
+
+#[test]
+fn parameterized_call_releases_after_host_refusal() {
+    let t = Tmp::new("prepared-release");
+    let (sent, requests) = std::sync::mpsc::channel();
+    scripted_units(&t, Box::new(move |method, params| {
+        sent.send((method.to_owned(), params.clone())).unwrap();
+        match method {
+            "eval_prepare" => ok(json!({"unit_id": "test-unit"})),
+            "eval_run" => err("E_EVAL_TIMEOUT", json!({"deadline": params["deadline_ms"]})),
+            "eval_release" => ok(json!({})),
+            _ => None,
+        }
+    }));
+    let reply = t.json(&["call", CELL, "ends", "-9", "18446744073709551615", "--deadline-ms", "17"], 4);
+    assert_eq!(error_code(&reply), "E_EVAL_TIMEOUT");
+    let (method, prepare) = requests.recv().unwrap();
+    assert_eq!(method, "eval_prepare");
+    assert_eq!(prepare["base_generation"], 1);
+    let (method, run) = requests.recv().unwrap();
+    assert_eq!(method, "eval_run");
+    assert_eq!(run["args"], json!([-9, u64::MAX]));
+    assert_eq!(run["deadline_ms"], 17);
+    let (method, release) = requests.recv().unwrap();
+    assert_eq!(method, "eval_release");
+    assert_eq!(release["unit_id"], "test-unit");
+}
+
 // The scripted peer observes requests the CLI may send even on machines without a qualified host.
 fn scripted_units(t: &Tmp, unit_handler: Handler) {
     let ir = t.json(&["ir", fixture(SOURCE).to_str().unwrap()], 0)["result"].clone();

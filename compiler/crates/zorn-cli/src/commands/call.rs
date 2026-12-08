@@ -2,15 +2,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use zorn_ir::{ProgramIr, TypeTable, qname, type_name};
-use zorn_syntax::{CellMemberKind, FileKind, ItemKind, Mode, Signature};
+use zorn_ir::{TypeTable, qname, type_name};
+use zorn_syntax::Mode;
 use serde::de::{Deserializer as _, MapAccess, Visitor};
 use serde_json::{json, value::RawValue};
 
-use super::{Command, connect, unit, verify};
+use super::{Command, connect, unit};
 use crate::args::{Args, Spec};
 use crate::output::{Ctx, EXIT_DIAGNOSTICS, Failure, Outcome};
 
+use zorn_cli::parameterized_call::{entry, Argument};
 pub const COMMAND: Command = Command {
     name: "call", summary: "invoke a live entry with typed JSON arguments",
     spec: Spec { usage: "zorn call <target> <fn> [json-args...] [--deadline-ms N]",
@@ -18,23 +19,6 @@ pub const COMMAND: Command = Command {
     run,
 };
 
-fn entry<'a>(ir: &'a ProgramIr, name: &str) -> Option<&'a Signature> {
-    let FileKind::Program(items) = &ir.ast.kind else { return None };
-    let (cell, state) = items.iter().find_map(|item| match &item.kind {
-        ItemKind::Cell { name, members } => members.iter().find_map(|m| match &m.kind {
-            CellMemberKind::State(s) => Some((name.as_str(), s)), _ => None,
-        }), _ => None,
-    })?;
-    let member = name.strip_prefix(cell).and_then(|s| s.strip_prefix('.')).unwrap_or(name);
-    if matches!(member, "init" | "step" | "destroy") { return None; }
-    items.iter().find_map(|item| {
-        let ItemKind::Function(f) = &item.kind else { return None };
-        let sig = &f.signature;
-        let first = sig.params.first()?;
-        (sig.name.name == cell && sig.name.member.as_deref() == Some(member)
-            && matches!(first.mode, Mode::In | Mode::InOut) && type_name(&first.ty) == *state).then_some(sig)
-    })
-}
 
 // These types have an inspection encoding but cannot be constructed from a call argument.
 fn contains_handles<'a>(types: &'a TypeTable, root: &'a str) -> bool {
@@ -158,7 +142,7 @@ fn literal(types: &TypeTable, ty: &str, v: &RawValue, out: &mut String) -> Optio
 fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let deadline = unit::deadline(args)?;
     let (_, mut client) = connect(ctx, args)?;
-    let live = verify::fetch_live(&mut client)?;
+    let live = zorn_cli::parameterized_call::fetch_live(&mut client)?;
     let name = &args.pos[1];
     let bad = |msg: String| Failure::new(EXIT_DIAGNOSTICS, "E_CALL_ARG", msg, json!({"entry": name}));
     let sig = entry(&live.ir, name).ok_or_else(|| bad(format!("{name} is not an entry of the live cell")))?;
@@ -172,6 +156,9 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let ret = sig.ret.as_ref().map(type_name);
     let eval = read_only && sig.caps.as_deref().unwrap_or_default().is_empty()
         && ret.as_ref().is_some_and(|ty| live.ir.types.get(ty).is_some_and(|t| t.copy));
+    let parameterized = eval && !params.is_empty() && params.len() <= 128 && params.iter().all(|p|
+        p.mode == Mode::Value && matches!(type_name(&p.ty).as_str(), "u64" | "i64"));
+    let mut values = Vec::new();
     let mut prefix = String::new();
     let mut call = format!("{}({} state", qname(&sig.name), if read_only { "in" } else { "inout" });
     for (i, (p, arg)) in params.iter().zip(&args.pos[2..]).enumerate() {
@@ -193,8 +180,16 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
             if p.mode == Mode::In { call.push_str("in "); }
             literal(&live.ir.types, &ty, v, &mut call).ok_or_else(invalid)?;
         }
+        if parameterized {
+            let n = v.get().parse::<i128>().map_err(|_| invalid())?;
+            values.push(if ty == "u64" { Argument::U64(n as u64) } else { Argument::I64(n as i64) });
+        }
     }
     call.push(')');
+    if parameterized {
+        ctx.add_source("<eval>", &call);
+        return unit::submit_parameterized(ctx, &mut client, &live, name, &values, deadline);
+    }
     let checked = if eval && prefix.is_empty() {
         ctx.add_source("<eval>", &call);
         zorn_check::check_eval(&live.ir, &call)

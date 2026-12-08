@@ -676,6 +676,19 @@ static void handle_line(zorn_rpc_t *s, conn_t *c, const char *line, size_t len)
         zorn_json_doc_destroy(&doc);
         return;
     }
+    for (const zorn_json_value_t *a = zorn_json_first(root); a; a = zorn_json_next(root, a)) {
+        size_t an;
+        const char *ak = zorn_json_get_key(&doc, a, &an);
+        for (const zorn_json_value_t *b = zorn_json_next(root, a); b; b = zorn_json_next(root, b)) {
+            size_t bn;
+            const char *bk = zorn_json_get_key(&doc, b, &bn);
+            if (an == bn && !memcmp(ak, bk, an)) {
+                bad_request(c, &doc, NULL, "request fields must be unique");
+                zorn_json_doc_destroy(&doc);
+                return;
+            }
+        }
+    }
     const zorn_json_value_t *id = zorn_json_get(&doc, root, "id");
     const zorn_json_value_t *v = zorn_json_get(&doc, root, "v");
     const zorn_json_value_t *params = zorn_json_get(&doc, root, "params");

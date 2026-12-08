@@ -581,6 +581,123 @@ static void test_unit_signals(void)
     stop(&t);
 }
 
+static reply_t prepare_params(test_host_t *t, const char *name)
+{
+    char params[1536];
+    snprintf(params, sizeof(params), "{\"so_path\":\"%s\",\"base_ir_hash\":\"%s\",\"base_generation\":2}",
+             fixture(name), UNIT_IR2);
+    return call(t->host, "eval_prepare", params);
+}
+
+static reply_t run_params(test_host_t *t, const char *id, const char *args, const char *extra)
+{
+    char params[1536];
+    snprintf(params, sizeof(params), "{\"unit_id\":\"%s\",\"base_ir_hash\":\"%s\","
+             "\"base_generation\":2,\"args\":%s%s}", id, UNIT_IR2, args, extra);
+    return call(t->host, "eval_run", params);
+}
+
+static void test_prepared(void)
+{
+    test_host_t t = {0}, other = {0};
+    start(&t, "unit_cell", 0);
+    patch(&t, "unit_cell_next", UNIT_IR2, UNIT_IR1);
+    const char *bad[] = {"unit_params_empty", "unit_params_oversized", "unit_params_invalid", "unit_eval"};
+    for (size_t i = 0; i < sizeof(bad)/sizeof(*bad); i++) {
+        reply_t r = prepare_params(&t, bad[i]);
+        error_is(&r, i == 3 ? "E_ABI_MISMATCH" : "E_LOAD_FAILED");
+        drop(&r);
+    }
+    reply_t r = prepare_params(&t, "unit_params");
+    EXPECT(&r, flag(&r, "ok"));
+    char id[64];
+    snprintf(id, sizeof(id), "%s", zorn_json_get_string(&r.doc, at(&r, "result.unit_id"), NULL));
+    drop(&r);
+    images(&t, 3);
+    {
+        zorn_json_doc_t doc = {0};
+        zorn_json_t out = {0};
+        const char *request = "{\"v\":1,\"id\":\"x\",\"method\":\"eval_run\","
+                              "\"\\u006dethod\":\"eval_release\",\"params\":{}}";
+        CHECK(zorn_json_parse(&doc, request, strlen(request), NULL));
+        zorn_host_request(t.host, &doc, zorn_json_root(&doc), &out);
+        CHECK(strstr(zorn_json_data(&out), "E_BAD_REQUEST"));
+        zorn_json_destroy(&out); zorn_json_doc_destroy(&doc);
+        request = "{\"v\":3,\"id\":\"x\",\"method\":\"eval_prepare\",\"params\":{}}";
+        CHECK(zorn_json_parse(&doc, request, strlen(request), NULL));
+        zorn_host_request_ex(t.host, &doc, zorn_json_root(&doc), 3, NULL, &out);
+        CHECK(strstr(zorn_json_data(&out), "E_UNKNOWN_METHOD"));
+        zorn_json_destroy(&out); zorn_json_doc_destroy(&doc);
+    }
+    for (int i = 0; i < 24; i++) {
+        char args[128];
+        snprintf(args, sizeof(args), "[%d,%d,%d]", i, -i, i * 2);
+        r = run_params(&t, id, args, "");
+        EXPECT(&r, flag(&r, "ok") && sint(&r, "result.value") == 4 + 2 * i);
+        drop(&r);
+    }
+    step(&t, 5);
+    r = run_params(&t, id, "[1,-2,3]", "");
+    EXPECT(&r, flag(&r, "ok") && sint(&r, "result.value") == 7);
+    drop(&r);
+    const char *invalid[] = {"[]", "[1,2]", "[1,2,3,4]", "[-1,2,3]", "[1,2,9223372036854775808]",
+                             "[18446744073709551616,2,3]", "[1,2.0,3]", "[1,2e0,3]", "[1,\"2\",3]"};
+    for (size_t i = 0; i < sizeof(invalid)/sizeof(*invalid); i++) {
+        r = run_params(&t, id, invalid[i], "");
+        error_is(&r, "E_BAD_REQUEST");
+        drop(&r);
+    }
+    r = run_params(&t, id, "[1,2,3]", ",\"\\u0061rgs\":[1,2,3]");
+    error_is(&r, "E_BAD_REQUEST"); drop(&r);
+    {
+        char params[512];
+        snprintf(params, sizeof(params), "{\"unit_id\":\"%s\",\"base_ir_hash\":\"%s\","
+                 "\"base_generation\":3,\"args\":[1,2,3]}", id, UNIT_IR2);
+        r = call(t.host, "eval_run", params);
+        error_is(&r, "E_UNIT_STALE_BASE"); drop(&r);
+        snprintf(params, sizeof(params), "{\"unit_id\":\"%s\"}", id);
+        r = call(t.host, "eval_release", params);
+        EXPECT(&r, flag(&r, "ok")); drop(&r);
+        r = run_params(&t, id, "[1,2,3]", "");
+        error_is(&r, "E_BAD_REQUEST"); drop(&r);
+        r = prepare_params(&t, "unit_params");
+        EXPECT(&r, flag(&r, "ok"));
+        snprintf(id, sizeof(id), "%s", zorn_json_get_string(&r.doc, at(&r, "result.unit_id"), NULL));
+        drop(&r);
+    }
+    r = run_params(&t, id, "[1,2,3]", ",\"unexpected\":1");
+    error_is(&r, "E_BAD_REQUEST"); drop(&r);
+    r = run_params(&t, id, "[18446744073709551615,-2,3]", "");
+    error_is(&r, "E_EVAL_TRAP");
+    EXPECT(&r, text_is(&r, "error.details.fault.expr",
+                       "unit_cell.arg1(in state, 18446744073709551615u64, -2i64, 3i64)"));
+    drop(&r);
+    r = run_params(&t, id, "[18446744073709551614,-2,3]", "");
+    error_is(&r, "E_EVAL_TRAP");
+    EXPECT(&r, text_is(&r, "error.details.fault.expr", "state.amount"));
+    drop(&r);
+    for (int i = 0; i < 64; i++) {
+        r = prepare_params(&t, "unit_params");
+        EXPECT(&r, flag(&r, "ok"));
+        drop(&r);
+    }
+    r = run_params(&t, id, "[1,2,3]", "");
+    error_is(&r, "E_BAD_REQUEST");
+    EXPECT(&r, text_is(&r, "error.details.param", "unit_id") &&
+               text_is(&r, "error.details.reason", "unknown"));
+    drop(&r);
+    r = prepare_params(&t, "unit_params");
+    EXPECT(&r, flag(&r, "ok"));
+    snprintf(id, sizeof(id), "%s", zorn_json_get_string(&r.doc, at(&r, "result.unit_id"), NULL));
+    drop(&r);
+    stop(&t);
+    start(&other, "unit_cell", 0);
+    patch(&other, "unit_cell_next", UNIT_IR2, UNIT_IR1);
+    r = run_params(&other, id, "[1,2,3]", "");
+    error_is(&r, "E_BAD_REQUEST"); drop(&r);
+    stop(&other);
+}
+
 static void *run(void *arg)
 {
     (void)arg;
@@ -588,6 +705,7 @@ static void *run(void *arg)
     test_unit_deadlines();
     test_quota();
     test_unit_signals();
+    test_prepared();
     return NULL;
 }
 
