@@ -261,3 +261,67 @@ tar -xzf bench/live-edit/grid_cases/native-baseline.tar.gz -C "$evidence"
 git show d735ac0:bench/live-edit/score.py >"$evidence/score.py"
 python3 "$evidence/score.py" "$evidence/plan.json" "$evidence/trace.json"
 ```
+
+## Large-corpus scaling profile
+
+The scaling runner uses the seeded, connected game in
+[`corpus.py`](corpus-seeds/README.md), separately from the Grid Runner trials:
+
+```sh
+make build-compiler
+python3 -m unittest discover -s bench/live-edit -p 'test_scale*.py'
+python3 bench/live-edit/scale_run.py --profile smoke --output /tmp/scale-smoke.json
+python3 bench/live-edit/scale_run.py --profile million --output /tmp/scale-million.json
+```
+
+`smoke` selects the small project; `million` runs small, 100k and million in
+that order. The latter is resource-intensive and is not part of normal CI.
+Neither tier is silently reduced if a compiler or resource limit is reached.
+The generator digest, seed, classes, route order, one-second effect budget and
+per-command timeout are frozen before the run. `--timeout` selects that timeout
+before freezing; it does not change the score budget. The optional output file
+is atomically updated after each tier, so earlier evidence survives an
+interrupted large run.
+
+Each generated program, reference index and actual replay workload is pinned by
+digest before either live route. The report also compares those digests with
+the historical seed recipe. The current recipe predates the language rename
+and does not match the generated corpus (tk-87c54f); it is not a current
+correctness oracle.
+
+Both routes receive an upper-crystal request for the game's initial room, so a
+managed observer can see its effect without injecting privileged inputs. The
+lower-corridor replay remains the corpus's seeded sibling. Their public replay
+digest is recorded separately from the original corpus workload digest.
+
+The report uses `zorn.live-edit-scale/v1`, with the frozen plan and its SHA-256,
+source and binary digests, monotonic clock domain, platform, and one result per
+route and tier. A successful edit must have an independently observed effect;
+an unsupported, refused, failed, unobserved or late trial stays in the
+eligible denominator. Stale-base and resource-pressure controls score a
+correct refusal separately. A route reports its missing evidence and limits
+rather than converting them to zero. A nonzero exit means at least one route
+did not complete.
+
+Fixture generation also builds the corpus's own reference index. Its
+`fixture_index_ns` is **not** the production navigation index build time.
+Route stages distinguish the first production navigation from a warm query
+and a query following a published edit. Cold means a new application index,
+not an OS page-cache flush. Resource samples report logical scratch-file bytes
+and the summed RSS of the launcher and its visible descendants; shared pages
+can be counted more than once, detached processes and files outside the
+scratch directory are excluded, and short peaks can fall between samples.
+The generated project and local route use private `/var/tmp/zs-*` storage;
+the managed route uses a separate private `/var/tmp` workspace and a
+quota-limited tmpfs store.
+The local route drives scheduled wait inputs and logical game frames at a
+100 ms cadence, with a 250 ms stall threshold. These measure input-queue and
+logical-frame pacing on the original cell, not physical window presentation.
+Counts are unknown when a route cannot observe them.
+
+As in [`latency/OWNED.md`](../latency/OWNED.md), verification, C generation,
+C compilation, snapshot clone, migration, publication and full
+request-to-observation time are different boundaries. Do not equate an
+end-to-end CLI or managed submission duration with any one of those phases.
+When the production path does not expose a phase boundary, the route reports
+it as unavailable; the isolated owned-state microbenchmark remains separate.
