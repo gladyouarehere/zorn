@@ -5,7 +5,7 @@ status: open
 priority: medium
 title: Compare the sandbox renderer with a matched C implementation
 created_at: 2026-12-07T22:51:11Z
-updated_at: 2026-12-07T22:51:11Z
+updated_at: 2026-12-08T00:51:34Z
 created_by: claude
 tags: sandbox-showcase, benchmark
 depends_on: tk-dc4d07
@@ -15,7 +15,7 @@ Native game performance and live-authoring speed are reported as two separate nu
 
 ## Scope
 - A C17 renderer in bench/sandbox/reference/ that matches examples/sandbox/render/ operation for operation: same internal resolution, scene, camera path and fixed time steps.
-- Frame checksums must match the agentlang frames before any timing counts; a mismatch fails the comparison.
+- Frame checksums must match the Zorn frames before any timing counts; a mismatch fails the comparison.
 - Measure at 320×180, 640×360, 1280×720 and 1920×1080, with the CPU pinned:
   - uncapped frame throughput;
   - real-time frame times (p50, p95, p99, max);
@@ -43,3 +43,4 @@ Keep the sandbox original: no names, assets, levels or look of an existing game.
 
 ## Log
 - 2026-12-07T22:51:11Z [claude] created
+- 2026-12-08T00:51:34Z [claude] updated

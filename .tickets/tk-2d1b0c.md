@@ -3,15 +3,15 @@ id: tk-2d1b0c
 type: task
 status: open
 priority: high
-title: Render depth-tested, lit triangles in agentlang for the 3D sandbox
+title: Render depth-tested, lit triangles in Zorn for the 3D sandbox
 created_at: 2026-12-07T22:51:11Z
-updated_at: 2026-12-07T22:51:11Z
+updated_at: 2026-12-08T00:51:34Z
 created_by: claude
 tags: sandbox-showcase, rendering
 depends_on: tk-5b5e38
 ---
 
-The 3D sandbox (examples/sandbox/) draws every pixel in agentlang. No host library may compute geometry, depth or shading. The window capability presents tightly packed RGBA frames of any size and scales them to the window without resubmission (DESIGN.md §10.6.17, examples/render.al).
+The 3D sandbox (examples/sandbox/) draws every pixel in Zorn. No host library may compute geometry, depth or shading. The window capability presents tightly packed RGBA frames of any size and scales them to the window without resubmission (DESIGN.md §10.6.17, examples/render.zorn).
 
 ## Scope
 - A rasterizer module in examples/sandbox/render/ with:
@@ -47,3 +47,4 @@ Keep the sandbox original: no names, assets, levels or look of an existing game.
 
 ## Log
 - 2026-12-07T22:51:11Z [claude] created
+- 2026-12-08T00:51:34Z [claude] updated

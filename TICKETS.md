@@ -10,16 +10,16 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | --- | --- | --- | --- | --- | --- |
 | [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-13b10c](.tickets/tk-13b10c.md) | open | high | task | Land the showcase edits on the moving sandbox without pausing its frames |  |
-| [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in agentlang for the 3D sandbox |  |
+| [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-5b5e38](.tickets/tk-5b5e38.md) | open | high | task | Add a deterministic 3D math library to stdlib |  |
 | [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-dc4d07](.tickets/tk-dc4d07.md) | open | high | task | Start the 3D sandbox world with named entities, a day sky and a keyboard camera |  |
 | [tk-2c6ff2](.tickets/tk-2c6ff2.md) | open | medium | task | Add embedded B-tree / key-value storage engine and WAL recovery benchmark across languages |  |
 | [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
-| [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Build a Language Server Protocol (LSP) prototype reusing al-syntax and al-check |  |
+| [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Build a Language Server Protocol (LSP) prototype reusing zorn-syntax and zorn-check |  |
 | [tk-3cfb02](.tickets/tk-3cfb02.md) | open | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
-| [tk-4570b7](.tickets/tk-4570b7.md) | open | medium | task | Add canonical source formatter (agentlang fmt) built on al-syntax |  |
+| [tk-4570b7](.tickets/tk-4570b7.md) | open | medium | task | Add canonical source formatter (zorn fmt) built on zorn-syntax |  |
 | [tk-57c2fe](.tickets/tk-57c2fe.md) | open | medium | task | Add bytecode VM interpreter and AST evaluator dispatch benchmark across languages |  |
 | [tk-5905de](.tickets/tk-5905de.md) | open | medium | task | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
 | [tk-6f3d64](.tickets/tk-6f3d64.md) | open | medium | task | Add game AI search and cellular-automata benchmark (alpha-beta pruning, MCTS, Game of Life) |  |
@@ -34,7 +34,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-f35f70](.tickets/tk-f35f70.md) | open | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-61e441](.tickets/tk-61e441.md) | open | medium | bug | Investigate intermittent Node.js SIGSEGV in Havlak allocation profiling |  |
-| [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | al-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
+| [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | zorn-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
 | [tk-54fc62](.tickets/tk-54fc62.md) | open | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-46e519](.tickets/tk-46e519.md) | open | medium | bug | Make isolated audio playback sink setup resilient to asynchronous readiness |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
@@ -42,11 +42,12 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-329396](.tickets/tk-329396.md) | open | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
 | [tk-98f75a](.tickets/tk-98f75a.md) | open | medium | bug | process broker refuses starts and loses child exit statuses (-EBUSY/-ECONNRESET/-EPIPE) under rapid start/reap |  |
-| [tk-bb8995](.tickets/tk-bb8995.md) | open | medium | bug | al&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
+| [tk-bb8995](.tickets/tk-bb8995.md) | open | medium | bug | zorn&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
 | [tk-66972f](.tickets/tk-66972f.md) | open | medium | task | Deliver mouse motion, buttons and wheel through the window capability |  |
 | [tk-7e301b](.tickets/tk-7e301b.md) | open | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
 | [tk-a51df9](.tickets/tk-a51df9.md) | open | medium | task | Load a 3D model into the running sandbox |  |
+| [tk-7120db](.tickets/tk-7120db.md) | open | medium | bug | E&#95;UNKNOWN&#95;FIELD span lands on the next line when a doc comment follows a field in assert() |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-76484b](.tickets/tk-76484b.md) | open | low | bug | Wire 3 managed build test can miss its 10 s build-job wall deadline on a loaded host |  |
@@ -253,6 +254,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-f1dead](.tickets/tk-f1dead.md) | done | high | task | Reconcile and publish completed work from the divergent release branches |  |
 | [tk-dabdbc](.tickets/tk-dabdbc.md) | done | high | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
 | [tk-b640f3](.tickets/tk-b640f3.md) | done | high | bug | Window provider refuses a protocol 2 open when the host publishes its first frame before the child validates the arena |  |
+| [tk-791259](.tickets/tk-791259.md) | done | high | task | Rename the language to Zorn everywhere |  |
+| [tk-adca99](.tickets/tk-adca99.md) | done | high | bug | Translate commit hashes cited in tracked files to the rewritten history |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
