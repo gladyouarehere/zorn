@@ -23,12 +23,9 @@
  *     nothing after it is answered;
  *   - every reply is a JSON object {"v":1,"id","ok":bool,...} whose id is the
  *     request's string or integer id (else null), with E_BAD_REQUEST exactly for
- *     lines that are not JSON objects with a "method" string, "v" 1, "params"
- *     an object or null and "timeout_ms" a non-negative integer or null;
- *   - nothing is left queued or outstanding, and nothing leaks.
- *
- * Known issue tolerated unless built with -DZORN_FUZZ_STRICT: tk-54fc62 (a method
- * containing a NUL byte is dispatched by its prefix), see classify. */
+ *     lines that are not JSON objects with a NUL-free "method" string, "v" 1,
+ *     "params" an object or null and "timeout_ms" a non-negative integer or null;
+ *   - nothing is left queued or outstanding, and nothing leaks. */
 #include "../src/rpc.c"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
@@ -96,7 +93,6 @@ typedef struct {
     const zorn_json_value_t *id;
     const char *method;
     size_t method_len;
-    bool known_nul_method; /* tk-54fc62, see classify */
 } expect_t;
 
 static bool is_blank(const uint8_t *p, size_t n)
@@ -118,21 +114,13 @@ static void classify(const uint8_t *line, size_t len, expect_t *e)
     const zorn_json_value_t *timeout = zorn_json_get(&e->doc, root, "timeout_ms");
     e->method = zorn_json_get_string(&e->doc, zorn_json_get(&e->doc, root, "method"), &e->method_len);
     uint64_t u;
-    if (!e->method) return;
+    if (!e->method || memchr(e->method, '\0', e->method_len)) return;
     if (v && !(zorn_json_get_u64(v, &u) && u == 1)) return;
     if (params && zorn_json_kind(params) != ZORN_JSON_OBJECT && zorn_json_kind(params) != ZORN_JSON_NULL) return;
     if (timeout && zorn_json_kind(timeout) != ZORN_JSON_NULL && !zorn_json_get_u64(timeout, &u)) return;
     if (e->method_len == 4 && !memcmp(e->method, "ping", 4)) e->what = EXP_PING;
     else if (e->method_len == 9 && !memcmp(e->method, "interrupt", 9)) e->what = EXP_INTERRUPT;
     else e->what = EXP_QUEUED;
-#ifndef ZORN_FUZZ_STRICT
-    /* Known issue tk-54fc62: rpc.c and host.c dispatch a method by its C string,
-     * so "ping\u0000x" is answered as ping. Only the dispatch assertion is
-     * skipped for a valid request whose method contains a NUL byte; remove this
-     * tolerance with the fix (make fuzz-replay checks the reproducer
-     * fuzz/crashes/rpc-method-embedded-nul in both builds). */
-    e->known_nul_method = memchr(e->method, '\0', e->method_len) != NULL;
-#endif
 }
 
 /* The id written back: the request's string or integer id, otherwise null. */
@@ -175,7 +163,7 @@ static void check_reply(const expect_t *e, const char *line, size_t len)
     const char *code = zorn_json_get_string(&doc, zorn_json_get(&doc, error, "code"), NULL);
     size_t mlen = 0;
     const char *method;
-    switch (e->known_nul_method ? -1 : e->what) {
+    switch (e->what) {
     case EXP_BAD:
     case EXP_OVERSIZED:
         REQUIRE(!ok && code && !strcmp(code, "E_BAD_REQUEST"));
@@ -188,9 +176,6 @@ static void check_reply(const expect_t *e, const char *line, size_t len)
         break;
     case EXP_INTERRUPT:
         REQUIRE(ok && zorn_json_kind(zorn_json_get(&doc, result, "interrupted")) == ZORN_JSON_BOOL);
-        break;
-    case -1: /* tk-54fc62: accepted, but which method answered is not checked */
-        REQUIRE(ok);
         break;
     case EXP_QUEUED:
         method = zorn_json_get_string(&doc, zorn_json_get(&doc, result, "method"), &mlen);
