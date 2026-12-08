@@ -1,0 +1,28 @@
+{
+  "schema": "zorn.live-edit-regression-reference/v1",
+  "plan_sha256": "e557455f5306fc2d896b6baef8afa167746d5fb6097f9a6b1680f3a6ee7dd779",
+  "row": "structured-warm",
+  "groups": {
+    "state": {
+      "trials": 3,
+      "eligible": 2,
+      "successful": 1,
+      "within_1000ms": 1,
+      "score": 0.5,
+      "controls": 1,
+      "controls_passed": 1,
+      "outcomes": {"ok": 1, "timeout": 1, "refused": 1},
+      "latency_ns": {"count": 1, "p50": 1000000000, "p95": 1000000000, "p99": 1000000000, "max": 1000000000}
+    },
+    "code": {
+      "eligible": 1,
+      "successful": 1,
+      "within_1000ms": 0,
+      "score": 0.0,
+      "controls": 1,
+      "controls_passed": 1,
+      "latency_ns": {"count": 1, "p50": 1060000000, "p95": 1060000000, "p99": 1060000000, "max": 1060000000}
+    }
+  },
+  "wrong_scope": {"trial": "wall", "scope": "scene/shared-material/fill"}
+}

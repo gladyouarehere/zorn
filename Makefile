@@ -21,6 +21,7 @@ test: test-runtime
 	python3 -B -m unittest discover -s bench -p test_linux_application.py
 	python3 -IB bench/harness/tests/run.py
 	python3 -B -m unittest discover -s bench -p test_managed_latency.py
+	$(MAKE) bench-live-edit-smoke
 	$(MAKE) bench BENCH_ARGS=--quick
 
 test-runtime:
@@ -79,6 +80,15 @@ ifneq ($(wildcard bench/run.sh),)
 bench: all
 	./bench/run.sh $(BENCH_ARGS)
 endif
+
+.PHONY: bench-live-edit-smoke bench-live-edit-nightly
+bench-live-edit-smoke:
+	@python3 -B -m unittest discover -s bench/live-edit -p test_regression.py
+	@python3 -B bench/live-edit/regression.py smoke
+
+LIVE_EDIT_CANDIDATE ?= $(CURDIR)
+bench-live-edit-nightly:
+	@python3 -B bench/live-edit/regression.py nightly --base "$(LIVE_EDIT_BASE)" --candidate "$(LIVE_EDIT_CANDIDATE)" --output "$(LIVE_EDIT_OUT)" $(LIVE_EDIT_ARGS)
 
 # Local installation (packaging/linux/install.sh). PREFIX defaults to the user-owned ~/.local;
 # DESTDIR stages a package. SKILLS_DIR (opt-in, e.g. $(HOME)/.claude/skills) registers the
