@@ -28,7 +28,7 @@
 use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Component, Path, PathBuf};
@@ -45,6 +45,7 @@ use sha2::{Digest, Sha256};
 use crate::managed_transfer::{Artifact, Call, Client, Kind, MoveError, TransferId, receive_file, send_file};
 use crate::managed_wire::{Hash, RESPONSE_FRAME_LIMIT, RpcError, SOURCE_LIMIT, WireError, encode_frame};
 use crate::output::{EXIT_DIAGNOSTICS, EXIT_REFUSED, EXIT_TARGET, Failure};
+use crate::reuse_store::{Store, rename_noreplace};
 
 /// Job limits. [`Limits::default`] is the legacy §8.5.1 profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +56,7 @@ pub struct Limits {
     pub scratch: u64,
     /// Bytes of the worker's reply (facts and diagnostics).
     pub reply: usize,
-    /// Wall deadline of the whole job, from spawn to the reaped sandbox.
+    /// Wall deadline from cache lookup or sandbox spawn to the reaped sandbox.
     pub wall: Duration,
 }
 
@@ -259,19 +260,39 @@ impl From<Failure> for Rejected {
 /// at that path, which must not exist yet; without it, verification only (no native tool runs).
 /// Nothing is published unless the whole job succeeded, and no process of the job survives.
 pub fn run(profile: &Profile, job: &Job, publish: Option<&Path>, excluded: &[&Path]) -> Result<Built, Rejected> {
+    run_cached(profile, job, publish, excluded, None)
+}
+
+/// Run a job with an optional operator-owned verified-base cache.
+pub fn run_cached(profile: &Profile, job: &Job, publish: Option<&Path>, excluded: &[&Path], cache: Option<&Store>)
+    -> Result<Built, Rejected>
+{
     profile.validate(excluded)?;
     if let Some(dest) = publish && fs::symlink_metadata(dest).is_ok() {
         return Err(Failure::new(EXIT_TARGET, "E_IO", "bundle destination already exists", json!({"path": dest})).into());
     }
+    let deadline = Instant::now() + profile.limits.wall;
     #[derive(Serialize)]
     struct Request<'a> {
         #[serde(flatten)]
         job: &'a Job,
         build: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reuse: Option<String>,
+        cache_limit: u64,
     }
-    let request = encode_frame(&Request { job, build: publish.is_some() }, RESPONSE_FRAME_LIMIT)
+    let cache_limit = if cache.is_some() {
+        (profile.limits.scratch / 8).min(profile.limits.address_space / 16).min((RESPONSE_FRAME_LIMIT / 8) as u64)
+    } else { 0 };
+    let reuse = match job {
+        Job::Patch { base_ir_hash, .. } => cache.and_then(|s| read_cache(profile, s, base_ir_hash.as_str(), cache_limit, deadline))
+            .map(|p| crate::managed_transfer::base64_encode(&p)),
+        _ => None,
+    };
+    let request = encode_frame(&Request { job, build: publish.is_some(), reuse, cache_limit }, RESPONSE_FRAME_LIMIT)
+        .or_else(|_| encode_frame(&Request { job, build: publish.is_some(), reuse: None, cache_limit }, RESPONSE_FRAME_LIMIT))
         .map_err(|_| limit("request", "worker request exceeds its limit", json!({"bytes": RESPONSE_FRAME_LIMIT})))?;
-    let out = spawn_and_wait(profile, request)?;
+    let out = spawn_and_wait(profile, request, deadline)?;
     let frame = parse_stream(&out, profile.limits)?;
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -295,6 +316,14 @@ pub fn run(profile: &Profile, job: &Job, publish: Option<&Path>, excluded: &[&Pa
         None => return Err(unavailable("verify-only job returned an artifact", json!({})).into()),
         Some(dest) => Some(publish_bundle(dest, &frame.files, &facts, job)?),
     };
+    if let Some(cache) = cache {
+        for (hash, pack) in &frame.caches {
+            let is_base = matches!(job, Job::Patch { base_ir_hash, .. } if base_ir_hash.as_str() == *hash);
+            if is_base || facts["ir_hash"].as_str() == Some(*hash) {
+                publish_cache(profile, cache, hash, pack, cache_limit, deadline);
+            }
+        }
+    }
     Ok(Built { facts, diagnostics, bundle })
 }
 
@@ -328,14 +357,65 @@ fn reader(mut src: impl Read + Send + 'static, limit: u64, over: Option<Arc<Atom
     })
 }
 
-fn spawn_and_wait(profile: &Profile, request: Vec<u8>) -> Result<Output, Rejected> {
+/// Validate cache bytes in a resource-limited trusted helper, leaving time for a cold job.
+fn read_cache(profile: &Profile, cache: &Store, hash: &str, limit: u64, deadline: Instant) -> Option<Vec<u8>> {
+    if limit == 0 { return None; }
+    let now = Instant::now();
+    let cutoff = now + deadline.saturating_duration_since(now) / 4;
+    if cutoff <= now { return None; }
+    let limits = profile.limits;
+    let mut cmd = Command::new(&profile.runner);
+    cmd.env_clear().arg("--cache-read").arg(cache.root()).arg(hash).arg(limit.to_string())
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    // SAFETY: the same descriptor and resource ceilings as the build job.
+    unsafe { cmd.pre_exec(move || confine_child(&limits)); }
+    let mut child = cmd.spawn().ok()?;
+    let over = Arc::new(AtomicBool::new(false));
+    let output = reader(child.stdout.take().expect("piped"), limit, Some(over.clone()));
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < cutoff && !over.load(Ordering::SeqCst) =>
+                std::thread::sleep(Duration::from_millis(5)),
+            _ => break kill(&mut child),
+        }
+    };
+    let bytes = output.join().ok()?.ok()?;
+    (status.success() && !over.load(Ordering::SeqCst) && !bytes.is_empty()).then_some(bytes)
+}
+
+/// Publish only a completed job's bounded output, outside the sandbox.
+fn publish_cache(profile: &Profile, cache: &Store, hash: &str, bytes: &[u8], limit: u64, deadline: Instant) {
+    if bytes.len() as u64 > limit || Instant::now() >= deadline { return; }
+    let Some(file) = memory_file() else { return };
+    if file.write_all_at(bytes, 0).is_err() { return; }
+    let limits = profile.limits;
+    let now = Instant::now();
+    let cutoff = deadline.min(now + limits.wall / 4);
+    if cutoff <= now { return; }
+    let mut cmd = Command::new(&profile.runner);
+    cmd.env_clear().arg("--cache-publish").arg(cache.root()).arg(hash).arg(limit.to_string())
+        .stdin(Stdio::from(file)).stdout(Stdio::null()).stderr(Stdio::null());
+    // SAFETY: the same descriptor and resource ceilings as the build job.
+    unsafe { cmd.pre_exec(move || confine_child(&limits)); }
+    let Ok(mut child) = cmd.spawn() else { return };
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) if Instant::now() < cutoff => std::thread::sleep(Duration::from_millis(5)),
+            _ => { kill(&mut child); return; }
+        }
+    }
+}
+
+fn spawn_and_wait(profile: &Profile, request: Vec<u8>, deadline: Instant) -> Result<Output, Rejected> {
     let limits = profile.limits;
     let mut cmd = Command::new(&profile.bwrap);
     cmd.env_clear().args(profile.bwrap_args(false)).current_dir("/")
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // SAFETY: only async-signal-safe calls run between fork and exec.
     unsafe { cmd.pre_exec(move || confine_child(&limits)); }
-    let deadline = Instant::now() + limits.wall;
+    if Instant::now() >= deadline { return Err(wall_limit(limits.wall).into()); }
     let mut child = cmd.spawn().map_err(|e| unavailable(format!("cannot start bubblewrap: {e}"), json!({"path": profile.bwrap})))?;
     let mut stdin = child.stdin.take().expect("piped");
     let writer = std::thread::spawn(move || { let _ = stdin.write_all(&request); });
@@ -408,6 +488,7 @@ struct Frame<'a> {
     status: u8,
     reply: &'a [u8],
     files: Vec<(&'a str, &'a [u8])>,
+    caches: Vec<(&'a str, &'a [u8])>,
 }
 
 struct Cursor<'a>(&'a [u8]);
@@ -430,7 +511,7 @@ fn parse_stream(out: &Output, limits: Limits) -> Result<Frame<'_>, Rejected> {
         json!({"status": out.status.code(), "signal": out.status.signal(), "stderr": stderr}));
     let mut c = Cursor(&out.stdout);
     if c.take(MAGIC.len()) != Some(MAGIC.as_slice()) { return Err(broken("the job runner never started").into()); }
-    let mut frame = Frame { status: 0, reply: &[], files: Vec::new() };
+    let mut frame = Frame { status: 0, reply: &[], files: Vec::new(), caches: Vec::new() };
     let mut have_reply = false;
     let mut artifact_bytes = 0u64;
     loop {
@@ -456,6 +537,14 @@ fn parse_stream(out: &Output, limits: Limits) -> Result<Frame<'_>, Rejected> {
                     return Err(limit("scratch", "returned bundle exceeds the scratch limit", json!({"bytes": limits.scratch})).into());
                 }
                 frame.files.push((name, bytes));
+            }
+            Some(b'C') if have_reply => {
+                let name = c.bytes().ok_or_else(|| broken("truncated cache record"))?;
+                let hash = std::str::from_utf8(name).map_err(|_| broken("invalid cache record"))?;
+                let bytes = c.bytes().ok_or_else(|| broken("truncated cache record"))?;
+                if frame.caches.len() < 2 && bytes.len() as u64 <= (limits.scratch / 8).min((RESPONSE_FRAME_LIMIT / 8) as u64) {
+                    frame.caches.push((hash, bytes));
+                }
             }
             Some(b'X') => {
                 let e: Value = c.bytes().and_then(|b| serde_json::from_slice(b).ok()).ok_or_else(|| broken("malformed runner error"))?;
@@ -532,13 +621,6 @@ fn publish_bundle(dest: &Path, files: &[(&str, &[u8])], facts: &Value, job: &Job
     Ok(dest.to_path_buf())
 }
 
-fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
-    let cstr = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput));
-    let (a, b) = (cstr(from)?, cstr(to)?);
-    // SAFETY: valid NUL-terminated paths.
-    let r = unsafe { libc::renameat2(libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::RENAME_NOREPLACE) };
-    if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
-}
 
 // ---------------------------------------------------------------------------------------------
 // Inside the sandbox.
@@ -549,6 +631,25 @@ fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
 /// error record. All lengths are little-endian; byte strings carry a `u64` length.
 pub fn job_main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let [flag, root, hash, limit] = args.as_slice() && flag == "--cache-read" {
+        let pack = hash.to_str().zip(limit.to_str().and_then(|s| s.parse().ok()))
+            .and_then(|(hash, limit)| Store::at(Path::new(root))?.load_pack(hash, limit));
+        return match pack {
+            Some(bytes) if io::stdout().write_all(&bytes).is_ok() => ExitCode::SUCCESS,
+            _ => ExitCode::FAILURE,
+        };
+    }
+    if let [flag, root, hash, limit] = args.as_slice() && flag == "--cache-publish" {
+        let publish = || -> Option<()> {
+            let (hash, limit) = hash.to_str()?.parse::<Hash>().ok().zip(limit.to_str()?.parse::<u64>().ok())?;
+            let mut bytes = Vec::new();
+            io::stdin().take(limit.saturating_add(1)).read_to_end(&mut bytes).ok()?;
+            if bytes.len() as u64 > limit { return None; }
+            Store::at(Path::new(root))?.publish_pack(hash.as_str(), &bytes);
+            Some(())
+        };
+        return if publish().is_some() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     if args.first().is_some_and(|a| a == "--wire3") { return wire3_runner(&args[1..]); }
     let mut out = io::stdout().lock();
     if out.write_all(MAGIC).and_then(|_| out.flush()).is_err() { return ExitCode::FAILURE; }
@@ -643,6 +744,18 @@ fn runner(out: &mut impl Write, worker: &Path, reply_limit: usize) -> Result<(),
             if copied != meta.len() { return Err(sandbox("bundle file changed while it was returned".into())); }
         }
     }
+    if parsed["ok"] == true {
+        if let Ok(entries) = fs::read_dir(JOB_WORK) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let Some(hash) = name.to_str().and_then(|n| n.strip_prefix("cache-")) else { continue };
+                if hash.parse::<Hash>().is_err() { continue; }
+                let Ok(bytes) = fs::read(entry.path()) else { continue };
+                out.write_all(b"C").and_then(|_| write_bytes(out, hash.as_bytes()))
+                    .and_then(|_| write_bytes(out, &bytes)).map_err(io)?;
+            }
+        }
+    }
     out.write_all(b"E").and_then(|_| out.flush()).map_err(io)
 }
 
@@ -704,6 +817,13 @@ pub struct BuiltWire3 {
 pub fn run_wire3(profile: &Profile, input: JobInput<'_>, granted: &[String], native_dir: Option<&Path>, excluded: &[&Path])
     -> Result<BuiltWire3, Rejected>
 {
+    run_wire3_cached(profile, input, granted, native_dir, excluded, None)
+}
+
+/// Run a wire 3 job with an optional operator-owned verified-base cache.
+pub fn run_wire3_cached(profile: &Profile, input: JobInput<'_>, granted: &[String], native_dir: Option<&Path>,
+    excluded: &[&Path], cache: Option<&Store>) -> Result<BuiltWire3, Rejected>
+{
     profile.validate_for_wire(excluded, true)?;
     if !granted.windows(2).all(|p| p[0] < p[1]) {
         return Err(Failure::internal("managed grants are not a sorted set").into());
@@ -713,7 +833,7 @@ pub fn run_wire3(profile: &Profile, input: JobInput<'_>, granted: &[String], nat
         return Err(unavailable("managed build reply budget cannot carry a native download",
             json!({"reply": profile.limits.reply, "minimum": WIRE3_MIN_REPLY})).into());
     }
-    let (params, inputs) = match input {
+    let (mut params, mut inputs) = match input {
         JobInput::Seed { seed } => (json!({"kind": "seed", "seed": seed.1, "granted": granted, "build": build}),
             vec![("seed", seed.0, seed.1)]),
         JobInput::Patch { base, base_commit, base_ir_hash, patch } => (json!({"kind": "patch", "base": base.1,
@@ -725,7 +845,20 @@ pub fn run_wire3(profile: &Profile, input: JobInput<'_>, granted: &[String], nat
     if total.is_none_or(|t| t > profile.limits.scratch) {
         return Err(limit("scratch", "build job inputs exceed the scratch limit", json!({"bytes": profile.limits.scratch})).into());
     }
-    let (job, stream) = Wire3Job::spawn(profile)?;
+    let deadline = Instant::now() + profile.limits.wall;
+    let cache_limit = if cache.is_some() && profile.limits.reply >= WIRE3_MIN_REPLY {
+        profile.limits.scratch.saturating_sub(total.unwrap_or(0)).min(profile.limits.scratch / 8)
+            .min(profile.limits.address_space / 16).min(1 << 26)
+    } else { 0 };
+    if cache_limit != 0 { params["cache_limit"] = json!(cache_limit); }
+    let base_hash = match input { JobInput::Patch { base_ir_hash, .. } => Some(base_ir_hash), _ => None };
+    let reuse = base_hash.and_then(|h| cache.and_then(|s| read_cache(profile, s, h.as_str(), cache_limit, deadline)))
+        .and_then(|bytes| { let file = memory_file()?; file.write_all_at(&bytes, 0).ok()?; Some((file, Artifact::of(&bytes))) });
+    if let Some((file, artifact)) = &reuse {
+        params["reuse"] = json!(artifact);
+        inputs.push(("reuse", file, artifact));
+    }
+    let (job, stream) = Wire3Job::spawn(profile, deadline)?;
     let mut client = match Client::negotiate(stream, profile.limits.reply) {
         Ok(client) => client,
         // No downgrade to the whole-text job: an incompatible worker fails the job.
@@ -734,12 +867,17 @@ pub fn run_wire3(profile: &Profile, input: JobInput<'_>, granted: &[String], nat
             return Err(unavailable(format!("build worker did not negotiate wire 3: {e}"), json!({"stderr": stderr})).into());
         }
     };
-    let outcome = exchange(&mut client, params, &inputs, native_dir, granted, profile.limits);
+    let outcome = exchange(&mut client, params, &inputs, native_dir, granted, profile.limits, base_hash, cache_limit);
     client.close();
     let wall = profile.limits.wall;
     match outcome {
-        Ok(built) => match job.reap() {
-            (Some(status), _) if status.success() => Ok(built),
+        Ok((built, packs)) => match job.reap() {
+            (Some(status), _) if status.success() => {
+                if let Some(cache) = cache {
+                    for (hash, bytes) in packs { publish_cache(profile, cache, hash.as_str(), &bytes, cache_limit, deadline); }
+                }
+                Ok(built)
+            }
             (status, stderr) => Err(ended(status, &stderr, wall, "abnormally after its output").into()),
         },
         Err(Abort::Refused(r)) => {
@@ -773,7 +911,7 @@ pub fn run_wire3(profile: &Profile, input: JobInput<'_>, granted: &[String], nat
 /// Startup readiness: start a worker under the profile, negotiate `[3]` and close.
 pub fn probe_wire3(profile: &Profile, excluded: &[&Path]) -> Result<(), Rejected> {
     profile.validate_for_wire(excluded, true)?;
-    let (job, stream) = Wire3Job::spawn(profile)?;
+    let (job, stream) = Wire3Job::spawn(profile, Instant::now() + profile.limits.wall)?;
     match Client::negotiate(stream, profile.limits.reply) {
         Ok(mut client) => {
             client.close();
@@ -849,6 +987,14 @@ struct NativeRef {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct CacheRef {
+    ir_hash: Hash,
+    transfer_id: TransferId,
+    artifact: Artifact,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Finished {
     cell: String,
     ir_hash: Hash,
@@ -857,10 +1003,12 @@ struct Finished {
     diagnostics: Vec<Value>,
     #[serde(default)]
     native: Option<NativeRef>,
+    #[serde(default)]
+    caches: Vec<CacheRef>,
 }
 
 fn exchange(client: &mut impl Call, params: Value, inputs: &[(&str, &fs::File, &Artifact)], native_dir: Option<&Path>,
-    granted: &[String], limits: Limits) -> Result<BuiltWire3, Abort>
+    granted: &[String], limits: Limits, base_hash: Option<&Hash>, cache_limit: u64) -> Result<(BuiltWire3, Vec<(Hash, Vec<u8>)>), Abort>
 {
     let protocol = |m: &str| Abort::Protocol(m.to_string());
     let opened = match client.call_value("job_open", params).map_err(Abort::Io)? {
@@ -879,14 +1027,22 @@ fn exchange(client: &mut impl Call, params: Value, inputs: &[(&str, &fs::File, &
     if opened.len() != inputs.len() {
         return Err(protocol("job_open returned upload IDs that do not belong to this job"));
     }
-    for ((_, file, artifact), id) in inputs.iter().zip(&ids) {
-        send_file(client, id, file, artifact).map_err(|e| match e {
-            MoveError::Io(e) => Abort::Io(e),
-            MoveError::Refused(e) if e.code == "E_STORE_WRITE" => Abort::Refused(
-                limit("scratch", "build job exhausted its scratch space", json!({"error": e.message})).into()),
-            MoveError::Refused(e) => Abort::Protocol(format!("worker refused an input upload: {}: {}", e.code, e.message)),
-            MoveError::Invalid(e) => Abort::Protocol(e.to_string()),
-        })?;
+    for ((role, file, artifact), id) in inputs.iter().zip(&ids) {
+        if let Err(e) = send_file(client, id, file, artifact) {
+            if *role == "reuse" && !matches!(e, MoveError::Io(_)) {
+                match client.call_value("transfer_close", json!({"transfer_id": id})).map_err(Abort::Io)? {
+                    Ok(_) => continue,
+                    Err(e) => return Err(Abort::Protocol(format!("worker refused cache transfer close: {}: {}", e.code, e.message))),
+                }
+            }
+            return Err(match e {
+                MoveError::Io(e) => Abort::Io(e),
+                MoveError::Refused(e) if e.code == "E_STORE_WRITE" => Abort::Refused(
+                    limit("scratch", "build job exhausted its scratch space", json!({"error": e.message})).into()),
+                MoveError::Refused(e) => Abort::Protocol(format!("worker refused an input upload: {}: {}", e.code, e.message)),
+                MoveError::Invalid(e) => Abort::Protocol(e.to_string()),
+            });
+        }
     }
     let finished = match client.call_value("job_finish", json!({})).map_err(Abort::Io)? {
         Ok(finished) => finished,
@@ -894,7 +1050,7 @@ fn exchange(client: &mut impl Call, params: Value, inputs: &[(&str, &fs::File, &
     };
     let f: Finished = serde_json::from_value(finished)
         .map_err(|e| Abort::Protocol(format!("invalid job_finish result: {e}")))?;
-    let seed = inputs.len() == 1;
+    let seed = base_hash.is_none();
     if f.cell.is_empty() || !f.added_caps.windows(2).all(|p| p[0] < p[1])
         || f.added_caps.iter().any(|c| granted.contains(c)) || (seed && !f.added_caps.is_empty()) {
         return Err(protocol("job_finish facts contradict the job"));
@@ -906,7 +1062,30 @@ fn exchange(client: &mut impl Call, params: Value, inputs: &[(&str, &fs::File, &
     };
     let checked = Checked { cell: f.cell, ir_hash: f.ir_hash, state_type_hash: f.state_type_hash, added_caps: f.added_caps,
         diagnostics: f.diagnostics };
-    Ok(BuiltWire3 { checked, native })
+    let mut packs = Vec::new();
+    let mut remaining = cache_limit;
+    for entry in f.caches.into_iter().take(2) {
+        if cache_limit == 0 || (Some(&entry.ir_hash) != base_hash && entry.ir_hash != checked.ir_hash)
+            || ids.contains(&entry.transfer_id) || entry.artifact.length > remaining { continue; }
+        let Some(file) = memory_file() else { break };
+        if receive_file(client, &entry.transfer_id, &entry.artifact, Kind::Binary, &file).is_err() {
+            packs.clear();
+            break;
+        }
+        let mut bytes = Vec::new();
+        if (&file).read_to_end(&mut bytes).is_err() {
+            packs.clear();
+            break;
+        }
+        remaining -= entry.artifact.length;
+        packs.push((entry.ir_hash, bytes));
+    }
+    Ok((BuiltWire3 { checked, native }, packs))
+}
+
+fn memory_file() -> Option<fs::File> {
+    let fd = unsafe { libc::memfd_create(c"zorn-cache".as_ptr(), libc::MFD_CLOEXEC) };
+    (fd >= 0).then(|| unsafe { fs::File::from_raw_fd(fd) })
 }
 
 static NATIVE: AtomicU64 = AtomicU64::new(0);
@@ -978,6 +1157,7 @@ fn wait_ready(fd: std::os::fd::RawFd, events: libc::c_short, deadline: Instant) 
 impl Read for JobStream {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         loop {
+            if Instant::now() >= self.deadline { return Err(io::Error::new(io::ErrorKind::TimedOut, "build job exceeded its wall deadline")); }
             match self.stdout.read(buf) {
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => wait_ready(self.stdout.as_raw_fd(), libc::POLLIN, self.deadline)?,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
@@ -990,6 +1170,7 @@ impl Read for JobStream {
 impl Write for JobStream {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         loop {
+            if Instant::now() >= self.deadline { return Err(io::Error::new(io::ErrorKind::TimedOut, "build job exceeded its wall deadline")); }
             match self.stdin.write(buf) {
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => wait_ready(self.stdin.as_raw_fd(), libc::POLLOUT, self.deadline)?,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
@@ -1009,14 +1190,14 @@ struct Wire3Job {
 }
 
 impl Wire3Job {
-    fn spawn(profile: &Profile) -> Result<(Wire3Job, JobStream), Rejected> {
+    fn spawn(profile: &Profile, deadline: Instant) -> Result<(Wire3Job, JobStream), Rejected> {
         let limits = profile.limits;
         let mut cmd = Command::new(&profile.bwrap);
         cmd.env_clear().args(profile.bwrap_args(true)).current_dir("/")
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // SAFETY: only async-signal-safe calls run between fork and exec.
         unsafe { cmd.pre_exec(move || confine_child(&limits)); }
-        let deadline = Instant::now() + limits.wall;
+        if Instant::now() >= deadline { return Err(wall_limit(limits.wall).into()); }
         let mut child = cmd.spawn().map_err(|e| unavailable(format!("cannot start bubblewrap: {e}"), json!({"path": profile.bwrap})))?;
         let stdin = child.stdin.take().expect("piped");
         let stdout = child.stdout.take().expect("piped");

@@ -11,10 +11,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use zorn_cli::managed_build::{Job, Limits, Profile, run};
+use zorn_cli::managed_build::{Job, Limits, Profile, run, run_cached};
 use zorn_cli::managed_wire::RESPONSE_FRAME_LIMIT;
 use zorn_cli::output::Ctx;
 use zorn_cli::pipeline::{self, Scratch};
+use zorn_cli::reuse_store::Store;
 use zorn_syntax::FileKind;
 use serde_json::{Value, json};
 
@@ -74,6 +75,17 @@ fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
     path
 }
 
+fn slow_cache_reader(p: &Profile, dir: &Path) -> Profile {
+    let mut p = p.clone();
+    let runner = p.runner.clone();
+    p.roots.push(runner.parent().unwrap().to_owned());
+    p.runner = script(dir, "slow-cache-reader", &format!(
+        "if [ \"$1\" = \"--cache-read\" ]; then : > '{}/cache-read-started'; exec /usr/bin/sleep 30; fi\nexec '{}' \"$@\"",
+        dir.display(), runner.display()));
+    p.limits.wall = Duration::from_secs(4);
+    p
+}
+
 /// Host processes whose command line contains `marker`.
 fn survivors(marker: &str) -> Vec<String> {
     let me = std::process::id().to_string();
@@ -97,6 +109,126 @@ fn nothing_published(dest: &Path) {
 fn reason(r: &zorn_cli::managed_build::Rejected) -> (&str, &str, &str) {
     let d = &r.failure.details;
     (r.failure.code.as_str(), d["reason"].as_str().unwrap_or(""), d["limit"].as_str().unwrap_or(""))
+}
+
+fn cache_entries(root: &Path) -> Vec<PathBuf> {
+    let mut entries: Vec<_> = fs::read_dir(root.join("verified-bases")).unwrap()
+        .map(|e| e.unwrap().path()).collect();
+    entries.sort();
+    entries
+}
+
+#[test]
+fn cached_legacy_jobs_match_cold_and_reject_stale_or_failed_jobs() {
+    let Some(p) = profile() else { return };
+    let t = Scratch::new("mb-cache").unwrap();
+    let cache = Store::at(&t.0).unwrap();
+    let (_, base) = standalone(SEED);
+    let cold = run_cached(&p, &patch(&base, MIGRATE), None, &[], None).unwrap();
+    run_cached(&p, &seed(), None, &[], Some(&cache)).unwrap();
+    assert!(!cache.load(&base.ir_hash).expect("successful seed must warm the cache")
+        .certificates.expect("cached seed must have certificates").units.is_empty());
+    let warm = run_cached(&p, &patch(&base, MIGRATE), None, &[], Some(&cache)).unwrap();
+    assert_eq!((warm.facts, warm.diagnostics), (cold.facts, cold.diagnostics));
+
+    let cold_dir = t.0.join("cold.zornbundle");
+    let warm_dir = t.0.join("warm.zornbundle");
+    let cold = run_cached(&p, &patch(&base, MIGRATE), Some(&cold_dir), &[], None).unwrap();
+    let warm = run_cached(&p, &patch(&base, MIGRATE), Some(&warm_dir), &[], Some(&cache)).unwrap();
+    assert_eq!((warm.facts, warm.diagnostics), (cold.facts, cold.diagnostics));
+    for file in ["ir.json", "manifest.json", "source.zorn"] {
+        assert_eq!(fs::read(cold_dir.join(file)).unwrap(), fs::read(warm_dir.join(file)).unwrap(), "{file}");
+    }
+    let manifest: Value = serde_json::from_slice(&fs::read(warm_dir.join("manifest.json")).unwrap()).unwrap();
+    let cap_source = SEED.replace("caps: [];", "caps: [log];");
+    let granted = Job::Seed { source: cap_source.clone(), granted: vec!["log".into()] };
+    run_cached(&p, &granted, None, &[], Some(&cache)).unwrap();
+    let denied = Job::Seed { source: cap_source, granted: vec![] };
+    assert_eq!(run_cached(&p, &denied, None, &[], Some(&cache)).unwrap_err().failure.code, "E_CAP_NOT_GRANTED");
+    assert_eq!(manifest["base_ir_hash"], base.ir_hash);
+
+    let before = cache_entries(&t.0);
+    let stale = Job::Patch { base_source: base.source.clone(), base_ir_hash: serde_json::from_value(json!("0".repeat(64))).unwrap(),
+        granted: vec![], source: template(MIGRATE, &base) };
+    let r = run_cached(&p, &stale, None, &[], Some(&cache)).unwrap_err();
+    assert_eq!(r.failure.code, "E_PATCH_STALE_BASE");
+    let bad = MIGRATE.replace("multiplier: 2, ..old", "multiplier: false, ..old");
+    let r = run_cached(&p, &patch(&base, &bad), None, &[], Some(&cache)).unwrap_err();
+    assert!(!r.diagnostics.is_empty());
+    let mut limited = p.clone();
+    limited.limits.scratch = 64 << 10;
+    assert!(run_cached(&limited, &patch(&base, MIGRATE), Some(&t.0.join("failed.zornbundle")), &[], Some(&cache)).is_err());
+    assert_eq!(cache_entries(&t.0), before);
+}
+
+#[test]
+fn damaged_cache_falls_back_to_cold_verification() {
+    let Some(p) = profile() else { return };
+    let t = Scratch::new("mb-cache-damage").unwrap();
+    let cache = Store::at(&t.0).unwrap();
+    let (_, base) = standalone(SEED);
+    let expected = run_cached(&p, &patch(&base, MIGRATE), None, &[], None).unwrap();
+    run_cached(&p, &seed(), None, &[], Some(&cache)).unwrap();
+    let pack = cache_entries(&t.0).into_iter().next().unwrap();
+    let original = fs::read(&pack).unwrap();
+    for damage in ["corrupt", "truncated", "foreign", "over-quota"] {
+        fs::write(&pack, &original).unwrap();
+        match damage {
+            "corrupt" => { let mut bytes = original.clone(); *bytes.last_mut().unwrap() ^= 1; fs::write(&pack, bytes).unwrap(); }
+            "truncated" => fs::write(&pack, &original[..original.len() / 2]).unwrap(),
+            "foreign" => {
+                let mut bytes = original.clone();
+                let pos = bytes.windows(b"\"toolchain\":\"".len()).position(|w| w == b"\"toolchain\":\"").unwrap()
+                    + b"\"toolchain\":\"".len();
+                bytes[pos] = if bytes[pos] == b'a' { b'b' } else { b'a' };
+                fs::write(&pack, bytes).unwrap();
+            }
+            "over-quota" => fs::OpenOptions::new().write(true).open(&pack).unwrap().set_len((1 << 30) + 1).unwrap(),
+            _ => unreachable!(),
+        }
+        let actual = run_cached(&p, &patch(&base, MIGRATE), None, &[], Some(&cache)).unwrap();
+        assert_eq!((&actual.facts, &actual.diagnostics), (&expected.facts, &expected.diagnostics), "{damage}");
+    }
+    fs::remove_dir_all(t.0.join("verified-bases")).unwrap();
+    fs::write(t.0.join("verified-bases"), b"not a directory").unwrap();
+    let actual = run_cached(&p, &patch(&base, MIGRATE), None, &[], Some(&cache)).unwrap();
+    assert_eq!((actual.facts, actual.diagnostics), (expected.facts, expected.diagnostics));
+}
+
+#[test]
+fn slow_cache_validation_falls_back_within_the_legacy_job_deadline() {
+    let Some(p) = profile() else { return };
+    let t = Scratch::new("mb-cache-deadline").unwrap();
+    let cache = Store::at(&t.0).unwrap();
+    let (_, base) = standalone(SEED);
+    let expected = run_cached(&p, &patch(&base, MIGRATE), None, &[], None).unwrap();
+    run_cached(&p, &seed(), None, &[], Some(&cache)).unwrap();
+    let slow = slow_cache_reader(&p, &t.0);
+    let start = Instant::now();
+    let actual = run_cached(&slow, &patch(&base, MIGRATE), None, &[], Some(&cache)).unwrap();
+    assert!(t.0.join("cache-read-started").exists());
+    assert!(start.elapsed() < slow.limits.wall + Duration::from_secs(1));
+    assert_eq!((actual.facts, actual.diagnostics), (expected.facts, expected.diagnostics));
+}
+
+#[test]
+fn slow_cache_publication_does_not_fail_a_successful_job() {
+    let Some(p) = profile() else { return };
+    let t = Scratch::new("mb-cache-publish-deadline").unwrap();
+    let cache = Store::at(&t.0).unwrap();
+    let mut slow = p.clone();
+    let runner = slow.runner.clone();
+    slow.roots.push(runner.parent().unwrap().to_owned());
+    slow.runner = script(&t.0, "slow-cache-publisher", &format!(
+        "if [ \"$1\" = \"--cache-publish\" ]; then : > '{}/cache-publish-started'; exec /usr/bin/sleep 30; fi\nexec '{}' \"$@\"",
+        t.0.display(), runner.display()));
+    slow.limits.wall = Duration::from_secs(4);
+    let start = Instant::now();
+    let built = run_cached(&slow, &seed(), None, &[], Some(&cache)).unwrap();
+    assert_eq!(built.facts["ir_hash"], standalone(SEED).1.ir_hash);
+    assert!(t.0.join("cache-publish-started").exists());
+    assert!(start.elapsed() < slow.limits.wall + Duration::from_secs(1));
+    assert!(cache_entries(&t.0).is_empty());
 }
 
 #[test]
@@ -171,6 +303,9 @@ fn a_probe_under_the_same_launcher_sees_no_store_descriptors_or_network() {
     fs::write(store.join("journal"), "secret").unwrap();
     let home = std::env::var("HOME").unwrap_or_else(|_| "/home".into());
     let (_, base) = standalone(SEED);
+    let cache_dir = t.0.join("cache");
+    let cache = Store::at(&cache_dir).unwrap();
+    run_cached(&p, &seed(), None, &[], Some(&cache)).unwrap();
 
     // An inherited agent channel: a connected socket without FD_CLOEXEC, as `--agent-fd` is.
     let (agent, _peer) = std::os::unix::net::UnixStream::pair().unwrap();
@@ -186,7 +321,7 @@ fn a_probe_under_the_same_launcher_sees_no_store_descriptors_or_network() {
 fds=$(ls /proc/self/fd | tr '\n' ' ')
 env=$(tr '\0' '\n' < /proc/$$/environ | cut -d= -f1 | sort | tr '\n' ' ')
 seen=""
-for x in "{store}" "{store}/journal" "{home}" /tmp /run/user /etc/passwd "{root}"; do [ -e "$x" ] && seen="$seen $x"; done
+for x in "{store}" "{store}/journal" "{home}" /tmp /run/user /etc/passwd "{root}" "{cache}"; do [ -e "$x" ] && seen="$seen $x"; done
 tcp=refused; (exec 3<>/dev/tcp/127.0.0.1/{port}) 2>/dev/null && tcp=open
 ifaces=$(tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | tr '\n' ' ')
 abstract=$(grep -c "{abstract_name}" /proc/net/unix)
@@ -197,9 +332,9 @@ done
 proc=$(awk '$2 == "/proc" {{ split($4, opts, ","); print opts[1] }}' /proc/mounts)
 printf '{{"ok":true,"result":{{"cell":"counter","ir_hash":"{ir_hash}","state_type_hash":"{state_hash}","added_caps":[],"fds":"%s","env":"%s","seen":"%s","tcp":"%s","ifaces":"%s","abstract":"%s","writable":"%s","as":"%s","fsize":"%s","uidmap":"%s","proc":"%s"}},"diagnostics":[]}}' \
   "$fds" "$env" "$seen" "$tcp" "$ifaces" "$abstract" "$writable" "$(ulimit -v)" "$(ulimit -f)" "$(head -c 200 /proc/self/uid_map | tr -s ' ' | tr -d '\n')" "$proc"
-"#, store = store.display(), home = home, root = t.0.display(), ir_hash = base.ir_hash, state_hash = base.manifest.state_type_hash);
+"#, store = store.display(), home = home, root = t.0.display(), cache = cache_dir.display(), ir_hash = base.ir_hash, state_hash = base.manifest.state_type_hash);
     p.worker = script(&t.0, "probe", &body);
-    let built = run(&p, &seed(), None, &[&store]).unwrap();
+    let built = run_cached(&p, &seed(), None, &[&store, &cache_dir], Some(&cache)).unwrap();
     let f = &built.facts;
     // 0-2 are stdio; 3 is the directory `ls` reads. Nothing else is inherited.
     assert_eq!(f["fds"], "0 1 2 3 ", "{f}");
@@ -353,12 +488,13 @@ mod wire3 {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
-    use zorn_cli::managed_build::{JobInput, Limits, Profile, Rejected, WIRE3_MIN_REPLY, probe_wire3, run_wire3};
+    use zorn_cli::managed_build::{JobInput, Limits, Profile, Rejected, WIRE3_MIN_REPLY, probe_wire3, run_wire3, run_wire3_cached};
     use zorn_cli::managed_transfer::Artifact;
     use zorn_cli::managed_wire::{Hash, SOURCE_LIMIT};
     use zorn_cli::pipeline::Scratch;
+    use zorn_cli::reuse_store::Store;
 
-    use super::{MIGRATE, SEED, profile, reason, script, standalone, survivors, template};
+    use super::{MIGRATE, SEED, cache_entries, profile, reason, script, slow_cache_reader, standalone, survivors, template};
 
     fn text(dir: &Path, name: &str, text: &str) -> (File, Artifact) {
         let path = dir.join(name);
@@ -396,6 +532,89 @@ mod wire3 {
         let mut p = p.clone();
         p.roots.push(real.parent().unwrap().to_owned());
         (p, real)
+    }
+
+    #[test]
+    fn wire3_cached_verification_build_and_refusals_match_cold() {
+        let Some(p) = profile() else { return };
+        let files = Scratch::new("w3b-cache").unwrap();
+        let native = Scratch::new("w3b-cache-native").unwrap();
+        let cache_dir = files.0.join("cache");
+        let cache = Store::at(&cache_dir).unwrap();
+        let (_, base) = standalone(SEED);
+        let (sf, sa) = text(&files.0, "seed.zorn", SEED);
+        let seed_input = JobInput::Seed { seed: (&sf, &sa) };
+        let (bf, ba) = text(&files.0, "base.zorn", &base.source);
+        let (pf, pa) = text(&files.0, "patch.zorn", &template(MIGRATE, &base));
+        let h = hash(&base.ir_hash);
+        let input = JobInput::Patch { base: (&bf, &ba), base_commit: 3, base_ir_hash: &h, patch: (&pf, &pa) };
+        let cold = run_wire3_cached(&p, input, &[], None, &[], None).unwrap();
+        run_wire3_cached(&p, seed_input, &[], None, &[], Some(&cache)).unwrap();
+        assert!(!cache.load(&base.ir_hash).expect("successful seed must warm the cache")
+            .certificates.expect("cached seed must have certificates").units.is_empty());
+        let warm = run_wire3_cached(&p, input, &[], None, &[], Some(&cache)).unwrap();
+        assert_eq!(cold.checked, warm.checked);
+        let cold = run_wire3_cached(&p, input, &[], Some(&native.0), &[], None).unwrap();
+        let warm = run_wire3_cached(&p, input, &[], Some(&native.0), &[], Some(&cache)).unwrap();
+        let expected = cold.checked.clone();
+        assert_eq!(cold.checked, warm.checked);
+        for built in [cold, warm] {
+            let (so, artifact) = built.native.unwrap();
+            assert_eq!(Artifact::of_file(&so).unwrap(), artifact);
+            let mut magic = [0; 4];
+            so.read_exact_at(&mut magic, 0).unwrap();
+            assert_eq!(&magic, b"\x7fELF");
+        }
+        empty(&native.0);
+        let cap_source = SEED.replace("caps: [];", "caps: [log];");
+        let (cap_file, cap_artifact) = text(&files.0, "cap.zorn", &cap_source);
+        let cap_input = JobInput::Seed { seed: (&cap_file, &cap_artifact) };
+        run_wire3_cached(&p, cap_input, &["log".into()], None, &[], Some(&cache)).unwrap();
+        assert_eq!(run_wire3_cached(&p, cap_input, &[], None, &[], Some(&cache)).unwrap_err().failure.code, "E_CAP_NOT_GRANTED");
+        let before = cache_entries(&cache_dir);
+        let stale_hash = hash(&"0".repeat(64));
+        let stale = JobInput::Patch { base: (&bf, &ba), base_commit: 3, base_ir_hash: &stale_hash, patch: (&pf, &pa) };
+        assert_eq!(run_wire3_cached(&p, stale, &[], None, &[], Some(&cache)).unwrap_err().failure.code, "E_PATCH_STALE_BASE");
+        let (bad_file, bad_artifact) = text(&files.0, "bad.zorn",
+            &template(MIGRATE, &base).replace("multiplier: 2, ..old", "multiplier: false, ..old"));
+        let bad = JobInput::Patch { base: (&bf, &ba), base_commit: 3, base_ir_hash: &h, patch: (&bad_file, &bad_artifact) };
+        assert!(!run_wire3_cached(&p, bad, &[], None, &[], Some(&cache)).unwrap_err().diagnostics.is_empty());
+        let mut limited = p.clone();
+        limited.limits.scratch = 64 << 10;
+        assert!(run_wire3_cached(&limited, input, &[], Some(&native.0), &[], Some(&cache)).is_err());
+        assert_eq!(cache_entries(&cache_dir), before);
+        let pack = cache_entries(&cache_dir).into_iter()
+            .find(|path| path.file_name().unwrap().to_string_lossy().starts_with(&base.ir_hash)).unwrap();
+        fs::write(pack, b"truncated").unwrap();
+        let fallback = run_wire3_cached(&p, input, &[], None, &[], Some(&cache)).unwrap();
+        assert_eq!(fallback.checked, expected);
+        fs::remove_dir_all(cache_dir.join("verified-bases")).unwrap();
+        fs::write(cache_dir.join("verified-bases"), b"not a directory").unwrap();
+        let fallback = run_wire3_cached(&p, input, &[], None, &[], Some(&cache)).unwrap();
+        assert_eq!(fallback.checked, expected);
+        empty(&native.0);
+    }
+
+    #[test]
+    fn slow_cache_validation_falls_back_within_the_wire3_job_deadline() {
+        let Some(p) = profile() else { return };
+        let files = Scratch::new("w3b-cache-deadline").unwrap();
+        let cache_dir = files.0.join("cache");
+        let cache = Store::at(&cache_dir).unwrap();
+        let (_, base) = standalone(SEED);
+        let (sf, sa) = text(&files.0, "seed.zorn", SEED);
+        run_wire3_cached(&p, JobInput::Seed { seed: (&sf, &sa) }, &[], None, &[], Some(&cache)).unwrap();
+        let (bf, ba) = text(&files.0, "base.zorn", &base.source);
+        let (pf, pa) = text(&files.0, "patch.zorn", &template(MIGRATE, &base));
+        let h = hash(&base.ir_hash);
+        let input = JobInput::Patch { base: (&bf, &ba), base_commit: 3, base_ir_hash: &h, patch: (&pf, &pa) };
+        let expected = run_wire3_cached(&p, input, &[], None, &[], None).unwrap();
+        let slow = slow_cache_reader(&p, &files.0);
+        let start = Instant::now();
+        let actual = run_wire3_cached(&slow, input, &[], None, &[], Some(&cache)).unwrap();
+        assert!(files.0.join("cache-read-started").exists());
+        assert!(start.elapsed() < slow.limits.wall + Duration::from_secs(1));
+        assert_eq!(actual.checked, expected.checked);
     }
 
     #[test]
