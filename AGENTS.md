@@ -84,21 +84,15 @@ The shared ticket store is `.tickets/*.md`. **Every open ticket in `.tickets/` i
 
 3. If selecting a listed ticket yourself, claim its ID rather than issuing a second `--next`. Attach `--pid` only for an actual long-lived worker process, not a short-lived command shell.
 4. Stay within the ticket's `## Owned Files`. Build files discover sources by wildcard, the host exposes an extension interface (methods, observers, flags), and command tables take one line per entry, so adding a file, a method, or a command should not require more than a one-line, declared touch in another ticket's files. If a shared touch is unavoidable, keep it minimal and document it in a ticket comment.
-5. Before closing, run the checks that cover your change, not the whole suite. The full gates run separately on `main`, outside the tickets; failures found there are filed as bug tickets.
+5. Before closing, run only the quick checks that cover your change. Full gates and performance qualifications do not run in tickets, in any area: they run once at the end on `main` when the owner asks for it, and failures found there are filed as bug tickets. Do not file tickets for checks you skipped, and never wait for a full run.
    - Build: `make build-compiler` (it builds the runtime first).
    - Rust: `cd compiler && cargo test --locked -p <crate>` for each crate you changed.
    - C: `make -C runtime test` if you changed C code.
    - E2E: only the sub-suites or scripts that exercise your change, such as `sh tests/e2e/linux-language/install.sh` or one `tests/e2e/<suite>/run.sh` (set `ZORN` and `E2E_LIB` as `tests/e2e/run.sh` does).
-   - Benchmarks: the [container](bench/docker/README.md) command for the workload you changed. Run `bench/docker/run.sh test` as well if you changed the container or the shared harness. Build and measure Zorn and its peers in the same container on the same CPU. Add missing toolchains to `bench/docker/Dockerfile` in that ticket; a missing host tool or skipped test is not a pass.
-   - If a ticket lists full gates among its verification commands (`make test`, `make asan`, `make fuzz-smoke`, `make test-managed`, `bench/docker/run.sh test`, `tests/e2e/linux-language/release.sh`), run its targeted commands; the separate run covers the full gates, unless the core-area rule below applies.
+   - Benchmarks: the [container](bench/docker/README.md) command for the workload you changed. Build and measure Zorn and its peers in the same container on the same CPU. Add missing toolchains to `bench/docker/Dockerfile` in that ticket.
+   - If a ticket lists full gates or a multi-run qualification among its verification commands (`make test`, `make asan`, `make fuzz-smoke`, `make test-managed`, `bench/docker/run.sh test`, `tests/e2e/linux-language/release.sh`, repeated measured pairs), run only its targeted commands and name the skipped ones in your `done` note.
 
-   **Core areas keep the full gates.** A broken core stalls every later worker, so it costs more than the full run. If your change touches one of these areas, run `make test-compiler`, `make -C runtime test asan check-compilers`, `make test` and `make asan` before closing, plus the extra gate of the area:
-   - Language core (`compiler/crates/zorn-syntax`, `zorn-ir`, `zorn-check`, `zorn-codegen-c`): `make fuzz-smoke`.
-   - C runtime and host (`runtime/include/`, `runtime/src/`), including reflection and RPC framing: `make fuzz-smoke`.
-   - Persistence (durable store and checkpoints: `runtime/src/store.c`, `runtime/src/zornstate.c` and their callers): `make fuzz-smoke`.
-   - Managed mode (`compiler/crates/zorn-cli/src/managed_*`, `compiler/crates/zorn-cli/src/commands/managed.rs`, `tests/e2e/managed/`): `make test-managed` with both host profiles ([commands and prerequisites](tests/e2e/managed/README.md)); `make test` does not run it.
-
-   `make fuzz-smoke` takes `FUZZ_SECONDS` per target (default 60) and needs clang with libFuzzer. It fails only on new findings; known open bugs are listed in `compiler/crates/zorn-fuzz/src/known.rs` and `runtime/fuzz/README.md`.
+   The final run covers `tests/e2e/linux-language/release.sh` (it runs `make test` and `make asan`), `make test-compiler`, `make -C runtime test asan check-compilers`, `make fuzz-smoke`, `make test-managed` with both host profiles ([commands and prerequisites](tests/e2e/managed/README.md)), `bench/docker/run.sh test`, and the performance qualifications that `DESIGN.md` requires. `make fuzz-smoke` takes `FUZZ_SECONDS` per target (default 60) and needs clang with libFuzzer. It fails only on new findings; known open bugs are listed in `compiler/crates/zorn-fuzz/src/known.rs` and `runtime/fuzz/README.md`.
 6. Commit cleanly (never commit `target/`, `build/`, `.so`, `.o`, `.zornbundle/`, or temp sockets). Integrate into the release branch before marking `done`: a pushed topic branch alone must not unblock dependent workers. Record the integrated commit and the checks you ran:
    ```bash
    agenticket done <id> --by <your-agent-name> --token <claim_token> --note "Implemented in <commit>; checks: <the commands you ran>" --json
