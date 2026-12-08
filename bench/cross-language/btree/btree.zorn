@@ -1,0 +1,1174 @@
+// Zorn port of the B+ tree key-value and WAL benchmark (see btree.c, the
+// reference every implementation follows line by line).
+//
+//   btree memory N ROUNDS
+//   btree wal N ROUNDS DIR GROUP
+//
+// Nodes live in one Arena<Node> per round; merged-away nodes and a collapsed
+// root are released with arena_free. DIR is ignored: the harness sets
+// ZORN_FILES_ROOT to it and the WAL is the component `btree.wal` beneath that
+// root. Zorn programs have no fdatasync import, so GROUP must be 0.
+//
+// Constants of btree.c: MAX_KEYS 63, MIN_KEYS 31, SCAN_LEN 100, PAGE 4096,
+// RECORD 32, TORN 20, WAL_MAGIC 0x57414C31, OP_PUT 1, OP_DEL 2,
+// FNV_INIT 2166136261.
+struct FileDir {
+    unused: u8,
+}
+
+struct File {
+    unused: u8,
+}
+
+extern "C" fn zorn_clock_now_ns() caps [clock] -> u64;
+
+extern "C" fn zorn_files_root() caps [files] -> Handle<FileDir>;
+
+extern "C" fn zorn_files_open(dir: Handle<FileDir>, in name: Bytes, flags: u32) caps [files] -> Handle<File>;
+
+extern "C" fn zorn_files_open_error(dir: Handle<FileDir>) caps [files] -> i64;
+
+extern "C" fn zorn_files_read(file: Handle<File>, inout buffer: Bytes, start: usize, count: usize) caps [files] -> i64;
+
+extern "C" fn zorn_files_write(file: Handle<File>, in buffer: Bytes, start: usize, count: usize) caps [files] -> i64;
+
+extern "C" fn zorn_files_close(file: Handle<File>) caps [files] -> bool;
+
+extern "C" fn zorn_files_dir_close(dir: Handle<FileDir>) caps [files] -> bool;
+
+extern "C" fn zorn_stdout_write(in buffer: Bytes, start: usize, count: usize) caps [stdout] -> i64;
+
+extern "C" fn zorn_stderr_write(in buffer: Bytes, start: usize, count: usize) caps [stderr] -> i64;
+
+extern "C" fn zorn_stdout_wait_writable(timeout_ms: u32) caps [stdout] -> i64;
+
+extern "C" fn zorn_stderr_wait_writable(timeout_ms: u32) caps [stderr] -> i64;
+
+struct Node {
+    leaf: bool,
+    n: usize,
+    keys: [u64; 63],
+    vals: [u64; 63],
+    kids: [Option<Handle<Node>>; 64],
+    next: Option<Handle<Node>>,
+}
+
+struct Tree {
+    nodes: Arena<Node>,
+    root: Handle<Node>,
+}
+
+struct Shape {
+    height: u64,
+    nodes: u64,
+    leaves: u64,
+    count: u64,
+    fnv: u32,
+}
+
+// Latency samples of the last round, one buffer per timed phase.
+struct Lat {
+    insert: Seq<u64>,
+    lookup: Seq<u64>,
+    scan: Seq<u64>,
+    delete: Seq<u64>,
+}
+
+struct Wal {
+    file: Handle<File>,
+    page: Bytes,
+    used: usize,
+    records: u64,
+    bytes: u64,
+    fsyncs: u64,
+}
+
+// Error codes returned to the main block, which alone may call exit.
+fn error_message(code: u8) -> String {
+    if code == 1 {
+        return string_from("btree: duplicate insert\n");
+    }
+    if code == 2 {
+        return string_from("btree: cannot create the WAL\n");
+    }
+    if code == 3 {
+        return string_from("btree: WAL write failed\n");
+    }
+    if code == 4 {
+        return string_from("btree: close failed\n");
+    }
+    if code == 5 {
+        return string_from("btree: cannot open the WAL for recovery\n");
+    }
+    if code == 6 {
+        return string_from("btree: WAL read failed\n");
+    }
+    if code == 7 {
+        return string_from("btree: corrupt WAL record\n");
+    }
+    if code == 8 {
+        return string_from("btree: unknown WAL operation\n");
+    }
+    return string_from("btree: stdout write failed\n");
+}
+
+fn key_of(i: u64) -> u64 {
+    return i * 2654435761 & 0xffffffff;
+}
+
+fn val_of(k: u64) -> u64 {
+    return k ^ 0x5bd1e995;
+}
+
+fn fnv(h: u32, x: u64) -> u32 {
+    return wrapping_mul(h ^ truncate<u32>(x), 16777619u32);
+}
+
+fn node_new(leaf: bool) -> Node {
+    return Node {
+        leaf: leaf,
+        n: 0,
+        keys: [0u64; 63],
+        vals: [0u64; 63],
+        kids: [None; 64],
+        next: None,
+    };
+}
+
+fn tree_new() -> Tree {
+    let mut nodes: Arena<Node> = arena_new();
+    let root = arena_alloc(inout nodes, node_new(true));
+    return Tree { nodes: move nodes, root: root };
+}
+
+// Hot loops are counted `for` loops, which poll a safepoint once per 4096
+// iterations instead of on every back-edge (DESIGN.md §7.4).
+// First index i with k < keys[i], or n.
+fn child_index(in node: Node, k: u64) -> usize {
+    for i in 0..node.n {
+        if k < node.keys[i] {
+            return i;
+        }
+    }
+    return node.n;
+}
+
+// First index i with keys[i] >= k, or n.
+fn lower_bound(in node: Node, k: u64) -> usize {
+    for i in 0..node.n {
+        if node.keys[i] >= k {
+            return i;
+        }
+    }
+    return node.n;
+}
+
+// The child covering k, or None for a leaf.
+fn child_for(in node: Node, k: u64) -> Option<Handle<Node>> {
+    if node.leaf {
+        return None;
+    }
+    return node.kids[child_index(in node, k)];
+}
+
+fn find_leaf(in t: Tree, k: u64) -> Handle<Node> {
+    let mut h = t.root;
+    while true {
+        match child_for(in t.nodes[h], k) {
+            Some(c) => {
+                h = c;
+            },
+            None => {
+                return h;
+            },
+        }
+    }
+    return h;
+}
+
+// The right half of a full node c being split.
+fn split_right(in c: Node) -> Node {
+    let mut r = node_new(c.leaf);
+    if c.leaf {
+        // left keeps 32, right takes 31; the separator is copied up
+        for j in 0..31usize {
+            r.keys[j] = c.keys[32 + j];
+            r.vals[j] = c.vals[32 + j];
+        }
+        r.next = c.next;
+    } else {
+        // left keeps 31 keys, key 31 moves up, right takes 31
+        for j in 0..31usize {
+            r.keys[j] = c.keys[32 + j];
+        }
+        for j in 0..32usize {
+            r.kids[j] = c.kids[32 + j];
+        }
+    }
+    r.n = 31;
+    return r;
+}
+
+fn insert_separator(inout parent: Node, i: usize, sep: u64, r: Handle<Node>) -> void {
+    let top = parent.n;
+    for d in 0..top - i {
+        let j = top - d;
+        parent.keys[j] = parent.keys[j - 1];
+        parent.kids[j + 1] = parent.kids[j];
+    }
+    parent.keys[i] = sep;
+    parent.kids[i + 1] = Some(r);
+    parent.n += 1;
+}
+
+fn split_child(inout nodes: Arena<Node>, parent: Handle<Node>, i: usize) -> void {
+    let c = unwrap(nodes[parent].kids[i]);
+    let right = split_right(in nodes[c]);
+    let r = arena_alloc(inout nodes, right);
+    let mut sep = 0u64;
+    if nodes[c].leaf {
+        nodes[c].n = 32;
+        nodes[c].next = Some(r);
+        sep = nodes[r].keys[0];
+    } else {
+        sep = nodes[c].keys[31];
+        nodes[c].n = 31;
+    }
+    insert_separator(inout nodes[parent], i, sep, r);
+}
+
+// Inserts or replaces in a leaf; returns true when the key was new.
+fn leaf_put(inout node: Node, k: u64, v: u64) -> bool {
+    let pos = lower_bound(in node, k);
+    if pos < node.n && node.keys[pos] == k {
+        node.vals[pos] = v;
+        return false;
+    }
+    let top = node.n;
+    for d in 0..top - pos {
+        let j = top - d;
+        node.keys[j] = node.keys[j - 1];
+        node.vals[j] = node.vals[j - 1];
+    }
+    node.keys[pos] = k;
+    node.vals[pos] = v;
+    node.n += 1;
+    return true;
+}
+
+// Inserts or replaces; returns true when the key was new.
+fn tree_put(inout t: Tree, k: u64, v: u64) -> bool {
+    if t.nodes[t.root].n == 63 {
+        let old = t.root;
+        let r = arena_alloc(inout t.nodes, node_new(false));
+        t.nodes[r].kids[0] = Some(old);
+        t.root = r;
+        split_child(inout t.nodes, r, 0);
+    }
+    let mut h = t.root;
+    while true {
+        if t.nodes[h].leaf {
+            return leaf_put(inout t.nodes[h], k, v);
+        }
+        let mut i = child_index(in t.nodes[h], k);
+        let mut c = unwrap(t.nodes[h].kids[i]);
+        if t.nodes[c].n == 63 {
+            split_child(inout t.nodes, h, i);
+            if k >= t.nodes[h].keys[i] {
+                i += 1;
+            }
+            c = unwrap(t.nodes[h].kids[i]);
+        }
+        h = c;
+    }
+    return false;
+}
+
+fn leaf_get(in node: Node, k: u64, inout v: u64) -> bool {
+    let pos = lower_bound(in node, k);
+    if pos < node.n && node.keys[pos] == k {
+        v = node.vals[pos];
+        return true;
+    }
+    return false;
+}
+
+fn tree_get(in t: Tree, k: u64, inout v: u64) -> bool {
+    let h = find_leaf(in t, k);
+    return leaf_get(in t.nodes[h], k, inout v);
+}
+
+fn shift_right_leaf(inout c: Node, k: u64, v: u64) -> void {
+    let top = c.n;
+    for d in 0..top {
+        let j = top - d;
+        c.keys[j] = c.keys[j - 1];
+        c.vals[j] = c.vals[j - 1];
+    }
+    c.keys[0] = k;
+    c.vals[0] = v;
+    c.n += 1;
+}
+
+fn shift_right_internal(inout c: Node, k: u64, kid: Option<Handle<Node>>) -> void {
+    let top = c.n;
+    for d in 0..top {
+        let j = top - d;
+        c.keys[j] = c.keys[j - 1];
+    }
+    for d in 0..top + 1 {
+        let j = top + 1 - d;
+        c.kids[j] = c.kids[j - 1];
+    }
+    c.keys[0] = k;
+    c.kids[0] = kid;
+    c.n += 1;
+}
+
+fn borrow_left(inout nodes: Arena<Node>, parent: Handle<Node>, i: usize) -> void {
+    let l = unwrap(nodes[parent].kids[i - 1]);
+    let c = unwrap(nodes[parent].kids[i]);
+    let ln = nodes[l].n;
+    if nodes[c].leaf {
+        let k = nodes[l].keys[ln - 1];
+        let v = nodes[l].vals[ln - 1];
+        shift_right_leaf(inout nodes[c], k, v);
+        nodes[parent].keys[i - 1] = k;
+    } else {
+        let k = nodes[parent].keys[i - 1];
+        let kid = nodes[l].kids[ln];
+        shift_right_internal(inout nodes[c], k, kid);
+        nodes[parent].keys[i - 1] = nodes[l].keys[ln - 1];
+    }
+    nodes[l].n = ln - 1;
+}
+
+fn pop_front_leaf(inout r: Node) -> void {
+    for j in 0..r.n - 1 {
+        r.keys[j] = r.keys[j + 1];
+        r.vals[j] = r.vals[j + 1];
+    }
+    r.n -= 1;
+}
+
+fn pop_front_internal(inout r: Node) -> void {
+    for j in 0..r.n - 1 {
+        r.keys[j] = r.keys[j + 1];
+    }
+    for j in 0..r.n {
+        r.kids[j] = r.kids[j + 1];
+    }
+    r.n -= 1;
+}
+
+fn borrow_right(inout nodes: Arena<Node>, parent: Handle<Node>, i: usize) -> void {
+    let c = unwrap(nodes[parent].kids[i]);
+    let r = unwrap(nodes[parent].kids[i + 1]);
+    let cn = nodes[c].n;
+    if nodes[c].leaf {
+        nodes[c].keys[cn] = nodes[r].keys[0];
+        nodes[c].vals[cn] = nodes[r].vals[0];
+        pop_front_leaf(inout nodes[r]);
+        nodes[parent].keys[i] = nodes[r].keys[0];
+    } else {
+        nodes[c].keys[cn] = nodes[parent].keys[i];
+        nodes[c].kids[cn + 1] = nodes[r].kids[0];
+        nodes[parent].keys[i] = nodes[r].keys[0];
+        pop_front_internal(inout nodes[r]);
+    }
+    nodes[c].n = cn + 1;
+}
+
+fn remove_separator(inout parent: Node, i: usize) -> void {
+    for j in i..parent.n - 1 {
+        parent.keys[j] = parent.keys[j + 1];
+        parent.kids[j + 1] = parent.kids[j + 2];
+    }
+    parent.n -= 1;
+}
+
+// Merges kids[i + 1] into kids[i] and frees it.
+fn merge(inout nodes: Arena<Node>, parent: Handle<Node>, i: usize) -> void {
+    let l = unwrap(nodes[parent].kids[i]);
+    let r = unwrap(nodes[parent].kids[i + 1]);
+    let ln = nodes[l].n;
+    let rn = nodes[r].n;
+    if nodes[l].leaf {
+        for j in 0..rn {
+            nodes[l].keys[ln + j] = nodes[r].keys[j];
+            nodes[l].vals[ln + j] = nodes[r].vals[j];
+        }
+        nodes[l].n = ln + rn;
+        nodes[l].next = nodes[r].next;
+    } else {
+        nodes[l].keys[ln] = nodes[parent].keys[i];
+        for j in 0..rn {
+            nodes[l].keys[ln + 1 + j] = nodes[r].keys[j];
+        }
+        for j in 0..rn + 1 {
+            nodes[l].kids[ln + 1 + j] = nodes[r].kids[j];
+        }
+        nodes[l].n = ln + 1 + rn;
+    }
+    remove_separator(inout nodes[parent], i);
+    arena_free(inout nodes, r);
+}
+
+// Gives kids[i] (which has MIN_KEYS) one more key; returns the index of the
+// child that now covers the range kids[i] covered.
+fn fill(inout nodes: Arena<Node>, parent: Handle<Node>, i: usize) -> usize {
+    let pn = nodes[parent].n;
+    if i > 0 && nodes[unwrap(nodes[parent].kids[i - 1])].n > 31 {
+        borrow_left(inout nodes, parent, i);
+        return i;
+    }
+    if i < pn && nodes[unwrap(nodes[parent].kids[i + 1])].n > 31 {
+        borrow_right(inout nodes, parent, i);
+        return i;
+    }
+    if i < pn {
+        merge(inout nodes, parent, i);
+        return i;
+    }
+    merge(inout nodes, parent, i - 1);
+    return i - 1;
+}
+
+fn leaf_remove(inout node: Node, k: u64) -> bool {
+    let pos = lower_bound(in node, k);
+    if pos < node.n && node.keys[pos] == k {
+        for j in pos..node.n - 1 {
+            node.keys[j] = node.keys[j + 1];
+            node.vals[j] = node.vals[j + 1];
+        }
+        node.n -= 1;
+        return true;
+    }
+    return false;
+}
+
+// Removes a key; returns true when it was present.
+fn tree_del(inout t: Tree, k: u64) -> bool {
+    let mut h = t.root;
+    let mut found = false;
+    while true {
+        if t.nodes[h].leaf {
+            found = leaf_remove(inout t.nodes[h], k);
+            break;
+        }
+        let i = child_index(in t.nodes[h], k);
+        let mut c = unwrap(t.nodes[h].kids[i]);
+        if t.nodes[c].n == 31 {
+            let j = fill(inout t.nodes, h, i);
+            c = unwrap(t.nodes[h].kids[j]);
+        }
+        h = c;
+    }
+    let old = t.root;
+    if !t.nodes[old].leaf && t.nodes[old].n == 0 {
+        t.root = unwrap(t.nodes[old].kids[0]);
+        arena_free(inout t.nodes, old);
+    }
+    return found;
+}
+
+// Folds entries pos.. of one leaf into h until `limit` entries are seen.
+// The two fnv steps are written inline: this is the scan hot loop.
+fn scan_leaf(in node: Node, pos: usize, limit: u64, inout seen: u64, inout h: u32) -> void {
+    let mut end = node.n;
+    if pos < end && limit - seen < cast<u64>(end - pos) {
+        end = pos + cast<usize>(limit - seen);
+    }
+    let mut x = h;
+    for p in pos..end {
+        x = wrapping_mul(x ^ truncate<u32>(node.keys[p]), 16777619u32);
+        x = wrapping_mul(x ^ truncate<u32>(node.vals[p]), 16777619u32);
+    }
+    h = x;
+    if pos < end {
+        seen += cast<u64>(end - pos);
+    }
+}
+
+// Folds up to `limit` entries with key >= start into h; returns the count.
+fn tree_scan(in t: Tree, start: u64, limit: u64, inout h: u32) -> u64 {
+    let first = find_leaf(in t, start);
+    let mut pos = lower_bound(in t.nodes[first], start);
+    let mut cur: Option<Handle<Node>> = Some(first);
+    let mut seen = 0u64;
+    while seen < limit {
+        match cur {
+            Some(x) => {
+                scan_leaf(in t.nodes[x], pos, limit, inout seen, inout h);
+                if seen < limit {
+                    cur = t.nodes[x].next;
+                    pos = 0;
+                }
+            },
+            None => {
+                break;
+            },
+        }
+    }
+    return seen;
+}
+
+fn shape_walk(in nodes: Arena<Node>, h: Handle<Node>, depth: u64, inout s: Shape) -> void {
+    s.nodes += 1;
+    if nodes[h].leaf {
+        s.leaves += 1;
+        if depth > s.height {
+            s.height = depth;
+        }
+        return;
+    }
+    for i in 0..nodes[h].n + 1 {
+        shape_walk(in nodes, unwrap(nodes[h].kids[i]), depth + 1, inout s);
+    }
+}
+
+fn fold_leaf(in node: Node, inout s: Shape) -> void {
+    let mut x = s.fnv;
+    for i in 0..node.n {
+        x = wrapping_mul(x ^ truncate<u32>(node.keys[i]), 16777619u32);
+        x = wrapping_mul(x ^ truncate<u32>(node.vals[i]), 16777619u32);
+    }
+    s.fnv = x;
+    s.count += cast<u64>(node.n);
+}
+
+// Height, node and leaf counts, and the full-scan digest.
+fn tree_shape(in t: Tree) -> Shape {
+    let mut s = Shape { height: 0, nodes: 0, leaves: 0, count: 0, fnv: 2166136261 };
+    shape_walk(in t.nodes, t.root, 1, inout s);
+    let mut h = t.root;
+    while !t.nodes[h].leaf {
+        h = unwrap(t.nodes[h].kids[0]);
+    }
+    let mut cur: Option<Handle<Node>> = Some(h);
+    while true {
+        match cur {
+            Some(x) => {
+                fold_leaf(in t.nodes[x], inout s);
+                cur = t.nodes[x].next;
+            },
+            None => {
+                break;
+            },
+        }
+    }
+    return s;
+}
+
+// ---- output -------------------------------------------------------------
+fn push_u64(inout out: String, value: u64) -> void {
+    let mut digits = [0u8; 20];
+    let mut used = 0usize;
+    let mut v = value;
+    if v == 0 {
+        digits[0] = 48;
+        used = 1;
+    }
+    while v > 0 {
+        digits[used] = truncate<u8>(v % 10) + 48;
+        used += 1;
+        v /= 10;
+    }
+    while used > 0 {
+        used -= 1;
+        string_push_char(inout out, cast<u32>(digits[used]));
+    }
+}
+
+fn print_shape(inout out: String, s: Shape) -> void {
+    string_push_str(inout out, "{\"height\":");
+    push_u64(inout out, s.height);
+    string_push_str(inout out, ",\"nodes\":");
+    push_u64(inout out, s.nodes);
+    string_push_str(inout out, ",\"leaves\":");
+    push_u64(inout out, s.leaves);
+    string_push_str(inout out, ",\"count\":");
+    push_u64(inout out, s.count);
+    string_push_str(inout out, ",\"fnv\":");
+    push_u64(inout out, cast<u64>(s.fnv));
+    string_push_str(inout out, "}");
+}
+
+fn sift_down(inout v: Seq<u64>, start: usize, end: usize) -> void {
+    let mut root = start;
+    while true {
+        let mut child = root * 2 + 1;
+        if child >= end {
+            return;
+        }
+        if child + 1 < end && v[child] < v[child + 1] {
+            child += 1;
+        }
+        if v[root] >= v[child] {
+            return;
+        }
+        let previous = v[root];
+        v[root] = v[child];
+        v[child] = previous;
+        root = child;
+    }
+}
+
+// Sorts the first n samples in place.
+fn sort_u64(inout v: Seq<u64>, n: usize) -> void {
+    let mut start = n / 2;
+    while start > 0 {
+        start -= 1;
+        sift_down(inout v, start, n);
+    }
+    let mut end = n;
+    while end > 1 {
+        end -= 1;
+        let previous = v[0];
+        v[0] = v[end];
+        v[end] = previous;
+        sift_down(inout v, 0, end);
+    }
+}
+
+// Nearest-rank percentiles of n > 0 samples; sorts them.
+fn print_latency(inout out: String, inout v: Seq<u64>, count: u64) -> void {
+    let n = cast<usize>(count);
+    sort_u64(inout v, n);
+    string_push_str(inout out, "{\"p50\":");
+    push_u64(inout out, v[cast<usize>((500 * count + 999) / 1000 - 1)]);
+    string_push_str(inout out, ",\"p95\":");
+    push_u64(inout out, v[cast<usize>((950 * count + 999) / 1000 - 1)]);
+    string_push_str(inout out, ",\"p99\":");
+    push_u64(inout out, v[cast<usize>((990 * count + 999) / 1000 - 1)]);
+    string_push_str(inout out, ",\"max\":");
+    push_u64(inout out, v[n - 1]);
+    string_push_str(inout out, "}");
+}
+
+fn samples(count: u64) -> Seq<u64> {
+    let mut v: Seq<u64> = seq_new();
+    let mut i = 0u64;
+    while i < count {
+        seq_push(inout v, 0);
+        i += 1;
+    }
+    return move v;
+}
+
+// ---- memory mode --------------------------------------------------------
+fn memory_round(n: u64, latency: bool, inout lat: Lat, inout out: String) caps [clock] -> u8 {
+    let mut t = tree_new();
+    let mut tick = 0u64;
+    let scans = n / 100;
+    let mut t0 = zorn_clock_now_ns();
+    for i in 0..n {
+        if latency {
+            tick = zorn_clock_now_ns();
+        }
+        let k = key_of(i);
+        if !tree_put(inout t, k, val_of(k)) {
+            return 1;
+        }
+        if latency {
+            lat.insert[cast<usize>(i)] = zorn_clock_now_ns() - tick;
+        }
+    }
+    let ns_insert = zorn_clock_now_ns() - t0;
+    let inserted = tree_shape(in t);
+    let mut hits = 0u64;
+    let mut lookup_fnv = 2166136261u32;
+    t0 = zorn_clock_now_ns();
+    for j in 0..n {
+        if latency {
+            tick = zorn_clock_now_ns();
+        }
+        let mut k = key_of(j);
+        if j % 4 == 3 {
+            k = key_of(n + j);
+        }
+        let mut v = 0u64;
+        if tree_get(in t, k, inout v) {
+            hits += 1;
+            lookup_fnv = fnv(lookup_fnv, v);
+        }
+        if latency {
+            lat.lookup[cast<usize>(j)] = zorn_clock_now_ns() - tick;
+        }
+    }
+    let ns_lookup = zorn_clock_now_ns() - t0;
+    let mut entries = 0u64;
+    let mut scan_fnv = 2166136261u32;
+    t0 = zorn_clock_now_ns();
+    for j in 0..scans {
+        if latency {
+            tick = zorn_clock_now_ns();
+        }
+        entries += tree_scan(in t, key_of(j * 7919 % n), 100, inout scan_fnv);
+        if latency {
+            lat.scan[cast<usize>(j)] = zorn_clock_now_ns() - tick;
+        }
+    }
+    let ns_scan = zorn_clock_now_ns() - t0;
+    let mut full_fnv = 2166136261u32;
+    t0 = zorn_clock_now_ns();
+    let full = tree_scan(in t, 0, 18446744073709551615, inout full_fnv);
+    let ns_full = zorn_clock_now_ns() - t0;
+    let mut removed = 0u64;
+    t0 = zorn_clock_now_ns();
+    let mut j = 0u64;
+    while j < n {
+        if latency {
+            tick = zorn_clock_now_ns();
+        }
+        if tree_del(inout t, key_of(j)) {
+            removed += 1;
+        }
+        if latency {
+            lat.delete[cast<usize>(j / 2)] = zorn_clock_now_ns() - tick;
+        }
+        j += 2;
+    }
+    let ns_delete = zorn_clock_now_ns() - t0;
+    let deleted = tree_shape(in t);
+    string_push_str(inout out, "{\"ns\":{\"insert\":");
+    push_u64(inout out, ns_insert);
+    string_push_str(inout out, ",\"lookup\":");
+    push_u64(inout out, ns_lookup);
+    string_push_str(inout out, ",\"scan\":");
+    push_u64(inout out, ns_scan);
+    string_push_str(inout out, ",\"full_scan\":");
+    push_u64(inout out, ns_full);
+    string_push_str(inout out, ",\"delete\":");
+    push_u64(inout out, ns_delete);
+    string_push_str(inout out, "},\"check\":{\"inserted\":");
+    print_shape(inout out, inserted);
+    string_push_str(inout out, ",\"lookup\":{\"hits\":");
+    push_u64(inout out, hits);
+    string_push_str(inout out, ",\"fnv\":");
+    push_u64(inout out, cast<u64>(lookup_fnv));
+    string_push_str(inout out, "},\"scan\":{\"scans\":");
+    push_u64(inout out, scans);
+    string_push_str(inout out, ",\"entries\":");
+    push_u64(inout out, entries);
+    string_push_str(inout out, ",\"fnv\":");
+    push_u64(inout out, cast<u64>(scan_fnv));
+    string_push_str(inout out, "},\"full_scan\":{\"count\":");
+    push_u64(inout out, full);
+    string_push_str(inout out, ",\"fnv\":");
+    push_u64(inout out, cast<u64>(full_fnv));
+    string_push_str(inout out, "},\"delete\":{\"removed\":");
+    push_u64(inout out, removed);
+    string_push_str(inout out, "},\"deleted\":");
+    print_shape(inout out, deleted);
+    string_push_str(inout out, "}");
+    if latency {
+        string_push_str(inout out, ",\"latency\":{\"insert\":");
+        print_latency(inout out, inout lat.insert, n);
+        string_push_str(inout out, ",\"lookup\":");
+        print_latency(inout out, inout lat.lookup, n);
+        string_push_str(inout out, ",\"scan\":");
+        print_latency(inout out, inout lat.scan, scans);
+        string_push_str(inout out, ",\"delete\":");
+        print_latency(inout out, inout lat.delete, (n + 1) / 2);
+        string_push_str(inout out, "}");
+    }
+    string_push_str(inout out, "}");
+    return 0;
+}
+
+// ---- WAL mode -----------------------------------------------------------
+fn put32(inout p: Bytes, at: usize, x: u32) -> void {
+    bytes_set(inout p, at, truncate<u8>(x));
+    bytes_set(inout p, at + 1, truncate<u8>(x >> 8));
+    bytes_set(inout p, at + 2, truncate<u8>(x >> 16));
+    bytes_set(inout p, at + 3, truncate<u8>(x >> 24));
+}
+
+fn put64(inout p: Bytes, at: usize, x: u64) -> void {
+    for i in 0..8usize {
+        bytes_set(inout p, at + i, truncate<u8>(x >> 8 * truncate<u32>(i)));
+    }
+}
+
+fn get32(in p: Bytes, at: usize) -> u32 {
+    return cast<u32>(bytes_get(in p, at)) | cast<u32>(bytes_get(
+        in p,
+        at + 1,
+    )) << 8 | cast<u32>(bytes_get(in p, at + 2)) << 16 | cast<u32>(bytes_get(in p, at + 3)) << 24;
+}
+
+fn get64(in p: Bytes, at: usize) -> u64 {
+    let mut x = 0u64;
+    for i in 0..8usize {
+        x |= cast<u64>(bytes_get(in p, at + i)) << 8 * truncate<u32>(i);
+    }
+    return x;
+}
+
+fn record_check(op: u32, k: u64, v: u64, seq: u32) -> u32 {
+    let mut h = 2166136261u32;
+    h = fnv(h, 0x57414c31);
+    h = fnv(h, cast<u64>(op));
+    h = fnv(h, k & 0xffffffff);
+    h = fnv(h, k >> 32);
+    h = fnv(h, v & 0xffffffff);
+    h = fnv(h, v >> 32);
+    return fnv(h, cast<u64>(seq));
+}
+
+fn encode(inout p: Bytes, at: usize, op: u32, k: u64, v: u64, seq: u32) -> void {
+    put32(inout p, at, 0x57414c31);
+    put32(inout p, at + 4, op);
+    put64(inout p, at + 8, k);
+    put64(inout p, at + 16, v);
+    put32(inout p, at + 24, seq);
+    put32(inout p, at + 28, record_check(op, k, v, seq));
+}
+
+fn zeros(n: usize) -> Bytes {
+    let mut b = bytes_new();
+    for _i in 0..n {
+        bytes_push(inout b, 0);
+    }
+    return move b;
+}
+
+fn file_write_all(file: Handle<File>, in p: Bytes, start: usize, len: usize) caps [files] -> bool {
+    let mut at = start;
+    let end = start + len;
+    while at < end {
+        let w = zorn_files_write(file, in p, at, end - at);
+        if w == -4 {
+            continue;
+        }
+        if w <= 0 {
+            return false;
+        }
+        at += cast<usize>(w);
+    }
+    return true;
+}
+
+fn wal_flush(inout w: Wal) caps [files] -> bool {
+    if !file_write_all(w.file, in w.page, 0, w.used) {
+        return false;
+    }
+    w.bytes += cast<u64>(w.used);
+    w.used = 0;
+    return true;
+}
+
+fn wal_append(inout w: Wal, op: u32, k: u64, v: u64) caps [files] -> bool {
+    encode(inout w.page, w.used, op, k, v, truncate<u32>(w.records));
+    w.used += 32;
+    w.records += 1;
+    if w.used == 4096 {
+        return wal_flush(inout w);
+    }
+    return true;
+}
+
+fn recover(dir: Handle<FileDir>, inout records: u64, inout torn: u64, inout s: Shape) caps [files] -> u8 {
+    let file = zorn_files_open(dir, in string_to_bytes(in string_from("btree.wal")), 1);
+    if zorn_files_open_error(dir) != 0 {
+        return 5;
+    }
+    let mut t = tree_new();
+    let mut buf = zeros(4096 + 32);
+    let mut have = 0usize;
+    records = 0;
+    while true {
+        let r = zorn_files_read(file, inout buf, have, 4096);
+        if r == -4 {
+            continue;
+        }
+        if r < 0 {
+            return 6;
+        }
+        if r == 0 {
+            break;
+        }
+        have += cast<usize>(r);
+        let mut at = 0usize;
+        while have - at >= 32 {
+            let op = get32(in buf, at + 4);
+            let seq = get32(in buf, at + 24);
+            let k = get64(in buf, at + 8);
+            let v = get64(in buf, at + 16);
+            if get32(in buf, at) != 0x57414c31 || seq != truncate<u32>(records) || get32(
+                in buf,
+                at + 28,
+            ) != record_check(op, k, v, seq) {
+                return 7;
+            }
+            if op == 1 {
+                tree_put(inout t, k, v);
+            } else if op == 2 {
+                tree_del(inout t, k);
+            } else {
+                return 8;
+            }
+            records += 1;
+            at += 32;
+        }
+        for i in 0..have - at {
+            bytes_set(inout buf, i, bytes_get(in buf, at + i));
+        }
+        have -= at;
+    }
+    if !zorn_files_close(file) {
+        return 4;
+    }
+    torn = cast<u64>(have);
+    s = tree_shape(in t);
+    return 0;
+}
+
+fn wal_round(n: u64, latency: bool, inout lat: Seq<u64>, inout out: String) caps [clock, files] -> u8 {
+    let dir = zorn_files_root();
+    let file = zorn_files_open(dir, in string_to_bytes(in string_from("btree.wal")), 2 | 4 | 16);
+    if zorn_files_open_error(dir) != 0 {
+        return 2;
+    }
+    let mut w = Wal { file: file, page: zeros(4096), used: 0, records: 0, bytes: 0, fsyncs: 0 };
+    let mut t = tree_new();
+    let mut tick = 0u64;
+    let mut m = 0u64;
+    let mut t0 = zorn_clock_now_ns();
+    for i in 0..n {
+        if latency {
+            tick = zorn_clock_now_ns();
+        }
+        let k = key_of(i);
+        if !wal_append(inout w, 1, k, val_of(k)) {
+            return 3;
+        }
+        tree_put(inout t, k, val_of(k));
+        if latency {
+            lat[cast<usize>(m)] = zorn_clock_now_ns() - tick;
+        }
+        m += 1;
+    }
+    let mut j = 0u64;
+    while j < n {
+        if latency {
+            tick = zorn_clock_now_ns();
+        }
+        if !wal_append(inout w, 2, key_of(j), 0) {
+            return 3;
+        }
+        tree_del(inout t, key_of(j));
+        if latency {
+            lat[cast<usize>(m)] = zorn_clock_now_ns() - tick;
+        }
+        j += 2;
+        m += 1;
+    }
+    if !wal_flush(inout w) {
+        return 3;
+    }
+    let ns_write = zorn_clock_now_ns() - t0;
+    let live = tree_shape(in t);
+    // The crash: the first TORN bytes of the next record reach the file.
+    let mut tail = zeros(32);
+    encode(inout tail, 0, 1, key_of(n), val_of(key_of(n)), truncate<u32>(w.records));
+    if !file_write_all(w.file, in tail, 0, 20) {
+        return 3;
+    }
+    if !zorn_files_close(w.file) {
+        return 4;
+    }
+    let mut records = 0u64;
+    let mut torn = 0u64;
+    let mut recovered = Shape { height: 0, nodes: 0, leaves: 0, count: 0, fnv: 0 };
+    t0 = zorn_clock_now_ns();
+    let status = recover(dir, inout records, inout torn, inout recovered);
+    let ns_recovery = zorn_clock_now_ns() - t0;
+    zorn_files_dir_close(dir);
+    if status != 0 {
+        return status;
+    }
+    string_push_str(inout out, "{\"ns\":{\"wal_write\":");
+    push_u64(inout out, ns_write);
+    string_push_str(inout out, ",\"recovery\":");
+    push_u64(inout out, ns_recovery);
+    string_push_str(inout out, "},\"check\":{\"written\":{\"records\":");
+    push_u64(inout out, w.records);
+    string_push_str(inout out, ",\"bytes\":");
+    push_u64(inout out, w.bytes + 20);
+    string_push_str(inout out, ",\"fsyncs\":");
+    push_u64(inout out, w.fsyncs);
+    string_push_str(inout out, "},\"live\":");
+    print_shape(inout out, live);
+    string_push_str(inout out, ",\"recovered\":{\"records\":");
+    push_u64(inout out, records);
+    string_push_str(inout out, ",\"torn_bytes\":");
+    push_u64(inout out, torn);
+    string_push_str(inout out, "},\"recovered_tree\":");
+    print_shape(inout out, recovered);
+    string_push_str(inout out, "}");
+    if latency {
+        string_push_str(inout out, ",\"latency\":{\"wal_write\":");
+        print_latency(inout out, inout lat, m);
+        string_push_str(inout out, "}");
+    }
+    string_push_str(inout out, "}");
+    return 0;
+}
+
+// ---- arguments and streams ----------------------------------------------
+fn word_is(in b: Bytes, in expected: String) -> bool {
+    let mut t = string_new();
+    if !string_push_utf8(inout t, in b) {
+        return false;
+    }
+    return string_eq(in t, in expected);
+}
+
+fn parse_u64(in s: Bytes) -> Option<u64> {
+    let len = bytes_len(in s);
+    if len == 0 {
+        return None;
+    }
+    let mut v = 0u64;
+    for i in 0..len {
+        let c = bytes_get(in s, i);
+        if c < 48 || c > 57 || v > (18446744073709551615 - 9) / 10 {
+            return None;
+        }
+        v = v * 10 + cast<u64>(c - 48);
+    }
+    return Some(v);
+}
+
+fn write_all(in data: Bytes, stdout: bool) caps [stderr, stdout] -> bool {
+    let mut offset = 0usize;
+    let mut retries = 0u32;
+    while offset < bytes_len(in data) {
+        let mut written = 0i64;
+        if stdout {
+            written = zorn_stdout_write(in data, offset, bytes_len(in data) - offset);
+        } else {
+            written = zorn_stderr_write(in data, offset, bytes_len(in data) - offset);
+        }
+        if written == -4 {
+            continue;
+        }
+        if written == -11 {
+            if retries == 8 {
+                return false;
+            }
+            retries += 1;
+            let mut ready = 0i64;
+            if stdout {
+                ready = zorn_stdout_wait_writable(5000);
+            } else {
+                ready = zorn_stderr_wait_writable(5000);
+            }
+            if ready != 1 && ready != -4 {
+                return false;
+            }
+            continue;
+        }
+        if written <= 0 {
+            return false;
+        }
+        offset += cast<usize>(written);
+        retries = 0;
+    }
+    return true;
+}
+
+fn complain(in message: String) caps [stderr, stdout] -> void {
+    write_all(in string_to_bytes(in message), false);
+}
+
+fn emit(in out: String) caps [stderr, stdout] -> bool {
+    return write_all(in string_to_bytes(in out), true);
+}
+
+let argc = arg_count();
+let mut wal = false;
+if argc == 5 && word_is(in arg(0), in string_from("wal")) {
+    wal = true;
+} else if !(argc == 3 && word_is(in arg(0), in string_from("memory"))) {
+    complain(
+        in string_from("btree: usage: btree memory N ROUNDS | btree wal N ROUNDS DIR GROUP\n"),
+    );
+    exit(1);
+}
+let parsed_n = parse_u64(in arg(1));
+let parsed_rounds = parse_u64(in arg(2));
+if is_none(parsed_n) || is_none(parsed_rounds) {
+    complain(in string_from("btree: bad number\n"));
+    exit(1);
+}
+let n = unwrap(parsed_n);
+let rounds = unwrap(parsed_rounds);
+let mut group = 0u64;
+if wal {
+    let parsed_group = parse_u64(in arg(4));
+    if is_none(parsed_group) {
+        complain(in string_from("btree: bad number\n"));
+        exit(1);
+    }
+    group = unwrap(parsed_group);
+}
+if n < 100 || n > 10000000 || rounds < 1 {
+    complain(in string_from("btree: need 100 <= N <= 10000000 and ROUNDS >= 1\n"));
+    exit(1);
+}
+if group != 0 {
+    complain(in string_from("btree: fdatasync is not available to Zorn programs\n"));
+    exit(2);
+}
+let mut lat = Lat { insert: seq_new(), lookup: seq_new(), scan: seq_new(), delete: seq_new() };
+if wal {
+    lat.insert = samples(n + (n + 1) / 2);
+} else {
+    lat.insert = samples(n);
+    lat.lookup = samples(n);
+    lat.scan = samples(n / 100);
+    lat.delete = samples((n + 1) / 2);
+}
+let mut out = string_from("{\"mode\":\"");
+if wal {
+    string_push_str(inout out, "wal");
+} else {
+    string_push_str(inout out, "memory");
+}
+string_push_str(inout out, "\",\"n\":");
+push_u64(inout out, n);
+string_push_str(inout out, ",\"group\":");
+push_u64(inout out, group);
+string_push_str(inout out, ",\"rounds\":[");
+// ROUNDS throughput rounds, then one round that times every operation.
+let mut r = 0u64;
+while true {
+    if r == rounds {
+        string_push_str(inout out, "],\"latency_round\":");
+    } else if r != 0 {
+        string_push_str(inout out, ",");
+    }
+    let mut status = 0u8;
+    if wal {
+        status = wal_round(n, r == rounds, inout lat.insert, inout out);
+    } else {
+        status = memory_round(n, r == rounds, inout lat, inout out);
+    }
+    if status != 0 {
+        emit(in out);
+        complain(in error_message(status));
+        exit(1);
+    }
+    if r == rounds {
+        break;
+    }
+    r += 1;
+}
+string_push_str(inout out, "}\n");
+if !emit(in out) {
+    complain(in error_message(9));
+    exit(1);
+}
