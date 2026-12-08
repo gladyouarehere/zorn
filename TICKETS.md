@@ -275,6 +275,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-4ea386](.tickets/tk-4ea386.md) | done | high | bug | Refuse formatter publication over an editor save observed after the input read |  |
 | [tk-c08607](.tickets/tk-c08607.md) | done | high | task | Make focus return a trustworthy matched-C result in seconds, with a hard wall-clock limit |  |
 | [tk-51a8fd](.tickets/tk-51a8fd.md) | done | high | task | Time a vectorization-friendly row-major GEMM with strict FP against C |  |
+| [tk-86f07d](.tickets/tk-86f07d.md) | done | high | task | Require the measuring agent to try a general compiler or runtime optimization in every cross-implementation benchmark |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
