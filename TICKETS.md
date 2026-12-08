@@ -12,7 +12,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-64093b](.tickets/tk-64093b.md) | in_progress | high | task | Pick visible sandbox objects and their editable owners from the presented frame | swarm/omp until 2026-12-08T10:06:17Z |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
-| [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
+| [tk-a7f773](.tickets/tk-a7f773.md) | open | medium | bug | Standalone native cache stays cold in rootless user namespaces |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
 ## Closed tickets
@@ -423,6 +423,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-43d977](.tickets/tk-43d977.md) | done | medium | bug | Repair frozen live-edit scorer fixture after rename |  |
 | [tk-fece9e](.tickets/tk-fece9e.md) | done | medium | task | Measure production live-edit phases without a parallel microbenchmark |  |
 | [tk-44e6d6](.tickets/tk-44e6d6.md) | done | medium | bug | Restore the locked benchmark helper build in the container |  |
+| [tk-6f7618](.tickets/tk-6f7618.md) | done | medium | task | Reuse qualified native fragments in managed patch builds |  |
 | [tk-b33b55](.tickets/tk-b33b55.md) | done | medium | bug | Keep scaling pacing observations across stale-unit races |  |
 | [tk-7544b7](.tickets/tk-7544b7.md) | done | medium | bug | Keep managed benchmark replies correlated after a timeout |  |
 | [tk-5ba5fd](.tickets/tk-5ba5fd.md) | done | medium | bug | Prevent benchmark discovery from shadowing the sandbox package |  |
