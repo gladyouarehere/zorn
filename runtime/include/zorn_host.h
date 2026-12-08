@@ -263,6 +263,8 @@ typedef void (*zorn_host_method_fn)(zorn_host_t *host, const zorn_host_req_t *re
 
 /* Adds a method or replaces one of the same name. */
 bool zorn_host_register_method(zorn_host_t *host, const char *name, zorn_host_method_fn fn, void *user);
+/* Attach extension-owned data to this host, freed before its images and directory. */
+bool zorn_host_set_unit_data(zorn_host_t *host, void *data, void (*destroy)(zorn_host_t *, void *));
 /* Open the result object (write members into it) or an error's details object. */
 zorn_json_t *zorn_host_reply_result(zorn_host_reply_t *reply);
 zorn_json_t *zorn_host_reply_error(zorn_host_reply_t *reply, const char *code, const char *message);

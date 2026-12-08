@@ -145,7 +145,10 @@ pub fn generate_unit(live: &ProgramIr, unit: &CheckedUnit, platform: &Platform) 
         UnitKind::Exec => ("<exec>", Mode::InOut, "ZORN_UNIT_EXEC", "", "NULL", "zorn_g_run"),
     };
     let ret = unit.result_type();
-    let params = [Param { mode, name: "state".into(), ty: state_ty.into() }];
+    let mut params = vec![Param { mode, name: "state".into(), ty: state_ty.into() }];
+    params.extend(unit.parameters().iter().map(|(name, ty)| Param {
+        mode: Mode::Value, name: name.clone(), ty: ty.clone(),
+    }));
     prog.source = unit.source();
     prog.slots.clear();
     visit_block_exprs(unit.body(), |e: &Expr| { let n = prog.slots.len(); prog.slots.insert(e as *const Expr as usize, n); });
@@ -165,15 +168,21 @@ pub fn generate_unit(live: &ProgramIr, unit: &CheckedUnit, platform: &Platform) 
     c.push_str(&prototypes);
     c.push_str(&drop_helpers);
     c.push_str(&bodies);
-    writeln!(c, "static void zorn_g_run(zorn_ctx_t *ctx, {state_const}void *state, void *result_out)\n{{").unwrap();
+    if unit.parameters().is_empty() {
+        writeln!(c, "static void zorn_g_run(zorn_ctx_t *ctx, {state_const}void *state, void *result_out)\n{{").unwrap();
+    } else {
+        c.push_str("static void zorn_g_run(zorn_ctx_t *ctx, const void *state, const zorn_unit_arg_t *args, void *result_out)\n{\n");
+    }
     c.push_str(&entry_check(entry));
     let state = if mode == Mode::In && !ct.is_aggregate(state_ty) {
         format!("*(const {} *)state", ct.c(state_ty))
     } else { "state".into() };
+    let args: String = unit.parameters().iter().enumerate()
+        .map(|(i, (_, ty))| format!(", args[{i}].{ty}")).collect();
     match ret {
-        Some(ty) if ct.is_aggregate(ty) => writeln!(c, "    zorn_g_unit(ctx, result_out, {state});").unwrap(),
-        Some(ty) => writeln!(c, "    *({} *)result_out = zorn_g_unit(ctx, {state});", ct.c(ty)).unwrap(),
-        None => writeln!(c, "    zorn_g_unit(ctx, {state});").unwrap(),
+        Some(ty) if ct.is_aggregate(ty) => writeln!(c, "    zorn_g_unit(ctx, result_out, {state}{args});").unwrap(),
+        Some(ty) => writeln!(c, "    *({} *)result_out = zorn_g_unit(ctx, {state}{args});", ct.c(ty)).unwrap(),
+        None => writeln!(c, "    zorn_g_unit(ctx, {state}{args});").unwrap(),
     }
     c.push_str("}\n\n");
     let (types, type_count, result_type) = match ret {
@@ -189,9 +198,19 @@ pub fn generate_unit(live: &ProgramIr, unit: &CheckedUnit, platform: &Platform) 
     let cell = names::c_string(cell);
     let state_hash = &ct.layout(state_ty).type_hash;
     let source = names::c_string(unit.source());
-    writeln!(c, "\nstatic const zorn_unit_descriptor_t zorn_g_descriptor = {{
-    .abi_version = ZORN_RT_ABI_VERSION,
-    .descriptor_size = sizeof(zorn_unit_descriptor_t),
+    let parameterized = !unit.parameters().is_empty();
+    if parameterized {
+        writeln!(c, "\nstatic const uint8_t zorn_g_param_types[] = {{ {} }};",
+            unit.parameters().iter().map(|(_, ty)| if ty == "u64" { "ZORN_UNIT_ARG_U64" } else { "ZORN_UNIT_ARG_I64" })
+                .collect::<Vec<_>>().join(", ")).unwrap();
+        c.push_str("\nstatic const zorn_param_unit_descriptor_t zorn_g_descriptor = {\n    .base = {\n");
+    } else {
+        c.push_str("\nstatic const zorn_unit_descriptor_t zorn_g_descriptor = {\n");
+    }
+    let descriptor_size = if parameterized { "zorn_param_unit_descriptor_t" } else { "zorn_unit_descriptor_t" };
+    let run_eval = if parameterized { "NULL" } else { run_eval };
+    writeln!(c, "    .abi_version = ZORN_RT_ABI_VERSION,
+    .descriptor_size = sizeof({descriptor_size}),
     .kind = {kind},
     .cell_name = {cell},
     .base_ir_hash = \"{base}\",
@@ -206,12 +225,17 @@ pub fn generate_unit(live: &ProgramIr, unit: &CheckedUnit, platform: &Platform) 
     .import_count = {}u,
     .run_eval = {run_eval},
     .run_exec = {run_exec},
-}};
-
-const zorn_unit_descriptor_t *zorn_unit_describe(void)
+    ", sites.len(), imports.len()).unwrap();
+    if parameterized {
+        writeln!(c, "    }},\n    .param_count = {}u,\n    .param_types = zorn_g_param_types,\n    .run_eval_params = zorn_g_run,\n}};", unit.parameters().len()).unwrap();
+    } else {
+        c.push_str("};\n");
+    }
+    let descriptor = if parameterized { "&zorn_g_descriptor.base" } else { "&zorn_g_descriptor" };
+    writeln!(c, "\nconst zorn_unit_descriptor_t *zorn_unit_describe(void)
 {{
-    return &zorn_g_descriptor;
-}}", sites.len(), imports.len()).unwrap();
+    return {descriptor};
+}}").unwrap();
     Ok(GeneratedUnit { c_source: c, trap_sites: sites, checked_functions: checked })
 }
 

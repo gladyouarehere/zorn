@@ -1,4 +1,4 @@
-use zorn_check::{CheckedUnit, Options, Platform, UnitKind, check_call_eval, check_eval, check_exec, check_program};
+use zorn_check::{CheckedUnit, Options, Platform, UnitKind, check_call_eval, check_eval, check_exec, check_parameterized_eval, check_program};
 use zorn_ir::ProgramIr;
 use zorn_syntax::{Diagnostic, diag::Severity, parse_program};
 
@@ -17,6 +17,8 @@ fn c.peek_adjusted(in s: Root, inout adjustment: i64) -> i64 {
     return adjustment;
 }
 fn c.bump(inout s: Root) -> i64 { s.n += 1; return s.n; }
+fn c.parameterized(in s: Root, x: i64, y: u64) -> bool { return x < s.n && y > 0; }
+fn c.effectful(in s: Root, x: i64) caps [log] -> i64 { note(x); return s.n; }
 fn mix(inout x: i64, in y: i64) -> void { x += y; }
 fn twice(x: i64) -> i64 { return x * 2; }
 fn wrapping_helper() -> i64 { return 1; }
@@ -183,4 +185,25 @@ fn errors_use_submitted_source_locations() {
     assert_eq!((d.span.line, d.span.col), (1, 12));
     let d = reject(check_exec(&live, "return 1;", Some("// café\n Missing")), "<exec>", "E_UNKNOWN_TYPE");
     assert_eq!((d.span.line, d.span.col), (2, 2));
+}
+
+#[test]
+fn parameterized_eval_checks_direct_pure_entry_and_argument_types() {
+    let live = live();
+    let params = vec![("arg0".into(), "i64".into()), ("arg1".into(), "u64".into())];
+    let unit = check_parameterized_eval(&live, "c.parameterized(in state, arg0, arg1)", &params).unwrap();
+    assert_eq!(unit.parameters(), params);
+    assert_eq!(unit.result_type(), Some("bool"));
+    for source in ["c.parameterized(in state, arg1, arg0)", "c.parameterized(in state, arg0 + 1, arg1)",
+        "c.parameterized(in state, arg0, arg1) // injected", "other.parameterized(in state, arg0, arg1)"] {
+        assert!(check_parameterized_eval(&live, source, &params).is_err(), "{source}");
+    }
+    assert!(check_parameterized_eval(&live, "c.parameterized(in state, arg0, arg1)",
+        &[("arg0".into(), "u64".into()), ("arg1".into(), "i64".into())]).is_err());
+    assert!(check_parameterized_eval(&live, "c.parameterized(in state, arg0, arg1)",
+        &[("arg0".into(), "i64".into()), ("arg0".into(), "u64".into())]).is_err());
+    let too_many = (0..129).map(|i| (format!("arg{i}"), "i64".into())).collect::<Vec<_>>();
+    let diagnostics = check_parameterized_eval(&live, "c.effectful(in state, arg0)", &too_many).unwrap_err();
+    assert_eq!(diagnostics[0].details["limit"], 128);
+    assert!(check_parameterized_eval(&live, "c.effectful(in state, arg0)", &[("arg0".into(), "i64".into())]).is_err());
 }
