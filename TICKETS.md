@@ -12,7 +12,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-627f38](.tickets/tk-627f38.md) | in_progress | high | task | Capture sandbox ID evidence at the exact raw-frame submission | swarm/omp until 2026-12-08T07:21:58Z |
-| [tk-f35f70](.tickets/tk-f35f70.md) | open | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
@@ -396,6 +395,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-3d5448](.tickets/tk-3d5448.md) | done | medium | task | Qualify large-source managed edits across two UIDs, restart and exhausted quotas |  |
 | [tk-68368f](.tickets/tk-68368f.md) | done | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change |  |
 | [tk-ed5024](.tickets/tk-ed5024.md) | done | medium | task | Measure low-effort agents on blind natural-language edits against the deterministic control |  |
+| [tk-f35f70](.tickets/tk-f35f70.md) | done | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
 | [tk-61e441](.tickets/tk-61e441.md) | done | medium | bug | Investigate intermittent Node.js SIGSEGV in Havlak allocation profiling |  |
 | [tk-25ce0f](.tickets/tk-25ce0f.md) | done | medium | bug | zorn-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
 | [tk-54fc62](.tickets/tk-54fc62.md) | done | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
