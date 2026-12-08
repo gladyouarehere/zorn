@@ -160,7 +160,9 @@
       "seeds": [1],
       "held_out": 0,
       "repeat": 1,
-      "timeout_ms": 6000,
+      "timeout_ms": 120000,
+      "timeout_note": "Per-trial deadline for a hosted tool loop (tk-5ba7c2). The 6000 ms deadline of tk-09ee38 ended every trial inside the first model call. Agent time is reported apart from Zorn apply latency.",
+      "effect_budget": "apply_latency_ns <= warm_edit_effect_ns, measured from the accepted edit submission to the first independently observed effect",
       "cases": [
         "wall_color",
         "ambiguous_region",

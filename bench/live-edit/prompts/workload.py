@@ -88,8 +88,12 @@ def grade_variant(variant, case):
     return _VerticalDashVariant(variant) if case == "vertical_dash" else variant
 
 
-def mixed_replay():
-    """Exercise both axes repeatedly, including the upper boundary, without pickups."""
+def mixed_replay(ticks=65):
+    """Exercise both axes repeatedly, including the upper boundary, without pickups.
+
+    The pattern repeats through tick `ticks`, so an edit committed late in a
+    long agent trial still sees presses on both axes afterwards.
+    """
     keys = ("Up", "Right", "Up", "Left", "Up", "Right", "Up", "Left", "Up", "Right",
             "Down", "Left", "Down", "Right", "Down", "Left", "Down", "Right", "Down", "Left")
-    return [[tick, keys[index % len(keys)]] for index, tick in enumerate(range(2, 66, 2))]
+    return [[tick, keys[index % len(keys)]] for index, tick in enumerate(range(2, max(ticks, 65) + 1, 2))]

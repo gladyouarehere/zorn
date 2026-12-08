@@ -1493,7 +1493,10 @@ def run_low_effort_agent(profile, out_dir, backend, model, repo_root=ROOT):
     ]
     argv.extend(["--rows", "", "--harness-row", f"claude-code:{model}:warm"])
     t0 = now_ns()
-    proc = subprocess.run(argv, cwd=repo_root, capture_output=True, text=True, timeout=600, check=False)
+    # The observer covers every reference replay and trial for the full deadline.
+    window_s = acfg["timeout_ms"] / 1000 * 2 * (3 + len(acfg["cases"]))
+    proc = subprocess.run(argv, cwd=repo_root, capture_output=True, text=True, timeout=600 + window_s,
+                          check=False)
     elapsed = now_ns() - t0
     result["elapsed_ns"] = elapsed
     result["exit_code"] = proc.returncode

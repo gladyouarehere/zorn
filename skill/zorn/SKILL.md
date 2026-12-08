@@ -94,6 +94,18 @@ field text < "$work/base.json" | sed 's/s\.count + s\.step_size/s.count + 2/' > 
 
 In normal operation, review the edit and use `apply` without `--dry-run`, or write a patch and use `verify` then `patch` as above. Anchor full-source edits to the `ir_hash` from the exact `source` reply you edited, never a hash from the launch or an older `inspect`. Anchor handwritten patches to that hash in `base #HASH`. If it goes stale (`E_PATCH_STALE_BASE`), reread the live source and reconcile the edits; don't just replace the hash. For a layout change, `migrate` names the running **old type's** `type_hash`, not the program hash; `..old` derives matching fields without modifying the old state. Keep normal probation enabled unless deliberately single-stepping a test.
 
+A patch file is not a whole program (a program is refused with `E_FILE_KIND`). It names the cell and its base and holds only the definitions it changes. The patch that `apply` emitted above has this form:
+
+```text
+patch counter base #f943980d {
+    fn counter.step(inout s: CounterState, dt: f64) -> void {
+        s.count = s.count + 2;
+    }
+}
+```
+
+`counter` is the name in the program's `cell` declaration and `#f943980d` is the `ir_hash` (or a prefix of at least 8 hex digits) of the `source` reply you edited. Copy each changed `struct`, `enum`, `fn` or `extern` complete, signature included: a definition with an existing name replaces it, a new name is added, and `remove fn name;` deletes one. Leave unchanged definitions out.
+
 Repeat `in` and `inout` at calls. Borrows cannot escape, and an exclusive `inout` cannot overlap another borrow. An owned place used as a value needs `move`; the old binding is then unusable. There are no implicit conversions: use `cast<T>` when checked conversion is intended. Integer overflow traps; use `wrapping_*` only for intentional wraparound. `caps` is a declaration, not a grant. `extern` must match the platform manifest; widening the host grant set requires explicit operator approval.
 
 ### State edits and source changes

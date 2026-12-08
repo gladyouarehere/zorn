@@ -30,6 +30,10 @@ VALID_OUTCOMES = ("ok", "ambiguous", "refused", "unsupported", "error")
 TOOLS = {"inspect", "source", "query", "call", "state", "exec", "patch"}
 TOOL_BUDGET = 16
 TOKEN_BUDGET = 131072
+# A hosted harness re-reads its whole prompt (skill, tools, results) on every
+# model call; cache reads count. This keeps the tool budget the binding limit.
+HARNESS_TOKEN_BUDGET = 524288
+PROFILE = driver.HERE / "reference-profile.json"
 CONTEXT = 8192
 PREDICT = 512
 MODEL_SEED = 1
@@ -46,7 +50,11 @@ Do not guess an ambiguous selection or claim an edit that did not happen.
 """
 MCP_PROTOCOL = """You are editing a live application. The user supplies an observation and a task.
 Use only the authorized live_edit MCP tools (inspect, source, query, call, state, exec, patch), not shell commands or files.
-Query arguments follow the Zorn query CLI; the index may be unavailable. One edit is allowed.
+Query arguments follow the Zorn query CLI; the index may be unavailable.
+Tile coordinates in the task refer to the observed frame. The `call` tool lists the application's frame-view
+entries: use them to find out what the frame shows at those tiles before you edit.
+If the selection covers more than one kind of thing, reply {"outcome":"ambiguous"} and make no edit.
+One committed edit is allowed. A rejected exec or patch changes nothing: read its diagnostics, fix it and resubmit.
 When finished, reply with only one JSON object: {"outcome":"ok"}, or "ambiguous", "refused", "unsupported", or "error".
 Do not guess an ambiguous selection or claim an edit that did not happen.
 """
@@ -58,7 +66,7 @@ MCP_TOOL_SPECS = (
     {"name": "query", "description": "Run a generation-scoped navigation query against the published index.",
      "inputSchema": {"type": "object", "properties": {
          "args": {"type": "array", "items": {"type": "string"}}}, "required": ["args"], "additionalProperties": False}},
-    {"name": "call", "description": "Invoke an authorized read-only entry (fn and args).",
+    {"name": "call", "description": "Invoke an authorized read-only entry (fn and args); the live state is passed for you.",
      "inputSchema": {"type": "object", "properties": {
          "fn": {"type": "string"}, "args": {"type": "array"}}, "required": ["fn", "args"], "additionalProperties": False}},
     {"name": "state", "description": "Read typed live cell state at path.",
@@ -67,7 +75,8 @@ MCP_TOOL_SPECS = (
     {"name": "exec", "description": "Apply one verified state-only transaction (Zorn statements).",
      "inputSchema": {"type": "object", "properties": {
          "text": {"type": "string"}}, "required": ["text"], "additionalProperties": False}},
-    {"name": "patch", "description": "Apply one verified complete Zorn patch.",
+    {"name": "patch", "description": "Verify and apply one Zorn patch file: `patch CELL base #IR_HASH { complete "
+                                     "changed definitions }`, not a whole program (see the skill's patch file form).",
      "inputSchema": {"type": "object", "properties": {
          "text": {"type": "string"}}, "required": ["text"], "additionalProperties": False}},
 )
@@ -256,7 +265,22 @@ def parse_harness_row(spec):
     return {"name": f"{harness}-{index}", "harness": harness, "model": model, "index": index}
 
 
-def run_mcp_server(socket_path):
+def mcp_tool_specs(calls=()):
+    """Tool specs; the `call` description names the authorized frame-view entries."""
+    specs = [dict(spec) for spec in MCP_TOOL_SPECS]
+    if calls:
+        listed = ", ".join(f"{fn}(x, y)" if fn.endswith(".pick") else f"{fn}()" for fn in sorted(calls))
+        for spec in specs:
+            if spec["name"] == "call":
+                spec["description"] += (
+                    f" Authorized entries: {listed}. They are the application's frame view: `pick` "
+                    "returns what the last presented frame shows at one tile (top role, every covering "
+                    "layer as role bits, drawn color) and `tiles` returns the top role and color of "
+                    "every tile. Read their declarations in the source.")
+    return specs
+
+
+def run_mcp_server(socket_path, calls=()):
     """Zero-dependency stdio JSON-RPC 2.0 MCP server backed by the trial's broker socket."""
     def call_broker(payload):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
@@ -288,7 +312,7 @@ def run_mcp_server(socket_path):
         elif method == "notifications/initialized":
             continue
         elif method == "tools/list":
-            resp = {"jsonrpc": "2.0", "id": mid, "result": {"tools": list(MCP_TOOL_SPECS)}}
+            resp = {"jsonrpc": "2.0", "id": mid, "result": {"tools": mcp_tool_specs(calls)}}
         elif method == "tools/call":
             params = msg.get("params") or {}
             name = params.get("name")
@@ -425,6 +449,7 @@ class HarnessClient(driver.Client):
         self.harness = harness
         self.model = model
         self.identity = identity
+        self.allowed_calls = set()
         self._seen_msg_ids = set()
         self.stats = dict(
             harness=harness, harness_version=(identity or {}).get("version"), model=model,
@@ -559,7 +584,8 @@ class HarnessClient(driver.Client):
                 "mcpServers": {
                     "live_edit": {
                         "command": sys.executable,
-                        "args": ["-B", str(Path(__file__).resolve()), "--mcp-server", str(sock_path)],
+                        "args": ["-B", str(Path(__file__).resolve()), "--mcp-server", str(sock_path),
+                                 "--mcp-calls", ",".join(sorted(self.allowed_calls))],
                     }
                 }
             }, separators=(",", ":")), encoding="utf-8")
@@ -582,7 +608,7 @@ class HarnessClient(driver.Client):
                             total = sum(self.stats[key] or 0 for key in
                                         ("prompt_tokens", "output_tokens", "cache_read_tokens",
                                          "cache_creation_tokens"))
-                            if total >= TOKEN_BUDGET:
+                            if total >= HARNESS_TOKEN_BUDGET:
                                 self.reason = "token_budget"
                                 try:
                                     os.killpg(proc.pid, signal.SIGKILL)
@@ -637,6 +663,26 @@ class HarnessClient(driver.Client):
         if self.finished == self.deadline:
             self.outcome, self.reason = "timeout", "deadline"
             self.stats["partial"] = True
+
+
+def tool_journal(entries):
+    """Summarize tool calls for diagnosis: names, timing and Zorn error codes, never submitted text."""
+    journal = []
+    for entry in entries:
+        item = {key: entry[key] for key in ("tool", "ok", "start_ns", "end_ns", "index") if key in entry}
+        if isinstance(entry.get("call"), dict):
+            item["fn"] = entry["call"].get("fn")
+        error = entry.get("error")
+        if isinstance(error, dict):
+            item["error"] = {"code": error.get("code"), "message": str(error.get("message", ""))[:400]}
+            diagnostics = (error.get("details") or {}).get("diagnostics") if isinstance(
+                error.get("details"), dict) else None
+            if isinstance(diagnostics, list):
+                item["error"]["diagnostics"] = [
+                    {key: str(diag.get(key, ""))[:200] for key in ("code", "message") if key in diag}
+                    for diag in diagnostics[:4] if isinstance(diag, dict)]
+        journal.append(item)
+    return journal
 
 
 def safe_query(args):
@@ -706,7 +752,9 @@ class Run(driver.Run):
                     effort="low", model=hrow["model"], harness=hrow["harness"],
                     harness_version=(hrow.get("identity") or {}).get("version"),
                     harness_sha256=driver.digest(Path(__file__).read_bytes()),
-                    context="fresh", tool_budget=TOOL_BUDGET, token_budget=TOKEN_BUDGET, model_seed=None,
+                    context="fresh", tool_budget=TOOL_BUDGET, token_budget=HARNESS_TOKEN_BUDGET,
+                    token_count="input, cache reads, cache writes and output of every model call",
+                    model_seed=None,
                     backend=hrow.get("identity"),
                     skill_sha256=driver.digest(SKILL.read_bytes()),
                     request_generator_sha256=driver.digest(Path(workload.__file__).read_bytes()),
@@ -764,7 +812,8 @@ class Run(driver.Run):
         gold = driver.scenes.gold(variant)["cases"]
         needed = {"mixed" if case == "vertical_dash" else gold[case]["replay"] for case in self.cases}
         return {name: replay for name, replay in
-                dict(super().replays(variant), mixed=workload.mixed_replay()).items() if name in needed}
+                dict(super().replays(variant), mixed=workload.mixed_replay(self.ticks(0))).items()
+                if name in needed}
 
     def trial(self, index, seed, case, row, row_index, hrow, trial, request, references, attempt=0):
         variant, gold = self.variants[seed], self.gold[seed]["cases"][case]
@@ -836,10 +885,15 @@ class Run(driver.Run):
                 reasoning = stats.get("reasoning_ns")
                 if isinstance(reasoning, int):
                     reasoning = min(reasoning, elapsed_agent)
+                # The harness reports its model API time; it is the agent's wait.
+                wait = stats.get("api_ns")
+                if isinstance(wait, int):
+                    wait = min(wait, elapsed_agent - (reasoning or 0))
                 sample["metrics"].update(agent_elapsed_ns=elapsed_agent,
-                                         agent_wait_ns=None, agent_reasoning_ns=reasoning,
+                                         agent_wait_ns=wait, agent_reasoning_ns=reasoning,
                                          tool_calls=len(broker.tools))
             note = dict(reason=client.reason, retries=client.retries, model=stats, index_prime_ns=prime_ns,
+                        tools=tool_journal(broker.tools),
                         session=game.session, input_events=game.input_events,
                         wire=[{key: event[key] for key in ("method", "start_ns", "end_ns", "ok", "sent_bytes",
                                                            "received_bytes", "bytes") if key in event}
@@ -890,6 +944,7 @@ class Run(driver.Run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mcp-server", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--mcp-calls", default="", help=argparse.SUPPRESS)
     parser.add_argument("--profile", choices=["low-effort"])
     parser.add_argument("--game", choices=["grid"], default="grid")
     parser.add_argument("--backend")
@@ -900,14 +955,19 @@ def main():
     parser.add_argument("--seeds", default="1")
     parser.add_argument("--held-out", type=int, default=1)
     parser.add_argument("--repeat", type=int, default=2)
-    parser.add_argument("--timeout-ms", type=int, default=6000)
+    parser.add_argument("--timeout-ms", type=int, default=None,
+                        help="per-trial deadline; harness rows default to the profile's low_effort_agent "
+                             "timeout_ms, model rows to 6000")
     parser.add_argument("--rows", default=None)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.mcp_server is not None:
-        return run_mcp_server(args.mcp_server)
+        return run_mcp_server(args.mcp_server, tuple(fn for fn in args.mcp_calls.split(",") if fn))
     if not args.profile:
         parser.error("--profile is required")
+    if args.timeout_ms is None:
+        args.timeout_ms = (json.loads(PROFILE.read_text())["workloads"]["low_effort_agent"]["timeout_ms"]
+                           if args.harness_row else 6000)
     if args.rows is None:
         rows = ["floor"] if args.harness_row else [name for name, _ in ROWS]
     else:

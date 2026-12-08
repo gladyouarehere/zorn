@@ -149,6 +149,15 @@ changed control is rejected even when a later frame matches. An edit with lost
 reply can earn credit if the independent record proves its binding, commit and
 effect. The runner's actual outcome stays in the report.
 
+Every edit verdict also carries `apply_latency_ns`: the first independently
+observed correct effect minus `stages.patch_ready`, the moment the editor
+submitted the accepted edit. It covers Zorn verification, build, commit and
+observation but no model time. Row summaries report `apply_within_1000ms`,
+`apply_score` and the `apply_latency_ns` distribution. The agent track judges
+its one-second target on this apply latency and reports the end-to-end latency
+and `agent_*` times beside it. A rejected submission changes nothing and the
+editor may resubmit; only one committed edit is allowed per request.
+
 Distributions report count, nearest-rank p50/p95/p99 and maximum. The warm binding
 target is strictly below 50 ms at p95 among verified correct bindings. Binding
 counts alongside eligible counts expose unresolved requests. Latency quantiles

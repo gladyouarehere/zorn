@@ -28,6 +28,24 @@ wording 2. A scored run can fail its controls: that is an observed failure,
 not an unavailable backend.
 
 
+## Hosted harness row
+
+`--harness-row claude-code:claude-haiku-5-5:warm` runs Claude Code in a fresh
+session per trial, at low effort, with only the `live_edit` MCP tools (the
+broker's `inspect`, `source`, `query`, `call`, `state`, `exec` and `patch`).
+This is the reported agent track; another model never replaces it. Without
+`--timeout-ms` its per-trial deadline is `low_effort_agent.timeout_ms` of
+[the reference profile](../reference-profile.json), 120 s, because one hosted
+tool loop takes seconds per model call. The observer still covers the whole
+window. The `call` tool names the scene's `pick` and `tiles` frame-view
+entries. A rejected `exec` or `patch` changes nothing, and the agent may fix it
+and resubmit until one edit commits. The token budget of 524,288 counts input,
+cache reads, cache writes and output of every model call. Each trial's
+`runner.json` keeps a tool journal (tool, timing, Zorn error code and message,
+never submitted text) and the harness's API time as `agent_wait_ns`. The
+one-second target is judged on `apply_latency_ns`, from the accepted
+submission to the first observed effect; agent time is reported beside it.
+
 ## Workload
 
 The harness imports `workload.py` with the `tasks` directory on Python's module
@@ -40,7 +58,7 @@ to the agent. Frame coordinates are tile coordinates, and colors are RGB hex.
 The original frame label and exact base still govern selection and staleness.
 
 `extend_gold(variant, original_gold)` copies the private expectations and adds
-the new case. `mixed_replay()` supplies its fixed, repeated tick/key replay.
+the new case. `mixed_replay(ticks)` supplies its fixed tick/key pattern, repeated through the trial.
 Use `grade_variant(variant, case)` for grading that case; it changes only the
 edited vertical movement expectation, not the unedited counterfactual. Run the
 same replay against the original session and its reference. The mixed replay

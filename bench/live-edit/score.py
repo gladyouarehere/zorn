@@ -373,6 +373,10 @@ def score_edit(trial, row, sample, frozen):
             reasons.append("effect_missing" if first is None else "effect_order")
     success = not reasons
     latency = observed - start if eligible and success else None
+    # Apply latency starts when the editor submits its edit: Zorn verification,
+    # build, commit and the first independent observation, without agent time.
+    submitted = sample["stages"]["patch_ready"]
+    apply_latency = observed - submitted if latency is not None and submitted is not None else None
     return {
         "id": trial["id"], "outcome": outcome, "eligible": eligible, "success": success,
         "reasons": reasons, "violations": violations, "metrics": sample["metrics"],
@@ -382,6 +386,8 @@ def score_edit(trial, row, sample, frozen):
         "observed_ns": observed, "presented_ns": presented, "runner_elapsed_ns": finished - start,
         "observer_lag_ns": observed - presented if presented is not None else None,
         "latency_ns": latency, "within_1000ms": latency is not None and latency <= EFFECT_BUDGET_NS,
+        "apply_latency_ns": apply_latency,
+        "apply_within_1000ms": apply_latency is not None and apply_latency <= EFFECT_BUDGET_NS,
         "stages_ns": {key: value - start if value is not None else None
                       for key, value in sample["stages"].items()},
     }
@@ -443,6 +449,7 @@ def summaries(results, index, mode):
     eligible = [sample for sample in results if sample["eligible"]]
     success = sum(sample["success"] for sample in eligible)
     within = sum(sample["within_1000ms"] for sample in eligible)
+    applied = sum(sample["apply_within_1000ms"] for sample in eligible)
     ambiguous = sum(sample["outcome"] == "ambiguous" for sample in results)
     bindings = distribution(sample["binding_ns"] for sample in eligible)
     summary.update(
@@ -451,7 +458,9 @@ def summaries(results, index, mode):
         ambiguous=ambiguous, ambiguity_rate=ratio(ambiguous, len(results)),
         controls=len(results) - len(eligible),
         controls_passed=sum(sample["success"] for sample in results if not sample["eligible"]),
+        apply_within_1000ms=applied, apply_score=ratio(applied, len(eligible)),
         latency_ns=distribution(sample["latency_ns"] for sample in eligible),
+        apply_latency_ns=distribution(sample["apply_latency_ns"] for sample in eligible),
         scheduled_delay_ns=distribution(sample["scheduled_delay_ns"] for sample in eligible),
         runner_elapsed_ns=distribution(sample["runner_elapsed_ns"] for sample in eligible),
         stages_ns={key: distribution(sample["stages_ns"][key] for sample in eligible)

@@ -66,6 +66,23 @@ class ScoreTests(unittest.TestCase):
         self.assertIsNone(schema["metrics"]["agent_wait_ns"]["total"])
         self.assertIsNone(schema["warm_binding_budget_met"])
 
+    def test_apply_latency_starts_at_submission_and_excludes_agent_time(self):
+        report = score(self.plan, self.trace)
+        agent = self.verdict(report, "new-note")
+        self.assertEqual(agent["latency_ns"], 805 * MS)
+        self.assertEqual(agent["apply_latency_ns"], 505 * MS)
+        self.assertTrue(agent["apply_within_1000ms"])
+        late = self.verdict(report, "slow-rule")
+        self.assertFalse(late["within_1000ms"])
+        self.assertEqual(late["apply_latency_ns"], 760 * MS)
+        self.assertTrue(late["apply_within_1000ms"])
+        miss = self.verdict(report, "miss")
+        self.assertIsNone(miss["apply_latency_ns"])
+        self.assertFalse(miss["apply_within_1000ms"])
+        code = self.group(report, "structured-warm", "code")["summary"]
+        self.assertEqual((code["within_1000ms"], code["apply_within_1000ms"], code["apply_score"]), (0, 1, 1))
+        self.assertEqual(code["apply_latency_ns"]["max"], 760 * MS)
+
     def test_scheduled_effect_cannot_precede_trigger(self):
         sample = self.samples["new-note"]
         sample["watch"]["readings"][1]["presented_ns"] = sample["watch"]["triggered_ns"] - 1

@@ -276,6 +276,8 @@ class Broker:
         self.deadline = None
         self.text = None
         self.base = None
+        self.committed = False
+        self.edit_tool = None
 
     def grant(self):
         return {"windows": list(self.windows), "index": self.index_dir is not None}
@@ -342,12 +344,16 @@ class Broker:
             limit = message.get("limit")
             return self.cli("state", "--path", path, *(("--limit", int(limit)) if limit is not None else ()))
         if tool in ("exec", "patch"):
-            if self.text is not None:
+            # One committed edit per request. A rejected submission changes
+            # nothing, so the editor may correct it from the diagnostics.
+            if self.committed:
                 return self.refusal("E_BAD_REQUEST", "one edit per request")
             text = self.text = message["text"]
+            self.stages = dict.fromkeys(score.EDIT_STAGES, None)
             self.stages["patch_ready"] = at
             scope = gb.patch_scope(text) if tool == "patch" else state_scope(text, self.channels)
             self.binding = dict(at_ns=at, scope=scope)
+            self.edit_tool = tool
             file = self.folder / "submitted.zorn"
             file.write_text(text)
             if tool == "exec":
@@ -360,6 +366,7 @@ class Broker:
                 self.stages["verified"] = now()
                 envelope = self.cli("patch", file, "--probation-ticks", "0", "--snapshot", "full")
             journal["envelope"] = envelope
+            self.committed = bool(envelope.get("ok"))
             return envelope
         return self.refusal("E_BAD_REQUEST", f"unknown tool {tool}")
 
@@ -422,6 +429,32 @@ class Client:
             runner.stdin.flush()
 
 
+COMMENT_LINE = re.compile(r"(?m)^[ \t]*//.*\n")
+DEFINED = re.compile(r"(?m)^fn ([\w.:]+)\(")
+
+
+def helper_scope(scope, before):
+    """Drop functions the base lacks: a producer patch may add helpers (DESIGN.md §8.8.2)."""
+    defined = set(DEFINED.findall(before))
+    return ",".join(name for name in scope.split(",") if name in defined or name.startswith("<"))
+
+
+DEFINITION = re.compile(r"(?m)^fn ([\w.:]+)\([^\n]*\{\n[\s\S]*?^\}\n")
+
+
+def code_edit_scope(before, after):
+    """Changed existing functions and top-level declarations; added helpers, comments and blank lines are not scope."""
+    before, after = COMMENT_LINE.sub("", before), COMMENT_LINE.sub("", after)
+    left = {match[1]: match[0] for match in DEFINITION.finditer(before)}
+    right = {match[1]: match[0] for match in DEFINITION.finditer(after)}
+    changed = [name for name in sorted(left) if left[name] != right.get(name)]
+    def top(text):
+        return re.sub(r"\n[ \t]*(?=\n)", "", DEFINITION.sub("", text)).strip()
+    if top(before) != top(after):
+        changed.append("<top-level>")
+    return ",".join(changed) or "<unchanged>"
+
+
 def make_sample(trial, gold, variant, game, client, reads, references, stalls, dropped, restarts, before):
     broker = client.broker
     after = game.host.call("source")
@@ -433,8 +466,12 @@ def make_sample(trial, gold, variant, game, client, reads, references, stalls, d
     writes = [event for event in mutations if event["ok"]]
     edits, commit = [], None
     integrity = len(publications) == len(writes) and len(writes) <= 1
-    if mutations:
-        wire = mutations[0]
+    if broker.binding is not None and broker.edit_tool == "patch":
+        broker.binding["scope"] = helper_scope(broker.binding["scope"], before["text"]) or "<unknown>"
+    # Stages belong to the last submission; earlier rejected attempts precede it.
+    ready = broker.stages["patch_ready"]
+    if mutations and ready is not None and mutations[-1]["start_ns"] >= ready:
+        wire = mutations[-1]
         if wire["method"] == "exec":
             broker.stages["verified"] = wire["start_ns"]
         else:
@@ -447,7 +484,7 @@ def make_sample(trial, gold, variant, game, client, reads, references, stalls, d
             edit_class = "state"
             integrity &= before == after and entry.get("source", "").strip() == broker.text.strip()
         else:
-            scope = gb.code_scope(before["text"], after["text"])
+            scope = code_edit_scope(before["text"], after["text"])
             edit_class = "schema" if entry["migrated"] else "code"
             integrity &= after["ir_hash"] == entry["ir_hash"] and entry["gen"] == wire["reply"]["result"]["new_gen"]
         commit = wire["end_ns"]

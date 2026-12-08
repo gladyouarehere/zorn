@@ -21,6 +21,7 @@ from grid_cases.grader import SCANS, TONE
 import score
 import workload
 import agent_run
+import driver
 
 
 class WorkloadTests(unittest.TestCase):
@@ -343,7 +344,7 @@ class HarnessBackendTests(unittest.TestCase):
             "print(json.dumps({'type':'assistant','message':{'id':'m1',"
             "'usage':{'input_tokens':2},'content':[]}}), flush=True); time.sleep(4)"
         )
-        with patch.object(agent_run, "TOKEN_BUDGET", 2), \
+        with patch.object(agent_run, "HARNESS_TOKEN_BUDGET", 2), \
              patch.object(client, "_command", return_value=[sys.executable, "-c", code]):
             client.run()
         self.assertEqual((client.outcome, client.reason), ("error", "token_budget"))
@@ -374,12 +375,15 @@ class HarnessBackendTests(unittest.TestCase):
                                 "params": {"name": "inspect", "arguments": {}}}),
                 ]) + "\n"
                 proc = subprocess.run(
-                    [sys.executable, "-B", str(HERE / "agent_run.py"), "--mcp-server", str(sock)],
+                    [sys.executable, "-B", str(HERE / "agent_run.py"), "--mcp-server", str(sock),
+                     "--mcp-calls", "game.pick,game.tiles"],
                     input=requests, capture_output=True, text=True, timeout=10, check=True,
                 )
         replies = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
         self.assertEqual([t["name"] for t in replies[1]["result"]["tools"]],
                          [s["name"] for s in agent_run.MCP_TOOL_SPECS])
+        call = next(t for t in replies[1]["result"]["tools"] if t["name"] == "call")
+        self.assertIn("game.pick(x, y), game.tiles()", call["description"])
         self.assertTrue(replies[2]["result"]["isError"])
         self.assertFalse(replies[3]["result"]["isError"])
         text = replies[3]["result"]["content"][0]["text"]
@@ -388,6 +392,64 @@ class HarnessBackendTests(unittest.TestCase):
         self.assertNotIn("/private/", text)
         self.assertEqual([c["tool"] for c in broker.calls], ["inspect"])
         self.assertEqual(client.stats["tool_errors"], 1)
+
+
+class BrokerEditTests(unittest.TestCase):
+    def broker(self, replies):
+        broker = driver.Broker(Path("/nonexistent"), "/nonexistent.sock", {}, None, ["visible"], ())
+        broker.deadline = gb.now() + 5_000_000_000
+        calls = []
+        def cli(command, *args):
+            calls.append(command)
+            return replies.pop(0)
+        broker.cli = cli
+        return broker, calls
+
+    def test_rejected_edit_can_be_resubmitted_but_a_committed_edit_is_final(self):
+        rejected = {"ok": False, "error": {"code": "E_TYPE_MISMATCH", "message": "expected u8",
+                                            "details": {"diagnostics": [{"code": "E_TYPE_MISMATCH",
+                                                                          "message": "expected u8"}]}}}
+        broker, calls = self.broker([rejected, {"ok": True, "result": {}}])
+        with patch.object(Path, "write_text"):
+            first = broker.handle({"tool": "exec", "text": "state.a = 300;"})
+            first_ready = broker.stages["patch_ready"]
+            second = broker.handle({"tool": "exec", "text": "state.a = 3;"})
+            third = broker.handle({"tool": "exec", "text": "state.a = 4;"})
+        self.assertFalse(first["ok"])
+        self.assertTrue(second["ok"])
+        self.assertEqual(third["error"]["message"], "one edit per request")
+        self.assertEqual(calls, ["exec", "exec"])
+        self.assertEqual(broker.text, "state.a = 3;")
+        self.assertGreater(broker.stages["patch_ready"], first_ready)
+        journal = agent_run.tool_journal(broker.tools)
+        self.assertEqual(journal[0]["error"]["diagnostics"], [{"code": "E_TYPE_MISMATCH",
+                                                               "message": "expected u8"}])
+        self.assertNotIn("text", json.dumps(journal))
+        self.assertEqual([entry["ok"] for entry in journal], [False, True, False])
+
+
+class CodeScopeTests(unittest.TestCase):
+    BEFORE = ("struct S {\n    a: i64,\n}\n\nfn speed() -> i64 {\n    return 1;\n}\n\n"
+              "fn walk(inout s: S, dy: i64) -> void {\n    s.a = s.a + speed();\n}\n")
+
+    def test_added_helpers_and_comments_stay_in_the_edited_scope(self):
+        after = self.BEFORE.replace(
+            "fn walk(inout s: S, dy: i64) -> void {\n    s.a = s.a + speed();\n}\n",
+            "// Vertical presses move two tiles.\nfn walk(inout s: S, dy: i64) -> void {\n"
+            "    s.a = s.a + steps_for(dy);\n}\n\n/// Tiles per press.\nfn steps_for(dy: i64) -> i64 {\n"
+            "    return 2;\n}\n")
+        self.assertEqual(gb.code_scope(self.BEFORE, after), "steps_for,walk,<top-level>")
+        self.assertEqual(driver.code_edit_scope(self.BEFORE, after), "walk")
+        self.assertEqual(driver.helper_scope("steps_for,walk", self.BEFORE), "walk")
+
+    def test_changed_or_removed_existing_definitions_still_count(self):
+        changed = self.BEFORE.replace("return 1;", "return 2;")
+        self.assertEqual(driver.code_edit_scope(self.BEFORE, changed), "speed")
+        removed = self.BEFORE.replace("fn speed() -> i64 {\n    return 1;\n}\n\n", "")
+        self.assertEqual(driver.code_edit_scope(self.BEFORE, removed), "speed")
+        layout = self.BEFORE.replace("    a: i64,\n", "    a: i64,\n    b: i64,\n")
+        self.assertEqual(driver.code_edit_scope(self.BEFORE, layout), "<top-level>")
+        self.assertEqual(driver.code_edit_scope(self.BEFORE, self.BEFORE), "<unchanged>")
 
 
 if __name__ == "__main__":
