@@ -10,7 +10,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | --- | --- | --- | --- | --- | --- |
 | [tk-55ee78](.tickets/tk-55ee78.md) | in_progress | critical | improvement | Optimize checked GEMM in the C backend: implement and test the measured 5.27x gap | claude/gemm-continuation until 2026-12-08T16:39:28Z |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-ecb580](.tickets/tk-ecb580.md) | open | high | task | Reduce the measured native domain growth cost of owned Strings without changing Zorn code |  |
 | [tk-867c8b](.tickets/tk-867c8b.md) | open | high | task | Optimize the runtime string-key comparison path used by map lookups |  |
 | [tk-e67ce7](.tickets/tk-e67ce7.md) | open | high | task | Optimize recursive calls and deep call chains in checked code generation |  |
 | [tk-f93307](.tickets/tk-f93307.md) | open | high | task | Reduce the cost of owned Seq growth and reclamation in the runtime |  |
@@ -274,6 +273,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-73de7f](.tickets/tk-73de7f.md) | done | high | bug | Accept sandbox capture metadata that actually fits the mailbox |  |
 | [tk-08885c](.tickets/tk-08885c.md) | done | high | bug | Publish atomic output at valid maximum-length Linux file names |  |
 | [tk-4ea386](.tickets/tk-4ea386.md) | done | high | bug | Refuse formatter publication over an editor save observed after the input read |  |
+| [tk-ecb580](.tickets/tk-ecb580.md) | done | high | task | Reduce the measured native domain growth cost of owned Strings without changing Zorn code |  |
 | [tk-c08607](.tickets/tk-c08607.md) | done | high | task | Make focus return a trustworthy matched-C result in seconds, with a hard wall-clock limit |  |
 | [tk-51a8fd](.tickets/tk-51a8fd.md) | done | high | task | Time a vectorization-friendly row-major GEMM with strict FP against C |  |
 | [tk-86f07d](.tickets/tk-86f07d.md) | done | high | task | Require the measuring agent to try a general compiler or runtime optimization in every cross-implementation benchmark |  |
