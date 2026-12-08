@@ -2,6 +2,7 @@ patch sandbox base #{{ir_hash}} {
     struct Sandbox {
         window: Handle<Window>, image: render::Frame, pending_image: render::Frame, world: World, camera: Camera, keys: Keys,
         pick_regions: [PickRegion; 10], pick_objects: [PickObject; 10], pick_names: [String; 10], pending_names: [String; 10],
+        models: Models,
         window_width: u32, window_height: u32, render_width: u32, render_height: u32,
         frames: u64, display_error: i64, closed: bool,
         hud_ids: [u32; 12], hud_times_ms: [u64; 12], hud_count: u32,
@@ -15,55 +16,19 @@ patch sandbox base #{{ir_hash}} {
             camera: Camera { position: vec(0.0, 3.0, 10.0), yaw: 0.0, pitch: -0.15, velocity: vec(0.0, 0.0, 0.0) },
             keys: Keys { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false, r: false, f: false },
             pick_regions: [empty_region(); 10], pick_objects: [pick_object(0); 10], pick_names: empty_names(), pending_names: empty_names(),
+            models: initial_models(),
             window_width: 320, window_height: 180, render_width: 320, render_height: 180,
             frames: 0, display_error: 0, closed: false,
             hud_ids: [0; 12], hud_times_ms: [0; 12], hud_count: 0,
         };
     }
     enum PickStatus { Ready, NoFrame, Stale, Outside, Closed, Occluded }
-    fn accepted_regions(in image: render::Frame) -> [PickRegion; 10] {
-        let mut regions = [empty_region(); 10];
-        for y in 0usize..image.height {
-            for x in 0usize..image.width {
-                let id = cast<usize>(image.ids[y * image.width + x]);
-                if id == 10 { continue; }
-                if !regions[id].visible {
-                    regions[id] = PickRegion { visible: true, x: x, y: y, width: 1, height: 1 };
-                } else {
-                    if x < regions[id].x { regions[id].width += regions[id].x - x; regions[id].x = x; }
-                    if y < regions[id].y { regions[id].height += regions[id].y - y; regions[id].y = y; }
-                    if x >= regions[id].x + regions[id].width { regions[id].width = x - regions[id].x + 1; }
-                    if y >= regions[id].y + regions[id].height { regions[id].height = y - regions[id].y + 1; }
-                }
-            }
-        }
-        return regions;
-    }
     fn sandbox.pick(in s: Sandbox, frame: u64, x: i64, y: i64) -> PickResult {
-        let empty = pick_text(in string_new());
-        let mut result = PickResult { status: pick_status(s.closed, s.frames, frame), accepted_frame: s.frames,
-            width: s.image.width, height: s.image.height, object: pick_object(0), region: empty_region(),
-            name: accepted_name(in s, frame, 0, 0), entity_path: empty, instance_path: empty,
-            shared_path: empty, producer: empty };
-        if result.status != PickStatus::Ready { return result; }
-        if x < 0 || y < 0 || cast<u64>(x) >= cast<u64>(s.image.width) || cast<u64>(y) >= cast<u64>(s.image.height) {
-            result.status = PickStatus::Outside;
-            return result;
-        }
-        let id = s.image.ids[cast<usize>(y) * s.image.width + cast<usize>(x)];
-        if id == 10 { result.status = PickStatus::Occluded; return result; }
-        result.object = s.pick_objects[cast<usize>(id)];
-        result.region = s.pick_regions[cast<usize>(id)];
-        result.name = accepted_name(in s, frame, id, 0);
-        let mut path = entity_path(id);
-        result.entity_path = pick_text(in path);
-        if id != 0 {
-            string_push_str(inout path, ".material_override");
-            result.instance_path = pick_text(in path);
-            result.shared_path = pick_text(in material_path(result.object.material));
-            result.producer = pick_text(in string_from("surface"));
-        } else {
-            result.producer = pick_text(in string_from("draw_world"));
+        let mut result = pick_at(in s, frame, x, y);
+        if result.status == PickStatus::Outside && x >= 0 && y >= 0 &&
+            cast<u64>(x) < cast<u64>(s.image.width) && cast<u64>(y) < cast<u64>(s.image.height) &&
+            s.image.ids[cast<usize>(y) * s.image.width + cast<usize>(x)] == 10 {
+            result.status = PickStatus::Occluded;
         }
         return result;
     }
@@ -214,27 +179,12 @@ patch sandbox base #{{ir_hash}} {
         if s.closed { return; }
         read_events(inout s);
         if s.closed { return; }
+        process_models(inout s.models);
         let elapsed = cast<f32>(dt);
         move_camera(inout s.camera, in s.keys, elapsed);
         update_world(inout s.world, elapsed);
-        if s.render_width == 0 || s.render_height == 0 { return; }
-        if s.pending_image.width != cast<usize>(s.render_width) || s.pending_image.height != cast<usize>(s.render_height) {
-            s.pending_image = render::frame(cast<usize>(s.render_width), cast<usize>(s.render_height));
-        }
-        draw_world(inout s.pending_image, in s.world, s.camera);
+        if !prepare_frame(inout s) { return; }
         draw_hud(inout s.pending_image, in s.hud_ids, in s.hud_times_ms, s.hud_count, in s.world);
-        let regions = accepted_regions(in s.pending_image);
-        let objects = world_objects(in s.world);
-        snapshot_names(inout s.pending_names, in s.world);
-        assert s.frames != 18446744073709551615u64;
-        let result = zorn_window_present(s.window, in s.pending_image.rgba, cast<u32>(s.pending_image.width), cast<u32>(s.pending_image.height));
-        if result == 0 {
-            swap(inout s.image, inout s.pending_image);
-            s.pick_regions = regions;
-            s.pick_objects = objects;
-            swap(inout s.pick_names, inout s.pending_names);
-            s.frames += 1;
-        }
-        else if result != -11 { s.display_error = result; close_window(inout s); }
+        present_frame(inout s);
     }
 }

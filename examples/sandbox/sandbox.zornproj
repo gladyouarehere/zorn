@@ -1,1 +1,1 @@
-{"format":"zorn.project/v2","sources":["sandbox.zorn","meshes.zorn","pick/entries.zorn"],"libraries":["render/render.zornproj","../../stdlib/math3d/math3d.zornproj"]}
+{"format":"zorn.project/v2","sources":["sandbox.zorn","meshes.zorn","pick/entries.zorn","model/parser.zorn","model/scene.zorn"],"libraries":["render/render.zornproj","../../stdlib/math3d/math3d.zornproj"]}

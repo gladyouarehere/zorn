@@ -46,6 +46,9 @@ pages available from `pick_name`. These entries describe the last frame accepted
 into the window queue, not a confirmed presentation; they do not enable guarded
 visual edits.
 
+Import the original OBJ assets into the running scene as described in
+[model/README.md](model/README.md); they use the same frame-picking entries.
+
 Run the private-display acceptance test with:
 
 ```sh

@@ -46,27 +46,12 @@ cell sandbox { state: Sandbox; caps: []; }
     if s.closed { return; }
     read_events(inout s);
     if s.closed { return; }
+    process_models(inout s.models);
     let elapsed = cast<f32>(dt);
     move_camera(inout s.camera, in s.keys, elapsed);
     update_world(inout s.world, elapsed);
-    if s.render_width == 0 || s.render_height == 0 { return; }
-    if s.pending_image.width != cast<usize>(s.render_width) || s.pending_image.height != cast<usize>(s.render_height) {
-        s.pending_image = render::frame(cast<usize>(s.render_width), cast<usize>(s.render_height));
-    }
-    draw_world(inout s.pending_image, in s.world, s.camera);
-    let regions = accepted_regions(in s.pending_image);
-    let objects = world_objects(in s.world);
-    snapshot_names(inout s.pending_names, in s.world);
-    assert s.frames != 18446744073709551615u64;
-    let result = zorn_window_present(s.window, in s.pending_image.rgba, cast<u32>(s.pending_image.width), cast<u32>(s.pending_image.height));
-    if result == 0 {
-        swap(inout s.image, inout s.pending_image);
-        s.pick_regions = regions;
-        s.pick_objects = objects;
-        swap(inout s.pick_names, inout s.pending_names);
-        s.frames += 1;
-    }
-    else if result != -11 { s.display_error = result; close_window(inout s); }
+    if !prepare_frame(inout s) { return; }
+    present_frame(inout s);
 }
 fn sandbox.destroy(inout s: Sandbox) caps [window] -> void { if !s.closed { close_window(inout s); } }
 """

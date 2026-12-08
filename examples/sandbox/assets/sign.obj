@@ -1,0 +1,16 @@
+# Original diamond sign, created for Zorn. CC0 1.0 Universal; public domain dedication.
+v 0 -0.8 0.15
+v 0.8 0 0.15
+v 0 0.8 0.15
+v -0.8 0 0.15
+v 0 -0.8 -0.15
+v 0.8 0 -0.15
+v 0 0.8 -0.15
+v -0.8 0 -0.15
+vn 0 0 1
+f 1//1 2//1 3//1 4//1
+f 6 5 8 7
+f 1 5 6 2
+f 2 6 7 3
+f 3 7 8 4
+f 4 8 5 1

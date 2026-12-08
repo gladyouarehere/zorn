@@ -1,10 +1,10 @@
 import render;
 
 // IDs are the depth-tested IDs passed to draw_entity; zero is the sky.
-enum PickEntity { Sky, Terrain, House, TreeATrunk, TreeACrown, TreeBTrunk, TreeBCrown, Car, Person, Sun }
-enum PickMesh { Absent, Terrain, Box, Cylinder, Sphere }
-enum PickMaterial { Absent, Terrain, House, Trunk, Leaves, Car, Person, Sun }
-enum PickProducer { DrawWorld, Surface }
+enum PickEntity { Sky, Terrain, House, TreeATrunk, TreeACrown, TreeBTrunk, TreeBCrown, Car, Person, Sun, Model }
+enum PickMesh { Absent, Terrain, Box, Cylinder, Sphere, Model }
+enum PickMaterial { Absent, Terrain, House, Trunk, Leaves, Car, Person, Sun, Model }
+enum PickProducer { DrawWorld, Surface, Model }
 enum PickStatus { Ready, NoFrame, Stale, Outside, Closed }
 
 // Entity names map to state.world fields: Terrain=terrain, House=house,
@@ -31,6 +31,7 @@ struct PickResult {
 struct PickList {
     status: PickStatus, accepted_frame: u64, width: usize, height: usize,
     regions: [PickRegion; 10], objects: [PickObject; 10],
+    model_regions: [PickRegion; 32],
 }
 // Names are UTF-8 bytes, paged without truncation because entry results must be Copy.
 struct PickName {
@@ -112,6 +113,7 @@ fn accepted_regions(in image: render::Frame) -> [PickRegion; 10] {
     for y in 0usize..image.height {
         for x in 0usize..image.width {
             let id = cast<usize>(image.ids[y * image.width + x]);
+            if id >= 10 { continue; }
             if !regions[id].visible {
                 regions[id] = PickRegion { visible: true, x: x, y: y, width: 1, height: 1 };
             } else {
@@ -123,6 +125,34 @@ fn accepted_regions(in image: render::Frame) -> [PickRegion; 10] {
         }
     }
     return regions;
+}
+
+fn imported_regions(in image: render::Frame) -> [PickRegion; 32] {
+    let mut regions = [empty_region(); 32];
+    for y in 0usize..image.height {
+        for x in 0usize..image.width {
+            let id = image.ids[y * image.width + x];
+            if id < 1000 || id >= 1032 { continue; }
+            let index = cast<usize>(id - 1000);
+            if !regions[index].visible {
+                regions[index] = PickRegion { visible: true, x: x, y: y, width: 1, height: 1 };
+            } else {
+                if x < regions[index].x { regions[index].width += regions[index].x - x; regions[index].x = x; }
+                if y < regions[index].y { regions[index].height += regions[index].y - y; regions[index].y = y; }
+                if x >= regions[index].x + regions[index].width { regions[index].width = x - regions[index].x + 1; }
+                if y >= regions[index].y + regions[index].height { regions[index].height = y - regions[index].y + 1; }
+            }
+        }
+    }
+    return regions;
+}
+
+fn model_path(index: usize) -> String {
+    let mut path = string_from("state.models.entities[");
+    if index >= 10 { string_push_char(inout path, cast<u32>(index / 10) + 48); }
+    string_push_char(inout path, cast<u32>(index % 10) + 48);
+    string_push_str(inout path, "]");
+    return move path;
 }
 fn pick_text(in text: String) -> PickText {
     let mut result = PickText { length: string_len(in text), bytes: [0u8; 128] };
@@ -158,7 +188,7 @@ fn pick_status(closed: bool, accepted_frame: u64, requested_frame: u64) -> PickS
     if requested_frame != accepted_frame { return PickStatus::Stale; }
     return PickStatus::Ready;
 }
-fn sandbox.pick(in s: Sandbox, frame: u64, x: i64, y: i64) -> PickResult {
+fn pick_at(in s: Sandbox, frame: u64, x: i64, y: i64) -> PickResult {
     let empty = pick_text(in string_new());
     let mut result = PickResult { status: pick_status(s.closed, s.frames, frame), accepted_frame: s.frames,
         width: s.image.width, height: s.image.height, object: pick_object(0), region: empty_region(),
@@ -170,6 +200,22 @@ fn sandbox.pick(in s: Sandbox, frame: u64, x: i64, y: i64) -> PickResult {
         return result;
     }
     let id = s.image.ids[cast<usize>(y) * s.image.width + cast<usize>(x)];
+    if id >= 1000 && id < 1032 {
+        let index = cast<usize>(id - 1000);
+        if index >= seq_len(in s.models.accepted_names) { result.status = PickStatus::Outside; return result; }
+        result.object = PickObject { entity: PickEntity::Model, mesh: PickMesh::Model, material: PickMaterial::Model,
+            instance_color: true, shared_color: false, override_active: false, brightness_producer: PickProducer::Model };
+        let regions = imported_regions(in s.image);
+        result.region = regions[index];
+        result.name = accepted_name(in s, frame, id, 0);
+        let mut path = model_path(index);
+        result.entity_path = pick_text(in path);
+        string_push_str(inout path, ".material.base_color");
+        result.instance_path = pick_text(in path);
+        result.producer = pick_text(in string_from("draw_model"));
+        return result;
+    }
+    if id >= 10 { result.status = PickStatus::Outside; return result; }
     result.object = s.pick_objects[cast<usize>(id)];
     result.region = s.pick_regions[cast<usize>(id)];
     result.name = accepted_name(in s, frame, id, 0);
@@ -185,27 +231,37 @@ fn sandbox.pick(in s: Sandbox, frame: u64, x: i64, y: i64) -> PickResult {
     }
     return result;
 }
+fn sandbox.pick(in s: Sandbox, frame: u64, x: i64, y: i64) -> PickResult {
+    return pick_at(in s, frame, x, y);
+}
 fn sandbox.visible(in s: Sandbox, frame: u64) -> PickList {
     let mut result = PickList { status: pick_status(s.closed, s.frames, frame), accepted_frame: s.frames,
-        width: s.image.width, height: s.image.height, regions: [empty_region(); 10], objects: [pick_object(0); 10] };
-    if result.status == PickStatus::Ready { result.regions = s.pick_regions; result.objects = s.pick_objects; }
+        width: s.image.width, height: s.image.height, regions: [empty_region(); 10], objects: [pick_object(0); 10],
+        model_regions: [empty_region(); 32] };
+    if result.status == PickStatus::Ready {
+        result.regions = s.pick_regions; result.objects = s.pick_objects;
+        if seq_len(in s.models.accepted_names) != 0 { result.model_regions = imported_regions(in s.image); }
+    }
     return result;
 }
 // Concatenate bytes[0..length] pages until offset + length == total.
+fn page_name(in name: String, inout result: PickName, offset: usize) -> void {
+    result.total = string_len(in name);
+    if offset > result.total { result.status = PickStatus::Outside; return; }
+    result.length = result.total - offset;
+    if result.length > 128 { result.length = 128; }
+    for i in 0usize..result.length { result.bytes[i] = string_byte(in name, offset + i); }
+}
+
 fn accepted_name(in s: Sandbox, frame: u64, id: u32, offset: usize) -> PickName {
     let mut result = PickName { status: pick_status(s.closed, s.frames, frame), accepted_frame: s.frames,
         total: 0, offset: offset, length: 0, bytes: [0u8; 128] };
     if result.status != PickStatus::Ready { return result; }
-    if id >= 10 { result.status = PickStatus::Outside; return result; }
-    let index = cast<usize>(id);
-    result.total = string_len(in s.pick_names[index]);
-    if offset > result.total { result.status = PickStatus::Outside; return result; }
-    let remaining = result.total - offset;
-    result.length = remaining;
-    if result.length > 128 { result.length = 128; }
-    for i in 0usize..result.length {
-        result.bytes[i] = string_byte(in s.pick_names[index], offset + i);
-    }
+    if id < 10 {
+        page_name(in s.pick_names[cast<usize>(id)], inout result, offset);
+    } else if id >= 1000 && id < 1032 && cast<usize>(id - 1000) < seq_len(in s.models.accepted_names) {
+        page_name(in s.models.accepted_names[cast<usize>(id - 1000)], inout result, offset);
+    } else { result.status = PickStatus::Outside; }
     return result;
 }
 fn sandbox.pick_name(in s: Sandbox, frame: u64, id: u32, offset: usize) -> PickName {

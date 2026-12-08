@@ -1,0 +1,160 @@
+import math3d;
+import render;
+
+struct ModelInbox {
+    data: Bytes, name: String, transform: Transform, material: Material, pending: bool,
+}
+struct ModelEntity {
+    name: String, transform: Transform, material: Material, mesh: ModelMesh, id: u32,
+}
+struct Models {
+    inbox: ModelInbox, entities: Seq<ModelEntity>, problem: ModelProblem,
+    accepted_names: Seq<String>, pending_names: Seq<String>,
+}
+
+fn initial_models() -> Models {
+    return Models {
+        inbox: ModelInbox {
+            data: bytes_new(), name: string_new(),
+            transform: Transform { position: vec(0.0, 0.0, 0.0), rotation: vec(0.0, 0.0, 0.0), scale: vec(1.0, 1.0, 1.0) },
+            material: material(0.7, 0.7, 0.7, 0.0), pending: false,
+        },
+        entities: seq_new(), problem: ModelProblem { code: ModelError::Ok, line: 0, column: 0 },
+        accepted_names: seq_new(), pending_names: seq_new(),
+    };
+}
+
+fn model_index_at(in models: Models, id: u32) -> Option<usize> {
+    for i in 0usize..seq_len(in models.entities) {
+        if models.entities[i].id == id { return Some(i); }
+    }
+    return None;
+}
+
+fn model_index_named(in models: Models, in name: String) -> Option<usize> {
+    for i in 0usize..seq_len(in models.entities) {
+        if string_eq(in models.entities[i].name, in name) { return Some(i); }
+    }
+    return None;
+}
+
+fn process_models(inout models: Models) -> void {
+    if !models.inbox.pending { return; }
+    models.inbox.pending = false;
+    if string_len(in models.inbox.name) == 0 {
+        models.problem = ModelProblem { code: ModelError::Syntax, line: 0, column: 0 };
+        return;
+    }
+    if seq_len(in models.entities) >= 32 {
+        models.problem = ModelProblem { code: ModelError::Limit, line: 0, column: 0 };
+        return;
+    }
+    match model_index_named(in models, in models.inbox.name) {
+        Some(_index) => { models.problem = ModelProblem { code: ModelError::Duplicate, line: 0, column: 0 }; return; },
+        None => {},
+    }
+    let mut mesh = model_empty();
+    models.problem = parse_model(in models.inbox.data, inout mesh);
+    if models.problem.code != ModelError::Ok { return; }
+    let mut name = string_new();
+    swap(inout name, inout models.inbox.name);
+    let transform = models.inbox.transform;
+    let appearance = models.inbox.material;
+    let id = 1000u32 + cast<u32>(seq_len(in models.entities));
+    seq_push(inout models.entities, ModelEntity {
+        name: move name, transform: transform, material: appearance, mesh: move mesh, id: id,
+    });
+    bytes_clear(inout models.inbox.data);
+}
+
+fn snapshot_model_names(inout names: Seq<String>, in entities: Seq<ModelEntity>) -> void {
+    while seq_len(in names) > seq_len(in entities) {
+        let last = seq_len(in names) - 1;
+        let _removed = seq_remove(inout names, last);
+    }
+    for i in 0usize..seq_len(in entities) {
+        if i >= seq_len(in names) { seq_push(inout names, string_new()); }
+        string_clear(inout names[i]);
+        string_append(inout names[i], in entities[i].name);
+    }
+}
+
+fn prepare_frame(inout s: Sandbox) -> bool {
+    if s.render_width == 0 || s.render_height == 0 { return false; }
+    if s.pending_image.width != cast<usize>(s.render_width) || s.pending_image.height != cast<usize>(s.render_height) {
+        s.pending_image = render::frame(cast<usize>(s.render_width), cast<usize>(s.render_height));
+    }
+    draw_world(inout s.pending_image, in s.world, s.camera);
+    draw_models(inout s.pending_image, in s.models, s.camera, s.world.sun.transform.position);
+    return true;
+}
+
+fn present_frame(inout s: Sandbox) caps [window] -> void {
+    let regions = accepted_regions(in s.pending_image);
+    let objects = world_objects(in s.world);
+    snapshot_names(inout s.pending_names, in s.world);
+    snapshot_model_names(inout s.models.pending_names, in s.models.entities);
+    assert s.frames != 18446744073709551615u64;
+    let result = zorn_window_present(s.window, in s.pending_image.rgba, cast<u32>(s.pending_image.width), cast<u32>(s.pending_image.height));
+    if result == 0 {
+        swap(inout s.image, inout s.pending_image);
+        s.pick_regions = regions;
+        s.pick_objects = objects;
+        swap(inout s.pick_names, inout s.pending_names);
+        swap(inout s.models.accepted_names, inout s.models.pending_names);
+        s.frames += 1;
+    } else if result != -11 { s.display_error = result; close_window(inout s); }
+}
+
+fn model_normal(in d: DrawContext, normal: math3d::Vec3) -> math3d::Vec3 {
+    let x = normal.x / d.transform.scale.x;
+    let y = normal.y / d.transform.scale.y;
+    let z = normal.z / d.transform.scale.z;
+    let y1 = y * d.cx - z * d.sx;
+    let z1 = y * d.sx + z * d.cx;
+    let x2 = x * d.cy + z1 * d.sy;
+    let z2 = -x * d.sy + z1 * d.cy;
+    return math3d::vec3_normalize(point(x2 * d.cz - y1 * d.sz, x2 * d.sz + y1 * d.cz, z2));
+}
+
+fn model_light(in d: DrawContext, p: math3d::Vec3, n: math3d::Vec3) -> math3d::Vec3 {
+    let light = math3d::vec3_normalize(math3d::vec3_sub(d.sun, p));
+    return point(math3d::vec3_length(math3d::vec3_cross(n, light)), 0.0, math3d::vec3_dot(n, light));
+}
+
+fn draw_model(inout image: render::Frame, in model: ModelEntity, camera: Camera, sun: math3d::Vec3) -> void {
+    let r = model.transform.rotation;
+    let d = DrawContext { transform: model.transform, camera: camera, sun: sun, material: model.material,
+        sx: math3d::sin(r.x), cx: math3d::cos(r.x), sy: math3d::sin(r.y), cy: math3d::cos(r.y),
+        sz: math3d::sin(r.z), cz: math3d::cos(r.z), yaw_s: math3d::sin(camera.yaw), yaw_c: math3d::cos(camera.yaw),
+        pitch_s: math3d::sin(camera.pitch), pitch_c: math3d::cos(camera.pitch) };
+    let daylight = clamp_unit(sun.y * 0.12 + 0.15);
+    let color = math3d::vec3_scale(model.material.base_color, clamp_unit(0.16 + daylight * 0.84 + model.material.emissive));
+    for i in 0usize..seq_len(in model.mesh.triangles) {
+        let t = model.mesh.triangles[i];
+        let a = model.mesh.vertices[cast<usize>(t.a)];
+        let b = model.mesh.vertices[cast<usize>(t.b)];
+        let c = model.mesh.vertices[cast<usize>(t.c)];
+        if (t.na == 0 && t.nb == 0 && t.nc == 0) || d.transform.scale.x == 0.0 || d.transform.scale.y == 0.0 || d.transform.scale.z == 0.0 {
+            surface(inout image, in d, a, b, c, model.id);
+        } else {
+            let wa = world_point(in d, a); let wb = world_point(in d, b); let wc = world_point(in d, c);
+            let face = math3d::vec3_normalize(math3d::vec3_cross(math3d::vec3_sub(wb, wa), math3d::vec3_sub(wc, wa)));
+            let mut na = face; let mut nb = face; let mut nc = face;
+            if t.na != 0 { na = model_normal(in d, model.mesh.normals[cast<usize>(t.na - 1)]); }
+            if t.nb != 0 { nb = model_normal(in d, model.mesh.normals[cast<usize>(t.nb - 1)]); }
+            if t.nc != 0 { nc = model_normal(in d, model.mesh.normals[cast<usize>(t.nc - 1)]); }
+            na = model_light(in d, wa, na); nb = model_light(in d, wb, nb); nc = model_light(in d, wc, nc);
+            render::triangle(inout image,
+                render::Vertex { position: view_point(in d, wa), normal: na },
+                render::Vertex { position: view_point(in d, wb), normal: nb },
+                render::Vertex { position: view_point(in d, wc), normal: nc }, color, model.id, true);
+        }
+    }
+}
+
+fn draw_models(inout image: render::Frame, in models: Models, camera: Camera, sun: math3d::Vec3) -> void {
+    for i in 0usize..seq_len(in models.entities) {
+        draw_model(inout image, in models.entities[i], camera, sun);
+    }
+}

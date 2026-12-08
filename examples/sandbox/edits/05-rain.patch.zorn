@@ -1,8 +1,11 @@
 patch sandbox base #{{ir_hash}} {
     struct RainDrop { position: math3d::Vec3, speed: f32, splash: f32 }
     struct Sandbox {
-        window: Handle<Window>, image: render::Frame, world: World, camera: Camera, keys: Keys,
-        window_width: u32, window_height: u32, frames: u64, display_error: i64, closed: bool,
+        window: Handle<Window>, image: render::Frame, pending_image: render::Frame, world: World, camera: Camera, keys: Keys,
+        pick_regions: [PickRegion; 10], pick_objects: [PickObject; 10], pick_names: [String; 10], pending_names: [String; 10],
+        models: Models,
+        window_width: u32, window_height: u32, render_width: u32, render_height: u32,
+        frames: u64, display_error: i64, closed: bool,
         cube: Entity, rain: [RainDrop; 48],
     }
     fn initial_rain() -> [RainDrop; 48] {
@@ -17,10 +20,13 @@ patch sandbox base #{{ir_hash}} {
     }
     fn sandbox.init() caps [window] -> Sandbox {
         return Sandbox {
-            window: zorn_window_open(320, 180), image: render::default_frame(), world: initial_world(),
+            window: zorn_window_open(320, 180), image: render::default_frame(), pending_image: render::default_frame(), world: initial_world(),
             camera: Camera { position: vec(0.0, 3.0, 10.0), yaw: 0.0, pitch: -0.15, velocity: vec(0.0, 0.0, 0.0) },
+            models: initial_models(),
             keys: Keys { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false, r: false, f: false },
-            window_width: 320, window_height: 180, frames: 0, display_error: 0, closed: false, cube: initial_cube(), rain: initial_rain(),
+            pick_regions: [empty_region(); 10], pick_objects: [pick_object(0); 10], pick_names: empty_names(), pending_names: empty_names(),
+            window_width: 320, window_height: 180, render_width: 320, render_height: 180,
+            frames: 0, display_error: 0, closed: false, cube: initial_cube(), rain: initial_rain(),
         };
     }
     fn update_rain(inout rain: [RainDrop; 48], dt: f32) -> void {
@@ -46,16 +52,15 @@ patch sandbox base #{{ir_hash}} {
         if s.closed { return; }
         read_events(inout s);
         if s.closed { return; }
+        process_models(inout s.models);
         let elapsed = cast<f32>(dt);
         move_camera(inout s.camera, in s.keys, elapsed);
         update_world(inout s.world, elapsed);
         update_cube(inout s.cube, elapsed);
         update_rain(inout s.rain, elapsed);
-        draw_world(inout s.image, in s.world, s.camera);
-        draw_cube(inout s.image, in s.cube, in s.world, s.camera);
-        draw_rain(inout s.image, in s.rain, s.camera, s.world.sun.transform.position);
-        let result = zorn_window_present(s.window, in s.image.rgba, cast<u32>(s.image.width), cast<u32>(s.image.height));
-        if result == 0 { s.frames += 1; }
-        else if result != -11 { s.display_error = result; close_window(inout s); }
+        if !prepare_frame(inout s) { return; }
+        draw_cube(inout s.pending_image, in s.cube, in s.world, s.camera);
+        draw_rain(inout s.pending_image, in s.rain, s.camera, s.world.sun.transform.position);
+        present_frame(inout s);
     }
 }

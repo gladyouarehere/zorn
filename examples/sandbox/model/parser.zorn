@@ -1,0 +1,230 @@
+import math3d;
+
+enum ModelError { Ok, Empty, Unsupported, Syntax, Number, Index, Limit, Geometry, Duplicate }
+struct ModelProblem { code: ModelError, line: usize, column: usize }
+struct ModelTriangle { a: u32, b: u32, c: u32, na: u32, nb: u32, nc: u32 }
+struct ModelMesh { vertices: Seq<math3d::Vec3>, normals: Seq<math3d::Vec3>, triangles: Seq<ModelTriangle> }
+
+struct ModelToken { start: usize, end: usize }
+struct ModelNumber { value: f32, ok: bool }
+struct ModelIndex { value: u32, code: ModelError }
+struct ModelCorner { vertex: u32, normal: u32 }
+struct ModelVec64 { x: f64, y: f64, z: f64 }
+
+fn model_empty() -> ModelMesh {
+    return ModelMesh { vertices: seq_new(), normals: seq_new(), triangles: seq_new() };
+}
+fn model_result(code: ModelError, line: usize, column: usize) -> ModelProblem {
+    return ModelProblem { code: code, line: line, column: column };
+}
+fn model_space(c: u8) -> bool { return c == 32 || c == 9 || c == 13; }
+fn model_digit(c: u8) -> bool { return c >= 48 && c <= 57; }
+fn model_token(in data: Bytes, start: usize, end: usize) -> ModelToken {
+    let mut p = start;
+    while p < end && model_space(bytes_get(in data, p)) { p = p + 1; }
+    let begin = p;
+    while p < end && !model_space(bytes_get(in data, p)) && bytes_get(in data, p) != 35 { p = p + 1; }
+    return ModelToken { start: begin, end: p };
+}
+
+fn model_number(in data: Bytes, t: ModelToken) -> ModelNumber {
+    let mut i = t.start;
+    let mut negative = false;
+    if i < t.end && (bytes_get(in data, i) == 43 || bytes_get(in data, i) == 45) {
+        negative = bytes_get(in data, i) == 45; i = i + 1;
+    }
+    let mut value = 0.0f64;
+    let mut digits = 0usize;
+    let mut significant = 0usize;
+    let mut exponent = 0i32;
+    let mut fraction = false;
+    while i < t.end {
+        let c = bytes_get(in data, i);
+        if c == 46 && !fraction { fraction = true; i = i + 1; continue; }
+        if !model_digit(c) { break; }
+        digits = digits + 1;
+        if significant < 16 {
+            if significant > 0 || c != 48 {
+                value = value * 10.0 + cast<f64>(c - 48);
+                significant = significant + 1;
+            }
+            if fraction { exponent = exponent - 1; }
+        } else if !fraction { exponent = exponent + 1; }
+        i = i + 1;
+    }
+    if digits == 0 { return ModelNumber { value: 0.0, ok: false }; }
+    if i < t.end && (bytes_get(in data, i) == 101 || bytes_get(in data, i) == 69) {
+        i = i + 1;
+        let mut neg_exp = false;
+        if i < t.end && (bytes_get(in data, i) == 43 || bytes_get(in data, i) == 45) {
+            neg_exp = bytes_get(in data, i) == 45; i = i + 1;
+        }
+        let start = i;
+        let mut e = 0i32;
+        while i < t.end && model_digit(bytes_get(in data, i)) {
+            if e < 100000 { e = e * 10 + cast<i32>(bytes_get(in data, i) - 48); }
+            i = i + 1;
+        }
+        if start == i { return ModelNumber { value: 0.0, ok: false }; }
+        if neg_exp { exponent = exponent - e; } else { exponent = exponent + e; }
+    }
+    if i != t.end { return ModelNumber { value: 0.0, ok: false }; }
+    if value == 0.0 { return ModelNumber { value: 0.0, ok: true }; }
+    if exponent > 60 { return ModelNumber { value: 0.0, ok: false }; }
+    if exponent < -100 { return ModelNumber { value: 0.0, ok: true }; }
+    while exponent > 0 { value = value * 10.0; exponent = exponent - 1; }
+    while exponent < 0 { value = value / 10.0; exponent = exponent + 1; }
+    if value > 3.4028234663852886e38 { return ModelNumber { value: 0.0, ok: false }; }
+    if negative { value = -value; }
+    return ModelNumber { value: cast<f32>(value), ok: true };
+}
+
+fn model_index(in data: Bytes, start: usize, end: usize, count: usize) -> ModelIndex {
+    let mut i = start;
+    let mut negative = false;
+    if i < end && (bytes_get(in data, i) == 43 || bytes_get(in data, i) == 45) {
+        negative = bytes_get(in data, i) == 45; i = i + 1;
+    }
+    if i == end { return ModelIndex { value: 0, code: ModelError::Syntax }; }
+    let mut n = 0usize;
+    while i < end {
+        let c = bytes_get(in data, i);
+        if !model_digit(c) { return ModelIndex { value: 0, code: ModelError::Syntax }; }
+        if n > 100000 { return ModelIndex { value: 0, code: ModelError::Index }; }
+        n = n * 10 + cast<usize>(c - 48);
+        i = i + 1;
+    }
+    if n == 0 || n > count { return ModelIndex { value: 0, code: ModelError::Index }; }
+    if negative { return ModelIndex { value: cast<u32>(count - n), code: ModelError::Ok }; }
+    return ModelIndex { value: cast<u32>(n - 1), code: ModelError::Ok };
+}
+fn model_abs(x: f64) -> f64 { if x < 0.0 { return -x; } return x; }
+fn model_sub(a: math3d::Vec3, b: math3d::Vec3, scale: f64) -> ModelVec64 {
+    return ModelVec64 { x: (cast<f64>(a.x) - cast<f64>(b.x)) / scale,
+        y: (cast<f64>(a.y) - cast<f64>(b.y)) / scale, z: (cast<f64>(a.z) - cast<f64>(b.z)) / scale };
+}
+fn model_cross(a: ModelVec64, b: ModelVec64) -> ModelVec64 {
+    return ModelVec64 { x: a.y*b.z-a.z*b.y, y: a.z*b.x-a.x*b.z, z: a.x*b.y-a.y*b.x };
+}
+fn model_dot(a: ModelVec64, b: ModelVec64) -> f64 { return a.x*b.x+a.y*b.y+a.z*b.z; }
+fn model_geometry(in vertices: Seq<math3d::Vec3>, in corners: [ModelCorner; 256], count: usize) -> bool {
+    let origin = vertices[cast<usize>(corners[0].vertex)];
+    let mut scale = 0.0f64;
+    for i in 1usize..count {
+        let p = vertices[cast<usize>(corners[i].vertex)];
+        let x = model_abs(cast<f64>(p.x)-cast<f64>(origin.x));
+        let y = model_abs(cast<f64>(p.y)-cast<f64>(origin.y));
+        let z = model_abs(cast<f64>(p.z)-cast<f64>(origin.z));
+        if x > scale { scale = x; } if y > scale { scale = y; } if z > scale { scale = z; }
+    }
+    if scale == 0.0 { return false; }
+    let a = model_sub(vertices[cast<usize>(corners[1].vertex)], origin, scale);
+    let mut normal = ModelVec64 { x: 0.0, y: 0.0, z: 0.0 };
+    let mut n2 = 0.0f64;
+    for i in 2usize..count {
+        let b = model_sub(vertices[cast<usize>(corners[i].vertex)], origin, scale);
+        let candidate = model_cross(a, b);
+        let size = model_dot(candidate, candidate);
+        if size > n2 { normal = candidate; n2 = size; }
+    }
+    if n2 < 1e-20 { return false; }
+    for i in 0usize..count {
+        let p = model_sub(vertices[cast<usize>(corners[i].vertex)], origin, scale);
+        let distance = model_dot(normal, p);
+        if distance * distance > n2 * 1e-12 { return false; }
+        let next = (i + 1) % count;
+        let q = model_sub(vertices[cast<usize>(corners[next].vertex)], origin, scale);
+        let edge = ModelVec64 { x: q.x-p.x, y: q.y-p.y, z: q.z-p.z };
+        if model_dot(edge, edge) == 0.0 { return false; }
+        for j in 0usize..count {
+            if j != i && j != next {
+                let r = model_sub(vertices[cast<usize>(corners[j].vertex)], origin, scale);
+                let offset = ModelVec64 { x: r.x-p.x, y: r.y-p.y, z: r.z-p.z };
+                if model_dot(offset, offset) == 0.0 { return false; }
+                let side = model_dot(model_cross(edge, offset), normal);
+                if side < -n2 * 1e-10 { return false; }
+            }
+        }
+    }
+    return true;
+}
+
+fn parse_model(in data: Bytes, inout mesh: ModelMesh) -> ModelProblem {
+    let length = bytes_len(in data);
+    if length > 4194304 { return model_result(ModelError::Limit, 1, 1); }
+    let mut pos = 0usize;
+    let mut line = 1usize;
+    while pos < length {
+        let start = pos;
+        while pos < length && bytes_get(in data, pos) != 10 { pos = pos + 1; }
+        let end = pos;
+        if pos < length { pos = pos + 1; }
+        let record = model_token(in data, start, end);
+        if record.start == record.end { line = line + 1; continue; }
+        let column = record.start - start + 1;
+        let first = bytes_get(in data, record.start);
+        let is_v = first == 118 && record.end - record.start == 1;
+        let is_vn = first == 118 && record.end - record.start == 2 && bytes_get(in data, record.start + 1) == 110;
+        let is_f = first == 102 && record.end - record.start == 1;
+        if !is_v && !is_vn && !is_f { return model_result(ModelError::Unsupported, line, column); }
+        let mut at = record.end;
+        if is_v || is_vn {
+            let mut xyz = [0.0f32, 0.0f32, 0.0f32];
+            for k in 0usize..3usize {
+                let t = model_token(in data, at, end);
+                if t.start == t.end { return model_result(ModelError::Syntax, line, t.start - start + 1); }
+                let n = model_number(in data, t);
+                if !n.ok || (is_v && (n.value < -10000.0 || n.value > 10000.0)) { return model_result(ModelError::Number, line, t.start - start + 1); }
+                xyz[k] = n.value; at = t.end;
+            }
+            let extra = model_token(in data, at, end);
+            if extra.start != extra.end { return model_result(ModelError::Syntax, line, extra.start - start + 1); }
+            let v = math3d::Vec3 { x: xyz[0], y: xyz[1], z: xyz[2] };
+            if is_v {
+                if seq_len(in mesh.vertices) >= 100000 { return model_result(ModelError::Limit, line, column); }
+                seq_push(inout mesh.vertices, v);
+            } else {
+                if v.x == 0.0 && v.y == 0.0 && v.z == 0.0 { return model_result(ModelError::Geometry, line, column); }
+                if seq_len(in mesh.normals) >= 100000 { return model_result(ModelError::Limit, line, column); }
+                seq_push(inout mesh.normals, math3d::vec3_normalize(v));
+            }
+        } else {
+            let mut corners = [ModelCorner { vertex: 0, normal: 0 }; 256];
+            let mut count = 0usize;
+            while true {
+                let t = model_token(in data, at, end);
+                if t.start == t.end { break; }
+                if count >= 256 { return model_result(ModelError::Limit, line, t.start - start + 1); }
+                let mut slash = t.start;
+                while slash < t.end && bytes_get(in data, slash) != 47 { slash = slash + 1; }
+                let vi = model_index(in data, t.start, slash, seq_len(in mesh.vertices));
+                if vi.code != ModelError::Ok { return model_result(vi.code, line, t.start - start + 1); }
+                let mut normal = 0u32;
+                if slash < t.end {
+                    if slash + 1 >= t.end || bytes_get(in data, slash + 1) != 47 { return model_result(ModelError::Unsupported, line, slash - start + 1); }
+                    let ni = model_index(in data, slash + 2, t.end, seq_len(in mesh.normals));
+                    if ni.code != ModelError::Ok { return model_result(ni.code, line, slash - start + 3); }
+                    normal = ni.value + 1;
+                }
+                corners[count] = ModelCorner { vertex: vi.value, normal: normal };
+                count = count + 1;
+                at = t.end;
+            }
+            if count < 3 { return model_result(ModelError::Syntax, line, column); }
+            if !model_geometry(in mesh.vertices, in corners, count) { return model_result(ModelError::Geometry, line, column); }
+            for i in 1usize..count - 1 {
+                let a = corners[0]; let b = corners[i]; let c = corners[i + 1];
+                let origin = mesh.vertices[cast<usize>(a.vertex)];
+                let ab = model_sub(mesh.vertices[cast<usize>(b.vertex)], origin, 1.0);
+                let ac = model_sub(mesh.vertices[cast<usize>(c.vertex)], origin, 1.0);
+                let area = model_cross(ab, ac);
+                if model_dot(area, area) == 0.0 { continue; }
+                if seq_len(in mesh.triangles) >= 100000 { return model_result(ModelError::Limit, line, column); }
+                seq_push(inout mesh.triangles, ModelTriangle { a: a.vertex, b: b.vertex, c: c.vertex, na: a.normal, nb: b.normal, nc: c.normal });
+            }
+        }
+        line = line + 1;
+    }
+    if seq_len(in mesh.triangles) == 0 { return model_result(ModelError::Empty, line, 1); }
+    return model_result(ModelError::Ok, 0, 0);
+}
