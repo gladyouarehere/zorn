@@ -233,6 +233,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-de9680](.tickets/tk-de9680.md) | done | high | task | Guard scoped edits of named sandbox objects and float materials |  |
 | [tk-ef7f6d](.tickets/tk-ef7f6d.md) | done | high | improvement | Meet the sandbox repeated-pick response latency budget |  |
 | [tk-4ee6cd](.tickets/tk-4ee6cd.md) | done | high | task | Add checked parameter inputs for reusable pure call units |  |
+| [tk-d8a391](.tickets/tk-d8a391.md) | done | high | bug | Guard scene-based producer patches against stale object lifetimes |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
