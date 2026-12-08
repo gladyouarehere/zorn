@@ -8,7 +8,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
-| [tk-de0a6c](.tickets/tk-de0a6c.md) | open | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
@@ -217,6 +216,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-630bb5](.tickets/tk-630bb5.md) | done | high | task | Make Grid Runner walls, player, pickup and HUD inspectable from the rendered scene |  |
 | [tk-766373](.tickets/tk-766373.md) | done | high | task | Run a no-model controller on held-out visual requests without paths or patch hints |  |
 | [tk-d785ba](.tickets/tk-d785ba.md) | done | high | task | Freeze and score intent-to-observed-effect latency before the target is known |  |
+| [tk-de0a6c](.tickets/tk-de0a6c.md) | done | high | task | Exercise production live edits on the large corpus and quantify where the second goes |  |
 | [tk-ff1a53](.tickets/tk-ff1a53.md) | done | high | task | Generate playable, reachable 100k- and million-line game workloads for blind edits |  |
 | [tk-f26e37](.tickets/tk-f26e37.md) | done | high | bug | agentlang explain lacks the managed-transfer error codes added to DESIGN.md §8.4 (make test fails) |  |
 | [tk-b80757](.tickets/tk-b80757.md) | done | high | task | Implement managed wire 3 private host and worker transfer prerequisites |  |

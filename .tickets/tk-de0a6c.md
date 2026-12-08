@@ -1,15 +1,13 @@
 ---
 id: tk-de0a6c
 type: task
-status: open
+status: done
 priority: high
 title: Exercise production live edits on the large corpus and quantify where the second goes
 created_at: 2026-12-07T04:07:28Z
-updated_at: 2026-12-08T05:56:22Z
+updated_at: 2026-12-08T07:10:29Z
 created_by: codex
 model: openai-codex/gpt-6.2-astra
-handoff_reason: released
-handoff_by: swarm/omp
 tags: live-edit-loop, intent-bench
 depends_on: tk-766373, tk-ff1a53, tk-3d5448, tk-db70de, tk-fece9e
 ---
@@ -127,3 +125,49 @@ Run the same blind instance, code and layout-changing operations at increasing c
 - 2026-12-08T05:54:59Z [swarm/omp] heartbeat (ttl=30m)
 - 2026-12-08T05:55:59Z [swarm/omp] heartbeat (ttl=30m)
 - 2026-12-08T05:56:22Z [swarm/omp] release: Integrated scaling benchmark as 4a3f25a5a9a46a779f3052295155f4c37587b033 on both main remotes. After the last code edit: 13 scaling unit tests, standard operator-session smoke, and a real small-corpus wire-3 check passed; wire-3 body, fanout, migration, stale-base and quota cases passed. The archived million profile records the original 120 s limits. Full production phase decomposition is unavailable and remains blocked on explicit prerequisite tk-fece9e; ticket not closed.
+- 2026-12-08T06:30:01Z [swarm/omp] claimed (ttl=30m)
+- 2026-12-08T06:31:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:32:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:33:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:33:06Z [swarm/omp] note: The prerequisite production phase trace is now integrated. I will preserve a new small-corpus production trace and compare its phase boundaries with bench/latency/OWNED.md. The already-recorded 100k and million runs predate that telemetry; their phase breakdowns cannot be reconstructed, so their original limits and missing intervals will remain explicit rather than inferred.
+- 2026-12-08T06:34:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:35:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:36:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:37:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:37:09Z [swarm/omp] note: On 83ee4dd, the operator-session small smoke passed local and managed wire-2 routes with actual non-overlapping verification/build/clone or migration/publication timings. A separate small-fixture managed wire-3 run passed all three code/layout edits and both stale-base and transfer-quota controls. Direct execution without the user manager failed newuidmap and is retained as a separate incomplete report. A newly instrumented million profile is running with the original 120 s command limit to collect large-tier phase evidence; the older baseline is retained unchanged.
+- 2026-12-08T06:38:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:39:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:40:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:41:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:42:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:43:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:44:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:45:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:46:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:47:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:48:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:49:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:50:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:51:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:52:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:53:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:54:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:55:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:56:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:57:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:58:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T06:59:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:00:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:01:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:02:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:03:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:03:06Z [swarm/omp] note: The instrumented 110,200-line tier completed four local effects (state 58.990 s, body 125.002 s, fanout 177.591 s, schema 148.788 s) and the managed body effect (138.869 s), with production phase intervals. Local stale-base and quota controls passed; managed fanout hit the 120 s build deadline. The monitor lost pacing coverage when a unit became stale during publication, and the managed client may misattribute late replies after timeouts; filed tk-b33b55 and tk-7544b7. A partial report is saved before the running million tier.
+- 2026-12-08T07:04:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:05:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:06:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:06:58Z [swarm/omp] note: The instrumented million profile finished with its frozen limits and exit 1. It checked 1,100,299 lines in 82.331 s; the local native build exceeded 120 s, and managed bootstrap ended after 97.651 s with E_CC_FAILED/resource and a signal-terminated worker. No million-tier navigation or edits were observed. The complete raw report is being preserved in bench/live-edit/scale-results/linux-phases-million-2026-12-08.tar.gz; its 100k tier has the production phase breakdown and the documented monitor/reply limitations.
+- 2026-12-08T07:07:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:08:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:09:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:10:01Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T07:10:29Z [swarm/omp] done: Integrated as f0ff3b9b12e61a90fa49822268ce21f512f0b808 on both main remotes. Seventeen scaling tests, archive integrity checks, operator smoke and managed wire-3 small-fixture checks passed. The full million profile exited 1 with the recorded 120 s local-build limit and managed resource failure; its 100k local and managed-body phase traces are retained. Pacing and late-reply observation gaps are tracked by tk-b33b55 and tk-7544b7.
