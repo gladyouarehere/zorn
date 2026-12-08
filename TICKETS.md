@@ -12,9 +12,10 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-64093b](.tickets/tk-64093b.md) | open | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-ace392](.tickets/tk-ace392.md) | open | high | bug | Enforce retained-frame and last-accepted guards at mutation dispatch |  |
+| [tk-b48760](.tickets/tk-b48760.md) | in_progress | high | bug | Link sandbox capture runtime into benchmark hosts | swarm/omp until 2026-12-08T09:28:49Z |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
-| [tk-44e6d6](.tickets/tk-44e6d6.md) | open | medium | bug | Restore the locked benchmark helper build in the container |  |
+| [tk-44e6d6](.tickets/tk-44e6d6.md) | in_progress | medium | bug | Restore the locked benchmark helper build in the container | swarm/omp until 2026-12-08T09:28:42Z |
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
 | [tk-545f09](.tickets/tk-545f09.md) | open | medium | task | Qualify 30 paired managed 50000-line local edits |  |
 | [tk-719352](.tickets/tk-719352.md) | open | medium | task | Run the standalone conformance and E2E gate after managed reuse |  |
