@@ -238,6 +238,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-249c81](.tickets/tk-249c81.md) | done | high | task | Connect observation-edit sessions to the atomic frame gate |  |
 | [tk-e266da](.tickets/tk-e266da.md) | done | high | task | Add host-side atomic observation guard and window watermark |  |
 | [tk-db0839](.tickets/tk-db0839.md) | done | high | bug | Link sandbox capture runtime into codegen mini-host tests |  |
+| [tk-09d449](.tickets/tk-09d449.md) | done | high | task | Bind confirmed sandbox pixels to typed editable owners |  |
+| [tk-463885](.tickets/tk-463885.md) | done | high | bug | Reject stale strict frames before checking changed owners |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
