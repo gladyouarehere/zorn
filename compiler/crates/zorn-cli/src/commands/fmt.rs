@@ -31,10 +31,11 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let canonical = formatted.as_bytes() == src.bytes.as_slice();
     if args.has("--check") {
         if !canonical {
+            let edit = replacement(&src.text, &formatted);
             return Err(Failure::new(EXIT_DIAGNOSTICS, "E_FMT_DIFF", format!("{path} is not canonically formatted"),
-                json!({"file": path, "fix": format!("zorn fmt --write {path}")})));
+                json!({"file": path, "canonical": false, "edits": [edit], "fix": format!("zorn fmt --write {path}")})));
         }
-        return Ok(Success::with_human(json!({"file": path, "canonical": true}), format!("{path}: canonical")));
+        return Ok(Success::with_human(json!({"file": path, "canonical": true, "edits": []}), format!("{path}: canonical")));
     }
     if args.has("--write") {
         if !canonical {
@@ -44,5 +45,15 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
             format!("{path}: {}", if canonical { "already canonical" } else { "formatted" })));
     }
     let result = json!({"file": path, "canonical": canonical, "text": formatted});
-    Ok(Success::with_human(result, formatted))
+    Ok(Success::verbatim(result, formatted))
+}
+
+/// A single minimal contiguous replacement, with half-open UTF-8 byte offsets in the input.
+fn replacement(source: &str, formatted: &str) -> serde_json::Value {
+    let prefix: usize = source.chars().zip(formatted.chars())
+        .take_while(|(left, right)| left == right).map(|(ch, _)| ch.len_utf8()).sum();
+    let suffix: usize = source[prefix..].chars().rev().zip(formatted[prefix..].chars().rev())
+        .take_while(|(left, right)| left == right).map(|(ch, _)| ch.len_utf8()).sum();
+    json!({"start": prefix, "end": source.len() - suffix,
+        "replacement": &formatted[prefix..formatted.len() - suffix]})
 }
