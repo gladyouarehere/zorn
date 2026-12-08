@@ -1,0 +1,4779 @@
+{
+  "bundles": {
+    "clang": {
+      "build": {
+        "cc": "clang 23.1.5",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "bundle_hash": "4796fb0fa1355d3e215484a9502159d83db2eb1bc00bbec1a89142ad7558c8ea",
+      "compiler_version": "1.0.0",
+      "ir_hash": "e542facd450cb47585eed76a056e9ad7df57c7d2e2733fb9d3dfaa1229c015de"
+    },
+    "gcc": {
+      "build": {
+        "cc": "gcc 16.2.1",
+        "flags": "-std=c17 -O2 -fPIC -shared -fvisibility=hidden -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -fstack-usage"
+      },
+      "bundle_hash": "4796fb0fa1355d3e215484a9502159d83db2eb1bc00bbec1a89142ad7558c8ea",
+      "compiler_version": "1.0.0",
+      "ir_hash": "e542facd450cb47585eed76a056e9ad7df57c7d2e2733fb9d3dfaa1229c015de"
+    }
+  },
+  "conditions_after": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 4,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "conditions_before": {
+    "ac_online": "1",
+    "arch": "x86_64",
+    "cpu": 4,
+    "driver": "intel_pstate",
+    "epp": "performance",
+    "governor": "powersave",
+    "model": "Intel(R) Core(TM) Ultra 7 255H",
+    "os": "Linux",
+    "platform_profile": null
+  },
+  "counters_requested": true,
+  "cpu": 4,
+  "flags": {
+    "c": [
+      "-std=c17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror"
+    ],
+    "cpp": [
+      "-std=c++17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror"
+    ],
+    "host": [
+      "-std=c17",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror"
+    ],
+    "rust": [
+      "--edition=2024",
+      "-C",
+      "opt-level=2"
+    ],
+    "zig": [
+      "-O",
+      "ReleaseFast"
+    ],
+    "zorn_cc": [
+      "gcc",
+      "clang"
+    ]
+  },
+  "iterations": 3,
+  "kernel": "7.3.6-11-omarchy",
+  "results": {
+    "aggregate/1000000": {
+      "expected": {
+        "count": 65536,
+        "digest": 1481399556,
+        "total": 4756570099846
+      },
+      "implementations": {
+        "C": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2567.0,
+            "branches": 1157341.0,
+            "cache_misses": 4398.0,
+            "cache_references": 9279.0
+          },
+          "max_ns": 32992175,
+          "median_generate_ns": 38206409,
+          "median_ns": 32858552,
+          "median_scaled_counters": {
+            "branch_misses": 2124736.0,
+            "branches": 34545612.0,
+            "cache_misses": 448826.0,
+            "cache_references": 2984324.0
+          },
+          "min_ns": 30673550,
+          "p95_ns": 32992175,
+          "peak_rss_kib": 28976,
+          "query_counters_per_iteration": {
+            "branch_misses": 530542.25,
+            "branches": 8347067.75,
+            "cache_misses": 111107.0,
+            "cache_references": 743761.25
+          },
+          "rows_per_second": 30433477.40947319,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 161939756,
+                  "running_ns": 161939756,
+                  "scaled": 2124736.0,
+                  "value": 2124736
+                },
+                "branches": {
+                  "enabled_ns": 161939756,
+                  "running_ns": 161939756,
+                  "scaled": 34545612.0,
+                  "value": 34545612
+                },
+                "cache_misses": {
+                  "enabled_ns": 161939756,
+                  "running_ns": 161939756,
+                  "scaled": 448826.0,
+                  "value": 448826
+                },
+                "cache_references": {
+                  "enabled_ns": 161939756,
+                  "running_ns": 161939756,
+                  "scaled": 2984324.0,
+                  "value": 2984324
+                }
+              },
+              "elapsed_ns": [
+                32858552,
+                32992175,
+                30673550
+              ],
+              "generate_ns": 38206409,
+              "peak_rss_kib": 28976
+            }
+          ]
+        },
+        "C++": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 14835.0,
+            "branches": 1611775.0,
+            "cache_misses": 105447.0,
+            "cache_references": 402436.0
+          },
+          "max_ns": 28185558,
+          "median_generate_ns": 50162130,
+          "median_ns": 27756907,
+          "median_scaled_counters": {
+            "branch_misses": 2125806.0,
+            "branches": 28251959.0,
+            "cache_misses": 516905.0,
+            "cache_references": 3332761.0
+          },
+          "min_ns": 27521494,
+          "p95_ns": 28185558,
+          "peak_rss_kib": 30728,
+          "query_counters_per_iteration": {
+            "branch_misses": 527742.75,
+            "branches": 6660046.0,
+            "cache_misses": 102864.5,
+            "cache_references": 732581.25
+          },
+          "rows_per_second": 36027068.866138436,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 170229593,
+                  "running_ns": 170229593,
+                  "scaled": 2125806.0,
+                  "value": 2125806
+                },
+                "branches": {
+                  "enabled_ns": 170229593,
+                  "running_ns": 170229593,
+                  "scaled": 28251959.0,
+                  "value": 28251959
+                },
+                "cache_misses": {
+                  "enabled_ns": 170229593,
+                  "running_ns": 170229593,
+                  "scaled": 516905.0,
+                  "value": 516905
+                },
+                "cache_references": {
+                  "enabled_ns": 170229593,
+                  "running_ns": 170229593,
+                  "scaled": 3332761.0,
+                  "value": 3332761
+                }
+              },
+              "elapsed_ns": [
+                27521494,
+                28185558,
+                27756907
+              ],
+              "generate_ns": 50162130,
+              "peak_rss_kib": 30728
+            }
+          ]
+        },
+        "Go": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 10142.0,
+            "branches": 8973344.0,
+            "cache_misses": 18133.0,
+            "cache_references": 21537.0
+          },
+          "max_ns": 50824021,
+          "median_generate_ns": 40430285,
+          "median_ns": 49064106,
+          "median_scaled_counters": {
+            "branch_misses": 2139487.0,
+            "branches": 94322847.0,
+            "cache_misses": 680496.0,
+            "cache_references": 3345260.0
+          },
+          "min_ns": 48900574,
+          "p95_ns": 50824021,
+          "peak_rss_kib": 55136,
+          "query_counters_per_iteration": {
+            "branch_misses": 532336.25,
+            "branches": 21337375.75,
+            "cache_misses": 165590.75,
+            "cache_references": 830930.75
+          },
+          "rows_per_second": 20381498.44205864,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 237933593,
+                  "running_ns": 237933593,
+                  "scaled": 2139487.0,
+                  "value": 2139487
+                },
+                "branches": {
+                  "enabled_ns": 237933593,
+                  "running_ns": 237933593,
+                  "scaled": 94322847.0,
+                  "value": 94322847
+                },
+                "cache_misses": {
+                  "enabled_ns": 237933593,
+                  "running_ns": 237933593,
+                  "scaled": 680496.0,
+                  "value": 680496
+                },
+                "cache_references": {
+                  "enabled_ns": 237933593,
+                  "running_ns": 237933593,
+                  "scaled": 3345260.0,
+                  "value": 3345260
+                }
+              },
+              "elapsed_ns": [
+                49064106,
+                50824021,
+                48900574
+              ],
+              "generate_ns": 40430285,
+              "peak_rss_kib": 55136
+            }
+          ]
+        },
+        "Java": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 1242837.0,
+            "branches": 98473018.0,
+            "cache_misses": 789941.0,
+            "cache_references": 1486233.0
+          },
+          "max_ns": 172669050,
+          "median_generate_ns": 112625790,
+          "median_ns": 151238110,
+          "median_scaled_counters": {
+            "branch_misses": 8461578.0,
+            "branches": 428686318.0,
+            "cache_misses": 4811512.0,
+            "cache_references": 13072617.0
+          },
+          "min_ns": 45575111,
+          "p95_ns": 172669050,
+          "peak_rss_kib": 91476,
+          "query_counters_per_iteration": {
+            "branch_misses": 1804685.25,
+            "branches": 82553325.0,
+            "cache_misses": 1005392.75,
+            "cache_references": 2896596.0
+          },
+          "rows_per_second": 6612090.0347141335,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 656414572,
+                  "running_ns": 656414572,
+                  "scaled": 8461578.0,
+                  "value": 8461578
+                },
+                "branches": {
+                  "enabled_ns": 656414572,
+                  "running_ns": 656414572,
+                  "scaled": 428686318.0,
+                  "value": 428686318
+                },
+                "cache_misses": {
+                  "enabled_ns": 656414572,
+                  "running_ns": 656414572,
+                  "scaled": 4811512.0,
+                  "value": 4811512
+                },
+                "cache_references": {
+                  "enabled_ns": 656414572,
+                  "running_ns": 656414572,
+                  "scaled": 13072617.0,
+                  "value": 13072617
+                }
+              },
+              "elapsed_ns": [
+                151238110,
+                172669050,
+                45575111
+              ],
+              "generate_ns": 112625790,
+              "peak_rss_kib": 91476
+            }
+          ]
+        },
+        "Node.js": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 756331.0,
+            "branches": 58591261.0,
+            "cache_misses": 520843.0,
+            "cache_references": 817268.0
+          },
+          "max_ns": 59207978,
+          "median_generate_ns": 74806308,
+          "median_ns": 56018002,
+          "median_scaled_counters": {
+            "branch_misses": 3658432.0,
+            "branches": 366677933.0,
+            "cache_misses": 1461921.0,
+            "cache_references": 4479508.0
+          },
+          "min_ns": 54168937,
+          "p95_ns": 59207978,
+          "peak_rss_kib": 97868,
+          "query_counters_per_iteration": {
+            "branch_misses": 725525.25,
+            "branches": 77021668.0,
+            "cache_misses": 235269.5,
+            "cache_references": 915560.0
+          },
+          "rows_per_second": 17851404.268220775,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 384149635,
+                  "running_ns": 384149635,
+                  "scaled": 3658432.0,
+                  "value": 3658432
+                },
+                "branches": {
+                  "enabled_ns": 384149635,
+                  "running_ns": 384149635,
+                  "scaled": 366677933.0,
+                  "value": 366677933
+                },
+                "cache_misses": {
+                  "enabled_ns": 384149635,
+                  "running_ns": 384149635,
+                  "scaled": 1461921.0,
+                  "value": 1461921
+                },
+                "cache_references": {
+                  "enabled_ns": 384149635,
+                  "running_ns": 384149635,
+                  "scaled": 4479508.0,
+                  "value": 4479508
+                }
+              },
+              "elapsed_ns": [
+                59207978,
+                56018002,
+                54168937
+              ],
+              "generate_ns": 74806308,
+              "peak_rss_kib": 97868
+            }
+          ]
+        },
+        "Python": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 14234211.0,
+            "branches": 5100481990.0,
+            "cache_misses": 451065.0,
+            "cache_references": 714873.0
+          },
+          "max_ns": 1271035656,
+          "median_generate_ns": 2740533094,
+          "median_ns": 1189816130,
+          "median_scaled_counters": {
+            "branch_misses": 25228704.0,
+            "branches": 11090095840.0,
+            "cache_misses": 19782512.0,
+            "cache_references": 26126147.0
+          },
+          "min_ns": 1158984763,
+          "p95_ns": 1271035656,
+          "peak_rss_kib": 40900,
+          "query_counters_per_iteration": {
+            "branch_misses": 2748623.25,
+            "branches": 1497403462.5,
+            "cache_misses": 4832861.75,
+            "cache_references": 6352818.5
+          },
+          "rows_per_second": 840465.9970444341,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 7410975486,
+                  "running_ns": 7410975486,
+                  "scaled": 25228704.0,
+                  "value": 25228704
+                },
+                "branches": {
+                  "enabled_ns": 7410975486,
+                  "running_ns": 7410975486,
+                  "scaled": 11090095840.0,
+                  "value": 11090095840
+                },
+                "cache_misses": {
+                  "enabled_ns": 7410975486,
+                  "running_ns": 7410975486,
+                  "scaled": 19782512.0,
+                  "value": 19782512
+                },
+                "cache_references": {
+                  "enabled_ns": 7410975486,
+                  "running_ns": 7410975486,
+                  "scaled": 26126147.0,
+                  "value": 26126147
+                }
+              },
+              "elapsed_ns": [
+                1158984763,
+                1271035656,
+                1189816130
+              ],
+              "generate_ns": 2740533094,
+              "peak_rss_kib": 40900
+            }
+          ]
+        },
+        "Rust": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 4180.0,
+            "branches": 2319298.0,
+            "cache_misses": 6073.0,
+            "cache_references": 11458.0
+          },
+          "max_ns": 28379250,
+          "median_generate_ns": 36730198,
+          "median_ns": 27751164,
+          "median_scaled_counters": {
+            "branch_misses": 903633.0,
+            "branches": 69316544.0,
+            "cache_misses": 379435.0,
+            "cache_references": 2971433.0
+          },
+          "min_ns": 27713723,
+          "p95_ns": 28379250,
+          "peak_rss_kib": 29336,
+          "query_counters_per_iteration": {
+            "branch_misses": 224863.25,
+            "branches": 16749311.5,
+            "cache_misses": 93340.5,
+            "cache_references": 739993.75
+          },
+          "rows_per_second": 36034524.53381775,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 152035120,
+                  "running_ns": 152035120,
+                  "scaled": 903633.0,
+                  "value": 903633
+                },
+                "branches": {
+                  "enabled_ns": 152035120,
+                  "running_ns": 152035120,
+                  "scaled": 69316544.0,
+                  "value": 69316544
+                },
+                "cache_misses": {
+                  "enabled_ns": 152035120,
+                  "running_ns": 152035120,
+                  "scaled": 379435.0,
+                  "value": 379435
+                },
+                "cache_references": {
+                  "enabled_ns": 152035120,
+                  "running_ns": 152035120,
+                  "scaled": 2971433.0,
+                  "value": 2971433
+                }
+              },
+              "elapsed_ns": [
+                27713723,
+                28379250,
+                27751164
+              ],
+              "generate_ns": 36730198,
+              "peak_rss_kib": 29336
+            }
+          ]
+        },
+        "Zig": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2553.0,
+            "branches": 1094822.0,
+            "cache_misses": 4082.0,
+            "cache_references": 9094.0
+          },
+          "max_ns": 30443598,
+          "median_generate_ns": 38781799,
+          "median_ns": 29300445,
+          "median_scaled_counters": {
+            "branch_misses": 2112193.0,
+            "branches": 23320744.0,
+            "cache_misses": 406221.0,
+            "cache_references": 3011131.0
+          },
+          "min_ns": 29146312,
+          "p95_ns": 30443598,
+          "peak_rss_kib": 28484,
+          "query_counters_per_iteration": {
+            "branch_misses": 527410.0,
+            "branches": 5556480.5,
+            "cache_misses": 100534.75,
+            "cache_references": 750509.25
+          },
+          "rows_per_second": 34129174.48864684,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 157256570,
+                  "running_ns": 157256570,
+                  "scaled": 2112193.0,
+                  "value": 2112193
+                },
+                "branches": {
+                  "enabled_ns": 157256570,
+                  "running_ns": 157256570,
+                  "scaled": 23320744.0,
+                  "value": 23320744
+                },
+                "cache_misses": {
+                  "enabled_ns": 157256570,
+                  "running_ns": 157256570,
+                  "scaled": 406221.0,
+                  "value": 406221
+                },
+                "cache_references": {
+                  "enabled_ns": 157256570,
+                  "running_ns": 157256570,
+                  "scaled": 3011131.0,
+                  "value": 3011131
+                }
+              },
+              "elapsed_ns": [
+                29146312,
+                29300445,
+                30443598
+              ],
+              "generate_ns": 38781799,
+              "peak_rss_kib": 28484
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 5596.0,
+            "branches": 21951661.0,
+            "cache_misses": 334782.0,
+            "cache_references": 375441.0
+          },
+          "max_ns": 40904046,
+          "median_generate_ns": 71515458,
+          "median_ns": 40829290,
+          "median_scaled_counters": {
+            "branch_misses": 2124438.0,
+            "branches": 166481420.0,
+            "cache_misses": 706031.0,
+            "cache_references": 3564293.0
+          },
+          "min_ns": 40736248,
+          "p95_ns": 40904046,
+          "peak_rss_kib": 29640,
+          "query_counters_per_iteration": {
+            "branch_misses": 529710.5,
+            "branches": 36132439.75,
+            "cache_misses": 92812.25,
+            "cache_references": 797213.0
+          },
+          "rows_per_second": 24492221.148102257,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 236210803,
+                  "running_ns": 236210803,
+                  "scaled": 2124438.0,
+                  "value": 2124438
+                },
+                "branches": {
+                  "enabled_ns": 236210803,
+                  "running_ns": 236210803,
+                  "scaled": 166481420.0,
+                  "value": 166481420
+                },
+                "cache_misses": {
+                  "enabled_ns": 236210803,
+                  "running_ns": 236210803,
+                  "scaled": 706031.0,
+                  "value": 706031
+                },
+                "cache_references": {
+                  "enabled_ns": 236210803,
+                  "running_ns": 236210803,
+                  "scaled": 3564293.0,
+                  "value": 3564293
+                }
+              },
+              "elapsed_ns": [
+                40829290,
+                40736248,
+                40904046
+              ],
+              "generate_ns": 71515458,
+              "peak_rss_kib": 29640
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 5333.0,
+            "branches": 21951616.0,
+            "cache_misses": 339120.0,
+            "cache_references": 378692.0
+          },
+          "max_ns": 50770739,
+          "median_generate_ns": 74113673,
+          "median_ns": 43618295,
+          "median_scaled_counters": {
+            "branch_misses": 2120051.0,
+            "branches": 162925096.0,
+            "cache_misses": 731735.0,
+            "cache_references": 4072885.0
+          },
+          "min_ns": 43202081,
+          "p95_ns": 50770739,
+          "peak_rss_kib": 29476,
+          "query_counters_per_iteration": {
+            "branch_misses": 528679.5,
+            "branches": 35243370.0,
+            "cache_misses": 98153.75,
+            "cache_references": 923548.25
+          },
+          "rows_per_second": 22926159.76850998,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 249027023,
+                  "running_ns": 249027023,
+                  "scaled": 2120051.0,
+                  "value": 2120051
+                },
+                "branches": {
+                  "enabled_ns": 249027023,
+                  "running_ns": 249027023,
+                  "scaled": 162925096.0,
+                  "value": 162925096
+                },
+                "cache_misses": {
+                  "enabled_ns": 249027023,
+                  "running_ns": 249027023,
+                  "scaled": 731735.0,
+                  "value": 731735
+                },
+                "cache_references": {
+                  "enabled_ns": 249027023,
+                  "running_ns": 249027023,
+                  "scaled": 4072885.0,
+                  "value": 4072885
+                }
+              },
+              "elapsed_ns": [
+                43618295,
+                43202081,
+                50770739
+              ],
+              "generate_ns": 74113673,
+              "peak_rss_kib": 29476
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ],
+      "rows": 1000000
+    },
+    "aggregate/10000000": {
+      "expected": {
+        "count": 65536,
+        "digest": 1306995557,
+        "total": 47583596104020
+      },
+      "implementations": {
+        "C": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2594.0,
+            "branches": 11337406.0,
+            "cache_misses": 10839.0,
+            "cache_references": 18050.0
+          },
+          "max_ns": 216388323,
+          "median_generate_ns": 354750266,
+          "median_ns": 209186180,
+          "median_scaled_counters": {
+            "branch_misses": 9583645.0,
+            "branches": 309104968.0,
+            "cache_misses": 4271567.0,
+            "cache_references": 33225882.0
+          },
+          "min_ns": 203242921,
+          "p95_ns": 216388323,
+          "peak_rss_kib": 248692,
+          "query_counters_per_iteration": {
+            "branch_misses": 2395262.75,
+            "branches": 74441890.5,
+            "cache_misses": 1065182.0,
+            "cache_references": 8301958.0
+          },
+          "rows_per_second": 47804305.23660789,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1084055731,
+                  "running_ns": 1084055731,
+                  "scaled": 9583645.0,
+                  "value": 9583645
+                },
+                "branches": {
+                  "enabled_ns": 1084055731,
+                  "running_ns": 1084055731,
+                  "scaled": 309104968.0,
+                  "value": 309104968
+                },
+                "cache_misses": {
+                  "enabled_ns": 1084055731,
+                  "running_ns": 1084055731,
+                  "scaled": 4271567.0,
+                  "value": 4271567
+                },
+                "cache_references": {
+                  "enabled_ns": 1084055731,
+                  "running_ns": 1084055731,
+                  "scaled": 33225882.0,
+                  "value": 33225882
+                }
+              },
+              "elapsed_ns": [
+                203242921,
+                209186180,
+                216388323
+              ],
+              "generate_ns": 354750266,
+              "peak_rss_kib": 248692
+            }
+          ]
+        },
+        "C++": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 14800.0,
+            "branches": 13666847.0,
+            "cache_misses": 982114.0,
+            "cache_references": 3942190.0
+          },
+          "max_ns": 191717952,
+          "median_generate_ns": 451218767,
+          "median_ns": 181995898,
+          "median_scaled_counters": {
+            "branch_misses": 9588562.0,
+            "branches": 268081904.0,
+            "cache_misses": 5324615.0,
+            "cache_references": 37934904.0
+          },
+          "min_ns": 177212465,
+          "p95_ns": 191717952,
+          "peak_rss_kib": 250436,
+          "query_counters_per_iteration": {
+            "branch_misses": 2393440.5,
+            "branches": 63603764.25,
+            "cache_misses": 1085625.25,
+            "cache_references": 8498178.5
+          },
+          "rows_per_second": 54946293.3499743,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1141870765,
+                  "running_ns": 1141870765,
+                  "scaled": 9588562.0,
+                  "value": 9588562
+                },
+                "branches": {
+                  "enabled_ns": 1141870765,
+                  "running_ns": 1141870765,
+                  "scaled": 268081904.0,
+                  "value": 268081904
+                },
+                "cache_misses": {
+                  "enabled_ns": 1141870765,
+                  "running_ns": 1141870765,
+                  "scaled": 5324615.0,
+                  "value": 5324615
+                },
+                "cache_references": {
+                  "enabled_ns": 1141870765,
+                  "running_ns": 1141870765,
+                  "scaled": 37934904.0,
+                  "value": 37934904
+                }
+              },
+              "elapsed_ns": [
+                177212465,
+                181995898,
+                191717952
+              ],
+              "generate_ns": 451218767,
+              "peak_rss_kib": 250436
+            }
+          ]
+        },
+        "Go": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 10475.0,
+            "branches": 84611335.0,
+            "cache_misses": 34389.0,
+            "cache_references": 40979.0
+          },
+          "max_ns": 471822122,
+          "median_generate_ns": 367217896,
+          "median_ns": 416819257,
+          "median_scaled_counters": {
+            "branch_misses": 9704619.0,
+            "branches": 913343648.0,
+            "cache_misses": 5045080.0,
+            "cache_references": 37419516.0
+          },
+          "min_ns": 395305213,
+          "p95_ns": 471822122,
+          "peak_rss_kib": 281568,
+          "query_counters_per_iteration": {
+            "branch_misses": 2423536.0,
+            "branches": 207183078.25,
+            "cache_misses": 1252672.75,
+            "cache_references": 9344634.25
+          },
+          "rows_per_second": 23991214.01437554,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1686278145,
+                  "running_ns": 1686278145,
+                  "scaled": 9704619.0,
+                  "value": 9704619
+                },
+                "branches": {
+                  "enabled_ns": 1686278145,
+                  "running_ns": 1686278145,
+                  "scaled": 913343648.0,
+                  "value": 913343648
+                },
+                "cache_misses": {
+                  "enabled_ns": 1686278145,
+                  "running_ns": 1686278145,
+                  "scaled": 5045080.0,
+                  "value": 5045080
+                },
+                "cache_references": {
+                  "enabled_ns": 1686278145,
+                  "running_ns": 1686278145,
+                  "scaled": 37419516.0,
+                  "value": 37419516
+                }
+              },
+              "elapsed_ns": [
+                416819257,
+                395305213,
+                471822122
+              ],
+              "generate_ns": 367217896,
+              "peak_rss_kib": 281568
+            }
+          ]
+        },
+        "Java": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 1236320.0,
+            "branches": 185963739.0,
+            "cache_misses": 1644302.0,
+            "cache_references": 4991383.0
+          },
+          "max_ns": 469738339,
+          "median_generate_ns": 503302901,
+          "median_ns": 385131041,
+          "median_scaled_counters": {
+            "branch_misses": 16061526.0,
+            "branches": 1233686316.0,
+            "cache_misses": 8269714.0,
+            "cache_references": 41682899.0
+          },
+          "min_ns": 344982383,
+          "p95_ns": 469738339,
+          "peak_rss_kib": 315380,
+          "query_counters_per_iteration": {
+            "branch_misses": 3706301.5,
+            "branches": 261930644.25,
+            "cache_misses": 1656353.0,
+            "cache_references": 9172879.0
+          },
+          "rows_per_second": 25965188.300675042,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 2063902896,
+                  "running_ns": 2063902896,
+                  "scaled": 16061526.0,
+                  "value": 16061526
+                },
+                "branches": {
+                  "enabled_ns": 2063902896,
+                  "running_ns": 2063902896,
+                  "scaled": 1233686316.0,
+                  "value": 1233686316
+                },
+                "cache_misses": {
+                  "enabled_ns": 2063902896,
+                  "running_ns": 2063902896,
+                  "scaled": 8269714.0,
+                  "value": 8269714
+                },
+                "cache_references": {
+                  "enabled_ns": 2063902896,
+                  "running_ns": 2063902896,
+                  "scaled": 41682899.0,
+                  "value": 41682899
+                }
+              },
+              "elapsed_ns": [
+                469738339,
+                385131041,
+                344982383
+              ],
+              "generate_ns": 503302901,
+              "peak_rss_kib": 315380
+            }
+          ]
+        },
+        "Node.js": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 1123947.0,
+            "branches": 335304423.0,
+            "cache_misses": 660411.0,
+            "cache_references": 1203421.0
+          },
+          "max_ns": 566770380,
+          "median_generate_ns": 622998411,
+          "median_ns": 524024748,
+          "median_scaled_counters": {
+            "branch_misses": 11358522.0,
+            "branches": 3138445018.0,
+            "cache_misses": 5416175.0,
+            "cache_references": 40717606.0
+          },
+          "min_ns": 455266137,
+          "p95_ns": 566770380,
+          "peak_rss_kib": 317960,
+          "query_counters_per_iteration": {
+            "branch_misses": 2558643.75,
+            "branches": 700785148.75,
+            "cache_misses": 1188941.0,
+            "cache_references": 9878546.25
+          },
+          "rows_per_second": 19083068.191275578,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 2545820130,
+                  "running_ns": 2545820130,
+                  "scaled": 11358522.0,
+                  "value": 11358522
+                },
+                "branches": {
+                  "enabled_ns": 2545820130,
+                  "running_ns": 2545820130,
+                  "scaled": 3138445018.0,
+                  "value": 3138445018
+                },
+                "cache_misses": {
+                  "enabled_ns": 2545820130,
+                  "running_ns": 2545820130,
+                  "scaled": 5416175.0,
+                  "value": 5416175
+                },
+                "cache_references": {
+                  "enabled_ns": 2545820130,
+                  "running_ns": 2545820130,
+                  "scaled": 40717606.0,
+                  "value": 40717606
+                }
+              },
+              "elapsed_ns": [
+                524024748,
+                566770380,
+                455266137
+              ],
+              "generate_ns": 622998411,
+              "peak_rss_kib": 317960
+            }
+          ]
+        },
+        "Python": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 139063675.0,
+            "branches": 50874232567.0,
+            "cache_misses": 942244.0,
+            "cache_references": 1341723.0
+          },
+          "max_ns": 9681912302,
+          "median_generate_ns": 26845071029,
+          "median_ns": 6981857314,
+          "median_scaled_counters": {
+            "branch_misses": 193413922.0,
+            "branches": 104652449727.0,
+            "cache_misses": 86192637.0,
+            "cache_references": 227086629.0
+          },
+          "min_ns": 6902754964,
+          "p95_ns": 9681912302,
+          "peak_rss_kib": 260724,
+          "query_counters_per_iteration": {
+            "branch_misses": 13587561.75,
+            "branches": 13444554290.0,
+            "cache_misses": 21312598.25,
+            "cache_references": 56436226.5
+          },
+          "rows_per_second": 1432283.638903366,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 57713520763,
+                  "running_ns": 57713520763,
+                  "scaled": 193413922.0,
+                  "value": 193413922
+                },
+                "branches": {
+                  "enabled_ns": 57713520763,
+                  "running_ns": 57713520763,
+                  "scaled": 104652449727.0,
+                  "value": 104652449727
+                },
+                "cache_misses": {
+                  "enabled_ns": 57713520763,
+                  "running_ns": 57713520763,
+                  "scaled": 86192637.0,
+                  "value": 86192637
+                },
+                "cache_references": {
+                  "enabled_ns": 57713520763,
+                  "running_ns": 57713520763,
+                  "scaled": 227086629.0,
+                  "value": 227086629
+                }
+              },
+              "elapsed_ns": [
+                6981857314,
+                6902754964,
+                9681912302
+              ],
+              "generate_ns": 26845071029,
+              "peak_rss_kib": 260724
+            }
+          ]
+        },
+        "Rust": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 4091.0,
+            "branches": 22624799.0,
+            "cache_misses": 12448.0,
+            "cache_references": 20067.0
+          },
+          "max_ns": 281161262,
+          "median_generate_ns": 390630226,
+          "median_ns": 241392621,
+          "median_scaled_counters": {
+            "branch_misses": 7126950.0,
+            "branches": 683283796.0,
+            "cache_misses": 3447429.0,
+            "cache_references": 25120830.0
+          },
+          "min_ns": 235994719,
+          "p95_ns": 281161262,
+          "peak_rss_kib": 248828,
+          "query_counters_per_iteration": {
+            "branch_misses": 1780714.75,
+            "branches": 165164749.25,
+            "cache_misses": 858745.25,
+            "cache_references": 6275190.75
+          },
+          "rows_per_second": 41426287.011482425,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1323448755,
+                  "running_ns": 1323448755,
+                  "scaled": 7126950.0,
+                  "value": 7126950
+                },
+                "branches": {
+                  "enabled_ns": 1323448755,
+                  "running_ns": 1323448755,
+                  "scaled": 683283796.0,
+                  "value": 683283796
+                },
+                "cache_misses": {
+                  "enabled_ns": 1323448755,
+                  "running_ns": 1323448755,
+                  "scaled": 3447429.0,
+                  "value": 3447429
+                },
+                "cache_references": {
+                  "enabled_ns": 1323448755,
+                  "running_ns": 1323448755,
+                  "scaled": 25120830.0,
+                  "value": 25120830
+                }
+              },
+              "elapsed_ns": [
+                281161262,
+                241392621,
+                235994719
+              ],
+              "generate_ns": 390630226,
+              "peak_rss_kib": 248828
+            }
+          ]
+        },
+        "Zig": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2571.0,
+            "branches": 10712388.0,
+            "cache_misses": 11040.0,
+            "cache_references": 17596.0
+          },
+          "max_ns": 223916542,
+          "median_generate_ns": 401961475,
+          "median_ns": 219707405,
+          "median_scaled_counters": {
+            "branch_misses": 9635369.0,
+            "branches": 224713653.0,
+            "cache_misses": 4435318.0,
+            "cache_references": 35171832.0
+          },
+          "min_ns": 214465977,
+          "p95_ns": 223916542,
+          "peak_rss_kib": 248352,
+          "query_counters_per_iteration": {
+            "branch_misses": 2408199.5,
+            "branches": 53500316.25,
+            "cache_misses": 1106069.5,
+            "cache_references": 8788559.0
+          },
+          "rows_per_second": 45515079.47581466,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1151097947,
+                  "running_ns": 1151097947,
+                  "scaled": 9635369.0,
+                  "value": 9635369
+                },
+                "branches": {
+                  "enabled_ns": 1151097947,
+                  "running_ns": 1151097947,
+                  "scaled": 224713653.0,
+                  "value": 224713653
+                },
+                "cache_misses": {
+                  "enabled_ns": 1151097947,
+                  "running_ns": 1151097947,
+                  "scaled": 4435318.0,
+                  "value": 4435318
+                },
+                "cache_references": {
+                  "enabled_ns": 1151097947,
+                  "running_ns": 1151097947,
+                  "scaled": 35171832.0,
+                  "value": 35171832
+                }
+              },
+              "elapsed_ns": [
+                223916542,
+                214465977,
+                219707405
+              ],
+              "generate_ns": 401961475,
+              "peak_rss_kib": 248352
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 8676.0,
+            "branches": 220224945.0,
+            "cache_misses": 5056844.0,
+            "cache_references": 6495842.0
+          },
+          "max_ns": 322211534,
+          "median_generate_ns": 732944768,
+          "median_ns": 320577042,
+          "median_scaled_counters": {
+            "branch_misses": 9679486.0,
+            "branches": 1618879386.0,
+            "cache_misses": 8710383.0,
+            "cache_references": 46187868.0
+          },
+          "min_ns": 315144265,
+          "p95_ns": 322211534,
+          "peak_rss_kib": 249128,
+          "query_counters_per_iteration": {
+            "branch_misses": 2417702.5,
+            "branches": 349663610.25,
+            "cache_misses": 913384.75,
+            "cache_references": 9923006.5
+          },
+          "rows_per_second": 31193749.67593593,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1861130853,
+                  "running_ns": 1861130853,
+                  "scaled": 9679486.0,
+                  "value": 9679486
+                },
+                "branches": {
+                  "enabled_ns": 1861130853,
+                  "running_ns": 1861130853,
+                  "scaled": 1618879386.0,
+                  "value": 1618879386
+                },
+                "cache_misses": {
+                  "enabled_ns": 1861130853,
+                  "running_ns": 1861130853,
+                  "scaled": 8710383.0,
+                  "value": 8710383
+                },
+                "cache_references": {
+                  "enabled_ns": 1861130853,
+                  "running_ns": 1861130853,
+                  "scaled": 46187868.0,
+                  "value": 46187868
+                }
+              },
+              "elapsed_ns": [
+                315144265,
+                322211534,
+                320577042
+              ],
+              "generate_ns": 732944768,
+              "peak_rss_kib": 249128
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 13600.0,
+            "branches": 220223073.0,
+            "cache_misses": 5122392.0,
+            "cache_references": 6501138.0
+          },
+          "max_ns": 437343922,
+          "median_generate_ns": 790690071,
+          "median_ns": 432346437,
+          "median_scaled_counters": {
+            "branch_misses": 9674389.0,
+            "branches": 1578722898.0,
+            "cache_misses": 9512087.0,
+            "cache_references": 49512944.0
+          },
+          "min_ns": 341860506,
+          "p95_ns": 437343922,
+          "peak_rss_kib": 249056,
+          "query_counters_per_iteration": {
+            "branch_misses": 2415197.25,
+            "branches": 339624956.25,
+            "cache_misses": 1097423.75,
+            "cache_references": 10752951.5
+          },
+          "rows_per_second": 23129599.654824957,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1975623974,
+                  "running_ns": 1975623974,
+                  "scaled": 9674389.0,
+                  "value": 9674389
+                },
+                "branches": {
+                  "enabled_ns": 1975623974,
+                  "running_ns": 1975623974,
+                  "scaled": 1578722898.0,
+                  "value": 1578722898
+                },
+                "cache_misses": {
+                  "enabled_ns": 1975623974,
+                  "running_ns": 1975623974,
+                  "scaled": 9512087.0,
+                  "value": 9512087
+                },
+                "cache_references": {
+                  "enabled_ns": 1975623974,
+                  "running_ns": 1975623974,
+                  "scaled": 49512944.0,
+                  "value": 49512944
+                }
+              },
+              "elapsed_ns": [
+                432346437,
+                437343922,
+                341860506
+              ],
+              "generate_ns": 790690071,
+              "peak_rss_kib": 249056
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ],
+      "rows": 10000000
+    },
+    "filter/1000000": {
+      "expected": {
+        "count": 157598,
+        "digest": 2758144705,
+        "total": 750681988448
+      },
+      "implementations": {
+        "C": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2567.0,
+            "branches": 1157341.0,
+            "cache_misses": 4398.0,
+            "cache_references": 9279.0
+          },
+          "max_ns": 12273263,
+          "median_generate_ns": 29235439,
+          "median_ns": 11435067,
+          "median_scaled_counters": {
+            "branch_misses": 3040726.0,
+            "branches": 14487263.0,
+            "cache_misses": 619631.0,
+            "cache_references": 1238004.0
+          },
+          "min_ns": 11371828,
+          "p95_ns": 12273263,
+          "peak_rss_kib": 26756,
+          "query_counters_per_iteration": {
+            "branch_misses": 759539.75,
+            "branches": 3332480.5,
+            "cache_misses": 153808.25,
+            "cache_references": 307181.25
+          },
+          "rows_per_second": 87450296.530838,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 77515119,
+                  "running_ns": 77515119,
+                  "scaled": 3040726.0,
+                  "value": 3040726
+                },
+                "branches": {
+                  "enabled_ns": 77515119,
+                  "running_ns": 77515119,
+                  "scaled": 14487263.0,
+                  "value": 14487263
+                },
+                "cache_misses": {
+                  "enabled_ns": 77515119,
+                  "running_ns": 77515119,
+                  "scaled": 619631.0,
+                  "value": 619631
+                },
+                "cache_references": {
+                  "enabled_ns": 77515119,
+                  "running_ns": 77515119,
+                  "scaled": 1238004.0,
+                  "value": 1238004
+                }
+              },
+              "elapsed_ns": [
+                12273263,
+                11435067,
+                11371828
+              ],
+              "generate_ns": 29235439,
+              "peak_rss_kib": 26756
+            }
+          ]
+        },
+        "C++": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 14835.0,
+            "branches": 1611775.0,
+            "cache_misses": 105447.0,
+            "cache_references": 402436.0
+          },
+          "max_ns": 12593496,
+          "median_generate_ns": 39957038,
+          "median_ns": 12544690,
+          "median_scaled_counters": {
+            "branch_misses": 3072907.0,
+            "branches": 14317230.0,
+            "cache_misses": 719036.0,
+            "cache_references": 1654082.0
+          },
+          "min_ns": 12475854,
+          "p95_ns": 12593496,
+          "peak_rss_kib": 29596,
+          "query_counters_per_iteration": {
+            "branch_misses": 764518.0,
+            "branches": 3176363.75,
+            "cache_misses": 153397.25,
+            "cache_references": 312911.5
+          },
+          "rows_per_second": 79715002.92155486,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 93126308,
+                  "running_ns": 93126308,
+                  "scaled": 3072907.0,
+                  "value": 3072907
+                },
+                "branches": {
+                  "enabled_ns": 93126308,
+                  "running_ns": 93126308,
+                  "scaled": 14317230.0,
+                  "value": 14317230
+                },
+                "cache_misses": {
+                  "enabled_ns": 93126308,
+                  "running_ns": 93126308,
+                  "scaled": 719036.0,
+                  "value": 719036
+                },
+                "cache_references": {
+                  "enabled_ns": 93126308,
+                  "running_ns": 93126308,
+                  "scaled": 1654082.0,
+                  "value": 1654082
+                }
+              },
+              "elapsed_ns": [
+                12544690,
+                12593496,
+                12475854
+              ],
+              "generate_ns": 39957038,
+              "peak_rss_kib": 29596
+            }
+          ]
+        },
+        "Go": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 10142.0,
+            "branches": 8973344.0,
+            "cache_misses": 18133.0,
+            "cache_references": 21537.0
+          },
+          "max_ns": 16435577,
+          "median_generate_ns": 31745987,
+          "median_ns": 14471766,
+          "median_scaled_counters": {
+            "branch_misses": 3442392.0,
+            "branches": 38223216.0,
+            "cache_misses": 814031.0,
+            "cache_references": 1433909.0
+          },
+          "min_ns": 14031867,
+          "p95_ns": 16435577,
+          "peak_rss_kib": 33504,
+          "query_counters_per_iteration": {
+            "branch_misses": 858062.5,
+            "branches": 7312468.0,
+            "cache_misses": 198974.5,
+            "cache_references": 353093.0
+          },
+          "rows_per_second": 69100066.98560494,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 94253159,
+                  "running_ns": 94253159,
+                  "scaled": 3442392.0,
+                  "value": 3442392
+                },
+                "branches": {
+                  "enabled_ns": 94253159,
+                  "running_ns": 94253159,
+                  "scaled": 38223216.0,
+                  "value": 38223216
+                },
+                "cache_misses": {
+                  "enabled_ns": 94253159,
+                  "running_ns": 94253159,
+                  "scaled": 814031.0,
+                  "value": 814031
+                },
+                "cache_references": {
+                  "enabled_ns": 94253159,
+                  "running_ns": 94253159,
+                  "scaled": 1433909.0,
+                  "value": 1433909
+                }
+              },
+              "elapsed_ns": [
+                16435577,
+                14471766,
+                14031867
+              ],
+              "generate_ns": 31745987,
+              "peak_rss_kib": 33504
+            }
+          ]
+        },
+        "Java": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 1242837.0,
+            "branches": 98473018.0,
+            "cache_misses": 789941.0,
+            "cache_references": 1486233.0
+          },
+          "max_ns": 64046713,
+          "median_generate_ns": 86030763,
+          "median_ns": 20921388,
+          "median_scaled_counters": {
+            "branch_misses": 5863030.0,
+            "branches": 155429153.0,
+            "cache_misses": 1884822.0,
+            "cache_references": 3455606.0
+          },
+          "min_ns": 18059749,
+          "p95_ns": 64046713,
+          "peak_rss_kib": 77496,
+          "query_counters_per_iteration": {
+            "branch_misses": 1155048.25,
+            "branches": 14239033.75,
+            "cache_misses": 273720.25,
+            "cache_references": 492343.25
+          },
+          "rows_per_second": 47797975.92779217,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 262477005,
+                  "running_ns": 262477005,
+                  "scaled": 5863030.0,
+                  "value": 5863030
+                },
+                "branches": {
+                  "enabled_ns": 262477005,
+                  "running_ns": 262477005,
+                  "scaled": 155429153.0,
+                  "value": 155429153
+                },
+                "cache_misses": {
+                  "enabled_ns": 262477005,
+                  "running_ns": 262477005,
+                  "scaled": 1884822.0,
+                  "value": 1884822
+                },
+                "cache_references": {
+                  "enabled_ns": 262477005,
+                  "running_ns": 262477005,
+                  "scaled": 3455606.0,
+                  "value": 3455606
+                }
+              },
+              "elapsed_ns": [
+                64046713,
+                18059749,
+                20921388
+              ],
+              "generate_ns": 86030763,
+              "peak_rss_kib": 77496
+            }
+          ]
+        },
+        "Node.js": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 756331.0,
+            "branches": 58591261.0,
+            "cache_misses": 520843.0,
+            "cache_references": 817268.0
+          },
+          "max_ns": 20061201,
+          "median_generate_ns": 66083681,
+          "median_ns": 19935796,
+          "median_scaled_counters": {
+            "branch_misses": 4521083.0,
+            "branches": 119269781.0,
+            "cache_misses": 1241473.0,
+            "cache_references": 2390036.0
+          },
+          "min_ns": 19849934,
+          "p95_ns": 20061201,
+          "peak_rss_kib": 86736,
+          "query_counters_per_iteration": {
+            "branch_misses": 941188.0,
+            "branches": 15169630.0,
+            "cache_misses": 180157.5,
+            "cache_references": 393192.0
+          },
+          "rows_per_second": 50161026.92864634,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 202651218,
+                  "running_ns": 202651218,
+                  "scaled": 4521083.0,
+                  "value": 4521083
+                },
+                "branches": {
+                  "enabled_ns": 202651218,
+                  "running_ns": 202651218,
+                  "scaled": 119269781.0,
+                  "value": 119269781
+                },
+                "cache_misses": {
+                  "enabled_ns": 202651218,
+                  "running_ns": 202651218,
+                  "scaled": 1241473.0,
+                  "value": 1241473
+                },
+                "cache_references": {
+                  "enabled_ns": 202651218,
+                  "running_ns": 202651218,
+                  "scaled": 2390036.0,
+                  "value": 2390036
+                }
+              },
+              "elapsed_ns": [
+                20061201,
+                19935796,
+                19849934
+              ],
+              "generate_ns": 66083681,
+              "peak_rss_kib": 86736
+            }
+          ]
+        },
+        "Python": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 14234211.0,
+            "branches": 5100481990.0,
+            "cache_misses": 451065.0,
+            "cache_references": 714873.0
+          },
+          "max_ns": 206975275,
+          "median_generate_ns": 2778657940,
+          "median_ns": 204385013,
+          "median_scaled_counters": {
+            "branch_misses": 18186383.0,
+            "branches": 6381923567.0,
+            "cache_misses": 946237.0,
+            "cache_references": 2117413.0
+          },
+          "min_ns": 203604012,
+          "p95_ns": 206975275,
+          "peak_rss_kib": 35800,
+          "query_counters_per_iteration": {
+            "branch_misses": 988043.0,
+            "branches": 320360394.25,
+            "cache_misses": 123793.0,
+            "cache_references": 350635.0
+          },
+          "rows_per_second": 4892726.650167838,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 3599427919,
+                  "running_ns": 3599427919,
+                  "scaled": 18186383.0,
+                  "value": 18186383
+                },
+                "branches": {
+                  "enabled_ns": 3599427919,
+                  "running_ns": 3599427919,
+                  "scaled": 6381923567.0,
+                  "value": 6381923567
+                },
+                "cache_misses": {
+                  "enabled_ns": 3599427919,
+                  "running_ns": 3599427919,
+                  "scaled": 946237.0,
+                  "value": 946237
+                },
+                "cache_references": {
+                  "enabled_ns": 3599427919,
+                  "running_ns": 3599427919,
+                  "scaled": 2117413.0,
+                  "value": 2117413
+                }
+              },
+              "elapsed_ns": [
+                204385013,
+                206975275,
+                203604012
+              ],
+              "generate_ns": 2778657940,
+              "peak_rss_kib": 35800
+            }
+          ]
+        },
+        "Rust": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 4180.0,
+            "branches": 2319298.0,
+            "cache_misses": 6073.0,
+            "cache_references": 11458.0
+          },
+          "max_ns": 10939753,
+          "median_generate_ns": 30224307,
+          "median_ns": 10660489,
+          "median_scaled_counters": {
+            "branch_misses": 3035447.0,
+            "branches": 24740233.0,
+            "cache_misses": 607181.0,
+            "cache_references": 1231269.0
+          },
+          "min_ns": 10494676,
+          "p95_ns": 10939753,
+          "peak_rss_kib": 27240,
+          "query_counters_per_iteration": {
+            "branch_misses": 757816.75,
+            "branches": 5605233.75,
+            "cache_misses": 150277.0,
+            "cache_references": 304952.75
+          },
+          "rows_per_second": 93804327.36246902,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 75497735,
+                  "running_ns": 75497735,
+                  "scaled": 3035447.0,
+                  "value": 3035447
+                },
+                "branches": {
+                  "enabled_ns": 75497735,
+                  "running_ns": 75497735,
+                  "scaled": 24740233.0,
+                  "value": 24740233
+                },
+                "cache_misses": {
+                  "enabled_ns": 75497735,
+                  "running_ns": 75497735,
+                  "scaled": 607181.0,
+                  "value": 607181
+                },
+                "cache_references": {
+                  "enabled_ns": 75497735,
+                  "running_ns": 75497735,
+                  "scaled": 1231269.0,
+                  "value": 1231269
+                }
+              },
+              "elapsed_ns": [
+                10939753,
+                10660489,
+                10494676
+              ],
+              "generate_ns": 30224307,
+              "peak_rss_kib": 27240
+            }
+          ]
+        },
+        "Zig": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2553.0,
+            "branches": 1094822.0,
+            "cache_misses": 4082.0,
+            "cache_references": 9094.0
+          },
+          "max_ns": 11913797,
+          "median_generate_ns": 30125500,
+          "median_ns": 11735317,
+          "median_scaled_counters": {
+            "branch_misses": 3034914.0,
+            "branches": 12691063.0,
+            "cache_misses": 607158.0,
+            "cache_references": 1232583.0
+          },
+          "min_ns": 11612469,
+          "p95_ns": 11913797,
+          "peak_rss_kib": 26808,
+          "query_counters_per_iteration": {
+            "branch_misses": 758090.25,
+            "branches": 2899060.25,
+            "cache_misses": 150769.0,
+            "cache_references": 305872.25
+          },
+          "rows_per_second": 85212866.42704241,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 79253786,
+                  "running_ns": 79253786,
+                  "scaled": 3034914.0,
+                  "value": 3034914
+                },
+                "branches": {
+                  "enabled_ns": 79253786,
+                  "running_ns": 79253786,
+                  "scaled": 12691063.0,
+                  "value": 12691063
+                },
+                "cache_misses": {
+                  "enabled_ns": 79253786,
+                  "running_ns": 79253786,
+                  "scaled": 607158.0,
+                  "value": 607158
+                },
+                "cache_references": {
+                  "enabled_ns": 79253786,
+                  "running_ns": 79253786,
+                  "scaled": 1232583.0,
+                  "value": 1232583
+                }
+              },
+              "elapsed_ns": [
+                11913797,
+                11612469,
+                11735317
+              ],
+              "generate_ns": 30125500,
+              "peak_rss_kib": 26808
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 5596.0,
+            "branches": 21951661.0,
+            "cache_misses": 334782.0,
+            "cache_references": 375441.0
+          },
+          "max_ns": 13352494,
+          "median_generate_ns": 55587462,
+          "median_ns": 13177840,
+          "median_scaled_counters": {
+            "branch_misses": 3038963.0,
+            "branches": 51313527.0,
+            "cache_misses": 882625.0,
+            "cache_references": 1595992.0
+          },
+          "min_ns": 13017249,
+          "p95_ns": 13352494,
+          "peak_rss_kib": 28216,
+          "query_counters_per_iteration": {
+            "branch_misses": 758341.75,
+            "branches": 7340466.5,
+            "cache_misses": 136960.75,
+            "cache_references": 305137.75
+          },
+          "rows_per_second": 75884970.52627745,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 111126564,
+                  "running_ns": 111126564,
+                  "scaled": 3038963.0,
+                  "value": 3038963
+                },
+                "branches": {
+                  "enabled_ns": 111126564,
+                  "running_ns": 111126564,
+                  "scaled": 51313527.0,
+                  "value": 51313527
+                },
+                "cache_misses": {
+                  "enabled_ns": 111126564,
+                  "running_ns": 111126564,
+                  "scaled": 882625.0,
+                  "value": 882625
+                },
+                "cache_references": {
+                  "enabled_ns": 111126564,
+                  "running_ns": 111126564,
+                  "scaled": 1595992.0,
+                  "value": 1595992
+                }
+              },
+              "elapsed_ns": [
+                13352494,
+                13017249,
+                13177840
+              ],
+              "generate_ns": 55587462,
+              "peak_rss_kib": 28216
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 5333.0,
+            "branches": 21951616.0,
+            "cache_misses": 339120.0,
+            "cache_references": 378692.0
+          },
+          "max_ns": 14245798,
+          "median_generate_ns": 58545034,
+          "median_ns": 14231633,
+          "median_scaled_counters": {
+            "branch_misses": 3041458.0,
+            "branches": 52574277.0,
+            "cache_misses": 874963.0,
+            "cache_references": 1599166.0
+          },
+          "min_ns": 14054964,
+          "p95_ns": 14245798,
+          "peak_rss_kib": 28120,
+          "query_counters_per_iteration": {
+            "branch_misses": 759031.25,
+            "branches": 7655665.25,
+            "cache_misses": 133960.75,
+            "cache_references": 305118.5
+          },
+          "rows_per_second": 70266005.31365585,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 118161242,
+                  "running_ns": 118161242,
+                  "scaled": 3041458.0,
+                  "value": 3041458
+                },
+                "branches": {
+                  "enabled_ns": 118161242,
+                  "running_ns": 118161242,
+                  "scaled": 52574277.0,
+                  "value": 52574277
+                },
+                "cache_misses": {
+                  "enabled_ns": 118161242,
+                  "running_ns": 118161242,
+                  "scaled": 874963.0,
+                  "value": 874963
+                },
+                "cache_references": {
+                  "enabled_ns": 118161242,
+                  "running_ns": 118161242,
+                  "scaled": 1599166.0,
+                  "value": 1599166
+                }
+              },
+              "elapsed_ns": [
+                14245798,
+                14231633,
+                14054964
+              ],
+              "generate_ns": 58545034,
+              "peak_rss_kib": 28120
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ],
+      "rows": 1000000
+    },
+    "filter/10000000": {
+      "expected": {
+        "count": 1580856,
+        "digest": 1282028773,
+        "total": 7524944660784
+      },
+      "implementations": {
+        "C": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2594.0,
+            "branches": 11337406.0,
+            "cache_misses": 10839.0,
+            "cache_references": 18050.0
+          },
+          "max_ns": 126808755,
+          "median_generate_ns": 336580518,
+          "median_ns": 113863901,
+          "median_scaled_counters": {
+            "branch_misses": 30488494.0,
+            "branches": 144680344.0,
+            "cache_misses": 6212801.0,
+            "cache_references": 13106741.0
+          },
+          "min_ns": 113293123,
+          "p95_ns": 126808755,
+          "peak_rss_kib": 252120,
+          "query_counters_per_iteration": {
+            "branch_misses": 7621475.0,
+            "branches": 33335734.5,
+            "cache_misses": 1550490.5,
+            "cache_references": 3272172.75
+          },
+          "rows_per_second": 87824147.18076451,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 827010772,
+                  "running_ns": 827010772,
+                  "scaled": 30488494.0,
+                  "value": 30488494
+                },
+                "branches": {
+                  "enabled_ns": 827010772,
+                  "running_ns": 827010772,
+                  "scaled": 144680344.0,
+                  "value": 144680344
+                },
+                "cache_misses": {
+                  "enabled_ns": 827010772,
+                  "running_ns": 827010772,
+                  "scaled": 6212801.0,
+                  "value": 6212801
+                },
+                "cache_references": {
+                  "enabled_ns": 827010772,
+                  "running_ns": 827010772,
+                  "scaled": 13106741.0,
+                  "value": 13106741
+                }
+              },
+              "elapsed_ns": [
+                126808755,
+                113863901,
+                113293123
+              ],
+              "generate_ns": 336580518,
+              "peak_rss_kib": 252120
+            }
+          ]
+        },
+        "C++": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 14800.0,
+            "branches": 13666847.0,
+            "cache_misses": 982114.0,
+            "cache_references": 3942190.0
+          },
+          "max_ns": 106539071,
+          "median_generate_ns": 322608376,
+          "median_ns": 105750321,
+          "median_scaled_counters": {
+            "branch_misses": 30668557.0,
+            "branches": 140702907.0,
+            "cache_misses": 7345623.0,
+            "cache_references": 17251850.0
+          },
+          "min_ns": 105423598,
+          "p95_ns": 106539071,
+          "peak_rss_kib": 262048,
+          "query_counters_per_iteration": {
+            "branch_misses": 7663439.25,
+            "branches": 31759015.0,
+            "cache_misses": 1590877.25,
+            "cache_references": 3327415.0
+          },
+          "rows_per_second": 94562360.71377978,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 762119312,
+                  "running_ns": 762119312,
+                  "scaled": 30668557.0,
+                  "value": 30668557
+                },
+                "branches": {
+                  "enabled_ns": 762119312,
+                  "running_ns": 762119312,
+                  "scaled": 140702907.0,
+                  "value": 140702907
+                },
+                "cache_misses": {
+                  "enabled_ns": 762119312,
+                  "running_ns": 762119312,
+                  "scaled": 7345623.0,
+                  "value": 7345623
+                },
+                "cache_references": {
+                  "enabled_ns": 762119312,
+                  "running_ns": 762119312,
+                  "scaled": 17251850.0,
+                  "value": 17251850
+                }
+              },
+              "elapsed_ns": [
+                106539071,
+                105750321,
+                105423598
+              ],
+              "generate_ns": 322608376,
+              "peak_rss_kib": 262048
+            }
+          ]
+        },
+        "Go": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 10475.0,
+            "branches": 84611335.0,
+            "cache_misses": 34389.0,
+            "cache_references": 40979.0
+          },
+          "max_ns": 147871036,
+          "median_generate_ns": 260251715,
+          "median_ns": 132145664,
+          "median_scaled_counters": {
+            "branch_misses": 34323379.0,
+            "branches": 374986288.0,
+            "cache_misses": 8859286.0,
+            "cache_references": 15524038.0
+          },
+          "min_ns": 123968999,
+          "p95_ns": 147871036,
+          "peak_rss_kib": 323680,
+          "query_counters_per_iteration": {
+            "branch_misses": 8578226.0,
+            "branches": 72593738.25,
+            "cache_misses": 2206224.25,
+            "cache_references": 3870764.75
+          },
+          "rows_per_second": 75674068.27665567,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 812518592,
+                  "running_ns": 812518592,
+                  "scaled": 34323379.0,
+                  "value": 34323379
+                },
+                "branches": {
+                  "enabled_ns": 812518592,
+                  "running_ns": 812518592,
+                  "scaled": 374986288.0,
+                  "value": 374986288
+                },
+                "cache_misses": {
+                  "enabled_ns": 812518592,
+                  "running_ns": 812518592,
+                  "scaled": 8859286.0,
+                  "value": 8859286
+                },
+                "cache_references": {
+                  "enabled_ns": 812518592,
+                  "running_ns": 812518592,
+                  "scaled": 15524038.0,
+                  "value": 15524038
+                }
+              },
+              "elapsed_ns": [
+                147871036,
+                123968999,
+                132145664
+              ],
+              "generate_ns": 260251715,
+              "peak_rss_kib": 323680
+            }
+          ]
+        },
+        "Java": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 1236320.0,
+            "branches": 185963739.0,
+            "cache_misses": 1644302.0,
+            "cache_references": 4991383.0
+          },
+          "max_ns": 171726313,
+          "median_generate_ns": 401459619,
+          "median_ns": 161441710,
+          "median_scaled_counters": {
+            "branch_misses": 37006195.0,
+            "branches": 510173437.0,
+            "cache_misses": 9664671.0,
+            "cache_references": 20024385.0
+          },
+          "min_ns": 158766579,
+          "p95_ns": 171726313,
+          "peak_rss_kib": 350460,
+          "query_counters_per_iteration": {
+            "branch_misses": 8942468.75,
+            "branches": 81052424.5,
+            "cache_misses": 2005092.25,
+            "cache_references": 3758250.5
+          },
+          "rows_per_second": 61941861.24515158,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1090392700,
+                  "running_ns": 1090392700,
+                  "scaled": 37006195.0,
+                  "value": 37006195
+                },
+                "branches": {
+                  "enabled_ns": 1090392700,
+                  "running_ns": 1090392700,
+                  "scaled": 510173437.0,
+                  "value": 510173437
+                },
+                "cache_misses": {
+                  "enabled_ns": 1090392700,
+                  "running_ns": 1090392700,
+                  "scaled": 9664671.0,
+                  "value": 9664671
+                },
+                "cache_references": {
+                  "enabled_ns": 1090392700,
+                  "running_ns": 1090392700,
+                  "scaled": 20024385.0,
+                  "value": 20024385
+                }
+              },
+              "elapsed_ns": [
+                171726313,
+                161441710,
+                158766579
+              ],
+              "generate_ns": 401459619,
+              "peak_rss_kib": 350460
+            }
+          ]
+        },
+        "Node.js": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 1123947.0,
+            "branches": 335304423.0,
+            "cache_misses": 660411.0,
+            "cache_references": 1203421.0
+          },
+          "max_ns": 174898667,
+          "median_generate_ns": 510109555,
+          "median_ns": 171677646,
+          "median_scaled_counters": {
+            "branch_misses": 35914415.0,
+            "branches": 858184400.0,
+            "cache_misses": 6553224.0,
+            "cache_references": 15166444.0
+          },
+          "min_ns": 171324974,
+          "p95_ns": 174898667,
+          "peak_rss_kib": 356620,
+          "query_counters_per_iteration": {
+            "branch_misses": 8697617.0,
+            "branches": 130719994.25,
+            "cache_misses": 1473203.25,
+            "cache_references": 3490755.75
+          },
+          "rows_per_second": 58248701.7558477,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1273375824,
+                  "running_ns": 1273375824,
+                  "scaled": 35914415.0,
+                  "value": 35914415
+                },
+                "branches": {
+                  "enabled_ns": 1273375824,
+                  "running_ns": 1273375824,
+                  "scaled": 858184400.0,
+                  "value": 858184400
+                },
+                "cache_misses": {
+                  "enabled_ns": 1273375824,
+                  "running_ns": 1273375824,
+                  "scaled": 6553224.0,
+                  "value": 6553224
+                },
+                "cache_references": {
+                  "enabled_ns": 1273375824,
+                  "running_ns": 1273375824,
+                  "scaled": 15166444.0,
+                  "value": 15166444
+                }
+              },
+              "elapsed_ns": [
+                171324974,
+                171677646,
+                174898667
+              ],
+              "generate_ns": 510109555,
+              "peak_rss_kib": 356620
+            }
+          ]
+        },
+        "Python": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 139063675.0,
+            "branches": 50874232567.0,
+            "cache_misses": 942244.0,
+            "cache_references": 1341723.0
+          },
+          "max_ns": 2089949256,
+          "median_generate_ns": 25972995099,
+          "median_ns": 2035721444,
+          "median_scaled_counters": {
+            "branch_misses": 180593070.0,
+            "branches": 63704698108.0,
+            "cache_misses": 7220061.0,
+            "cache_references": 16761385.0
+          },
+          "min_ns": 1991847153,
+          "p95_ns": 2089949256,
+          "peak_rss_kib": 260968,
+          "query_counters_per_iteration": {
+            "branch_misses": 10382348.75,
+            "branches": 3207616385.25,
+            "cache_misses": 1569454.25,
+            "cache_references": 3854915.5
+          },
+          "rows_per_second": 4912263.42851257,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 33453201004,
+                  "running_ns": 33453201004,
+                  "scaled": 180593070.0,
+                  "value": 180593070
+                },
+                "branches": {
+                  "enabled_ns": 33453201004,
+                  "running_ns": 33453201004,
+                  "scaled": 63704698108.0,
+                  "value": 63704698108
+                },
+                "cache_misses": {
+                  "enabled_ns": 33453201004,
+                  "running_ns": 33453201004,
+                  "scaled": 7220061.0,
+                  "value": 7220061
+                },
+                "cache_references": {
+                  "enabled_ns": 33453201004,
+                  "running_ns": 33453201004,
+                  "scaled": 16761385.0,
+                  "value": 16761385
+                }
+              },
+              "elapsed_ns": [
+                2089949256,
+                2035721444,
+                1991847153
+              ],
+              "generate_ns": 25972995099,
+              "peak_rss_kib": 260968
+            }
+          ]
+        },
+        "Rust": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 4091.0,
+            "branches": 22624799.0,
+            "cache_misses": 12448.0,
+            "cache_references": 20067.0
+          },
+          "max_ns": 93767772,
+          "median_generate_ns": 256044895,
+          "median_ns": 91242715,
+          "median_scaled_counters": {
+            "branch_misses": 30388081.0,
+            "branches": 246875398.0,
+            "cache_misses": 6232689.0,
+            "cache_references": 13108056.0
+          },
+          "min_ns": 90199615,
+          "p95_ns": 93767772,
+          "peak_rss_kib": 252600,
+          "query_counters_per_iteration": {
+            "branch_misses": 7595997.5,
+            "branches": 56062649.75,
+            "cache_misses": 1555060.25,
+            "cache_references": 3271997.25
+          },
+          "rows_per_second": 109597790.90308744,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 637658405,
+                  "running_ns": 637658405,
+                  "scaled": 30388081.0,
+                  "value": 30388081
+                },
+                "branches": {
+                  "enabled_ns": 637658405,
+                  "running_ns": 637658405,
+                  "scaled": 246875398.0,
+                  "value": 246875398
+                },
+                "cache_misses": {
+                  "enabled_ns": 637658405,
+                  "running_ns": 637658405,
+                  "scaled": 6232689.0,
+                  "value": 6232689
+                },
+                "cache_references": {
+                  "enabled_ns": 637658405,
+                  "running_ns": 637658405,
+                  "scaled": 13108056.0,
+                  "value": 13108056
+                }
+              },
+              "elapsed_ns": [
+                93767772,
+                90199615,
+                91242715
+              ],
+              "generate_ns": 256044895,
+              "peak_rss_kib": 252600
+            }
+          ]
+        },
+        "Zig": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2571.0,
+            "branches": 10712388.0,
+            "cache_misses": 11040.0,
+            "cache_references": 17596.0
+          },
+          "max_ns": 106329588,
+          "median_generate_ns": 265426468,
+          "median_ns": 104408154,
+          "median_scaled_counters": {
+            "branch_misses": 30397379.0,
+            "branches": 126665660.0,
+            "cache_misses": 6425885.0,
+            "cache_references": 13104336.0
+          },
+          "min_ns": 104385105,
+          "p95_ns": 106329588,
+          "peak_rss_kib": 252132,
+          "query_counters_per_iteration": {
+            "branch_misses": 7598702.0,
+            "branches": 28988318.0,
+            "cache_misses": 1603711.25,
+            "cache_references": 3271685.0
+          },
+          "rows_per_second": 95777960.02408011,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 704971727,
+                  "running_ns": 704971727,
+                  "scaled": 30397379.0,
+                  "value": 30397379
+                },
+                "branches": {
+                  "enabled_ns": 704971727,
+                  "running_ns": 704971727,
+                  "scaled": 126665660.0,
+                  "value": 126665660
+                },
+                "cache_misses": {
+                  "enabled_ns": 704971727,
+                  "running_ns": 704971727,
+                  "scaled": 6425885.0,
+                  "value": 6425885
+                },
+                "cache_references": {
+                  "enabled_ns": 704971727,
+                  "running_ns": 704971727,
+                  "scaled": 13104336.0,
+                  "value": 13104336
+                }
+              },
+              "elapsed_ns": [
+                106329588,
+                104408154,
+                104385105
+              ],
+              "generate_ns": 265426468,
+              "peak_rss_kib": 252132
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 8676.0,
+            "branches": 220224945.0,
+            "cache_misses": 5056844.0,
+            "cache_references": 6495842.0
+          },
+          "max_ns": 146230261,
+          "median_generate_ns": 746119923,
+          "median_ns": 145827388,
+          "median_scaled_counters": {
+            "branch_misses": 30448427.0,
+            "branches": 514114444.0,
+            "cache_misses": 11494200.0,
+            "cache_references": 19732100.0
+          },
+          "min_ns": 144311640,
+          "p95_ns": 146230261,
+          "peak_rss_kib": 255052,
+          "query_counters_per_iteration": {
+            "branch_misses": 7609937.75,
+            "branches": 73472374.75,
+            "cache_misses": 1609339.0,
+            "cache_references": 3309064.5
+          },
+          "rows_per_second": 68574224.20540097,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1286083323,
+                  "running_ns": 1286083323,
+                  "scaled": 30448427.0,
+                  "value": 30448427
+                },
+                "branches": {
+                  "enabled_ns": 1286083323,
+                  "running_ns": 1286083323,
+                  "scaled": 514114444.0,
+                  "value": 514114444
+                },
+                "cache_misses": {
+                  "enabled_ns": 1286083323,
+                  "running_ns": 1286083323,
+                  "scaled": 11494200.0,
+                  "value": 11494200
+                },
+                "cache_references": {
+                  "enabled_ns": 1286083323,
+                  "running_ns": 1286083323,
+                  "scaled": 19732100.0,
+                  "value": 19732100
+                }
+              },
+              "elapsed_ns": [
+                144311640,
+                146230261,
+                145827388
+              ],
+              "generate_ns": 746119923,
+              "peak_rss_kib": 255052
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 13600.0,
+            "branches": 220223073.0,
+            "cache_misses": 5122392.0,
+            "cache_references": 6501138.0
+          },
+          "max_ns": 137204863,
+          "median_generate_ns": 616089961,
+          "median_ns": 134582182,
+          "median_scaled_counters": {
+            "branch_misses": 30405464.0,
+            "branches": 526751659.0,
+            "cache_misses": 12011252.0,
+            "cache_references": 19780972.0
+          },
+          "min_ns": 130374080,
+          "p95_ns": 137204863,
+          "peak_rss_kib": 255224,
+          "query_counters_per_iteration": {
+            "branch_misses": 7597966.0,
+            "branches": 76632146.5,
+            "cache_misses": 1722215.0,
+            "cache_references": 3319958.5
+          },
+          "rows_per_second": 74304041.22887531,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 1154289475,
+                  "running_ns": 1154289475,
+                  "scaled": 30405464.0,
+                  "value": 30405464
+                },
+                "branches": {
+                  "enabled_ns": 1154289475,
+                  "running_ns": 1154289475,
+                  "scaled": 526751659.0,
+                  "value": 526751659
+                },
+                "cache_misses": {
+                  "enabled_ns": 1154289475,
+                  "running_ns": 1154289475,
+                  "scaled": 12011252.0,
+                  "value": 12011252
+                },
+                "cache_references": {
+                  "enabled_ns": 1154289475,
+                  "running_ns": 1154289475,
+                  "scaled": 19780972.0,
+                  "value": 19780972
+                }
+              },
+              "elapsed_ns": [
+                130374080,
+                137204863,
+                134582182
+              ],
+              "generate_ns": 616089961,
+              "peak_rss_kib": 255224
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ],
+      "rows": 10000000
+    },
+    "generate/1000000": {
+      "implementations": {
+        "C": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 36419704,
+                "running_ns": 36419704,
+                "scaled": 2567.0,
+                "value": 2567
+              },
+              "branches": {
+                "enabled_ns": 36419704,
+                "running_ns": 36419704,
+                "scaled": 1157341.0,
+                "value": 1157341
+              },
+              "cache_misses": {
+                "enabled_ns": 36419704,
+                "running_ns": 36419704,
+                "scaled": 4398.0,
+                "value": 4398
+              },
+              "cache_references": {
+                "enabled_ns": 36419704,
+                "running_ns": 36419704,
+                "scaled": 9279.0,
+                "value": 9279
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 34610927,
+            "peak_rss_kib": 26248
+          }
+        ],
+        "C++": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 49600082,
+                "running_ns": 49600082,
+                "scaled": 14835.0,
+                "value": 14835
+              },
+              "branches": {
+                "enabled_ns": 49600082,
+                "running_ns": 49600082,
+                "scaled": 1611775.0,
+                "value": 1611775
+              },
+              "cache_misses": {
+                "enabled_ns": 49600082,
+                "running_ns": 49600082,
+                "scaled": 105447.0,
+                "value": 105447
+              },
+              "cache_references": {
+                "enabled_ns": 49600082,
+                "running_ns": 49600082,
+                "scaled": 402436.0,
+                "value": 402436
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 46367691,
+            "peak_rss_kib": 28060
+          }
+        ],
+        "Go": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 37423520,
+                "running_ns": 37423520,
+                "scaled": 10142.0,
+                "value": 10142
+              },
+              "branches": {
+                "enabled_ns": 37423520,
+                "running_ns": 37423520,
+                "scaled": 8973344.0,
+                "value": 8973344
+              },
+              "cache_misses": {
+                "enabled_ns": 37423520,
+                "running_ns": 37423520,
+                "scaled": 18133.0,
+                "value": 18133
+              },
+              "cache_references": {
+                "enabled_ns": 37423520,
+                "running_ns": 37423520,
+                "scaled": 21537.0,
+                "value": 21537
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 36131707,
+            "peak_rss_kib": 26720
+          }
+        ],
+        "Java": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 145343486,
+                "running_ns": 145343486,
+                "scaled": 1242837.0,
+                "value": 1242837
+              },
+              "branches": {
+                "enabled_ns": 145343486,
+                "running_ns": 145343486,
+                "scaled": 98473018.0,
+                "value": 98473018
+              },
+              "cache_misses": {
+                "enabled_ns": 145343486,
+                "running_ns": 145343486,
+                "scaled": 789941.0,
+                "value": 789941
+              },
+              "cache_references": {
+                "enabled_ns": 145343486,
+                "running_ns": 145343486,
+                "scaled": 1486233.0,
+                "value": 1486233
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 101145438,
+            "peak_rss_kib": 66508
+          }
+        ],
+        "Node.js": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 113902116,
+                "running_ns": 113902116,
+                "scaled": 756331.0,
+                "value": 756331
+              },
+              "branches": {
+                "enabled_ns": 113902116,
+                "running_ns": 113902116,
+                "scaled": 58591261.0,
+                "value": 58591261
+              },
+              "cache_misses": {
+                "enabled_ns": 113902116,
+                "running_ns": 113902116,
+                "scaled": 520843.0,
+                "value": 520843
+              },
+              "cache_references": {
+                "enabled_ns": 113902116,
+                "running_ns": 113902116,
+                "scaled": 817268.0,
+                "value": 817268
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 66845717,
+            "peak_rss_kib": 79372
+          }
+        ],
+        "Python": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 2699366892,
+                "running_ns": 2699366892,
+                "scaled": 14234211.0,
+                "value": 14234211
+              },
+              "branches": {
+                "enabled_ns": 2699366892,
+                "running_ns": 2699366892,
+                "scaled": 5100481990.0,
+                "value": 5100481990
+              },
+              "cache_misses": {
+                "enabled_ns": 2699366892,
+                "running_ns": 2699366892,
+                "scaled": 451065.0,
+                "value": 451065
+              },
+              "cache_references": {
+                "enabled_ns": 2699366892,
+                "running_ns": 2699366892,
+                "scaled": 714873.0,
+                "value": 714873
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 2674935073,
+            "peak_rss_kib": 34864
+          }
+        ],
+        "Rust": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 37346269,
+                "running_ns": 37346269,
+                "scaled": 4180.0,
+                "value": 4180
+              },
+              "branches": {
+                "enabled_ns": 37346269,
+                "running_ns": 37346269,
+                "scaled": 2319298.0,
+                "value": 2319298
+              },
+              "cache_misses": {
+                "enabled_ns": 37346269,
+                "running_ns": 37346269,
+                "scaled": 6073.0,
+                "value": 6073
+              },
+              "cache_references": {
+                "enabled_ns": 37346269,
+                "running_ns": 37346269,
+                "scaled": 11458.0,
+                "value": 11458
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 35031948,
+            "peak_rss_kib": 26340
+          }
+        ],
+        "Zig": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 36881069,
+                "running_ns": 36881069,
+                "scaled": 2553.0,
+                "value": 2553
+              },
+              "branches": {
+                "enabled_ns": 36881069,
+                "running_ns": 36881069,
+                "scaled": 1094822.0,
+                "value": 1094822
+              },
+              "cache_misses": {
+                "enabled_ns": 36881069,
+                "running_ns": 36881069,
+                "scaled": 4082.0,
+                "value": 4082
+              },
+              "cache_references": {
+                "enabled_ns": 36881069,
+                "running_ns": 36881069,
+                "scaled": 9094.0,
+                "value": 9094
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 34822543,
+            "peak_rss_kib": 26300
+          }
+        ],
+        "zorn (clang)": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 67040511,
+                "running_ns": 67040511,
+                "scaled": 5596.0,
+                "value": 5596
+              },
+              "branches": {
+                "enabled_ns": 67040511,
+                "running_ns": 67040511,
+                "scaled": 21951661.0,
+                "value": 21951661
+              },
+              "cache_misses": {
+                "enabled_ns": 67040511,
+                "running_ns": 67040511,
+                "scaled": 334782.0,
+                "value": 334782
+              },
+              "cache_references": {
+                "enabled_ns": 67040511,
+                "running_ns": 67040511,
+                "scaled": 375441.0,
+                "value": 375441
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 72884855,
+            "peak_rss_kib": 27444
+          }
+        ],
+        "zorn (gcc)": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 65843502,
+                "running_ns": 65843502,
+                "scaled": 5333.0,
+                "value": 5333
+              },
+              "branches": {
+                "enabled_ns": 65843502,
+                "running_ns": 65843502,
+                "scaled": 21951616.0,
+                "value": 21951616
+              },
+              "cache_misses": {
+                "enabled_ns": 65843502,
+                "running_ns": 65843502,
+                "scaled": 339120.0,
+                "value": 339120
+              },
+              "cache_references": {
+                "enabled_ns": 65843502,
+                "running_ns": 65843502,
+                "scaled": 378692.0,
+                "value": 378692
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 70167579,
+            "peak_rss_kib": 27428
+          }
+        ]
+      },
+      "rows": 1000000
+    },
+    "generate/10000000": {
+      "implementations": {
+        "C": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 241264882,
+                "running_ns": 241264882,
+                "scaled": 2594.0,
+                "value": 2594
+              },
+              "branches": {
+                "enabled_ns": 241264882,
+                "running_ns": 241264882,
+                "scaled": 11337406.0,
+                "value": 11337406
+              },
+              "cache_misses": {
+                "enabled_ns": 241264882,
+                "running_ns": 241264882,
+                "scaled": 10839.0,
+                "value": 10839
+              },
+              "cache_references": {
+                "enabled_ns": 241264882,
+                "running_ns": 241264882,
+                "scaled": 18050.0,
+                "value": 18050
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 226322898,
+            "peak_rss_kib": 245956
+          }
+        ],
+        "C++": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 276483590,
+                "running_ns": 276483590,
+                "scaled": 14800.0,
+                "value": 14800
+              },
+              "branches": {
+                "enabled_ns": 276483590,
+                "running_ns": 276483590,
+                "scaled": 13666847.0,
+                "value": 13666847
+              },
+              "cache_misses": {
+                "enabled_ns": 276483590,
+                "running_ns": 276483590,
+                "scaled": 982114.0,
+                "value": 982114
+              },
+              "cache_references": {
+                "enabled_ns": 276483590,
+                "running_ns": 276483590,
+                "scaled": 3942190.0,
+                "value": 3942190
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 263568248,
+            "peak_rss_kib": 248024
+          }
+        ],
+        "Go": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 230067304,
+                "running_ns": 230067304,
+                "scaled": 10475.0,
+                "value": 10475
+              },
+              "branches": {
+                "enabled_ns": 230067304,
+                "running_ns": 230067304,
+                "scaled": 84611335.0,
+                "value": 84611335
+              },
+              "cache_misses": {
+                "enabled_ns": 230067304,
+                "running_ns": 230067304,
+                "scaled": 34389.0,
+                "value": 34389
+              },
+              "cache_references": {
+                "enabled_ns": 230067304,
+                "running_ns": 230067304,
+                "scaled": 40979.0,
+                "value": 40979
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 229182790,
+            "peak_rss_kib": 246752
+          }
+        ],
+        "Java": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 346079994,
+                "running_ns": 346079994,
+                "scaled": 1236320.0,
+                "value": 1236320
+              },
+              "branches": {
+                "enabled_ns": 346079994,
+                "running_ns": 346079994,
+                "scaled": 185963739.0,
+                "value": 185963739
+              },
+              "cache_misses": {
+                "enabled_ns": 346079994,
+                "running_ns": 346079994,
+                "scaled": 1644302.0,
+                "value": 1644302
+              },
+              "cache_references": {
+                "enabled_ns": 346079994,
+                "running_ns": 346079994,
+                "scaled": 4991383.0,
+                "value": 4991383
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 314943107,
+            "peak_rss_kib": 289048
+          }
+        ],
+        "Node.js": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 436522730,
+                "running_ns": 436522730,
+                "scaled": 1123947.0,
+                "value": 1123947
+              },
+              "branches": {
+                "enabled_ns": 436522730,
+                "running_ns": 436522730,
+                "scaled": 335304423.0,
+                "value": 335304423
+              },
+              "cache_misses": {
+                "enabled_ns": 436522730,
+                "running_ns": 436522730,
+                "scaled": 660411.0,
+                "value": 660411
+              },
+              "cache_references": {
+                "enabled_ns": 436522730,
+                "running_ns": 436522730,
+                "scaled": 1203421.0,
+                "value": 1203421
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 394181486,
+            "peak_rss_kib": 299324
+          }
+        ],
+        "Python": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 22880955400,
+                "running_ns": 22880955400,
+                "scaled": 139063675.0,
+                "value": 139063675
+              },
+              "branches": {
+                "enabled_ns": 22880955400,
+                "running_ns": 22880955400,
+                "scaled": 50874232567.0,
+                "value": 50874232567
+              },
+              "cache_misses": {
+                "enabled_ns": 22880955400,
+                "running_ns": 22880955400,
+                "scaled": 942244.0,
+                "value": 942244
+              },
+              "cache_references": {
+                "enabled_ns": 22880955400,
+                "running_ns": 22880955400,
+                "scaled": 1341723.0,
+                "value": 1341723
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 22871735961,
+            "peak_rss_kib": 254852
+          }
+        ],
+        "Rust": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 241721883,
+                "running_ns": 241721883,
+                "scaled": 4091.0,
+                "value": 4091
+              },
+              "branches": {
+                "enabled_ns": 241721883,
+                "running_ns": 241721883,
+                "scaled": 22624799.0,
+                "value": 22624799
+              },
+              "cache_misses": {
+                "enabled_ns": 241721883,
+                "running_ns": 241721883,
+                "scaled": 12448.0,
+                "value": 12448
+              },
+              "cache_references": {
+                "enabled_ns": 241721883,
+                "running_ns": 241721883,
+                "scaled": 20067.0,
+                "value": 20067
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 227746027,
+            "peak_rss_kib": 246204
+          }
+        ],
+        "Zig": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 239061971,
+                "running_ns": 239061971,
+                "scaled": 2571.0,
+                "value": 2571
+              },
+              "branches": {
+                "enabled_ns": 239061971,
+                "running_ns": 239061971,
+                "scaled": 10712388.0,
+                "value": 10712388
+              },
+              "cache_misses": {
+                "enabled_ns": 239061971,
+                "running_ns": 239061971,
+                "scaled": 11040.0,
+                "value": 11040
+              },
+              "cache_references": {
+                "enabled_ns": 239061971,
+                "running_ns": 239061971,
+                "scaled": 17596.0,
+                "value": 17596
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 221636206,
+            "peak_rss_kib": 246028
+          }
+        ],
+        "zorn (clang)": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 496269936,
+                "running_ns": 496269936,
+                "scaled": 8676.0,
+                "value": 8676
+              },
+              "branches": {
+                "enabled_ns": 496269936,
+                "running_ns": 496269936,
+                "scaled": 220224945.0,
+                "value": 220224945
+              },
+              "cache_misses": {
+                "enabled_ns": 496269936,
+                "running_ns": 496269936,
+                "scaled": 5056844.0,
+                "value": 5056844
+              },
+              "cache_references": {
+                "enabled_ns": 496269936,
+                "running_ns": 496269936,
+                "scaled": 6495842.0,
+                "value": 6495842
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 480217498,
+            "peak_rss_kib": 247008
+          }
+        ],
+        "zorn (gcc)": [
+          {
+            "counters": {
+              "branch_misses": {
+                "enabled_ns": 507130940,
+                "running_ns": 507130940,
+                "scaled": 13600.0,
+                "value": 13600
+              },
+              "branches": {
+                "enabled_ns": 507130940,
+                "running_ns": 507130940,
+                "scaled": 220223073.0,
+                "value": 220223073
+              },
+              "cache_misses": {
+                "enabled_ns": 507130940,
+                "running_ns": 507130940,
+                "scaled": 5122392.0,
+                "value": 5122392
+              },
+              "cache_references": {
+                "enabled_ns": 507130940,
+                "running_ns": 507130940,
+                "scaled": 6501138.0,
+                "value": 6501138
+              }
+            },
+            "elapsed_ns": [],
+            "generate_ns": 494352893,
+            "peak_rss_kib": 246972
+          }
+        ]
+      },
+      "rows": 10000000
+    },
+    "join/1000000": {
+      "expected": {
+        "count": 799007,
+        "digest": 2341529561,
+        "total": 49479967205975
+      },
+      "implementations": {
+        "C": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2567.0,
+            "branches": 1157341.0,
+            "cache_misses": 4398.0,
+            "cache_references": 9279.0
+          },
+          "max_ns": 48980097,
+          "median_generate_ns": 35376095,
+          "median_ns": 48523665,
+          "median_scaled_counters": {
+            "branch_misses": 3942886.0,
+            "branches": 59027212.0,
+            "cache_misses": 804203.0,
+            "cache_references": 1957320.0
+          },
+          "min_ns": 47816365,
+          "p95_ns": 48980097,
+          "peak_rss_kib": 38988,
+          "query_counters_per_iteration": {
+            "branch_misses": 985079.75,
+            "branches": 14467467.75,
+            "cache_misses": 199951.25,
+            "cache_references": 487010.25
+          },
+          "rows_per_second": 20608501.027282257,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 223376603,
+                  "running_ns": 223376603,
+                  "scaled": 3942886.0,
+                  "value": 3942886
+                },
+                "branches": {
+                  "enabled_ns": 223376603,
+                  "running_ns": 223376603,
+                  "scaled": 59027212.0,
+                  "value": 59027212
+                },
+                "cache_misses": {
+                  "enabled_ns": 223376603,
+                  "running_ns": 223376603,
+                  "scaled": 804203.0,
+                  "value": 804203
+                },
+                "cache_references": {
+                  "enabled_ns": 223376603,
+                  "running_ns": 223376603,
+                  "scaled": 1957320.0,
+                  "value": 1957320
+                }
+              },
+              "elapsed_ns": [
+                48523665,
+                47816365,
+                48980097
+              ],
+              "generate_ns": 35376095,
+              "peak_rss_kib": 38988
+            }
+          ]
+        },
+        "C++": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 14835.0,
+            "branches": 1611775.0,
+            "cache_misses": 105447.0,
+            "cache_references": 402436.0
+          },
+          "max_ns": 46017150,
+          "median_generate_ns": 46357040,
+          "median_ns": 45295568,
+          "median_scaled_counters": {
+            "branch_misses": 3920174.0,
+            "branches": 46698142.0,
+            "cache_misses": 1037695.0,
+            "cache_references": 2706932.0
+          },
+          "min_ns": 44407778,
+          "p95_ns": 46017150,
+          "peak_rss_kib": 40868,
+          "query_counters_per_iteration": {
+            "branch_misses": 976334.75,
+            "branches": 11271591.75,
+            "cache_misses": 233062.0,
+            "cache_references": 576124.0
+          },
+          "rows_per_second": 22077215.148290005,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 232223870,
+                  "running_ns": 232223870,
+                  "scaled": 3920174.0,
+                  "value": 3920174
+                },
+                "branches": {
+                  "enabled_ns": 232223870,
+                  "running_ns": 232223870,
+                  "scaled": 46698142.0,
+                  "value": 46698142
+                },
+                "cache_misses": {
+                  "enabled_ns": 232223870,
+                  "running_ns": 232223870,
+                  "scaled": 1037695.0,
+                  "value": 1037695
+                },
+                "cache_references": {
+                  "enabled_ns": 232223870,
+                  "running_ns": 232223870,
+                  "scaled": 2706932.0,
+                  "value": 2706932
+                }
+              },
+              "elapsed_ns": [
+                45295568,
+                46017150,
+                44407778
+              ],
+              "generate_ns": 46357040,
+              "peak_rss_kib": 40868
+            }
+          ]
+        },
+        "Go": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 10142.0,
+            "branches": 8973344.0,
+            "cache_misses": 18133.0,
+            "cache_references": 21537.0
+          },
+          "max_ns": 52817748,
+          "median_generate_ns": 37257109,
+          "median_ns": 52722117,
+          "median_scaled_counters": {
+            "branch_misses": 3959936.0,
+            "branches": 105319907.0,
+            "cache_misses": 3069521.0,
+            "cache_references": 5520438.0
+          },
+          "min_ns": 46273156,
+          "p95_ns": 52817748,
+          "peak_rss_kib": 69064,
+          "query_counters_per_iteration": {
+            "branch_misses": 987448.5,
+            "branches": 24086640.75,
+            "cache_misses": 762847.0,
+            "cache_references": 1374725.25
+          },
+          "rows_per_second": 18967371.890624195,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 263756439,
+                  "running_ns": 263756439,
+                  "scaled": 3959936.0,
+                  "value": 3959936
+                },
+                "branches": {
+                  "enabled_ns": 263756439,
+                  "running_ns": 263756439,
+                  "scaled": 105319907.0,
+                  "value": 105319907
+                },
+                "cache_misses": {
+                  "enabled_ns": 263756439,
+                  "running_ns": 263756439,
+                  "scaled": 3069521.0,
+                  "value": 3069521
+                },
+                "cache_references": {
+                  "enabled_ns": 263756439,
+                  "running_ns": 263756439,
+                  "scaled": 5520438.0,
+                  "value": 5520438
+                }
+              },
+              "elapsed_ns": [
+                46273156,
+                52722117,
+                52817748
+              ],
+              "generate_ns": 37257109,
+              "peak_rss_kib": 69064
+            }
+          ]
+        },
+        "Java": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 1242837.0,
+            "branches": 98473018.0,
+            "cache_misses": 789941.0,
+            "cache_references": 1486233.0
+          },
+          "max_ns": 115912146,
+          "median_generate_ns": 123405370,
+          "median_ns": 86334344,
+          "median_scaled_counters": {
+            "branch_misses": 7806259.0,
+            "branches": 319897427.0,
+            "cache_misses": 4160022.0,
+            "cache_references": 7895496.0
+          },
+          "min_ns": 72104109,
+          "p95_ns": 115912146,
+          "peak_rss_kib": 104660,
+          "query_counters_per_iteration": {
+            "branch_misses": 1640855.5,
+            "branches": 55356102.25,
+            "cache_misses": 842520.25,
+            "cache_references": 1602315.75
+          },
+          "rows_per_second": 11582875.987335932,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 532215020,
+                  "running_ns": 532215020,
+                  "scaled": 7806259.0,
+                  "value": 7806259
+                },
+                "branches": {
+                  "enabled_ns": 532215020,
+                  "running_ns": 532215020,
+                  "scaled": 319897427.0,
+                  "value": 319897427
+                },
+                "cache_misses": {
+                  "enabled_ns": 532215020,
+                  "running_ns": 532215020,
+                  "scaled": 4160022.0,
+                  "value": 4160022
+                },
+                "cache_references": {
+                  "enabled_ns": 532215020,
+                  "running_ns": 532215020,
+                  "scaled": 7895496.0,
+                  "value": 7895496
+                }
+              },
+              "elapsed_ns": [
+                115912146,
+                86334344,
+                72104109
+              ],
+              "generate_ns": 123405370,
+              "peak_rss_kib": 104660
+            }
+          ]
+        },
+        "Node.js": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 756331.0,
+            "branches": 58591261.0,
+            "cache_misses": 520843.0,
+            "cache_references": 817268.0
+          },
+          "max_ns": 112736484,
+          "median_generate_ns": 70562802,
+          "median_ns": 82395898,
+          "median_scaled_counters": {
+            "branch_misses": 5692690.0,
+            "branches": 358351506.0,
+            "cache_misses": 2509046.0,
+            "cache_references": 4642070.0
+          },
+          "min_ns": 74964493,
+          "p95_ns": 112736484,
+          "peak_rss_kib": 116584,
+          "query_counters_per_iteration": {
+            "branch_misses": 1234089.75,
+            "branches": 74940061.25,
+            "cache_misses": 497050.75,
+            "cache_references": 956200.5
+          },
+          "rows_per_second": 12136526.505239375,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 455794011,
+                  "running_ns": 455794011,
+                  "scaled": 5692690.0,
+                  "value": 5692690
+                },
+                "branches": {
+                  "enabled_ns": 455794011,
+                  "running_ns": 455794011,
+                  "scaled": 358351506.0,
+                  "value": 358351506
+                },
+                "cache_misses": {
+                  "enabled_ns": 455794011,
+                  "running_ns": 455794011,
+                  "scaled": 2509046.0,
+                  "value": 2509046
+                },
+                "cache_references": {
+                  "enabled_ns": 455794011,
+                  "running_ns": 455794011,
+                  "scaled": 4642070.0,
+                  "value": 4642070
+                }
+              },
+              "elapsed_ns": [
+                74964493,
+                112736484,
+                82395898
+              ],
+              "generate_ns": 70562802,
+              "peak_rss_kib": 116584
+            }
+          ]
+        },
+        "Python": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 14234211.0,
+            "branches": 5100481990.0,
+            "cache_misses": 451065.0,
+            "cache_references": 714873.0
+          },
+          "max_ns": 1387031631,
+          "median_generate_ns": 2938290016,
+          "median_ns": 1319448363,
+          "median_scaled_counters": {
+            "branch_misses": 31130755.0,
+            "branches": 14427129008.0,
+            "cache_misses": 8068776.0,
+            "cache_references": 10631243.0
+          },
+          "min_ns": 1279332152,
+          "p95_ns": 1387031631,
+          "peak_rss_kib": 48728,
+          "query_counters_per_iteration": {
+            "branch_misses": 4224136.0,
+            "branches": 2331661754.5,
+            "cache_misses": 1904427.75,
+            "cache_references": 2479092.5
+          },
+          "rows_per_second": 757892.4860131112,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 7878944669,
+                  "running_ns": 7878944669,
+                  "scaled": 31130755.0,
+                  "value": 31130755
+                },
+                "branches": {
+                  "enabled_ns": 7878944669,
+                  "running_ns": 7878944669,
+                  "scaled": 14427129008.0,
+                  "value": 14427129008
+                },
+                "cache_misses": {
+                  "enabled_ns": 7878944669,
+                  "running_ns": 7878944669,
+                  "scaled": 8068776.0,
+                  "value": 8068776
+                },
+                "cache_references": {
+                  "enabled_ns": 7878944669,
+                  "running_ns": 7878944669,
+                  "scaled": 10631243.0,
+                  "value": 10631243
+                }
+              },
+              "elapsed_ns": [
+                1319448363,
+                1279332152,
+                1387031631
+              ],
+              "generate_ns": 2938290016,
+              "peak_rss_kib": 48728
+            }
+          ]
+        },
+        "Rust": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 4180.0,
+            "branches": 2319298.0,
+            "cache_misses": 6073.0,
+            "cache_references": 11458.0
+          },
+          "max_ns": 44838009,
+          "median_generate_ns": 34810621,
+          "median_ns": 44113151,
+          "median_scaled_counters": {
+            "branch_misses": 3937638.0,
+            "branches": 68289081.0,
+            "cache_misses": 745471.0,
+            "cache_references": 1992061.0
+          },
+          "min_ns": 44025575,
+          "p95_ns": 44838009,
+          "peak_rss_kib": 37720,
+          "query_counters_per_iteration": {
+            "branch_misses": 983364.5,
+            "branches": 16492445.75,
+            "cache_misses": 184849.5,
+            "cache_references": 495150.75
+          },
+          "rows_per_second": 22668976.877212875,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 210827501,
+                  "running_ns": 210827501,
+                  "scaled": 3937638.0,
+                  "value": 3937638
+                },
+                "branches": {
+                  "enabled_ns": 210827501,
+                  "running_ns": 210827501,
+                  "scaled": 68289081.0,
+                  "value": 68289081
+                },
+                "cache_misses": {
+                  "enabled_ns": 210827501,
+                  "running_ns": 210827501,
+                  "scaled": 745471.0,
+                  "value": 745471
+                },
+                "cache_references": {
+                  "enabled_ns": 210827501,
+                  "running_ns": 210827501,
+                  "scaled": 1992061.0,
+                  "value": 1992061
+                }
+              },
+              "elapsed_ns": [
+                44838009,
+                44113151,
+                44025575
+              ],
+              "generate_ns": 34810621,
+              "peak_rss_kib": 37720
+            }
+          ]
+        },
+        "Zig": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2553.0,
+            "branches": 1094822.0,
+            "cache_misses": 4082.0,
+            "cache_references": 9094.0
+          },
+          "max_ns": 47434850,
+          "median_generate_ns": 34620621,
+          "median_ns": 46398917,
+          "median_scaled_counters": {
+            "branch_misses": 3926532.0,
+            "branches": 36010096.0,
+            "cache_misses": 690139.0,
+            "cache_references": 1831517.0
+          },
+          "min_ns": 46209037,
+          "p95_ns": 47434850,
+          "peak_rss_kib": 39124,
+          "query_counters_per_iteration": {
+            "branch_misses": 980994.75,
+            "branches": 8728818.5,
+            "cache_misses": 171514.25,
+            "cache_references": 455605.75
+          },
+          "rows_per_second": 21552227.178061076,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 218218781,
+                  "running_ns": 218218781,
+                  "scaled": 3926532.0,
+                  "value": 3926532
+                },
+                "branches": {
+                  "enabled_ns": 218218781,
+                  "running_ns": 218218781,
+                  "scaled": 36010096.0,
+                  "value": 36010096
+                },
+                "cache_misses": {
+                  "enabled_ns": 218218781,
+                  "running_ns": 218218781,
+                  "scaled": 690139.0,
+                  "value": 690139
+                },
+                "cache_references": {
+                  "enabled_ns": 218218781,
+                  "running_ns": 218218781,
+                  "scaled": 1831517.0,
+                  "value": 1831517
+                }
+              },
+              "elapsed_ns": [
+                47434850,
+                46209037,
+                46398917
+              ],
+              "generate_ns": 34620621,
+              "peak_rss_kib": 39124
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 5596.0,
+            "branches": 21951661.0,
+            "cache_misses": 334782.0,
+            "cache_references": 375441.0
+          },
+          "max_ns": 107977513,
+          "median_generate_ns": 59806419,
+          "median_ns": 85061015,
+          "median_scaled_counters": {
+            "branch_misses": 3970833.0,
+            "branches": 180607330.0,
+            "cache_misses": 1629554.0,
+            "cache_references": 3887840.0
+          },
+          "min_ns": 53865982,
+          "p95_ns": 107977513,
+          "peak_rss_kib": 34280,
+          "query_counters_per_iteration": {
+            "branch_misses": 991309.25,
+            "branches": 39663917.25,
+            "cache_misses": 323693.0,
+            "cache_references": 878099.75
+          },
+          "rows_per_second": 11756266.957312936,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 285785154,
+                  "running_ns": 285785154,
+                  "scaled": 3970833.0,
+                  "value": 3970833
+                },
+                "branches": {
+                  "enabled_ns": 285785154,
+                  "running_ns": 285785154,
+                  "scaled": 180607330.0,
+                  "value": 180607330
+                },
+                "cache_misses": {
+                  "enabled_ns": 285785154,
+                  "running_ns": 285785154,
+                  "scaled": 1629554.0,
+                  "value": 1629554
+                },
+                "cache_references": {
+                  "enabled_ns": 285785154,
+                  "running_ns": 285785154,
+                  "scaled": 3887840.0,
+                  "value": 3887840
+                }
+              },
+              "elapsed_ns": [
+                107977513,
+                85061015,
+                53865982
+              ],
+              "generate_ns": 59806419,
+              "peak_rss_kib": 34280
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 5333.0,
+            "branches": 21951616.0,
+            "cache_misses": 339120.0,
+            "cache_references": 378692.0
+          },
+          "max_ns": 57561783,
+          "median_generate_ns": 61646625,
+          "median_ns": 56498079,
+          "median_scaled_counters": {
+            "branch_misses": 3953087.0,
+            "branches": 181815771.0,
+            "cache_misses": 1107495.0,
+            "cache_references": 2588124.0
+          },
+          "min_ns": 56427407,
+          "p95_ns": 57561783,
+          "peak_rss_kib": 34344,
+          "query_counters_per_iteration": {
+            "branch_misses": 986938.5,
+            "branches": 39966038.75,
+            "cache_misses": 192093.75,
+            "cache_references": 552358.0
+          },
+          "rows_per_second": 17699716.834620163,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 291436986,
+                  "running_ns": 291436986,
+                  "scaled": 3953087.0,
+                  "value": 3953087
+                },
+                "branches": {
+                  "enabled_ns": 291436986,
+                  "running_ns": 291436986,
+                  "scaled": 181815771.0,
+                  "value": 181815771
+                },
+                "cache_misses": {
+                  "enabled_ns": 291436986,
+                  "running_ns": 291436986,
+                  "scaled": 1107495.0,
+                  "value": 1107495
+                },
+                "cache_references": {
+                  "enabled_ns": 291436986,
+                  "running_ns": 291436986,
+                  "scaled": 2588124.0,
+                  "value": 2588124
+                }
+              },
+              "elapsed_ns": [
+                56498079,
+                56427407,
+                57561783
+              ],
+              "generate_ns": 61646625,
+              "peak_rss_kib": 34344
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ],
+      "rows": 1000000
+    },
+    "join/10000000": {
+      "expected": {
+        "count": 8000879,
+        "digest": 3448430517,
+        "total": 495138886185201
+      },
+      "implementations": {
+        "C": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2594.0,
+            "branches": 11337406.0,
+            "cache_misses": 10839.0,
+            "cache_references": 18050.0
+          },
+          "max_ns": 2156833211,
+          "median_generate_ns": 340110691,
+          "median_ns": 1913163865,
+          "median_scaled_counters": {
+            "branch_misses": 39734139.0,
+            "branches": 2168269585.0,
+            "cache_misses": 376316706.0,
+            "cache_references": 1784363091.0
+          },
+          "min_ns": 1732941692,
+          "p95_ns": 2156833211,
+          "peak_rss_kib": 341604,
+          "query_counters_per_iteration": {
+            "branch_misses": 9932886.25,
+            "branches": 539233044.75,
+            "cache_misses": 94076466.75,
+            "cache_references": 446086260.25
+          },
+          "rows_per_second": 5226943.798669332,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 8298853699,
+                  "running_ns": 8298853699,
+                  "scaled": 39734139.0,
+                  "value": 39734139
+                },
+                "branches": {
+                  "enabled_ns": 8298853699,
+                  "running_ns": 8298853699,
+                  "scaled": 2168269585.0,
+                  "value": 2168269585
+                },
+                "cache_misses": {
+                  "enabled_ns": 8298853699,
+                  "running_ns": 8298853699,
+                  "scaled": 376316706.0,
+                  "value": 376316706
+                },
+                "cache_references": {
+                  "enabled_ns": 8298853699,
+                  "running_ns": 8298853699,
+                  "scaled": 1784363091.0,
+                  "value": 1784363091
+                }
+              },
+              "elapsed_ns": [
+                2156833211,
+                1913163865,
+                1732941692
+              ],
+              "generate_ns": 340110691,
+              "peak_rss_kib": 341604
+            }
+          ]
+        },
+        "C++": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 14800.0,
+            "branches": 13666847.0,
+            "cache_misses": 982114.0,
+            "cache_references": 3942190.0
+          },
+          "max_ns": 1880849755,
+          "median_generate_ns": 319831860,
+          "median_ns": 1712974690,
+          "median_scaled_counters": {
+            "branch_misses": 39723362.0,
+            "branches": 2043174747.0,
+            "cache_misses": 325379774.0,
+            "cache_references": 1778989593.0
+          },
+          "min_ns": 1554387054,
+          "p95_ns": 1880849755,
+          "peak_rss_kib": 350136,
+          "query_counters_per_iteration": {
+            "branch_misses": 9927140.5,
+            "branches": 507376975.0,
+            "cache_misses": 81099415.0,
+            "cache_references": 443761850.75
+          },
+          "rows_per_second": 5837797.87195805,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 6968367330,
+                  "running_ns": 6968367330,
+                  "scaled": 39723362.0,
+                  "value": 39723362
+                },
+                "branches": {
+                  "enabled_ns": 6968367330,
+                  "running_ns": 6968367330,
+                  "scaled": 2043174747.0,
+                  "value": 2043174747
+                },
+                "cache_misses": {
+                  "enabled_ns": 6968367330,
+                  "running_ns": 6968367330,
+                  "scaled": 325379774.0,
+                  "value": 325379774
+                },
+                "cache_references": {
+                  "enabled_ns": 6968367330,
+                  "running_ns": 6968367330,
+                  "scaled": 1778989593.0,
+                  "value": 1778989593
+                }
+              },
+              "elapsed_ns": [
+                1554387054,
+                1712974690,
+                1880849755
+              ],
+              "generate_ns": 319831860,
+              "peak_rss_kib": 350136
+            }
+          ]
+        },
+        "Go": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 10475.0,
+            "branches": 84611335.0,
+            "cache_misses": 34389.0,
+            "cache_references": 40979.0
+          },
+          "max_ns": 1848512772,
+          "median_generate_ns": 240254737,
+          "median_ns": 1654220133,
+          "median_scaled_counters": {
+            "branch_misses": 38223421.0,
+            "branches": 4195744528.0,
+            "cache_misses": 287648119.0,
+            "cache_references": 1762427245.0
+          },
+          "min_ns": 1524243687,
+          "p95_ns": 1848512772,
+          "peak_rss_kib": 709472,
+          "query_counters_per_iteration": {
+            "branch_misses": 9553236.5,
+            "branches": 1027783298.25,
+            "cache_misses": 71903432.5,
+            "cache_references": 440596566.5
+          },
+          "rows_per_second": 6045144.657902674,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 6959847709,
+                  "running_ns": 6959847709,
+                  "scaled": 38223421.0,
+                  "value": 38223421
+                },
+                "branches": {
+                  "enabled_ns": 6959847709,
+                  "running_ns": 6959847709,
+                  "scaled": 4195744528.0,
+                  "value": 4195744528
+                },
+                "cache_misses": {
+                  "enabled_ns": 6959847709,
+                  "running_ns": 6959847709,
+                  "scaled": 287648119.0,
+                  "value": 287648119
+                },
+                "cache_references": {
+                  "enabled_ns": 6959847709,
+                  "running_ns": 6959847709,
+                  "scaled": 1762427245.0,
+                  "value": 1762427245
+                }
+              },
+              "elapsed_ns": [
+                1848512772,
+                1654220133,
+                1524243687
+              ],
+              "generate_ns": 240254737,
+              "peak_rss_kib": 709472
+            }
+          ]
+        },
+        "Java": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 1236320.0,
+            "branches": 185963739.0,
+            "cache_misses": 1644302.0,
+            "cache_references": 4991383.0
+          },
+          "max_ns": 1603111795,
+          "median_generate_ns": 328707783,
+          "median_ns": 1578024355,
+          "median_scaled_counters": {
+            "branch_misses": 41892689.0,
+            "branches": 4286687667.0,
+            "cache_misses": 257644158.0,
+            "cache_references": 1800462193.0
+          },
+          "min_ns": 1570934931,
+          "p95_ns": 1603111795,
+          "peak_rss_kib": 454760,
+          "query_counters_per_iteration": {
+            "branch_misses": 10164092.25,
+            "branches": 1025180982.0,
+            "cache_misses": 63999964.0,
+            "cache_references": 448867702.5
+          },
+          "rows_per_second": 6337037.808266274,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 6848748901,
+                  "running_ns": 6848748901,
+                  "scaled": 41892689.0,
+                  "value": 41892689
+                },
+                "branches": {
+                  "enabled_ns": 6848748901,
+                  "running_ns": 6848748901,
+                  "scaled": 4286687667.0,
+                  "value": 4286687667
+                },
+                "cache_misses": {
+                  "enabled_ns": 6848748901,
+                  "running_ns": 6848748901,
+                  "scaled": 257644158.0,
+                  "value": 257644158
+                },
+                "cache_references": {
+                  "enabled_ns": 6848748901,
+                  "running_ns": 6848748901,
+                  "scaled": 1800462193.0,
+                  "value": 1800462193
+                }
+              },
+              "elapsed_ns": [
+                1570934931,
+                1603111795,
+                1578024355
+              ],
+              "generate_ns": 328707783,
+              "peak_rss_kib": 454760
+            }
+          ]
+        },
+        "Node.js": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 1123947.0,
+            "branches": 335304423.0,
+            "cache_misses": 660411.0,
+            "cache_references": 1203421.0
+          },
+          "max_ns": 2119499720,
+          "median_generate_ns": 398087737,
+          "median_ns": 2006458182,
+          "median_scaled_counters": {
+            "branch_misses": 41977701.0,
+            "branches": 9002775354.0,
+            "cache_misses": 274452011.0,
+            "cache_references": 1684320753.0
+          },
+          "min_ns": 1996707320,
+          "p95_ns": 2119499720,
+          "peak_rss_kib": 487544,
+          "query_counters_per_iteration": {
+            "branch_misses": 10213438.5,
+            "branches": 2166867732.75,
+            "cache_misses": 68447900.0,
+            "cache_references": 420779333.0
+          },
+          "rows_per_second": 4983906.512336174,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 8223642089,
+                  "running_ns": 8223642089,
+                  "scaled": 41977701.0,
+                  "value": 41977701
+                },
+                "branches": {
+                  "enabled_ns": 8223642089,
+                  "running_ns": 8223642089,
+                  "scaled": 9002775354.0,
+                  "value": 9002775354
+                },
+                "cache_misses": {
+                  "enabled_ns": 8223642089,
+                  "running_ns": 8223642089,
+                  "scaled": 274452011.0,
+                  "value": 274452011
+                },
+                "cache_references": {
+                  "enabled_ns": 8223642089,
+                  "running_ns": 8223642089,
+                  "scaled": 1684320753.0,
+                  "value": 1684320753
+                }
+              },
+              "elapsed_ns": [
+                1996707320,
+                2006458182,
+                2119499720
+              ],
+              "generate_ns": 398087737,
+              "peak_rss_kib": 487544
+            }
+          ]
+        },
+        "Python": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 139063675.0,
+            "branches": 50874232567.0,
+            "cache_misses": 942244.0,
+            "cache_references": 1341723.0
+          },
+          "max_ns": 68560289215,
+          "median_generate_ns": 19626185220,
+          "median_ns": 47570684410,
+          "median_scaled_counters": {
+            "branch_misses": 435759001.0,
+            "branches": 401301503169.0,
+            "cache_misses": 818663789.0,
+            "cache_references": 1310144440.0
+          },
+          "min_ns": 38262870068,
+          "p95_ns": 68560289215,
+          "peak_rss_kib": 399924,
+          "query_counters_per_iteration": {
+            "branch_misses": 74173831.5,
+            "branches": 87606817650.5,
+            "cache_misses": 204430386.25,
+            "cache_references": 327200679.25
+          },
+          "rows_per_second": 210213.49858691258,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 208864631971,
+                  "running_ns": 208864631971,
+                  "scaled": 435759001.0,
+                  "value": 435759001
+                },
+                "branches": {
+                  "enabled_ns": 208864631971,
+                  "running_ns": 208864631971,
+                  "scaled": 401301503169.0,
+                  "value": 401301503169
+                },
+                "cache_misses": {
+                  "enabled_ns": 208864631971,
+                  "running_ns": 208864631971,
+                  "scaled": 818663789.0,
+                  "value": 818663789
+                },
+                "cache_references": {
+                  "enabled_ns": 208864631971,
+                  "running_ns": 208864631971,
+                  "scaled": 1310144440.0,
+                  "value": 1310144440
+                }
+              },
+              "elapsed_ns": [
+                38262870068,
+                47570684410,
+                68560289215
+              ],
+              "generate_ns": 19626185220,
+              "peak_rss_kib": 399924
+            }
+          ]
+        },
+        "Rust": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 4091.0,
+            "branches": 22624799.0,
+            "cache_misses": 12448.0,
+            "cache_references": 20067.0
+          },
+          "max_ns": 1316784586,
+          "median_generate_ns": 294150213,
+          "median_ns": 1293870010,
+          "median_scaled_counters": {
+            "branch_misses": 38840143.0,
+            "branches": 3010380008.0,
+            "cache_misses": 192814170.0,
+            "cache_references": 1696731308.0
+          },
+          "min_ns": 1293275040,
+          "p95_ns": 1316784586,
+          "peak_rss_kib": 350168,
+          "query_counters_per_iteration": {
+            "branch_misses": 9709013.0,
+            "branches": 746938802.25,
+            "cache_misses": 48200430.5,
+            "cache_references": 424177810.25
+          },
+          "rows_per_second": 7728751.669574597,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 5556893269,
+                  "running_ns": 5556893269,
+                  "scaled": 38840143.0,
+                  "value": 38840143
+                },
+                "branches": {
+                  "enabled_ns": 5556893269,
+                  "running_ns": 5556893269,
+                  "scaled": 3010380008.0,
+                  "value": 3010380008
+                },
+                "cache_misses": {
+                  "enabled_ns": 5556893269,
+                  "running_ns": 5556893269,
+                  "scaled": 192814170.0,
+                  "value": 192814170
+                },
+                "cache_references": {
+                  "enabled_ns": 5556893269,
+                  "running_ns": 5556893269,
+                  "scaled": 1696731308.0,
+                  "value": 1696731308
+                }
+              },
+              "elapsed_ns": [
+                1316784586,
+                1293275040,
+                1293870010
+              ],
+              "generate_ns": 294150213,
+              "peak_rss_kib": 350168
+            }
+          ]
+        },
+        "Zig": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 2571.0,
+            "branches": 10712388.0,
+            "cache_misses": 11040.0,
+            "cache_references": 17596.0
+          },
+          "max_ns": 1272789498,
+          "median_generate_ns": 235017623,
+          "median_ns": 1262419364,
+          "median_scaled_counters": {
+            "branch_misses": 39849025.0,
+            "branches": 1937871828.0,
+            "cache_misses": 213245089.0,
+            "cache_references": 1801929082.0
+          },
+          "min_ns": 1243506460,
+          "p95_ns": 1272789498,
+          "peak_rss_kib": 341656,
+          "query_counters_per_iteration": {
+            "branch_misses": 9961613.5,
+            "branches": 481789860.0,
+            "cache_misses": 53308512.25,
+            "cache_references": 450477871.5
+          },
+          "rows_per_second": 7921298.013296317,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 5263923129,
+                  "running_ns": 5263923129,
+                  "scaled": 39849025.0,
+                  "value": 39849025
+                },
+                "branches": {
+                  "enabled_ns": 5263923129,
+                  "running_ns": 5263923129,
+                  "scaled": 1937871828.0,
+                  "value": 1937871828
+                },
+                "cache_misses": {
+                  "enabled_ns": 5263923129,
+                  "running_ns": 5263923129,
+                  "scaled": 213245089.0,
+                  "value": 213245089
+                },
+                "cache_references": {
+                  "enabled_ns": 5263923129,
+                  "running_ns": 5263923129,
+                  "scaled": 1801929082.0,
+                  "value": 1801929082
+                }
+              },
+              "elapsed_ns": [
+                1262419364,
+                1272789498,
+                1243506460
+              ],
+              "generate_ns": 235017623,
+              "peak_rss_kib": 341656
+            }
+          ]
+        },
+        "zorn (clang)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 8676.0,
+            "branches": 220224945.0,
+            "cache_misses": 5056844.0,
+            "cache_references": 6495842.0
+          },
+          "max_ns": 2400563329,
+          "median_generate_ns": 605851132,
+          "median_ns": 2251752868,
+          "median_scaled_counters": {
+            "branch_misses": 39325204.0,
+            "branches": 5883582606.0,
+            "cache_misses": 419682123.0,
+            "cache_references": 1913760542.0
+          },
+          "min_ns": 2048407959,
+          "p95_ns": 2400563329,
+          "peak_rss_kib": 325888,
+          "query_counters_per_iteration": {
+            "branch_misses": 9829132.0,
+            "branches": 1415839415.25,
+            "cache_misses": 103656319.75,
+            "cache_references": 476816175.0
+          },
+          "rows_per_second": 4440984.684470268,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 9742538543,
+                  "running_ns": 9742538543,
+                  "scaled": 39325204.0,
+                  "value": 39325204
+                },
+                "branches": {
+                  "enabled_ns": 9742538543,
+                  "running_ns": 9742538543,
+                  "scaled": 5883582606.0,
+                  "value": 5883582606
+                },
+                "cache_misses": {
+                  "enabled_ns": 9742538543,
+                  "running_ns": 9742538543,
+                  "scaled": 419682123.0,
+                  "value": 419682123
+                },
+                "cache_references": {
+                  "enabled_ns": 9742538543,
+                  "running_ns": 9742538543,
+                  "scaled": 1913760542.0,
+                  "value": 1913760542
+                }
+              },
+              "elapsed_ns": [
+                2400563329,
+                2048407959,
+                2251752868
+              ],
+              "generate_ns": 605851132,
+              "peak_rss_kib": 325888
+            }
+          ]
+        },
+        "zorn (gcc)": {
+          "baseline_median_scaled_counters": {
+            "branch_misses": 13600.0,
+            "branches": 220223073.0,
+            "cache_misses": 5122392.0,
+            "cache_references": 6501138.0
+          },
+          "max_ns": 3431337142,
+          "median_generate_ns": 818552567,
+          "median_ns": 3167916599,
+          "median_scaled_counters": {
+            "branch_misses": 39111352.0,
+            "branches": 5817364555.0,
+            "cache_misses": 432639615.0,
+            "cache_references": 1628474256.0
+          },
+          "min_ns": 2120606986,
+          "p95_ns": 3431337142,
+          "peak_rss_kib": 325536,
+          "query_counters_per_iteration": {
+            "branch_misses": 9774438.0,
+            "branches": 1399285370.5,
+            "cache_misses": 106879305.75,
+            "cache_references": 405493279.5
+          },
+          "rows_per_second": 3156648.758732048,
+          "runs": [
+            {
+              "counters": {
+                "branch_misses": {
+                  "enabled_ns": 11396240044,
+                  "running_ns": 11396240044,
+                  "scaled": 39111352.0,
+                  "value": 39111352
+                },
+                "branches": {
+                  "enabled_ns": 11396240044,
+                  "running_ns": 11396240044,
+                  "scaled": 5817364555.0,
+                  "value": 5817364555
+                },
+                "cache_misses": {
+                  "enabled_ns": 11396240044,
+                  "running_ns": 11396240044,
+                  "scaled": 432639615.0,
+                  "value": 432639615
+                },
+                "cache_references": {
+                  "enabled_ns": 11396240044,
+                  "running_ns": 11396240044,
+                  "scaled": 1628474256.0,
+                  "value": 1628474256
+                }
+              },
+              "elapsed_ns": [
+                3431337142,
+                3167916599,
+                2120606986
+              ],
+              "generate_ns": 818552567,
+              "peak_rss_kib": 325536
+            }
+          ]
+        }
+      },
+      "order": [
+        [
+          "zorn (gcc)",
+          "zorn (clang)",
+          "C",
+          "C++",
+          "Rust",
+          "Go",
+          "Zig",
+          "Java",
+          "Node.js",
+          "Python"
+        ]
+      ],
+      "rows": 10000000
+    }
+  },
+  "revision": "469dc6606abb8a62140ca668b4ca2d7562b92731",
+  "rounds": 1,
+  "schema_version": 1,
+  "source_sha256": {
+    "bench/cross-language/columnar/ColumnarJava.java": "cd2d37fa4b2fca0d86eb1cf92340774f442b3a92b9121f70d49a49dd360063d9",
+    "bench/cross-language/columnar/README.md": "c62c79649653b5506ffcda0bb3b2b5e11ef39b4117ea3ac21d0b5d8ee017d39b",
+    "bench/cross-language/columnar/columnar.c": "856dc1e1efa4f8eaebb5a7d1da1c3928d9de583d9c814d748f8753a78fc4dcce",
+    "bench/cross-language/columnar/columnar.cpp": "385050382b8944549323448abd1ce5bbee98c24fa1e579b2d4ea34f30a7bdf58",
+    "bench/cross-language/columnar/columnar.go": "8e91f9fa09a9960334a68b97af590a97da4dde17b489a1823015e23c6b443583",
+    "bench/cross-language/columnar/columnar.js": "ba23cadb8b4b099602ee02032f3670e01629fb12ec3b4d13f33cef7825d1cab3",
+    "bench/cross-language/columnar/columnar.py": "623f102649b95712c88df8cd1000e150f019186edf7b547a097408db65592f21",
+    "bench/cross-language/columnar/columnar.rs": "5af735f06e74b499e85263cf24bc4113d5d72916cadfcce50f7ffe1538033681",
+    "bench/cross-language/columnar/columnar.zig": "eebbecd325fcab8bd4e9f5ecb2232ac385c69cdce40a3b52aba3e48c7fd45f16",
+    "bench/cross-language/columnar/columnar.zorn": "31296afbf59b736538886cb3f6cafd2ddfeaa63e415f7ab7e4219a8cb53ba417",
+    "bench/cross-language/columnar/columnar_bench.py": "95c835a0b67484677cfc99d413ad61a60a61aca257937c35bac63da8ce4b58b6",
+    "bench/cross-language/columnar/columnar_host.c": "9827cf8137c8627ef5add51635be77a7ccd4667d4c6b2373c976bd8490b2dd11",
+    "bench/cross-language/columnar/columnar_zig_main.c": "e9481036b2cd92b71102e867ded17e963a2b80dc1eb28f0b64e33ec7f9874b42",
+    "bench/cross-language/columnar/oracle.py": "b840154c71e799b7fb5455c6787b8b3e4ad0381f0490a1f8e06f37fe8e459b5e",
+    "bench/cross-language/graph/graph_measure.c": "8a90e4a09bdba3629b38e7e988cd09a103033dfac8f473c1968c158a316ad4a4",
+    "bench/harness/bench_host.c": "5788bc52fae9474301f2a8ea0035bdc000a15b5de22eff5da4f91e03699e37d3"
+  },
+  "started_utc": "2026-12-08T04:09:02.655558+00:00",
+  "tools": {
+    "clang": "clang version 23.1.5",
+    "g++": "g++ (GCC) 16.2.1 20260810",
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "go": "go version go1.27.4-X:nodwarf5 linux/amd64",
+    "java": "openjdk version \"27.0.1.1\" 2026-11-17",
+    "java_vm": "OpenJDK 64-Bit Server VM (build 27.0.1.1, mixed mode, sharing)",
+    "javac": "javac 27.0.1.1",
+    "node": "v26.14.0",
+    "python": "CPython 3.14.10",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)",
+    "zig": "0.17.1"
+  },
+  "warmup": 1
+}

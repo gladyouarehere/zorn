@@ -102,8 +102,8 @@ timed ones, and prints one JSON object:
 `oracle.py` independently regenerates the rows and evaluates all three queries
 with dictionaries in one pass outside the measured processes. **The runner
 compares every iteration's `count`, `total` and `digest` with the oracle**
-before it accepts a sample, and rejects positive-checksum mismatches, wrong
-lengths and non-positive timings. Unit tests pin the oracle at small sizes,
+before it accepts a sample, and rejects wrong iteration counts and
+non-positive timings. Unit tests pin the oracle at small sizes,
 check it against brute-force definitions and check the rejection paths.
 
 ## Interpreting measurements
@@ -136,3 +136,9 @@ Java and Node.js run `WARMUP + ITERATIONS` invocations in one process, so the
 first iterations include JIT compilation unless the warm-up absorbs it; the p95
 reflects that. The JSON records tool versions, flags, source hashes, bundle
 hashes, execution order, CPU and pre/post machine conditions.
+
+A [single-round verification run](../columnar-verification-run.json) with
+counters at both production sizes passed every check on one P-core. The host
+load average was about 24–26 on 16 CPUs during that run, so its timings show
+that the suite works and are not a reference comparison; repeat it on an idle
+core with more rounds for stable numbers.
