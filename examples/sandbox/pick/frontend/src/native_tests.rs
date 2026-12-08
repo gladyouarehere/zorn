@@ -8,7 +8,7 @@ use zorn_cli::client::Client;
 use zorn_cli::navigation_resolver;
 use std::os::unix::fs::PermissionsExt;
 use zorn_cli::navigation_index::{Def, DefKind};
-use zorn_cli::observation_edit::{FrameGate, NamedObjectBinding, Session, StateBindings, SCHEMA};
+use zorn_cli::observation_edit::{FrameGate, MaterialBinding, NamedObjectBinding, OwnerCheck, Session, StateBindings, material_revision, SCHEMA};
 use zorn_cli::window_scene::{ObjectId, Owner};
 
 struct Host(String);
@@ -382,4 +382,169 @@ fn sandbox_last_accepted_guard_at_dispatch() {
     assert!(watermark(&mut observer, &base) > snapshot.sequence, "rolled-back sends still count");
     stale_edit(&mut session, &mut capture, &mut gate, &edit);
     assert_eq!(observer.call("state", json!({"path": "world.car.speed"})).unwrap()["value"], json!(0.125));
+}
+
+fn bound_capture(capture: &mut Capture, base: &Base, after: u64, type_hash: &str) -> (FrameId, Snapshot) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        capture.collect(base, |id, metadata| {
+            let object = ObjectId { space: "world".into(), index: id, generation: base.generation };
+            let owner = match id {
+                7 => Some(("car_override", Owner::Instance {
+                    field: Def { kind: DefKind::Field, name: "Entity.material_override".into() },
+                    place: "material_override".into(), type_hash: type_hash.into(),
+                })),
+                3 | 5 => {
+                    let entity = metadata.objects.iter().find(|o| o.id == id)?;
+                    if entity.material.get() != "\"Trunk\"" || entity.material_override.get() != "null" { return None; }
+                    let raw = zorn_cli::client::raw_field(metadata.materials.get(), &["trunk"]).ok()??;
+                    Some(("trunk", Owner::SharedAsset { asset: "trunk".into(),
+                        revision: material_revision(raw.get()), member: "base_color".into() }))
+                }
+                9 => Some(("sun", Owner::Producer { function: Def { kind: DefKind::Function, name: "surface".into() } })),
+                _ => None,
+            };
+            Some(owner.map(|(role, owner)| vec![Binding { object, role: role.into(), owner: Some(owner) }]))
+        });
+        if let Some(frame) = capture.latest(base) {
+            if let Some(snapshot) = capture.snapshot(&frame.frame, base) {
+                if snapshot.sequence > after { return (frame.frame, snapshot.clone()); }
+            }
+        }
+        assert!(Instant::now() < deadline, "confirmed bound capture missing after {after}; collected {}", capture.last_sequence);
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn selection(base: &Base, frame: &FrameId, snapshot: &Snapshot, id: u32, role: &str) -> Value {
+    let index = snapshot.ids.iter().position(|&pixel| pixel == id).unwrap_or_else(|| panic!("ID {id} not visible"));
+    json!({"schema": SCHEMA, "base": base, "frame": frame,
+        "select": {"role": role, "at": {"x": index % snapshot.size[0] as usize, "y": index / snapshot.size[0] as usize}}})
+}
+
+fn locate(session: &mut Session, capture: &mut Capture, request: &Value) -> Value {
+    let result = session.locate(capture, &serde_json::to_vec(request).unwrap(), |_| true).unwrap();
+    assert_eq!(result["status"], "ok", "{result}");
+    result
+}
+
+fn edit_request(request: &Value, located: &Value, scope: &str, change: Value) -> Value {
+    let mut edit = request.clone();
+    edit["guard"] = located["guard"].clone();
+    edit["scope"] = json!(scope);
+    edit["change"] = change;
+    edit
+}
+
+#[test]
+#[ignore = "requires the isolated native X11 provider in sandbox-frame-association.sh"]
+fn sandbox_guarded_observation_edits() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let project = root.join("sandbox.zornproj");
+    let expected_hash = "7d63298e4e65dd4055e870b4165c0db472c4b505ed28262da2eaf5aa207990b2";
+    let mut command = Command::new(std::env::var_os("FRAME_PICK_ZORN").unwrap());
+    command.args(["--json", "run"]).arg(&project)
+        .args(["--paused", "--tick-ms", "100", "--grant", "window", "--detach"])
+        .stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (mut gate, endpoint) = FrameGate::channel(&mut command).unwrap();
+    let (mut capture, child) = Capture::spawn(&mut command).unwrap();
+    drop(endpoint);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(reply["ok"], true, "{reply}");
+    let host = Host(reply["result"]["id"].as_str().unwrap().into());
+    let socket = Path::new(reply["result"]["socket"].as_str().unwrap());
+    let mut client = Client::connect(socket).unwrap();
+    let target = navigation_resolver::target_id(&client).unwrap();
+    let base = navigation_resolver::observe(&mut client, &target).unwrap();
+    assert_eq!(base.ir_hash, expected_hash);
+    assert_eq!(base.generation, 1);
+    assert_eq!(base.commit_id, None);
+    capture.reattest(base.clone());
+    host.command(&["exec", "state.world.car.speed = 0.0; state.world.person.speed = 0.0; state.world.sun.speed = 0.0; state.world.car.path.radius = 0.0; state.world.car.path.center.x = 1.8; state.world.car.path.center.z = -3.0; state.world.person.path.center.x = -20.0; state.world.car.material_override = Some(material(1.0, 0.0, 0.0, 0.0));"]);
+    let car_state = client.call("state", json!({"path":"world.car.material_override"})).unwrap();
+    let type_hash = car_state["type_hash"].as_str().unwrap().to_string();
+    let mut bindings = StateBindings::default();
+    bindings.materials.insert("trunk".into(), MaterialBinding { path: "world.materials.trunk".into() });
+    for (id, name) in [(3, "tree_a_trunk"), (5, "tree_b_trunk"), (7, "car"), (9, "sun")] {
+        let mut binding = NamedObjectBinding { root: format!("world.{name}"), shared_assets: Default::default(), producer_roles: Default::default() };
+        if id == 3 || id == 5 {
+            binding.shared_assets.insert("trunk".into(), vec![
+                OwnerCheck { path: "material".into(), value: json!("Trunk") },
+                OwnerCheck { path: "material_override".into(), value: Value::Null },
+            ]);
+        }
+        if id == 9 { binding.producer_roles.insert("sun".into(), Def { kind: DefKind::Function, name: "surface".into() }); }
+        bindings.named_spaces.entry("world".into()).or_default().insert(id, binding);
+    }
+    let mut session_client = Client::connect(socket).unwrap();
+    let mut session = Session::new(&mut session_client, &bindings, None).unwrap();
+    host.command(&["tick", "1"]);
+    let (frame, snap) = bound_capture(&mut capture, &base, 0, &type_hash);
+    let request = selection(&base, &frame, &snap, 7, "car_override");
+    let located = locate(&mut session, &mut capture, &request);
+    let person_before = host.command(&["state", "--path", "world.person.material_override"])["value"].clone();
+    let material_before = host.command(&["state", "--path", "world.materials.car"])["value"].clone();
+    let value = json!({"some":{"base_color":{"x":0,"y":1,"z":0},"emissive":0}});
+    let edit = edit_request(&request, &located, "instance", json!({"value":value}));
+    session.edit(&mut capture, &mut gate, &serde_json::to_vec(&edit).unwrap(), |_| true).unwrap();
+    assert_eq!(host.command(&["state", "--path", "world.car.material_override"])["value"], value);
+    assert_eq!(host.command(&["state", "--path", "world.person.material_override"])["value"], person_before);
+    assert_eq!(host.command(&["state", "--path", "world.materials.car"])["value"], material_before);
+    host.command(&["tick", "1"]);
+    let (frame, snap) = bound_capture(&mut capture, &base, snap.sequence, &type_hash);
+    let trunk_id = [3, 5].into_iter().find(|id| snap.ids.contains(id)).expect("visible trunk");
+    let request = selection(&base, &frame, &snap, trunk_id, "trunk");
+    let located = locate(&mut session, &mut capture, &request);
+    let affected = located["affected"].as_array().unwrap();
+    for id in [3, 5] { assert!(affected.iter().any(|o| o["index"] == id), "{located}"); }
+    let value = json!({"x":0.125,"y":0.25,"z":0.5});
+    let edit = edit_request(&request, &located, "shared_asset", json!({"value":value}));
+    session.edit(&mut capture, &mut gate, &serde_json::to_vec(&edit).unwrap(), |_| true).unwrap();
+    assert_eq!(host.command(&["state", "--path", "world.materials.trunk.base_color"])["value"], value);
+    for name in ["tree_a_trunk", "tree_b_trunk"] {
+        assert_eq!(host.command(&["state", "--path", &format!("world.{name}.material")])["value"], "Trunk");
+        assert_eq!(host.command(&["state", "--path", &format!("world.{name}.material_override")])["value"], Value::Null);
+    }
+    host.command(&["exec", "state.camera.pitch = -0.55;"]);
+    host.command(&["tick", "1"]);
+    let (frame, snap) = bound_capture(&mut capture, &base, snap.sequence, &type_hash);
+    let request = selection(&base, &frame, &snap, 9, "sun");
+    let located = locate(&mut session, &mut capture, &request);
+    let patch = std::fs::read_to_string(root.join("edits/03-sun.patch.zorn")).unwrap().replace("{{ir_hash}}", &base.ir_hash);
+    let stale = edit_request(&request, &located, "producer", json!({"patch":patch}));
+    host.command(&["tick", "1"]);
+    let (_, newer) = bound_capture(&mut capture, &base, snap.sequence, &type_hash);
+    let error = session.edit(&mut capture, &mut gate, &serde_json::to_vec(&stale).unwrap(), |_| true).unwrap_err();
+    assert_eq!((&*error.code, error.details["reason"].as_str()), ("E_NAVIGATION_STALE_SELECTION", Some("frame")));
+    assert_eq!(session.base().unwrap(), base);
+    let (frame, snap) = (capture.latest(&base).unwrap().frame, newer);
+    let request = selection(&base, &frame, &snap, 9, "sun");
+    let located = locate(&mut session, &mut capture, &request);
+    let edit = edit_request(&request, &located, "producer", json!({"patch":patch}));
+    session.edit(&mut capture, &mut gate, &serde_json::to_vec(&edit).unwrap(), |_| true).unwrap();
+    let patched_base = session.base().unwrap();
+    assert_ne!(patched_base.ir_hash, base.ir_hash);
+    capture.reattest(patched_base.clone());
+    host.command(&["tick", "1"]);
+    let (frame, snap) = bound_capture(&mut capture, &patched_base, snap.sequence, &type_hash);
+    let request = selection(&patched_base, &frame, &snap, 9, "sun");
+    let located = locate(&mut session, &mut capture, &request);
+    let patch = patch.replace(&base.ir_hash, &patched_base.ir_hash);
+    let edit = edit_request(&request, &located, "producer", json!({"patch":patch}));
+    let control = std::env::var_os("FRAME_PICK_CONTROL").unwrap();
+    let display = std::env::var("FRAME_PICK_XVFB").unwrap();
+    let found = Command::new(&control).args([&display, "find"]).output().unwrap();
+    assert!(found.status.success());
+    let window = String::from_utf8(found.stdout).unwrap();
+    assert!(Command::new(&control).args([&display, "close", window.trim()]).status().unwrap().success());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while host.command(&["state", "--path", "closed"])["value"] != true {
+        assert!(Instant::now() < deadline, "window did not close");
+        host.command(&["tick", "1"]);
+    }
+    let error = session.edit(&mut capture, &mut gate, &serde_json::to_vec(&edit).unwrap(), |_| true).unwrap_err();
+    assert_eq!((&*error.code, error.details["reason"].as_str()), ("E_NAVIGATION_STALE_SELECTION", Some("frame")));
+    assert_eq!(session.base().unwrap(), patched_base);
 }
