@@ -5,8 +5,8 @@ from pathlib import Path
 import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from programs import CODE, FRAMES, LOCALS, MEMORY, STACK
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from vm.programs import CODE, FRAMES, LOCALS, MEMORY, STACK
 
 
 def run_vm(code, coverage=None):

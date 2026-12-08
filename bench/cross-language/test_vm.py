@@ -8,10 +8,8 @@ import sys
 import unittest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE / 'vm'))
-import bench
-import programs
-import python_vm
+sys.path.insert(0, str(HERE))
+from vm import bench, programs, python_vm
 
 
 class VMTests(unittest.TestCase):
@@ -47,6 +45,21 @@ class VMTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 bench.validate([sample], 'fib', 1)
         with self.assertRaises(ValueError): bench.validate([], 'fib', 1)
+
+    def test_benchmark_modules_do_not_collide_during_discovery(self):
+        for modules in (('test_startup_size_compile', 'test_vm'), ('test_vm', 'test_startup_size_compile')):
+            script = (
+                'import importlib, pathlib, sys; '
+                f'sys.path.insert(0, {str(HERE)!r}); '
+                f'importlib.import_module({modules[0]!r}); importlib.import_module({modules[1]!r}); '
+                'startup = importlib.import_module("test_startup_size_compile"); '
+                'vm = importlib.import_module("test_vm"); '
+                'assert pathlib.Path(startup.programs.__file__).parent.name == "startup_size_compile"; '
+                'assert pathlib.Path(vm.programs.__file__).parent.name == "vm"; '
+                'assert vm.bench.programs is vm.programs'
+            )
+            with self.subTest(order=modules):
+                subprocess.run([sys.executable, '-IB', '-c', script], check=True)
 
     def test_assembler_rejects_bad_inputs(self):
         a = programs.Assembler()

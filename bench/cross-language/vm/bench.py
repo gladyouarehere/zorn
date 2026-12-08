@@ -11,8 +11,8 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import programs
+sys.path.insert(0, str(HERE.parent))
+from vm import programs
 
 ROOT = HERE.parents[2]
 LANGUAGES = ('Zorn', 'C', 'C++', 'Rust', 'Java', 'Go', 'Zig', 'Node.js', 'LuaJIT', 'Python')
