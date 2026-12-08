@@ -237,6 +237,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-627f38](.tickets/tk-627f38.md) | done | high | task | Capture sandbox ID evidence at the exact raw-frame submission |  |
 | [tk-d8a391](.tickets/tk-d8a391.md) | done | high | bug | Guard scene-based producer patches against stale object lifetimes |  |
 | [tk-e25399](.tickets/tk-e25399.md) | done | high | bug | Pin the exact rectangular-scene frame in edit guards |  |
+| [tk-4e1b4b](.tickets/tk-4e1b4b.md) | done | high | bug | Include compiled adapters in the balanced benchmark report test |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
@@ -420,6 +421,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-fece9e](.tickets/tk-fece9e.md) | done | medium | task | Measure production live-edit phases without a parallel microbenchmark |  |
 | [tk-b33b55](.tickets/tk-b33b55.md) | done | medium | bug | Keep scaling pacing observations across stale-unit races |  |
 | [tk-7544b7](.tickets/tk-7544b7.md) | done | medium | bug | Keep managed benchmark replies correlated after a timeout |  |
+| [tk-5ba5fd](.tickets/tk-5ba5fd.md) | done | medium | bug | Prevent benchmark discovery from shadowing the sandbox package |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
