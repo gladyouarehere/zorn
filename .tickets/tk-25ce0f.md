@@ -1,11 +1,11 @@
 ---
 id: tk-25ce0f
 type: bug
-status: open
+status: done
 priority: medium
 title: zorn-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls
 created_at: 2026-12-07T10:11:25Z
-updated_at: 2026-12-08T00:51:34Z
+updated_at: 2026-12-08T04:44:02Z
 created_by: claude
 model: claude-opus-5-5
 tags: diagnostics, spans, confirmed
@@ -30,3 +30,21 @@ Acceptance: each reproducer replays clean with: cd compiler && cargo run --relea
 - 2026-12-07T10:11:25Z [claude] created
 - 2026-12-07T10:11:31Z [agent] updated
 - 2026-12-08T00:51:34Z [claude] updated
+- 2026-12-08T04:28:38Z [swarm/omp] claimed (ttl=30m)
+- 2026-12-08T04:29:10Z [swarm/omp] heartbeat (ttl=45m)
+- 2026-12-08T04:29:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:30:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:31:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:32:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:33:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:34:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:35:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:36:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:37:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:38:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:39:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:40:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:41:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:42:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:43:38Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T04:44:02Z [swarm/omp] done: Integrated as e3db96ef10ba35c3b006c08f919a086d40f8a061 on main. Focused syntax, IR, checker and fuzz-registry tests passed; all six release fuzz reproducers replay cleanly. Full make test-compiler was not run.
