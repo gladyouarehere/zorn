@@ -28,7 +28,8 @@ The [verification run](../regex-lexer-verification-run.json) covers the
 default matrix with one round on one pinned CPU on 8 December 2026. Other
 container work was running on the shared host. It shows that every port and
 control was built in the container and matched the oracle. Its timings are not
-a comparison of performance. A round starts a fresh process for every
+a comparison of performance. It was recorded before the branch was rebased.
+Its source hashes match the integrated files, except this README. A round starts a fresh process for every
 implementation and case. The order of implementations rotates between cases
 and rounds. The Python ports take minutes on the default sizes.
 
