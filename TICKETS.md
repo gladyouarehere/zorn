@@ -9,7 +9,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
+| [tk-5ba7c2](.tickets/tk-5ba7c2.md) | open | high | bug | Make Haiku complete the pinned Grid Runner live-edit trials |  |
 
 ## Closed tickets
 
@@ -400,6 +400,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-68368f](.tickets/tk-68368f.md) | done | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change |  |
 | [tk-ed5024](.tickets/tk-ed5024.md) | done | medium | task | Measure low-effort agents on blind natural-language edits against the deterministic control |  |
 | [tk-f35f70](.tickets/tk-f35f70.md) | done | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
+| [tk-09ee38](.tickets/tk-09ee38.md) | done | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-61e441](.tickets/tk-61e441.md) | done | medium | bug | Investigate intermittent Node.js SIGSEGV in Havlak allocation profiling |  |
 | [tk-25ce0f](.tickets/tk-25ce0f.md) | done | medium | bug | zorn-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
 | [tk-54fc62](.tickets/tk-54fc62.md) | done | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
@@ -445,6 +446,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-e28c72](.tickets/tk-e28c72.md) | cancelled | medium | task | Run the compiler workspace gate after sandbox capture |  |
 | [tk-1c04b2](.tickets/tk-1c04b2.md) | done | medium | bug | Link the capture runtime into the benchmark harness checks |  |
 | [tk-a7f773](.tickets/tk-a7f773.md) | done | medium | bug | Standalone native cache stays cold in rootless user namespaces |  |
+| [tk-edae0f](.tickets/tk-edae0f.md) | done | medium | bug | Allow A102 eval&#95;prepare/eval&#95;run/eval&#95;release in bench/live-edit/driver.py proxy |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
