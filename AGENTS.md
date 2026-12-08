@@ -104,4 +104,4 @@ The shared ticket store is `.tickets/*.md`. **Every open ticket in `.tickets/` i
    agenticket done <id> --by <your-agent-name> --token <claim_token> --note "Implemented in <commit>; checks: <the commands you ran>" --json
    ```
 7. If blocked or interrupted, ALWAYS release cleanly with `agenticket release`.
-8. Found a bug or a gap outside your ticket? File a ticket (`agenticket add`) instead of fixing it in passing.
+8. Found a bug in code outside your ticket's scope? File it as a bug ticket (`agenticket add --type bug`) and keep working on your ticket. Never make your ticket wait for it: do not add it to your `depends_on` and do not poll for its fix. If it makes one of your checks fail, confirm that the failure comes from that bug, name the bug ticket in your `done` note, and close your ticket. Only if the bug stops your own work completely, fix it minimally yourself in a separate commit, note that in the bug ticket, and continue.
