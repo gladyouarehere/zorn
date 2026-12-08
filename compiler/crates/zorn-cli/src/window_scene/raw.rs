@@ -145,6 +145,13 @@ impl RawFrameView {
         self.read(0).and_then(|(presented, proof)| proof.map(|(seq, _)| (presented, seq)))
     }
 
+    /// Discover a particular presentation and its raw transport sequence.
+    /// Presentation zero is reserved for `latest_submission`.
+    pub fn submission(&mut self, present: u64) -> Option<(Presented, u64)> {
+        if present == 0 { return None; }
+        self.read(present).and_then(|(presented, proof)| proof.map(|(seq, _)| (presented, seq)))
+    }
+
     /// Serve one read-only §8.8 visual request for this window.
     pub fn query(&mut self, request: &[u8], current: &Base, authorized: impl FnOnce(&str) -> bool) -> Result<Value, Refusal> {
         query::serve(self, request, current, authorized)
