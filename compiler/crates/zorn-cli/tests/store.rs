@@ -556,3 +556,72 @@ fn live_store_restores_after_kill_from_another_working_directory() {
     assert_eq!(other.json(&["history", "counter"], 0)["result"], before["result"]);
     other.json(&["stop", "counter"], 0);
 }
+
+#[test]
+fn offline_store_inspects_and_diffs_published_checkpoints_without_repairs() {
+    let Some(host) = store_host() else { return };
+    let t = Tmp::new("offline");
+    let counter = fixture("counter.zorn");
+    let Some(started) = live_run(&t, &host, &[counter.to_str().unwrap(), "--store=store", "--paused", "--detach"]) else { return };
+    assert_eq!(error_code(&t.json(&["store", "list", "store"], 4)), "E_STORE_LOCKED");
+    let patch = std::fs::read_to_string(fixture("patch_step3.zorn")).unwrap()
+        .replace("{{ir_hash}}", started["ir_hash"].as_str().unwrap());
+    t.write("edit.zorn", &patch);
+    t.json(&["patch", "counter", "edit.zorn", "--probation-ticks", "0"], 0);
+    t.json(&["tick", "counter", "1"], 0);
+    let mid = t.json(&["checkpoint", "counter"], 0);
+    let mid = Path::new(mid["result"]["path"].as_str().unwrap()).file_stem().unwrap().to_str().unwrap();
+    t.json(&["tick", "counter", "1"], 0);
+    t.json(&["stop", "counter"], 0);
+
+    let store = t.path("store");
+    let journal = store.join("journal.ndjson");
+    std::fs::OpenOptions::new().append(true).open(&journal).unwrap().write_all(b"{torn").unwrap();
+    std::fs::write(store.join("HEAD"), "stale\n").unwrap();
+    // Include directory entries, file contents and mtimes: detecting repair-by-replacement matters too.
+    fn snapshot(root: &Path) -> Vec<(PathBuf, std::time::SystemTime, Vec<u8>)> {
+        let mut files = vec![];
+        for entry in std::fs::read_dir(root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() { files.extend(snapshot(&path)); }
+            let bytes = if path.is_file() { std::fs::read(&path).unwrap() } else { vec![] };
+            files.push((path.clone(), path.metadata().unwrap().modified().unwrap(), bytes));
+        }
+        files.sort_by(|a,b| a.0.cmp(&b.0));
+        files
+    }
+    let before = snapshot(&store);
+    let list = t.json(&["store", "list", "store"], 0);
+    let commits = list["result"]["commits"].as_array().unwrap();
+    assert_eq!(commits.len(), 2);
+    let first = commits[0]["gen"].to_string();
+    let last = commits[1]["gen"].to_string();
+    let seq = commits[0]["seq"].to_string();
+    assert_eq!(t.json(&["store", "state", "store", &seq], 0)["result"]["value"], json!({"count":0,"step_size":1}));
+    assert_eq!(t.json(&["store", "state", "store", mid], 0)["result"]["value"]["count"], 3);
+    let diff = t.json(&["store", "diff", "store", &first, &last], 0);
+    assert_eq!(diff["result"]["from"]["tick"], 0);
+    assert_eq!(diff["result"]["to"]["tick"], 2);
+    assert_eq!(diff["result"]["changes"], json!([{"path":["count"],"before":0,"after":6}]));
+    assert_eq!(error_code(&t.json(&["store", "state", "store", "9999999"], 3)), "E_TARGET_NOT_FOUND");
+    assert_eq!(error_code(&t.json(&["store", "diff", "store", &first, "9999999"], 3)), "E_TARGET_NOT_FOUND");
+    assert!(snapshot(&store) == before, "offline reader changed the store");
+
+    // Keep the advertised type hash and native byte layout, but mislabel a reflected field.
+    let manifest = store.join("artifacts").join(commits[0]["artifact"].as_str().unwrap()).join("manifest.json");
+    let original = std::fs::read(&manifest).unwrap();
+    let mut renamed: Value = serde_json::from_slice(&original).unwrap();
+    let state_hash = commits[0]["state_type_hash"].as_str().unwrap();
+    renamed["types"][state_hash]["fields"][0]["name"] = json!("not_count");
+    std::fs::write(&manifest, renamed.to_string()).unwrap();
+    assert_eq!(error_code(&t.json(&["store", "state", "store", &seq], 4)), "E_CHECKPOINT_LINEAGE_BROKEN");
+    std::fs::write(&manifest, original).unwrap();
+
+    let path = store.join(format!("checkpoints/{seq}.zornstate"));
+    let mut bytes = std::fs::read(&path).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    std::fs::write(&path, bytes).unwrap();
+    let corrupt = snapshot(&store);
+    assert_eq!(error_code(&t.json(&["store", "state", "store", &seq], 4)), "E_CHECKPOINT_INVALID");
+    assert!(snapshot(&store) == corrupt, "failed inspection changed the store");
+}

@@ -1197,6 +1197,20 @@ zorn stop <target>
 
 The commands above are the qualified standalone surface. The v0.3 local `pack` and `diff` commands and the additional full-program input form are specified in §10.1; they add no managed method.
 
+For offline inspection of a stopped cell's store (§7.8), use `zorn store`:
+
+```bash
+zorn store list DIR                  # commits and published checkpoints, including retention status
+zorn store state DIR CHECKPOINT_SEQ  # the recorded value at this journal sequence
+zorn store diff DIR FROM_GEN TO_GEN  # latest retained checkpoint in each generation
+```
+
+The reader takes a shared lock on the existing lock file. It neither repairs `HEAD` or the journal nor loads cell code. Unpublished files and an unterminated journal tail are ignored. `state` and `diff` verify the selected artifact, checkpoint CRC and anchor identity before decoding. A generation with no retained checkpoint has no offline value; the tool never substitutes another generation or runs a migration.
+
+`diff --json` identifies both checkpoints (sequence, commit, generation, tick and hashes). Each `changes` entry has a `path` of field names and array indices, with `before` omitted for additions and `after` omitted for removals. Checkpoint values preserve float bits (`{"bits":"<hex>"}`) and arena allocation history (`free_head`, `slots` in index order with `gen` and, where applicable, `value` or `next`), so changes that affect future allocations remain visible.
+
+The offline reader materializes each selected checkpoint in memory. Its inspection budget per checkpoint is 64 MiB of file data, one million values (including arena slots), and at most 128 nested descents. Exceeding that budget is `E_OOM`, not evidence of store corruption.
+
 A `<target>` is a cell name, `<name>-<pid>`, a pid, or a socket path. An explicit socket path is resolved without scanning the runtime directory. A name that matches several processes is `E_TARGET_AMBIGUOUS` with the candidates listed; no match is `E_TARGET_NOT_FOUND`.
 
 `apply` normally requires the `ir_hash` from the same `source --json` response as the text being edited. Missing `--base` is `E_APPLY_BASE_REQUIRED`, with the live hash; a stale anchor is `E_PATCH_STALE_BASE`. `--assume-current` takes the hash fetched at command start. Standalone submission detects a **different current IR hash**, not an intervening same-IR repair or an edit that returned to the original hash; it does not protect edits made before this command. Managed submissions also bind the store commit (§8.5.1). Patch submission options are the same as `patch`. `--dry-run` verifies without building or submitting; `--emit-patch` writes the verified canonical patch. Results report definitions changed, added and removed, the migration plan, and whether merge order differs from the edited source.

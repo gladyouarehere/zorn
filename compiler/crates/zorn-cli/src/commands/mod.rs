@@ -36,6 +36,7 @@ mod run;
 mod source;
 mod state;
 mod stop;
+mod store;
 mod tick;
 mod unit;
 mod verify;
@@ -80,6 +81,7 @@ pub const COMMANDS: &[&Command] = &[
     &interrupt::COMMAND,
     &history::COMMAND,
     &checkpoint::COMMAND,
+    &store::COMMAND,
     &stop::COMMAND,
     &help::COMMAND,
 ];
