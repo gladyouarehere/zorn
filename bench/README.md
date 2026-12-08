@@ -28,6 +28,37 @@ output, or a workload that does not reach the result of its C reference. Budgets
 and are reported as `within_budget`, never enforced. Every exceeded budget has a follow-up
 ticket (see RESULTS.md).
 
+### Short loop: one checked kernel against C
+
+Pick the kernel that matches the change: `arith`, `arrays`, `calls`, `matrix` or `particles`.
+Choose one allowed CPU (`taskset -pc $$`). Capture the unmodified baseline, make **one**
+compiler or runtime change, run its correctness tests, then repeat on the same core and image:
+
+```sh
+out=$(mktemp -d)
+bench/docker/run.sh focus --cpu 5 -- calls > "$out/base.json"
+# After the change:
+bench/docker/run.sh focus --cpu 5 --io-dir "$out" -- calls --baseline /io-work/base.json > "$out/candidate.json"
+jq '{summary, comparison, elapsed_s}' "$out/candidate.json"
+```
+
+The container incrementally builds the debug **compiler** on the available cores. It still
+emits the production, checked `-O2` **program**. Only this bundle, its hand-written `-O2` C
+control and the harness are built for the run, with the same C compiler. Six pairs alternate
+which side goes first, pinned to the selected CPU. Each side starts fresh, checks the
+independent three-step oracle, warms up, then times 40 steps. Final checksums must agree.
+`pairs_ns_per_step` contains `[Zorn, C]` in round order; `summary.ratio_vs_c` is the median
+of the **paired** ratios (≤1 is C speed for that kernel). `elapsed_s` includes the harness
+and kernel builds, not the container startup or the initial Cargo build.
+
+`advance` means the checked median **and** paired ratio improved by at least 10%, the ratio
+ranges do not overlap, and the C median moved by at most 5%. A mismatch in setup or results
+is an error; `hold` is a valid measurement, not a flaky test failure. On `hold`, inspect the
+pairs or remeasure the baseline on a quiet core instead of expanding the run. On `advance`,
+try a related kernel and the affected Linux application before spending time on the full
+qualification. Never remove overflow, bounds, stack or safepoint checks to pass this screen.
+This is a triage rule, not statistical proof or a change to the release budgets below.
+
 The [cross-language ECS simulation](cross-language/ecs/README.md) compares tick latency
 and peak memory for 100,000 and 1,000,000 entities in the shared benchmark container.
 The [structured-format benchmark](cross-language/structured/README.md) checks complete

@@ -18,9 +18,9 @@ and release qualification do not use this image.
    execution artifacts use a RAM `--tmpfs /tmp` mount. For persistent disk,
    WAL, or checkpoint benchmarks, pass `--io-dir <host-dir>` so I/O targets a
    real host filesystem mounted at `/io-work` (`BENCH_IO_DIR`).
-3. **One CPU, balanced rotation.** Pass `--cpu N` to pin the entire container
-   (`--cpuset-cpus=N`) to one CPU core for timed runs; add `--pmu` to grant
-   `CAP_PERFMON` for `perf_event_open` hardware counter telemetry.
+3. **One CPU, balanced rotation.** `--cpu N` pins the container to one CPU for
+   timed runs. The `focus` command pins the timed processes, not the compiler
+   build. Add `--pmu` to grant `CAP_PERFMON` for hardware counter telemetry.
 4. **No root-owned files on the host.** The container runs as `--user $(id -u):$(id -g)`
    and mounts linked Git worktrees cleanly (preserving `git rev-parse HEAD`).
 
@@ -48,6 +48,9 @@ its allocation counts can differ from the normally optimized timed process.
 Direct `havlak.js --profile` invocations must pass that flag before the script.
 
 ## Commands
+
+For iterating on one compiler or runtime change before these suites, use the
+[short checked Zorn/C comparison](../README.md#short-loop-one-checked-kernel-against-c).
 
 ```sh
 # Build (or rebuild after editing Dockerfile) the shared image

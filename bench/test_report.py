@@ -8,7 +8,33 @@ import tempfile
 import unittest
 
 from report import Invalid, validate
+from steady import focus
 from steady.steady import guard_row
+
+
+class FocusComparison(unittest.TestCase):
+    def report(self, pairs, workload="arrays"):
+        return {"format": "zorn.focus/v1", "setup": {"workload": workload}, "result": 1, "result_final": 2,
+                "pairs_ns_per_step": pairs, "summary": focus.summarize(pairs)}
+
+    def test_only_a_clear_gain_with_a_stable_c_control_advances(self):
+        baseline = self.report([[200, 100]] * focus.PAIRS)
+        for checked, control, decision in [(170, 100, "advance"), (195, 100, "hold"),
+                                           (200, 125, "hold"), (170, 110, "hold")]:
+            with self.subTest(checked=checked, control=control):
+                result = focus.compare(baseline, self.report([[checked, control]] * focus.PAIRS))
+                self.assertEqual(result["decision"], decision)
+        noisy = self.report([[170, 100]] * (focus.PAIRS - 1) + [[204, 100]])
+        self.assertEqual(focus.compare(baseline, noisy)["decision"], "hold")
+        with self.assertRaisesRegex(ValueError, "setup"):
+            focus.compare(baseline, self.report([[100, 100]] * focus.PAIRS, "calls"))
+
+    def test_wrong_oracle_and_diverging_end_state_invalidate_the_pair(self):
+        state = {"result": focus.steady.EXPECTED["arrays"], "result_final": 7}
+        for checked, reference in [(dict(state, result=0), dict(state, result=0)),
+                                   (dict(state, result_final=8), state)]:
+            with self.subTest(checked=checked), self.assertRaisesRegex(ValueError, "checksum"):
+                focus.check_pair("arrays", checked, reference)
 
 
 class ReportValidation(unittest.TestCase):

@@ -107,7 +107,7 @@ def log(msg):
 def run(cmd, cwd=None, what=None):
     p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if p.returncode != 0:
-        raise BenchError(f"{what or cmd[0]} failed (exit {p.returncode}): {' '.join(cmd)}\n"
+        raise BenchError(f"{what or cmd[0]} failed (exit {p.returncode}): {' '.join(map(str, cmd))}\n"
                          f"{p.stdout[-2000:]}{p.stderr[-4000:]}")
     return p.stdout
 
@@ -302,6 +302,13 @@ def rnd(x, nd=3):
 
 # ---- Main ----------------------------------------------------------------------------------
 
+def host_command(cc, output, san=()):
+    return [*cc, *HOST_FLAGS, *san, "-I", os.path.join(RUNTIME, "include"), "-I", os.path.join(BENCH, "ref"),
+            os.path.join(BENCH, "harness", "bench_host.c"),
+            *(os.path.join(RUNTIME, "src", f"{s}.c") for s in HOST_SOURCES),
+            *(os.path.join(REPO, "providers", s) for s in PROVIDER_SOURCES), "-o", output, "-pthread", "-ldl", "-lm"]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--quick", action="store_true", help="fewer steps and samples, 1 KiB and 1 MiB states")
@@ -366,11 +373,7 @@ def main():
         host = os.path.join(out, cc, "bench_host")
         os.makedirs(os.path.dirname(host), exist_ok=True)
         hosts[cc] = host
-        tasks.append((f"{cc} bench_host", [path] + HOST_FLAGS + san + ["-I", os.path.join(RUNTIME, "include"),
-                      "-I", os.path.join(BENCH, "ref"), os.path.join(BENCH, "harness", "bench_host.c")] +
-                      [os.path.join(RUNTIME, "src", f"{s}.c") for s in HOST_SOURCES] +
-                      [os.path.join(REPO, "providers", s) for s in PROVIDER_SOURCES] +
-                      ["-o", host, "-pthread", "-ldl", "-lm"], None))
+        tasks.append((f"{cc} bench_host", host_command([path], host, san), None))
         for w in WORKLOADS:
             so = os.path.join(out, cc, "ref", f"{w}.so")
             os.makedirs(os.path.dirname(so), exist_ok=True)

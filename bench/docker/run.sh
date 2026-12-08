@@ -5,7 +5,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 hash=$(sha256sum "$here/Dockerfile")
 image="zorn-bench:${hash%% *}"
-usage() { echo 'usage: run.sh [--portable] build | [test|shell] [--cpu N] [--pmu] [--io-dir DIR] [-- COMMAND ARG...]' >&2; exit 2; }
+usage() { echo 'usage: run.sh [--portable] build | [test|shell] [--cpu N] [--pmu] [--io-dir DIR] [-- COMMAND ARG...] | focus [--cpu N] [--io-dir DIR] -- WORKLOAD [--baseline FILE]' >&2; exit 2; }
 
 portable=
 if [ "${1:-}" = --portable ]; then
@@ -24,7 +24,7 @@ build_image() {
 mode=${1:-}
 case $mode in
     build) [ "$#" = 1 ] || usage; build_image; exit ;;
-    test|shell) shift ;;
+    test|shell|focus) shift ;;
     *) mode=command ;;
 esac
 cpu= io= pmu=
@@ -39,6 +39,7 @@ while [ "$#" -gt 0 ]; do
 done
 case $mode in
     command) [ "$#" -gt 0 ] || usage ;;
+    focus) [ "$#" -gt 0 ] && [ -z "$portable" ] || usage ;;
     shell) [ "$#" = 0 ] || usage; set -- bash ;;
     test) [ "$#" = 0 ] && [ -z "$portable" ] || usage; set -- python3 -IB -c '
 import sys, unittest
@@ -53,6 +54,7 @@ fi
 # Distinct target directories: a concurrent build in another worktree must not
 # replace the executable under measurement or reuse compiled-in source paths.
 target="/cache/target$repo"
+profile=release
 cache_suffix=
 if [ -n "$portable" ]; then
     arch=$(docker image inspect --format '{{.Architecture}}' "$image")
@@ -70,6 +72,13 @@ if [ -n "$portable" ]; then
         cargo build --manifest-path bench/latency/Cargo.toml --release --locked --bin zorn-bench-fixture
         export BENCH_FIXTURE_CODEGEN="$CARGO_TARGET_DIR/release/zorn-bench-fixture"
         exec "$@"' sh "$@"
+elif [ "$mode" = focus ]; then
+    # Only the emitted -O2 cell is timed. Rebuild the emitting compiler incrementally.
+    profile=debug
+    set -- "$image" sh -ec '
+        mkdir -p "$HOME"
+        cargo build --manifest-path compiler/Cargo.toml --locked -p zorn-cli --bin zorn
+        exec python3 -IB bench/steady/focus.py "$@"' sh "$@"
 else
     set -- "$image" sh -ec '
     mkdir -p "$HOME"
@@ -81,7 +90,11 @@ else
     exec "$@"' sh "$@"
 fi
 [ "$mode" != shell ] || set -- -it "$@"
-[ -z "$cpu" ] || set -- --cpuset-cpus="$cpu" -e BENCH_CPU="$cpu" "$@"
+if [ -n "$cpu" ]; then
+    set -- -e BENCH_CPU="$cpu" "$@"
+    # focus.py pins the measured children after the parallel build.
+    [ "$mode" = focus ] || set -- --cpuset-cpus="$cpu" "$@"
+fi
 [ -z "$pmu" ] || set -- --cap-add=PERFMON "$@"
 [ -z "$io" ] || set -- -v "$io:/io-work" -e BENCH_IO_DIR=/io-work "$@"
 common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)
@@ -89,4 +102,4 @@ common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)
 exec docker run --rm --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,exec,nosuid,nodev \
     -v "$repo:$repo:ro" -w "$repo" -v "zorn-bench-cargo-$cache_suffix$(id -u):/cache/cargo" \
     -v "zorn-bench-target-$cache_suffix$(id -u):/cache/target" -e CARGO_TARGET_DIR="$target" \
-    -e ZORN="$target/release/zorn" -e ZORN_STORAGE_TEST_BIN="$target/release/zorn" "$@"
+    -e ZORN="$target/$profile/zorn" -e ZORN_STORAGE_TEST_BIN="$target/$profile/zorn" "$@"
