@@ -6,6 +6,7 @@ import select
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 zorn, frontend, project = sys.argv[1:]
 proc = subprocess.Popen([frontend, zorn, project], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -171,9 +172,17 @@ try:
 
     cli('exec', 'sandbox', 'state.render_width = 1280; state.render_height = 720;')
     frame = next_frame(frame['frame']['present'], size=(1280, 720))
-    assert 9 in visible(frame)
+    sun = visible(frame)[9]
     timing(frame)
     assert pick(frame, {'x': 1280, 'y': 0})['status'] == 'outside'
+    selection, producer = locate(frame, sun['point'], 'brightness')
+    patch = (Path(project).parent / 'edits' / '03-sun.patch.zorn').read_text().replace(
+        '{{ir_hash}}', frame['base']['ir_hash'])
+    changed = request('edit', request={**selection, 'scope': 'producer', 'guard': producer['guard'],
+                                       'change': {'patch': patch}})
+    assert changed['ok'] and changed['result']['scope'] == 'producer' and changed['result']['source_changed'], changed
+    untrusted = request('frame')
+    assert not untrusted['ok'] and untrusted['error']['code'] == 'E_NAVIGATION_STALE_BASE', untrusted
     print('PASS sandbox confirmed-frame frontend and guarded edits', flush=True)
 finally:
     proc.stdin.close()
