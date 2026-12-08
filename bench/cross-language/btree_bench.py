@@ -236,9 +236,9 @@ def machine_conditions(cpu):
             "governor": governor.read_text().strip() if governor.is_file() else None}
 
 
-def filesystem(path):
+def filesystem(path, given):
     return {"path": str(path), "type": run("stat", "-f", "-c", "%T", path),
-            "source": os.environ.get("BENCH_IO_DIR") == str(path) and "--io-dir" or "temporary"}
+            "source": "--io-dir" if given else "temporary directory"}
 
 
 def toolchains(selected):
@@ -264,7 +264,7 @@ def compare(out, io_dir, cli, cfg):
               "source_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
                                 for p in [Path(__file__), ROOT / "bench/docker/Dockerfile", HERE / "storage_rss.c",
                                           *sorted(SRC.iterdir())] if p.is_file()},
-              "zorn_ir_hash": ir_hash, "zorn_clock_resolution_ns": ZORN_CLOCK_NS, "toolchains": toolchains(cfg.implementations), "io_filesystem": filesystem(io_dir),
+              "zorn_ir_hash": ir_hash, "zorn_clock_resolution_ns": ZORN_CLOCK_NS, "toolchains": toolchains(cfg.implementations), "io_filesystem": filesystem(io_dir, cfg.io_dir is not None),
               "parameters": {k: v for k, v in vars(cfg).items() if k not in ("zorn", "io_dir")},
               "oracle": {"memory": memory, "wal_sha256": {str(n): oracle.wal_sha256(n) for n in deleted}},
               "runs": {}}
