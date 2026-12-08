@@ -196,6 +196,40 @@ fn while_predicate_may_borrow_but_not_consume_an_outer_owner() {
     }
 }
 
+#[test]
+fn variant_and_call_diagnostics_use_authored_token_spans() {
+    let cases = [
+        ("enum E { A(i64) }\nfn f() -> E { return E // é\n:: Missing(1); }", "E_UNKNOWN_VARIANT", "Missing"),
+        ("enum E { A }\nfn f() -> E { return (E // é\n:: Missing); }", "E_UNKNOWN_VARIANT", "Missing"),
+        ("enum E { A }\nfn f() -> E { return E  ::  Missing; }", "E_UNKNOWN_VARIANT", "Missing"),
+        ("pub enum m::E { A(i64) }\nfn f() -> m::E { return m // é\n:: E // é\n:: Missing(1); }", "E_UNKNOWN_VARIANT", "Missing"),
+        ("enum E { A }\nfn f(x: E) -> void { match x { E // é\n:: Missing => {}, _ => {} } }", "E_UNKNOWN_VARIANT", "Missing"),
+        ("enum E { A(i64) }\nfn f(x: E) -> void { match x { E // é\n:: Missing(y) => {}, _ => {} } }", "E_UNKNOWN_VARIANT", "Missing"),
+        ("pub enum m::E { A }\nfn f(x: m::E) -> void { match x { m // é\n:: E // é\n:: Missing => {}, _ => {} } }", "E_UNKNOWN_VARIANT", "Missing"),
+        ("enum E { A }\nstruct Cb { target: E }\nfn f(in cb: Cb) -> void dispatch cb.target { E // é\n:: Missing => helper }", "E_UNKNOWN_VARIANT", "Missing"),
+        ("enum E { A }\nfn f(x: E) -> void { match x { E // é\n:: A(y) => {}, _ => {} } }", "E_VARIANT_PAYLOAD", "E // é\n:: A"),
+        ("enum E { A(i64) }\nfn f(x: E) -> void { match x { E // é\n:: A => {}, _ => {} } }", "E_VARIANT_PAYLOAD", "E // é\n:: A"),
+        ("enum E { A }\nenum F { A }\nfn f(x: E) -> void { match x { F // é\n:: A => {} } }", "E_TYPE_MISMATCH", "F // é\n:: A"),
+        ("fn f() -> void { missing // é\n:: func(); }", "E_UNKNOWN_NAME", "missing // é\n:: func"),
+        ("fn f() -> i64 { return missing // é\n:: func(1, 2); }", "E_UNKNOWN_NAME", "missing // é\n:: func"),
+        ("fn f() -> i64 { return (missing // é\n:: func()); }", "E_UNKNOWN_NAME", "missing // é\n:: func"),
+        ("fn f() -> void { exit // é\n(0); }", "E_EXIT_OUTSIDE_MAIN", "exit"),
+        ("fn f() -> void { missing // é\n:: func(1,); }", "E_UNKNOWN_NAME", "missing // é\n:: func"),
+    ];
+    for (source, code, expected) in cases {
+        let diagnostics = check(source);
+        let diagnostic = diagnostics.iter().find(|d| d.code == code).unwrap_or_else(|| panic!("{code}: {diagnostics:?}"));
+        let span = &diagnostic.span;
+        assert_eq!(&source[span.start..span.end], expected, "{code}: {source}");
+        let coordinates = |offset| {
+            let before = &source[..offset];
+            (before.bytes().filter(|&b| b == b'\n').count() + 1, before.rsplit('\n').next().unwrap().chars().count() + 1)
+        };
+        assert_eq!((span.line, span.col), coordinates(span.start), "{code}: {source}");
+        assert_eq!((span.end_line, span.end_col), coordinates(span.end), "{code}: {source}");
+    }
+}
+
 /// One rejected neighbor per diagnostic: (snippet, expected `CODE @ line:col`, fix applies).
 const NEGATIVE: &[(&str, &str, bool)] = &[
     ("fn f(x: u8, y: i8) -> u8 {\n    return x + y;\n}", "E_TYPE_MISMATCH @ 2:16", true),

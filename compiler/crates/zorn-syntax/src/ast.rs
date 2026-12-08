@@ -27,8 +27,8 @@ pub struct Node<T> {
     /// Source-only edit anchors on function signatures and cell capability lists.
     #[serde(skip)]
     pub cap_locations: Option<Box<CapLocations>>,
-    /// Source-only token anchors: parameter names, argument starts, struct-literal field
-    /// names and `..`, or the hash token of a patch, migrate declaration, or variant path.
+    /// Source-only token anchors: parameter names, argument starts and callee, struct-literal
+    /// fields and `..`, patch and migration hashes, or variant type, variant and path spans.
     #[serde(skip)]
     pub parts: Option<Box<Vec<Span>>>,
     #[serde(default, skip_serializing_if = "Trivia::is_empty")]

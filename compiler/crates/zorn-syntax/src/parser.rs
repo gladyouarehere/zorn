@@ -523,7 +523,7 @@ impl<'s> Parser<'s> {
 
     fn dispatch_arm(&mut self, signature: &Signature) -> Parsed<(MatchArm, bool)> {
         let start = self.start_node();
-        let (ty, variant) = self.variant_pattern(None)?;
+        let (ty, variant, parts) = self.variant_pattern(false)?;
         self.expect(K::FatArrow, "=>")?;
         let target = self.span().clone();
         let callee = self.qname(true)?;
@@ -543,6 +543,7 @@ impl<'s> Parser<'s> {
         let stmt = if signature.ret.is_some() { StmtKind::Return(Some(call)) } else { StmtKind::Call(call) };
         let body = Box::new(Node::new(vec![Node::new(stmt, span.clone())], span));
         let mut arm = self.finish_node(start, (Pattern::Variant(ty, variant), body), Vec::new());
+        arm.parts = Some(Box::new(parts));
         let comma = self.at(&K::Comma);
         if comma {
             let before_comma = take(&mut self.tokens[self.idx].comments);
@@ -978,37 +979,40 @@ impl Parser<'_> {
     fn match_arm(&mut self, depth: usize) -> Parsed<MatchArm> {
         let start = self.start_node();
         self.binding = None;
-        let mut hash = None;
-        let pattern = self.pattern(&mut hash)?;
+        let mut parts = None;
+        let pattern = self.pattern(&mut parts)?;
         let binder = self.binding.take();
         self.expect(K::FatArrow, "=>")?;
         let body = self.block(depth)?;
         let mut arm = self.comma_node(start, (pattern, body)).0;
         arm.focus = binder.map(Box::new);
-        arm.parts = hash.map(|span| Box::new(vec![span]));
+        arm.parts = parts.map(Box::new);
         Ok(arm)
     }
 
-    fn variant_pattern(&mut self, hash: Option<&mut Option<Span>>) -> Parsed<(NamedType, String)> {
+    fn variant_pattern(&mut self, allow_hash: bool) -> Parsed<(NamedType, String, Vec<Span>)> {
         // `module::Enum::Variant`: the type is qualified when a third segment follows.
+        let start = self.span().clone();
         let mut name = self.ident()?;
         if matches!((self.peek(), self.nth(1), self.nth(2)), (K::ColonColon, K::Ident(_), K::ColonColon | K::Hash(_))) {
             self.bump();
             name = format!("{name}::{}", self.ident()?);
         }
-        let hash = if let Some(span) = hash && matches!(self.peek(), K::Hash(_)) {
-            let hash = self.hash()?;
-            *span = Some(self.last.clone());
-            Some(hash)
-        } else { None };
+        let type_span = start.through(&self.last);
+        let hash = if allow_hash && matches!(self.peek(), K::Hash(_)) { Some(self.hash()?) } else { None };
+        let type_or_hash = if hash.is_some() { self.last.clone() } else { type_span };
         self.expect(K::ColonColon, "::")?;
-        Ok((NamedType { name, hash }, self.ident()?))
+        let variant = self.ident()?;
+        let variant_span = self.last.clone();
+        let path_span = start.through(&variant_span);
+        Ok((NamedType { name, hash }, variant, vec![type_or_hash, variant_span, path_span]))
     }
 
-    fn pattern(&mut self, hash: &mut Option<Span>) -> Parsed<Pattern> {
+    fn pattern(&mut self, parts: &mut Option<Vec<Span>>) -> Parsed<Pattern> {
         match self.peek() {
             K::Ident(_) => {
-                let (ty, variant) = self.variant_pattern(Some(hash))?;
+                let (ty, variant, spans) = self.variant_pattern(true)?;
+                *parts = Some(spans);
                 if !self.eat(K::LParen) { return Ok(Pattern::Variant(ty, variant)); }
                 let binder = if self.eat(K::Underscore) {
                     None
@@ -1256,14 +1260,18 @@ impl Parser<'_> {
         }
         if self.at(&K::LParen) || matches!((self.peek(), self.nth(1), self.nth(2)), (K::Dot, K::Ident(_), K::LParen)) {
             let member = if self.eat(K::Dot) { Some(self.ident()?) } else { None };
+            let callee_span = start.through(&self.last);
             self.expect(K::LParen, "(")?;
-            return self.call(start, QName { name, member }, depth).map(|(call, _)| call);
+            return self.call(start, QName { name, member }, callee_span, depth).map(|(call, _)| call);
         }
         if matches!(self.peek(), K::Hash(_) | K::ColonColon) {
+            let type_span = start.through(&self.last);
             let hash = if matches!(self.peek(), K::Hash(_)) { Some(self.hash()?) } else { None };
-            let hash_span = hash.as_ref().map(|_| self.last.clone());
+            let type_or_hash = if hash.is_some() { self.last.clone() } else { type_span };
             self.expect(K::ColonColon, "::")?;
             let variant = self.ident()?;
+            let variant_span = self.last.clone();
+            let path_span = start.through(&variant_span);
             let named = NamedType { name, hash };
             let mut value = if self.eat(K::LParen) {
                 let inner = self.expr(true, 1, depth + 1)?;
@@ -1272,7 +1280,7 @@ impl Parser<'_> {
             } else {
                 self.value(start, ExprKind::Variant(named, variant), 1)?
             };
-            value.expr.parts = hash_span.map(|span| Box::new(vec![span]));
+            value.expr.parts = Some(Box::new(vec![type_or_hash, variant_span, path_span]));
             Ok(value)
         } else if self.at(&K::LBrace) && (structs || self.looks_like_struct()) {
             let literal = self.struct_expr(start, name, depth)?;
@@ -1289,14 +1297,16 @@ impl Parser<'_> {
     fn path_expr(&mut self, start: Span, first: String, structs: bool, depth: usize) -> Parsed<Value> {
         self.bump();
         let second = self.ident()?;
+        let variant_span = self.last.clone();
+        let path_span = start.through(&variant_span);
         if self.eat(K::LParen) {
-            let (mut value, trailing_comma) = self.call(start, QName { name: format!("{first}::{second}"), member: None }, depth)?;
+            let (mut value, trailing_comma) = self.call(start.clone(), QName { name: format!("{first}::{second}"), member: None }, path_span.clone(), depth)?;
             if let ExprKind::Call(_, args) = &mut value.expr.kind
                 && let [Arg { mode: Mode::Value, .. }] = args.as_slice()
             {
                 let arg = args.pop().expect("one argument");
                 value.expr.kind = ExprKind::VariantPayload(NamedType { name: first, hash: None }, second, arg.value);
-                value.expr.parts = None;
+                value.expr.parts = Some(Box::new(vec![start, variant_span, path_span]));
                 value.call = trailing_comma;
             }
             return Ok(value);
@@ -1306,7 +1316,9 @@ impl Parser<'_> {
             if !structs { self.report_struct_in_condition(&literal.expr.span); }
             return Ok(literal);
         }
-        self.value(start, ExprKind::Variant(NamedType { name: first, hash: None }, second), 1)
+        let mut value = self.value(start.clone(), ExprKind::Variant(NamedType { name: first, hash: None }, second), 1)?;
+        value.expr.parts = Some(Box::new(vec![start, variant_span, path_span]));
+        Ok(value)
     }
 
     fn report_struct_in_condition(&mut self, span: &Span) {
@@ -1316,7 +1328,7 @@ impl Parser<'_> {
             .fix(span.at_end(), ")", "Close the parentheses after the literal"));
     }
 
-    fn call(&mut self, start: Span, name: QName, depth: usize) -> Parsed<(Value, bool)> {
+    fn call(&mut self, start: Span, name: QName, callee_span: Span, depth: usize) -> Parsed<(Value, bool)> {
         let mut args = Vec::new();
         let mut starts = Vec::new();
         let mut tree_depth = 0;
@@ -1333,6 +1345,7 @@ impl Parser<'_> {
         }
         self.expect(K::RParen, ")")?;
         let mut call = self.value(start, ExprKind::Call(name, args), tree_depth + 1)?;
+        starts.push(callee_span);
         call.expr.parts = Some(Box::new(starts));
         Ok((call, trailing_comma))
     }
