@@ -58,7 +58,10 @@ REFERENCE_ATTEMPTS = 3
 TRIAL_ATTEMPTS = 2
 SETTINGS = dict(tick_ms=scenes.TICK_MS, frame_grace_ms=90, poll_ms=8, stall_ms=250, timeout_ms=6000)
 PROFILES = {"smoke": dict(dev=[1], held_out=1), "full": dict(dev=[1, 2], held_out=3)}
-PROXY_METHODS = {"inspect", "source", "history", "state", "eval", "exec", "patch"}
+PROXY_METHODS = {
+    "inspect", "source", "history", "state", "eval", "exec", "patch",
+    "eval_prepare", "eval_run", "eval_release",
+}
 now, encode, digest, write = gb.now, gb.encode, gb.digest, gb.write
 
 
@@ -240,7 +243,7 @@ class Relay(socketserver.StreamRequestHandler):
             for line in self.rfile:
                 request = json.loads(line)
                 method = request["method"]
-                if method not in PROXY_METHODS or now() >= self.server.deadline:
+                if method not in PROXY_METHODS or (method != "eval_release" and now() >= self.server.deadline):
                     return
                 began = now()
                 raw = target.exchange(line)
