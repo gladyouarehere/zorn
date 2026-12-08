@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -219,19 +219,37 @@ pub fn detect_profile(cc: &[String]) -> Result<CompilerProfile, CodegenError> {
     Ok(CompilerProfile { cc: program, args, family: family.into(), version, target: Target { triple: triple.into() } })
 }
 
-/// Writes `bytes` to `path` through a temporary file in the same directory and `rename`, so a
-/// reader (or a process that has the old file mapped) never sees a partially written file.
-pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn temporary(path: &Path, mode: u32) -> std::io::Result<(PathBuf, fs::File)> {
     let dir = path.parent().unwrap_or(Path::new("."));
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let tmp = dir.join(format!(".{name}.tmp-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed)));
+    loop {
+        let name = format!(".zorn-tmp-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed));
+        if path.file_name().is_some_and(|dest| dest == name.as_str()) { continue; }
+        let tmp = dir.join(name);
+        match fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp) {
+            Ok(file) => return Ok((tmp, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Writes `bytes` through a temporary file and atomically replaces `path`.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_atomic_inner(path, bytes, None)
+}
+
+/// Publish only if the regular file still matches the input snapshot.
+pub fn write_atomic_checked(path: &Path, bytes: &[u8], original: &[u8], metadata: &fs::Metadata) -> std::io::Result<()> {
+    write_atomic_inner(path, bytes, Some((original, metadata)))
+}
+
+fn write_atomic_inner(path: &Path, bytes: &[u8], expected: Option<(&[u8], &fs::Metadata)>) -> std::io::Result<()> {
     let mode = match fs::metadata(path) {
         Ok(meta) => meta.is_file().then(|| meta.permissions().mode() & 0o777),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
-    let mut f = fs::OpenOptions::new().write(true).create_new(true)
-        .mode(if mode.is_some() { 0o600 } else { 0o666 }).open(&tmp)?;
+    let (tmp, mut f) = temporary(path, if mode.is_some() { 0o600 } else { 0o666 })?;
     let result = (|| {
         f.write_all(bytes)?;
         if let Some(mode) = mode {
@@ -239,18 +257,50 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         }
         f.sync_all()?;
         drop(f);
+        if let Some((original, metadata)) = expected {
+            check_snapshot(path, original, metadata)?;
+        }
         fs::rename(&tmp, path)
     })();
     if result.is_err() { let _ = fs::remove_file(&tmp); }
     result
 }
 
-/// Copy a file through a temporary name and publish it atomically.
+fn check_snapshot(path: &Path, original: &[u8], expected: &fs::Metadata) -> std::io::Result<()> {
+    let changed = || std::io::Error::other("input changed since it was read");
+    let same = |m: &fs::Metadata| m.is_file() && m.dev() == expected.dev() && m.ino() == expected.ino()
+        && m.len() == expected.len() && m.mtime() == expected.mtime() && m.mtime_nsec() == expected.mtime_nsec()
+        && m.ctime() == expected.ctime() && m.ctime_nsec() == expected.ctime_nsec();
+    if !same(&fs::symlink_metadata(path).map_err(|_| changed())?) { return Err(changed()); }
+    let mut file = fs::File::open(path).map_err(|_| changed())?;
+    if !same(&file.metadata()?) { return Err(changed()); }
+    let mut remaining = original;
+    let mut buf = [0; 8192];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 { break; }
+        if remaining.len() < n || remaining[..n] != buf[..n] { return Err(changed()); }
+        remaining = &remaining[n..];
+    }
+    if !remaining.is_empty() || !same(&file.metadata()?) || !same(&fs::symlink_metadata(path).map_err(|_| changed())?) {
+        return Err(changed());
+    }
+    // POSIX rename cannot conditionally replace an unchanged inode; a final race remains.
+    Ok(())
+}
+
+/// Copy a file through an exclusively created temporary name and publish it atomically.
 pub fn copy_atomic(from: &Path, to: &Path) -> std::io::Result<()> {
-    let dir = to.parent().unwrap_or(Path::new("."));
-    let name = to.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let tmp = dir.join(format!(".{name}.tmp-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed)));
-    let result = fs::copy(from, &tmp).and_then(|_| fs::File::open(&tmp)?.sync_all()).and_then(|_| fs::rename(&tmp, to));
+    let mut source = fs::File::open(from)?;
+    let permissions = source.metadata()?.permissions();
+    let (tmp, mut dest) = temporary(to, 0o600)?;
+    let result = (|| {
+        std::io::copy(&mut source, &mut dest)?;
+        dest.set_permissions(permissions)?;
+        dest.sync_all()?;
+        drop(dest);
+        fs::rename(&tmp, to)
+    })();
     if result.is_err() { let _ = fs::remove_file(&tmp); }
     result
 }
@@ -534,6 +584,55 @@ pub(crate) fn compile(source: &str, fragments: Option<&FragmentPlan>, checked: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atomic_checked_refuses_changed_replaced_and_deleted_inputs() {
+        let dir = Scratch::new().unwrap();
+        let path = dir.0.join("source");
+        let original = b"original";
+        for change in 0..4 {
+            fs::write(&path, original).unwrap();
+            let metadata = fs::metadata(&path).unwrap();
+            match change {
+                0 => fs::write(&path, b"edited!!").unwrap(),
+                1 => {
+                    let replacement = dir.0.join("replacement");
+                    fs::write(&replacement, original).unwrap();
+                    fs::rename(replacement, &path).unwrap();
+                }
+                2 => fs::remove_file(&path).unwrap(),
+                _ => {}
+            }
+            let result = write_atomic_checked(&path, b"formatted", original, &metadata);
+            if change == 3 {
+                result.unwrap();
+                assert_eq!(fs::read(&path).unwrap(), b"formatted");
+            } else {
+                assert!(result.is_err());
+                if change == 2 { assert!(!path.exists()); }
+                else { assert_eq!(fs::read(&path).unwrap(), if change == 0 { b"edited!!" } else { original }); }
+            }
+            assert_eq!(fs::read_dir(&dir.0).unwrap().count(), usize::from(change != 2));
+        }
+    }
+
+    #[test]
+    fn atomic_write_and_copy_maximum_basename() {
+        let dir = Scratch::new().unwrap();
+        let path = dir.0.join("x".repeat(255));
+        write_atomic(&path, b"first").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        write_atomic(&path, b"second").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second");
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
+        let source = dir.0.join("source");
+        fs::write(&source, b"copy").unwrap();
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o751)).unwrap();
+        copy_atomic(&source, &path).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"copy");
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o751);
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 2);
+    }
 
     #[test]
     fn generation_failure_traces_both_reached_phases() {

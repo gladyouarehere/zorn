@@ -81,6 +81,10 @@ the file or `--check` to test it without writing. With `--json --check`, a canon
 `result.canonical: true` and an empty `result.edits` array. A different file exits 1 with
 `E_FMT_DIFF`: `error.details.edits` contains one replacement with `start` and `end` as half-open
 UTF-8 byte offsets into the original file and `replacement` as the text to insert.
+`--write` refuses to replace a regular file if it observes that the input changed or disappeared
+after it was read. Another writer can still change it between the final check and the atomic rename:
+POSIX does not provide a conditional rename for this case. Editors that need to avoid this race
+should use the non-writing output or JSON edits and apply them with their own version check.
 
 ### Build a command-line tool
 

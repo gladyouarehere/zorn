@@ -19,12 +19,13 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
         return Err(Failure::usage("--check and --write exclude each other", args.usage));
     }
     let path = &args.pos[0];
-    let src = if args.has("--write") {
+    let (src, metadata) = if args.has("--write") {
         // Read and replace the same resolved file, not the symlink naming it.
         let target = std::fs::canonicalize(path).map_err(|e| Failure::io(path, "resolve", &e))?;
-        pipeline::read_source_at(ctx, path, target)?
+        let metadata = std::fs::metadata(&target).map_err(|e| Failure::io(path, "read", &e))?;
+        (pipeline::read_source_at(ctx, path, target)?, Some(metadata))
     } else {
-        pipeline::read_source(ctx, path)?
+        (pipeline::read_source(ctx, path)?, None)
     };
     let ast = pipeline::parse(ctx, &src)?;
     let formatted = zorn_syntax::fmt_program(&ast);
@@ -39,7 +40,11 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     }
     if args.has("--write") {
         if !canonical {
-            zorn_codegen_c::write_atomic(&src.path, formatted.as_bytes()).map_err(|e| Failure::io(path, "write", &e))?;
+            let result = match metadata.as_ref().filter(|m| m.is_file()) {
+                Some(metadata) => zorn_codegen_c::write_atomic_checked(&src.path, formatted.as_bytes(), &src.bytes, metadata),
+                None => zorn_codegen_c::write_atomic(&src.path, formatted.as_bytes()),
+            };
+            result.map_err(|e| Failure::io(path, "write", &e))?;
         }
         return Ok(Success::with_human(json!({"file": path, "changed": !canonical}),
             format!("{path}: {}", if canonical { "already canonical" } else { "formatted" })));

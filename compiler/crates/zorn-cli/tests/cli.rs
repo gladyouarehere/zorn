@@ -392,6 +392,17 @@ fn fmt_check_write_and_print() {
 }
 
 #[test]
+fn fmt_write_maximum_basename() {
+    let t = Tmp::new("fmt-long");
+    let file = t.write(&format!("{}.zorn", "x".repeat(250)), "struct S{x:u8,}\n");
+    let path = file.to_str().unwrap();
+    let expected = t.json(&["fmt", path], 0)["result"]["text"].as_str().unwrap().to_owned();
+    let result = t.json(&["fmt", path, "--write"], 0);
+    assert_eq!(result["result"]["file"], path);
+    assert_eq!(std::fs::read_to_string(file).unwrap(), expected);
+}
+
+#[test]
 fn fmt_check_reports_a_utf8_safe_edit_that_reproduces_the_output() {
     let t = Tmp::new("fmt-edits");
     for (index, source) in [
