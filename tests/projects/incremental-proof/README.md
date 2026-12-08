@@ -237,3 +237,34 @@ Apply includes live transport and probation. A miss does not promise a speedup: 
 cross-cutting trial was slower with lookup enabled. The clock-instrumented large variants
 observed maximum **step-entry** gaps of 47.62/47.84 ms (cold/warm GCC) and 59.74/56.47 ms
 (Clang); these are not window presentation measurements.
+
+### Paired local-edit qualification
+
+```sh
+python3 -B tests/projects/incremental-proof/native.py --size 50000 --pairs 30 \
+  --compiler gcc --scenario body --cpu 0
+```
+
+Select an allowed logical CPU on the measurement host. Each comparison starts a new host
+from the base bundle and alternates cold-first and warm-first ordering. Warm trials copy
+only the base cache; no measured candidate seeds another trial. The local rule has two
+direct callers and one additional transitive caller. Apply timing includes the exact-base
+live operation and one probation tick. Native phase timings cover only the intervals defined
+above. Peak RSS is the `wait4` high-water mark for `apply`, not a sum over concurrent processes.
+
+GCC 16.2.1, 30 pairs pinned to CPU 0; load averages at start 26.56/19.98/18.90.
+The warm build reused 16 groups and compiled two units in every pair. Every edited
+generation matched its independent cold trial's canonical source, bundle hash and expected state.
+
+| Interval (ms) | Cold median | Warm median | Cold p95 | Warm p95 |
+|---|---:|---:|---:|---:|
+| Complete apply | 42,286 | 11,040 | 98,250 | 45,441 |
+| C generation after patch preparation | 846 | 862 | 1,952 | 2,734 |
+| Native compile, including cache work | 31,377 | 2,766 | 88,002 | 7,288 |
+| Final link | 58 | 60 | 97 | 110 |
+| Final qualification | 217 | 225 | 440 | 773 |
+
+Median warm apply was 26.1% of cold. Peak RSS increased from 979,040 to 1,015,720 KiB.
+The compile saving accounts for most of the median difference; neither the link nor the
+qualification was skipped. The end-to-end ratio includes verifier reuse and live transport,
+so it is not a measurement of native compilation alone.
