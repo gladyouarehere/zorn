@@ -13,7 +13,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6ad281](.tickets/tk-6ad281.md) | open | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-a7f773](.tickets/tk-a7f773.md) | open | medium | bug | Standalone native cache stays cold in rootless user namespaces |  |
-| [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 
 ## Closed tickets
 
@@ -468,6 +467,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-1872a1](.tickets/tk-1872a1.md) | done | low | bug | Flaky ETXTBSY in codegen test compiler&#95;arguments&#95;are&#95;admitted&#95;and&#95;recorded&#95;whatever&#95;carries&#95;them |  |
 | [tk-ea1e5a](.tickets/tk-ea1e5a.md) | done | low | bug | managed&#95;cli test helper races EPIPE when the CLI exits before reading stdin |  |
 | [tk-7d6a15](.tickets/tk-7d6a15.md) | done | low | bug | providers/sound/build/ is not git-ignored and is left untracked after make test |  |
+| [tk-c75f8d](.tickets/tk-c75f8d.md) | done | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-7f848c](.tickets/tk-7f848c.md) | done | low | bug | Replace hardcoded clang 23.1.3 patch version check in bench/steady/steady.py |  |
 | [tk-15a252](.tickets/tk-15a252.md) | done | low | bug | Handle -EAGAIN on O&#95;NONBLOCK stdout/stderr in examples/word-count/word-count.al write&#95;all |  |
 | [tk-672424](.tickets/tk-672424.md) | done | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
