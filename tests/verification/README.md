@@ -1,5 +1,7 @@
 # Release verification
 
+The [live-edit one-second qualification](live-edit-qualification.md) records a measured no-go on the pinned large-game workloads and the separate low-effort agent track.
+
 ## GCC and Clang differential verification
 
 Run `make test-diff-cc` from the repository root. It requires GCC, Clang, `cc`,

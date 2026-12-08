@@ -1,0 +1,4410 @@
+{
+  "budgets": {
+    "qualifying_edit_classes": [
+      "state",
+      "code_local"
+    ],
+    "qualifying_tiers": [
+      "100k",
+      "million"
+    ],
+    "standard_case_gate_requires_all_correct_and_within_budget": true,
+    "warm_binding_p95_ns": 50000000,
+    "warm_edit_effect_ns": 1000000000
+  },
+  "clock": {
+    "domain": "e259376e-3cf3-4db0-b709-0a11daf9c2c8:time:[4026531834]",
+    "source": "CLOCK_MONOTONIC"
+  },
+  "decision": "no-go",
+  "frozen_ns": 212228647192111,
+  "gates": {
+    "hardware_and_provenance": {
+      "environment_stable": true,
+      "git_clean": true,
+      "hardware_match": true,
+      "ok": true,
+      "reasons": []
+    },
+    "negative_controls": {
+      "anti_gaming": {
+        "ok": true,
+        "reject_index_only": true,
+        "reject_missing_hardware": true,
+        "reject_prebuilt_patch": true,
+        "reject_track_substitution": true,
+        "synthetic_green_baseline_passes": true
+      },
+      "lost_inputs": {
+        "live_lost_inputs_detection": {
+          "dropped_inputs": 2,
+          "missed_frames": 2,
+          "ok": true
+        },
+        "ok": true,
+        "scorer_lost_inputs_verified": true
+      },
+      "missing_outputs": {
+        "live_sandbox_missing_object_refused": true,
+        "ok": true,
+        "scorer_missing_outputs_rejected": {
+          "missing_effect_rejected": true,
+          "missing_samples_rejected": true,
+          "ok": true
+        }
+      },
+      "ok": true,
+      "restarting": {
+        "live_host_restart_incarnation": {
+          "incarnation_changed": true,
+          "nav_refused_code": "E_NAVIGATION_STALE_BASE",
+          "ok": true,
+          "pid_after": 4005994,
+          "pid_before": 4005986
+        },
+        "ok": true,
+        "scorer_restart_rejected": true
+      },
+      "stale_target": {
+        "live_100k_stale_nav": {
+          "code": "E_NAVIGATION_STALE_BASE",
+          "ok": true
+        },
+        "live_100k_stale_patch": {
+          "code": "E_PATCH_STALE_BASE",
+          "ok": true,
+          "state_unchanged": true
+        },
+        "live_sandbox_stale_frame_refused": true,
+        "live_small_stale_nav": {
+          "code": "E_NAVIGATION_STALE_BASE",
+          "ok": true
+        },
+        "live_small_stale_patch": {
+          "code": "E_PATCH_STALE_BASE",
+          "ok": true,
+          "state_unchanged": true
+        },
+        "ok": true,
+        "scorer_stale_control_verified": true
+      },
+      "wrong_scope": {
+        "live_sandbox_wrong_scope_refused": true,
+        "ok": true,
+        "scorer_wrong_scope_rejected": true
+      }
+    },
+    "paired_baseline_candidate": {
+      "100k": {
+        "code_local_p50_ratio_warm_over_cold": 0.2504,
+        "cold_warm_bundle_parity": true,
+        "comparable": true,
+        "state_p50_ratio_warm_over_cold": 0.7227
+      },
+      "small": {
+        "code_local_p50_ratio_warm_over_cold": 0.4749,
+        "cold_warm_bundle_parity": true,
+        "comparable": true,
+        "state_p50_ratio_warm_over_cold": 1.1241
+      }
+    },
+    "sandbox_showcase": {
+      "blind_driver": {
+        "accepted": true,
+        "classes": {
+          "sandbox-blind-baseline": {
+            "code": {
+              "ambiguity_rate": 0.0,
+              "binding_ns": {
+                "count": 1,
+                "max": 26918706,
+                "p50": 26918706,
+                "p95": 26918706,
+                "p99": 26918706
+              },
+              "bytes_read": {
+                "count": 2,
+                "max": 90452,
+                "p50": 0,
+                "p95": 90452,
+                "p99": 90452,
+                "total": 90452
+              },
+              "controls": 0,
+              "controls_passed": 0,
+              "eligible": 2,
+              "latency_ns": {
+                "count": 1,
+                "max": 2001376498,
+                "p50": 2001376498,
+                "p95": 2001376498,
+                "p99": 2001376498
+              },
+              "outcomes": {
+                "ok": 1,
+                "unsupported": 1
+              },
+              "score": 0.0,
+              "success_rate": 0.5,
+              "successful": 1,
+              "tool_calls": {
+                "count": 2,
+                "max": 7,
+                "p50": 2,
+                "p95": 7,
+                "p99": 7,
+                "total": 9
+              },
+              "trials": 2,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            },
+            "schema": {
+              "ambiguity_rate": 0.0,
+              "binding_ns": {
+                "count": 1,
+                "max": 35331785,
+                "p50": 35331785,
+                "p95": 35331785,
+                "p99": 35331785
+              },
+              "bytes_read": {
+                "count": 1,
+                "max": 90452,
+                "p50": 90452,
+                "p95": 90452,
+                "p99": 90452,
+                "total": 90452
+              },
+              "controls": 0,
+              "controls_passed": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 2201972282,
+                "p50": 2201972282,
+                "p95": 2201972282,
+                "p99": 2201972282
+              },
+              "outcomes": {
+                "ok": 1
+              },
+              "score": 0.0,
+              "success_rate": 1.0,
+              "successful": 1,
+              "tool_calls": {
+                "count": 1,
+                "max": 15,
+                "p50": 15,
+                "p95": 15,
+                "p99": 15,
+                "total": 15
+              },
+              "trials": 1,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            },
+            "state": {
+              "ambiguity_rate": 0.125,
+              "binding_ns": {
+                "count": 4,
+                "max": 33823865,
+                "p50": 28364867,
+                "p95": 33823865,
+                "p99": 33823865
+              },
+              "bytes_read": {
+                "count": 8,
+                "max": 91384,
+                "p50": 90452,
+                "p95": 91384,
+                "p99": 91384,
+                "total": 634096
+              },
+              "controls": 4,
+              "controls_passed": 4,
+              "eligible": 4,
+              "latency_ns": {
+                "count": 4,
+                "max": 603115956,
+                "p50": 600954912,
+                "p95": 603115956,
+                "p99": 603115956
+              },
+              "outcomes": {
+                "ambiguous": 1,
+                "ok": 4,
+                "refused": 3
+              },
+              "score": 1.0,
+              "success_rate": 1.0,
+              "successful": 4,
+              "tool_calls": {
+                "count": 8,
+                "max": 10,
+                "p50": 6,
+                "p95": 10,
+                "p99": 10,
+                "total": 54
+              },
+              "trials": 8,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 4
+            }
+          },
+          "sandbox-blind-cold": {
+            "code": {
+              "ambiguity_rate": 0.0,
+              "binding_ns": {
+                "count": 1,
+                "max": 330298808,
+                "p50": 330298808,
+                "p95": 330298808,
+                "p99": 330298808
+              },
+              "bytes_read": {
+                "count": 2,
+                "max": 687383,
+                "p50": 0,
+                "p95": 687383,
+                "p99": 687383,
+                "total": 687383
+              },
+              "controls": 0,
+              "controls_passed": 0,
+              "eligible": 2,
+              "latency_ns": {
+                "count": 1,
+                "max": 2202007984,
+                "p50": 2202007984,
+                "p95": 2202007984,
+                "p99": 2202007984
+              },
+              "outcomes": {
+                "ok": 1,
+                "unsupported": 1
+              },
+              "score": 0.0,
+              "success_rate": 0.5,
+              "successful": 1,
+              "tool_calls": {
+                "count": 2,
+                "max": 7,
+                "p50": 2,
+                "p95": 7,
+                "p99": 7,
+                "total": 9
+              },
+              "trials": 2,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            },
+            "schema": {
+              "ambiguity_rate": 0.0,
+              "binding_ns": {
+                "count": 1,
+                "max": 599144713,
+                "p50": 599144713,
+                "p95": 599144713,
+                "p99": 599144713
+              },
+              "bytes_read": {
+                "count": 1,
+                "max": 2509975,
+                "p50": 2509975,
+                "p95": 2509975,
+                "p99": 2509975,
+                "total": 2509975
+              },
+              "controls": 0,
+              "controls_passed": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 2799610254,
+                "p50": 2799610254,
+                "p95": 2799610254,
+                "p99": 2799610254
+              },
+              "outcomes": {
+                "ok": 1
+              },
+              "score": 0.0,
+              "success_rate": 1.0,
+              "successful": 1,
+              "tool_calls": {
+                "count": 1,
+                "max": 19,
+                "p50": 19,
+                "p95": 19,
+                "p99": 19,
+                "total": 19
+              },
+              "trials": 1,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            },
+            "state": {
+              "ambiguity_rate": 0.125,
+              "binding_ns": {
+                "count": 4,
+                "max": 537587185,
+                "p50": 349384445,
+                "p95": 537587185,
+                "p99": 537587185
+              },
+              "bytes_read": {
+                "count": 8,
+                "max": 2089691,
+                "p50": 687383,
+                "p95": 2089691,
+                "p99": 2089691,
+                "total": 5294871
+              },
+              "controls": 4,
+              "controls_passed": 4,
+              "eligible": 4,
+              "latency_ns": {
+                "count": 4,
+                "max": 1205805818,
+                "p50": 1001387037,
+                "p95": 1205805818,
+                "p99": 1205805818
+              },
+              "outcomes": {
+                "ambiguous": 1,
+                "ok": 4,
+                "refused": 3
+              },
+              "score": 0.25,
+              "success_rate": 1.0,
+              "successful": 4,
+              "tool_calls": {
+                "count": 8,
+                "max": 13,
+                "p50": 6,
+                "p95": 13,
+                "p99": 13,
+                "total": 56
+              },
+              "trials": 8,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 1
+            }
+          },
+          "sandbox-blind-warm": {
+            "code": {
+              "ambiguity_rate": 0.0,
+              "binding_ns": {
+                "count": 1,
+                "max": 94354270,
+                "p50": 94354270,
+                "p95": 94354270,
+                "p99": 94354270
+              },
+              "bytes_read": {
+                "count": 2,
+                "max": 455648,
+                "p50": 0,
+                "p95": 455648,
+                "p99": 455648,
+                "total": 455648
+              },
+              "controls": 0,
+              "controls_passed": 0,
+              "eligible": 2,
+              "latency_ns": {
+                "count": 1,
+                "max": 1802267018,
+                "p50": 1802267018,
+                "p95": 1802267018,
+                "p99": 1802267018
+              },
+              "outcomes": {
+                "ok": 1,
+                "unsupported": 1
+              },
+              "score": 0.0,
+              "success_rate": 0.5,
+              "successful": 1,
+              "tool_calls": {
+                "count": 2,
+                "max": 7,
+                "p50": 2,
+                "p95": 7,
+                "p99": 7,
+                "total": 9
+              },
+              "trials": 2,
+              "warm_binding_budget_met": false,
+              "within_1000ms": 0
+            },
+            "schema": {
+              "ambiguity_rate": 0.0,
+              "binding_ns": {
+                "count": 1,
+                "max": 340669987,
+                "p50": 340669987,
+                "p95": 340669987,
+                "p99": 340669987
+              },
+              "bytes_read": {
+                "count": 1,
+                "max": 2278240,
+                "p50": 2278240,
+                "p95": 2278240,
+                "p99": 2278240,
+                "total": 2278240
+              },
+              "controls": 0,
+              "controls_passed": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 2601517302,
+                "p50": 2601517302,
+                "p95": 2601517302,
+                "p99": 2601517302
+              },
+              "outcomes": {
+                "ok": 1
+              },
+              "score": 0.0,
+              "success_rate": 1.0,
+              "successful": 1,
+              "tool_calls": {
+                "count": 1,
+                "max": 19,
+                "p50": 19,
+                "p95": 19,
+                "p99": 19,
+                "total": 19
+              },
+              "trials": 1,
+              "warm_binding_budget_met": false,
+              "within_1000ms": 0
+            },
+            "state": {
+              "ambiguity_rate": 0.125,
+              "binding_ns": {
+                "count": 4,
+                "max": 289919515,
+                "p50": 88301766,
+                "p95": 289919515,
+                "p99": 289919515
+              },
+              "bytes_read": {
+                "count": 8,
+                "max": 1859256,
+                "p50": 455648,
+                "p95": 1859256,
+                "p99": 1859256,
+                "total": 4137496
+              },
+              "controls": 4,
+              "controls_passed": 4,
+              "eligible": 4,
+              "latency_ns": {
+                "count": 4,
+                "max": 903424472,
+                "p50": 700189985,
+                "p95": 903424472,
+                "p99": 903424472
+              },
+              "outcomes": {
+                "ambiguous": 1,
+                "ok": 4,
+                "refused": 3
+              },
+              "score": 1.0,
+              "success_rate": 1.0,
+              "successful": 4,
+              "tool_calls": {
+                "count": 8,
+                "max": 13,
+                "p50": 6,
+                "p95": 13,
+                "p99": 13,
+                "total": 56
+              },
+              "trials": 8,
+              "warm_binding_budget_met": false,
+              "within_1000ms": 4
+            }
+          }
+        },
+        "expected": true,
+        "harness_reruns": {
+          "baseline": 0,
+          "cold": 0,
+          "warm": 0
+        },
+        "locate_budget_met": true,
+        "locate_ns": {
+          "baseline": {
+            "count": 6,
+            "max": 35331785,
+            "p50": 28364867,
+            "p95": 35331785,
+            "p99": 35331785
+          },
+          "cold": {
+            "count": 6,
+            "max": 599144713,
+            "p50": 349384445,
+            "p95": 599144713,
+            "p99": 599144713
+          },
+          "warm": {
+            "count": 6,
+            "max": 340669987,
+            "p50": 94354270,
+            "p95": 340669987,
+            "p99": 340669987
+          }
+        },
+        "ok": true,
+        "output_dir": "sandbox-blind",
+        "retries": {
+          "baseline": 0,
+          "cold": 0,
+          "warm": 0
+        }
+      },
+      "blind_driver_ok": true,
+      "ok": true,
+      "showcase": {
+        "edits_count": 9,
+        "edits_summary": [
+          {
+            "cli_elapsed_ns": 186401350,
+            "edit": "01-car.exec.zorn",
+            "observation_after_request_ns": 219043498,
+            "rollback": null,
+            "submit_to_reply_ns": 904973,
+            "update_gap_excess_ns": 206261,
+            "verify_and_build_ns": 179927817
+          },
+          {
+            "cli_elapsed_ns": 194130540,
+            "edit": "02-shirt.exec.zorn",
+            "observation_after_request_ns": 231940335,
+            "rollback": null,
+            "submit_to_reply_ns": 4432189,
+            "update_gap_excess_ns": 0,
+            "verify_and_build_ns": 184524105
+          },
+          {
+            "cli_elapsed_ns": 452802808,
+            "edit": "03-sun.patch.zorn",
+            "observation_after_request_ns": 487359392,
+            "rollback": null,
+            "submit_to_reply_ns": 4167008,
+            "update_gap_excess_ns": 0,
+            "verify_and_build_ns": 440579644
+          },
+          {
+            "cli_elapsed_ns": 1200016410,
+            "edit": "04-cube.patch.zorn",
+            "observation_after_request_ns": 1235097019,
+            "rollback": null,
+            "submit_to_reply_ns": 2866500,
+            "update_gap_excess_ns": 0,
+            "verify_and_build_ns": 1189962157
+          },
+          {
+            "cli_elapsed_ns": 1230798589,
+            "edit": "05-rain.patch.zorn",
+            "observation_after_request_ns": 1288307647,
+            "rollback": null,
+            "submit_to_reply_ns": 3183615,
+            "update_gap_excess_ns": 0,
+            "verify_and_build_ns": 1211324664
+          },
+          {
+            "cli_elapsed_ns": 840860976,
+            "edit": "06-moon.patch.zorn",
+            "observation_after_request_ns": 4974548737,
+            "rollback": null,
+            "submit_to_reply_ns": 10132421,
+            "update_gap_excess_ns": 109971,
+            "verify_and_build_ns": 823028655
+          },
+          {
+            "cli_elapsed_ns": 1225916746,
+            "edit": "07-camera.patch.zorn",
+            "observation_after_request_ns": 1231657119,
+            "rollback": null,
+            "submit_to_reply_ns": 3013237,
+            "update_gap_excess_ns": 0,
+            "verify_and_build_ns": 1216829161
+          },
+          {
+            "cli_elapsed_ns": 681235983,
+            "edit": "08-shading.patch.zorn",
+            "observation_after_request_ns": 701324396,
+            "rollback": null,
+            "submit_to_reply_ns": 2529738,
+            "update_gap_excess_ns": 0,
+            "verify_and_build_ns": 671340362
+          },
+          {
+            "cli_elapsed_ns": 696682148,
+            "edit": "09-broken.patch.zorn",
+            "observation_after_request_ns": 737589027,
+            "rollback": true,
+            "submit_to_reply_ns": 6664375,
+            "update_gap_excess_ns": 406515,
+            "verify_and_build_ns": 678883167
+          }
+        ],
+        "elapsed_ns": 21053733066,
+        "exit_code": 0,
+        "ok": true,
+        "raw_report_path": "sandbox-showcase.json",
+        "rollback_verified": true,
+        "stderr_tail": ""
+      },
+      "showcase_ok": true
+    },
+    "standard_case_gate": {
+      "cases": [
+        {
+          "budget_ns": 50000000,
+          "class": "binding",
+          "correct": true,
+          "id": "std.corpus.small.binding",
+          "observed_ns": 8076783,
+          "seed": 20261207,
+          "within_budget": true,
+          "workload": "corpus-small"
+        },
+        {
+          "budget_ns": 1000000000,
+          "class": "state",
+          "correct": true,
+          "id": "std.corpus.small.state",
+          "observed_ns": 136323834,
+          "seed": 20261207,
+          "within_budget": true,
+          "workload": "corpus-small"
+        },
+        {
+          "budget_ns": 1000000000,
+          "class": "code_local",
+          "correct": true,
+          "id": "std.corpus.small.code_local",
+          "observed_ns": 415122321,
+          "seed": 20261207,
+          "within_budget": true,
+          "workload": "corpus-small"
+        },
+        {
+          "budget_ns": 50000000,
+          "class": "binding",
+          "correct": true,
+          "id": "std.corpus.100k.binding",
+          "observed_ns": 666617657,
+          "seed": 20261207,
+          "within_budget": false,
+          "workload": "corpus-100k"
+        },
+        {
+          "budget_ns": 1000000000,
+          "class": "state",
+          "correct": true,
+          "id": "std.corpus.100k.state",
+          "observed_ns": 5511867864,
+          "seed": 20261207,
+          "within_budget": false,
+          "workload": "corpus-100k"
+        },
+        {
+          "budget_ns": 1000000000,
+          "class": "code_local",
+          "correct": true,
+          "id": "std.corpus.100k.code_local",
+          "observed_ns": 12939342699,
+          "seed": 20261207,
+          "within_budget": false,
+          "workload": "corpus-100k"
+        },
+        {
+          "budget_ns": 50000000,
+          "class": "binding",
+          "correct": false,
+          "id": "std.corpus.million.binding",
+          "observed_ns": null,
+          "seed": 20261207,
+          "within_budget": false,
+          "workload": "corpus-million"
+        },
+        {
+          "budget_ns": 1000000000,
+          "class": "state",
+          "correct": false,
+          "id": "std.corpus.million.state",
+          "observed_ns": null,
+          "seed": 20261207,
+          "within_budget": false,
+          "workload": "corpus-million"
+        },
+        {
+          "budget_ns": 1000000000,
+          "class": "code_local",
+          "correct": false,
+          "id": "std.corpus.million.code_local",
+          "observed_ns": null,
+          "seed": 20261207,
+          "within_budget": false,
+          "workload": "corpus-million"
+        },
+        {
+          "binding_budget_ns": 50000000,
+          "binding_ns": 147174955,
+          "budget_ns": 1000000000,
+          "class": "state",
+          "correct": true,
+          "id": "std.sandbox.car_color",
+          "observed_ns": 700189985,
+          "seed": 1,
+          "within_budget": false,
+          "workload": "sandbox-seed-1"
+        },
+        {
+          "binding_budget_ns": 50000000,
+          "binding_ns": 86460205,
+          "budget_ns": 1000000000,
+          "class": "state",
+          "correct": true,
+          "id": "std.sandbox.person_shirt",
+          "observed_ns": 702739352,
+          "seed": 1,
+          "within_budget": false,
+          "workload": "sandbox-seed-1"
+        },
+        {
+          "binding_budget_ns": 50000000,
+          "binding_ns": 88301766,
+          "budget_ns": 1000000000,
+          "class": "state",
+          "correct": true,
+          "id": "std.sandbox.shared_trunks",
+          "observed_ns": 699665974,
+          "seed": 1,
+          "within_budget": false,
+          "workload": "sandbox-seed-1"
+        },
+        {
+          "binding_budget_ns": 50000000,
+          "binding_ns": 94354270,
+          "budget_ns": 1000000000,
+          "class": "code",
+          "correct": true,
+          "id": "std.sandbox.brighter_sun",
+          "observed_ns": 1802267018,
+          "seed": 1,
+          "within_budget": false,
+          "workload": "sandbox-seed-1"
+        },
+        {
+          "binding_budget_ns": 50000000,
+          "binding_ns": 289919515,
+          "budget_ns": 1000000000,
+          "class": "state",
+          "correct": true,
+          "id": "std.sandbox.cube_spin",
+          "observed_ns": 903424472,
+          "seed": 1,
+          "within_budget": false,
+          "workload": "sandbox-seed-1"
+        }
+      ],
+      "correct_count": 11,
+      "ok": false,
+      "passed_count": 3,
+      "total": 14,
+      "within_budget_count": 3
+    },
+    "warm_large_workloads": {
+      "100k": {
+        "baseline_cold": {
+          "binding": {
+            "budget_met": false,
+            "budget_ns": 50000000,
+            "correct": 1,
+            "eligible": 1,
+            "latency_ns": {
+              "count": 1,
+              "max": 3328264443,
+              "p50": 3328264443,
+              "p95": 3328264443,
+              "p99": 3328264443
+            },
+            "within_budget": 0
+          },
+          "code_local": {
+            "budget_met": false,
+            "budget_ns": 1000000000,
+            "dropped_inputs": 0,
+            "eligible": 3,
+            "latency_ns": {
+              "count": 3,
+              "max": 58500391825,
+              "p50": 51478090717,
+              "p95": 58500391825,
+              "p99": 58500391825
+            },
+            "prebuilt_patch_detected": false,
+            "restarts": 0,
+            "stage_attribution_ns": {
+              "binding_ns": {
+                "count": 3,
+                "max": 75302307,
+                "p50": 65487111,
+                "p95": 75302307,
+                "p99": 75302307
+              },
+              "c_compilation_ns": {
+                "count": 3,
+                "max": 49215972967,
+                "p50": 42246883493,
+                "p95": 49215972967,
+                "p99": 49215972967
+              },
+              "c_generation_ns": {
+                "count": 3,
+                "max": 1261812074,
+                "p50": 1210717123,
+                "p95": 1261812074,
+                "p99": 1261812074
+              },
+              "observation_ns": {
+                "count": 3,
+                "max": 1057042,
+                "p50": 976272,
+                "p95": 1057042,
+                "p99": 1057042
+              },
+              "other_ns": {
+                "count": 3,
+                "max": 6136963203,
+                "p50": 6103819386,
+                "p95": 6136963203,
+                "p99": 6136963203
+              },
+              "patch_ready_ns": {
+                "count": 3,
+                "max": 641388,
+                "p50": 608155,
+                "p95": 641388,
+                "p99": 641388
+              },
+              "publication_ns": {
+                "count": 3,
+                "max": 2570,
+                "p50": 2339,
+                "p95": 2570,
+                "p99": 2570
+              },
+              "snapshot_clone_ns": {
+                "count": 3,
+                "max": 7228,
+                "p50": 6889,
+                "p95": 7228,
+                "p99": 7228
+              },
+              "submit_to_reply_ns": {
+                "count": 3,
+                "max": 19261899,
+                "p50": 18562337,
+                "p95": 19261899,
+                "p99": 19261899
+              },
+              "verification_ns": {
+                "count": 3,
+                "max": 1869715287,
+                "p50": 1855252511,
+                "p95": 1869715287,
+                "p99": 1869715287
+              }
+            },
+            "successful": 3,
+            "within_1000ms": 0,
+            "within_1000ms_rate": 0.0
+          },
+          "state": {
+            "budget_met": false,
+            "budget_ns": 1000000000,
+            "dropped_inputs": 0,
+            "eligible": 3,
+            "latency_ns": {
+              "count": 3,
+              "max": 7595258419,
+              "p50": 7556969555,
+              "p95": 7595258419,
+              "p99": 7595258419
+            },
+            "prebuilt_patch_detected": false,
+            "restarts": 0,
+            "stage_attribution_ns": {
+              "binding_ns": {
+                "count": 3,
+                "max": 70924105,
+                "p50": 58587486,
+                "p95": 70924105,
+                "p99": 70924105
+              },
+              "exec_cli_ns": {
+                "count": 3,
+                "max": 7537195432,
+                "p50": 7484968780,
+                "p95": 7537195432,
+                "p99": 7537195432
+              },
+              "observation_ns": {
+                "count": 3,
+                "max": 994358,
+                "p50": 721309,
+                "p95": 994358,
+                "p99": 994358
+              },
+              "other_ns": {
+                "count": 3,
+                "max": 403268,
+                "p50": 392815,
+                "p95": 403268,
+                "p99": 403268
+              },
+              "submit_to_reply_ns": {
+                "count": 3,
+                "max": 5075791,
+                "p50": 4374367,
+                "p95": 5075791,
+                "p99": 5075791
+              }
+            },
+            "successful": 3,
+            "within_1000ms": 0,
+            "within_1000ms_rate": 0.0
+          }
+        },
+        "candidate_warm": {
+          "binding": {
+            "budget_met": false,
+            "budget_ns": 50000000,
+            "correct": 10,
+            "eligible": 10,
+            "latency_ns": {
+              "count": 10,
+              "max": 666617657,
+              "p50": 616239514,
+              "p95": 666617657,
+              "p99": 666617657
+            },
+            "within_budget": 0
+          },
+          "code_local": {
+            "budget_met": false,
+            "budget_ns": 1000000000,
+            "dropped_inputs": 0,
+            "eligible": 3,
+            "latency_ns": {
+              "count": 3,
+              "max": 12939342699,
+              "p50": 12892311765,
+              "p95": 12939342699,
+              "p99": 12939342699
+            },
+            "prebuilt_patch_detected": false,
+            "restarts": 0,
+            "stage_attribution_ns": {
+              "binding_ns": {
+                "count": 3,
+                "max": 3948317632,
+                "p50": 3847602850,
+                "p95": 3948317632,
+                "p99": 3948317632
+              },
+              "c_compilation_ns": {
+                "count": 3,
+                "max": 4080087236,
+                "p50": 3991389067,
+                "p95": 4080087236,
+                "p99": 4080087236
+              },
+              "c_generation_ns": {
+                "count": 3,
+                "max": 1080670421,
+                "p50": 1076472628,
+                "p95": 1080670421,
+                "p99": 1080670421
+              },
+              "observation_ns": {
+                "count": 3,
+                "max": 788887,
+                "p50": 678942,
+                "p95": 788887,
+                "p99": 788887
+              },
+              "other_ns": {
+                "count": 3,
+                "max": 3364705430,
+                "p50": 3343193356,
+                "p95": 3364705430,
+                "p99": 3364705430
+              },
+              "patch_ready_ns": {
+                "count": 3,
+                "max": 852998,
+                "p50": 792402,
+                "p95": 852998,
+                "p99": 852998
+              },
+              "publication_ns": {
+                "count": 3,
+                "max": 2976,
+                "p50": 2600,
+                "p95": 2976,
+                "p99": 2976
+              },
+              "snapshot_clone_ns": {
+                "count": 3,
+                "max": 7723,
+                "p50": 7704,
+                "p95": 7723,
+                "p99": 7723
+              },
+              "submit_to_reply_ns": {
+                "count": 3,
+                "max": 16227020,
+                "p50": 15731847,
+                "p95": 16227020,
+                "p99": 16227020
+              },
+              "verification_ns": {
+                "count": 3,
+                "max": 564945258,
+                "p50": 558164226,
+                "p95": 564945258,
+                "p99": 564945258
+              }
+            },
+            "successful": 3,
+            "within_1000ms": 0,
+            "within_1000ms_rate": 0.0
+          },
+          "state": {
+            "budget_met": false,
+            "budget_ns": 1000000000,
+            "dropped_inputs": 0,
+            "eligible": 3,
+            "latency_ns": {
+              "count": 3,
+              "max": 5511867864,
+              "p50": 5461702359,
+              "p95": 5511867864,
+              "p99": 5511867864
+            },
+            "prebuilt_patch_detected": false,
+            "restarts": 0,
+            "stage_attribution_ns": {
+              "binding_ns": {
+                "count": 3,
+                "max": 1334890832,
+                "p50": 1284613934,
+                "p95": 1334890832,
+                "p99": 1334890832
+              },
+              "exec_cli_ns": {
+                "count": 3,
+                "max": 4175956661,
+                "p50": 4175781393,
+                "p95": 4175956661,
+                "p99": 4175956661
+              },
+              "observation_ns": {
+                "count": 3,
+                "max": 909165,
+                "p50": 897435,
+                "p95": 909165,
+                "p99": 909165
+              },
+              "other_ns": {
+                "count": 3,
+                "max": 433039,
+                "p50": 424258,
+                "p95": 433039,
+                "p99": 433039
+              },
+              "submit_to_reply_ns": {
+                "count": 3,
+                "max": 1701233,
+                "p50": 1087180,
+                "p95": 1701233,
+                "p99": 1701233
+              }
+            },
+            "successful": 3,
+            "within_1000ms": 0,
+            "within_1000ms_rate": 0.0
+          }
+        },
+        "checked_source_lines": 110200,
+        "cold_warm_bundle_parity": true,
+        "ok": false,
+        "qualifying": true,
+        "state_size_bytes": 296,
+        "status": "ok",
+        "warm_priming": {
+          "native_fragments_seed_bytes": 8474734,
+          "native_fragments_seed_count": 24,
+          "navigation_index_build_ns": 3427245666,
+          "verified_base_seed_ns": 7788765752
+        }
+      },
+      "million": {
+        "baseline_cold": {
+          "binding": {
+            "budget_met": false,
+            "budget_ns": 50000000,
+            "correct": 0,
+            "eligible": 1,
+            "latency_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "within_budget": 0
+          },
+          "code_local": {
+            "budget_met": false,
+            "budget_ns": 1000000000,
+            "eligible": 1,
+            "latency_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "successful": 0,
+            "within_1000ms": 0,
+            "within_1000ms_rate": 0.0
+          },
+          "state": {
+            "budget_met": false,
+            "budget_ns": 1000000000,
+            "eligible": 1,
+            "latency_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "successful": 0,
+            "within_1000ms": 0,
+            "within_1000ms_rate": 0.0
+          }
+        },
+        "candidate_warm": {
+          "binding": {
+            "budget_met": false,
+            "budget_ns": 50000000,
+            "correct": 0,
+            "eligible": 5,
+            "latency_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "within_budget": 0
+          },
+          "code_local": {
+            "budget_met": false,
+            "budget_ns": 1000000000,
+            "eligible": 1,
+            "latency_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "successful": 0,
+            "within_1000ms": 0,
+            "within_1000ms_rate": 0.0
+          },
+          "state": {
+            "budget_met": false,
+            "budget_ns": 1000000000,
+            "eligible": 1,
+            "latency_ns": {
+              "count": 0,
+              "max": null,
+              "p50": null,
+              "p95": null,
+              "p99": null
+            },
+            "successful": 0,
+            "within_1000ms": 0,
+            "within_1000ms_rate": 0.0
+          }
+        },
+        "checked_source_lines": 1100299,
+        "cold_build": {
+          "build_native_timings": null,
+          "build_ns": 300490368205,
+          "build_status": "limited",
+          "bundle_bytes": null,
+          "check_ns": 11296508692,
+          "check_status": "ok",
+          "error": {
+            "kind": "timeout",
+            "message": "build exceeded the command timeout",
+            "timeout_seconds": 300,
+            "tool": "build"
+          },
+          "generate_ns": 4067714589,
+          "navigation_cold_ns": null,
+          "navigation_cold_status": "not_run"
+        },
+        "failure": "cold build limited: build exceeded the command timeout",
+        "ok": false,
+        "qualifying": true,
+        "state_size_bytes": null,
+        "status": "limited"
+      },
+      "small": {
+        "baseline_cold": {
+          "binding": {
+            "budget_met": true,
+            "budget_ns": 50000000,
+            "correct": 1,
+            "eligible": 1,
+            "latency_ns": {
+              "count": 1,
+              "max": 31702155,
+              "p50": 31702155,
+              "p95": 31702155,
+              "p99": 31702155
+            },
+            "within_budget": 1
+          },
+          "code_local": {
+            "budget_met": true,
+            "budget_ns": 1000000000,
+            "dropped_inputs": 0,
+            "eligible": 3,
+            "latency_ns": {
+              "count": 3,
+              "max": 872924924,
+              "p50": 870169671,
+              "p95": 872924924,
+              "p99": 872924924
+            },
+            "prebuilt_patch_detected": false,
+            "restarts": 0,
+            "stage_attribution_ns": {
+              "binding_ns": {
+                "count": 3,
+                "max": 4856346,
+                "p50": 2583311,
+                "p95": 4856346,
+                "p99": 4856346
+              },
+              "c_compilation_ns": {
+                "count": 3,
+                "max": 806217839,
+                "p50": 800419554,
+                "p95": 806217839,
+                "p99": 806217839
+              },
+              "c_generation_ns": {
+                "count": 3,
+                "max": 7836392,
+                "p50": 6961145,
+                "p95": 7836392,
+                "p99": 7836392
+              },
+              "observation_ns": {
+                "count": 3,
+                "max": 914600,
+                "p50": 509272,
+                "p95": 914600,
+                "p99": 914600
+              },
+              "other_ns": {
+                "count": 3,
+                "max": 52092121,
+                "p50": 49179993,
+                "p95": 52092121,
+                "p99": 52092121
+              },
+              "patch_ready_ns": {
+                "count": 3,
+                "max": 211225,
+                "p50": 172202,
+                "p95": 211225,
+                "p99": 211225
+              },
+              "publication_ns": {
+                "count": 3,
+                "max": 3854,
+                "p50": 2622,
+                "p95": 3854,
+                "p99": 3854
+              },
+              "snapshot_clone_ns": {
+                "count": 3,
+                "max": 12845,
+                "p50": 5114,
+                "p95": 12845,
+                "p99": 12845
+              },
+              "submit_to_reply_ns": {
+                "count": 3,
+                "max": 1579407,
+                "p50": 1457917,
+                "p95": 1579407,
+                "p99": 1579407
+              },
+              "verification_ns": {
+                "count": 3,
+                "max": 9606644,
+                "p50": 8337920,
+                "p95": 9606644,
+                "p99": 9606644
+              }
+            },
+            "successful": 3,
+            "within_1000ms": 3,
+            "within_1000ms_rate": 1.0
+          },
+          "state": {
+            "budget_met": true,
+            "budget_ns": 1000000000,
+            "dropped_inputs": 0,
+            "eligible": 3,
+            "latency_ns": {
+              "count": 3,
+              "max": 169135406,
+              "p50": 119294673,
+              "p95": 169135406,
+              "p99": 169135406
+            },
+            "prebuilt_patch_detected": false,
+            "restarts": 0,
+            "stage_attribution_ns": {
+              "binding_ns": {
+                "count": 3,
+                "max": 3747879,
+                "p50": 3670922,
+                "p95": 3747879,
+                "p99": 3747879
+              },
+              "exec_cli_ns": {
+                "count": 3,
+                "max": 164102418,
+                "p50": 114386576,
+                "p95": 164102418,
+                "p99": 164102418
+              },
+              "observation_ns": {
+                "count": 3,
+                "max": 1130873,
+                "p50": 959760,
+                "p95": 1130873,
+                "p99": 1130873
+              },
+              "other_ns": {
+                "count": 3,
+                "max": 324933,
+                "p50": 277415,
+                "p95": 324933,
+                "p99": 324933
+              },
+              "submit_to_reply_ns": {
+                "count": 3,
+                "max": 1140812,
+                "p50": 931321,
+                "p95": 1140812,
+                "p99": 1140812
+              }
+            },
+            "successful": 3,
+            "within_1000ms": 3,
+            "within_1000ms_rate": 1.0
+          }
+        },
+        "candidate_warm": {
+          "binding": {
+            "budget_met": true,
+            "budget_ns": 50000000,
+            "correct": 10,
+            "eligible": 10,
+            "latency_ns": {
+              "count": 10,
+              "max": 8076783,
+              "p50": 7586363,
+              "p95": 8076783,
+              "p99": 8076783
+            },
+            "within_budget": 10
+          },
+          "code_local": {
+            "budget_met": true,
+            "budget_ns": 1000000000,
+            "dropped_inputs": 0,
+            "eligible": 3,
+            "latency_ns": {
+              "count": 3,
+              "max": 415122321,
+              "p50": 413254910,
+              "p95": 415122321,
+              "p99": 415122321
+            },
+            "prebuilt_patch_detected": false,
+            "restarts": 0,
+            "stage_attribution_ns": {
+              "binding_ns": {
+                "count": 3,
+                "max": 48149953,
+                "p50": 46840251,
+                "p95": 48149953,
+                "p99": 48149953
+              },
+              "c_compilation_ns": {
+                "count": 3,
+                "max": 297418484,
+                "p50": 291486299,
+                "p95": 297418484,
+                "p99": 297418484
+              },
+              "c_generation_ns": {
+                "count": 3,
+                "max": 7373592,
+                "p50": 7338231,
+                "p95": 7373592,
+                "p99": 7373592
+              },
+              "observation_ns": {
+                "count": 3,
+                "max": 957556,
+                "p50": 556667,
+                "p95": 957556,
+                "p99": 957556
+              },
+              "other_ns": {
+                "count": 3,
+                "max": 72613254,
+                "p50": 62874540,
+                "p95": 72613254,
+                "p99": 72613254
+              },
+              "patch_ready_ns": {
+                "count": 3,
+                "max": 422644,
+                "p50": 407732,
+                "p95": 422644,
+                "p99": 422644
+              },
+              "publication_ns": {
+                "count": 3,
+                "max": 4438,
+                "p50": 4263,
+                "p95": 4438,
+                "p99": 4438
+              },
+              "snapshot_clone_ns": {
+                "count": 3,
+                "max": 12299,
+                "p50": 11232,
+                "p95": 12299,
+                "p99": 12299
+              },
+              "submit_to_reply_ns": {
+                "count": 3,
+                "max": 1462021,
+                "p50": 1366733,
+                "p95": 1462021,
+                "p99": 1462021
+              },
+              "verification_ns": {
+                "count": 3,
+                "max": 3892515,
+                "p50": 3831682,
+                "p95": 3892515,
+                "p99": 3892515
+              }
+            },
+            "successful": 3,
+            "within_1000ms": 3,
+            "within_1000ms_rate": 1.0
+          },
+          "state": {
+            "budget_met": true,
+            "budget_ns": 1000000000,
+            "dropped_inputs": 0,
+            "eligible": 3,
+            "latency_ns": {
+              "count": 3,
+              "max": 136323834,
+              "p50": 134103667,
+              "p95": 136323834,
+              "p99": 136323834
+            },
+            "prebuilt_patch_detected": false,
+            "restarts": 0,
+            "stage_attribution_ns": {
+              "binding_ns": {
+                "count": 3,
+                "max": 20511471,
+                "p50": 18132692,
+                "p95": 20511471,
+                "p99": 20511471
+              },
+              "exec_cli_ns": {
+                "count": 3,
+                "max": 114546337,
+                "p50": 114348960,
+                "p95": 114546337,
+                "p99": 114546337
+              },
+              "observation_ns": {
+                "count": 3,
+                "max": 860297,
+                "p50": 801872,
+                "p95": 860297,
+                "p99": 860297
+              },
+              "other_ns": {
+                "count": 3,
+                "max": 622766,
+                "p50": 603106,
+                "p95": 622766,
+                "p99": 622766
+              },
+              "submit_to_reply_ns": {
+                "count": 3,
+                "max": 1053520,
+                "p50": 892077,
+                "p95": 1053520,
+                "p99": 1053520
+              }
+            },
+            "successful": 3,
+            "within_1000ms": 3,
+            "within_1000ms_rate": 1.0
+          }
+        },
+        "checked_source_lines": 1041,
+        "cold_warm_bundle_parity": true,
+        "ok": true,
+        "qualifying": false,
+        "state_size_bytes": 296,
+        "status": "ok",
+        "warm_priming": {
+          "native_fragments_seed_bytes": 110068,
+          "native_fragments_seed_count": 15,
+          "navigation_index_build_ns": 32946846,
+          "verified_base_seed_ns": 164100387
+        }
+      }
+    }
+  },
+  "git_dirty": false,
+  "hardware_software": {
+    "after": {
+      "arch": "x86_64",
+      "binaries": {
+        "debug_cli": {
+          "path": "/home/fff/work-tk-09ee38-agy/compiler/target/debug/zorn",
+          "sha256": "c18912ea94275b52f9b4cd7b7195a4fb35dd861714c6d19d10697311dc957ab8"
+        },
+        "host": {
+          "path": "/home/fff/work-tk-09ee38-agy/runtime/build/zorn-host",
+          "sha256": "528613ffa3ffa58b002db4653e5c6548c1ed680e5b85e41f46b75ce3cd61d4d1"
+        },
+        "release_cli": {
+          "path": "/home/fff/work-tk-09ee38-agy/compiler/target/release/zorn",
+          "sha256": "d9d5fe65d8351398f15e02fcf0b59da13635a644a60a827bfa2c5bf5bc95c73a"
+        },
+        "sandbox_pick": {
+          "path": "/home/fff/work-tk-09ee38-agy/compiler/target/debug/sandbox-pick",
+          "sha256": "13332544ff0ed84002e086b6326c4e7b722931cd3360731f66f5d6dd13345cf1"
+        },
+        "sound_provider": {
+          "path": "/home/fff/work-tk-09ee38-agy/providers/sound/build/zorn-sound",
+          "sha256": "10a861c33eac83f19e2e38b2798444a9730a11268d713983244fd65497a86e35"
+        },
+        "window_provider": {
+          "path": "/home/fff/work-tk-09ee38-agy/providers/window/build/zorn-window",
+          "sha256": "d5463e20dd719e9dd66a754def54a832029f930f7b6acc05800a40878a46b3d6"
+        }
+      },
+      "cohort": "linux-x86_64-workstation",
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "cpu_model": "Intel(R) Core(TM) Ultra 7 255H",
+      "git_dirty": false,
+      "glibc": "ldd (GNU libc) 2.44",
+      "kernel": "7.3.6-11-omarchy",
+      "load_average": [
+        1.3623046875,
+        2.224609375,
+        2.025390625
+      ],
+      "logical_cpus": 16,
+      "memory_bytes": 32489512960,
+      "os": "Linux",
+      "pkg_config": {
+        "libpulse-simple": "17.0-134-g77d25",
+        "sdl2": "2.32.74",
+        "x11": "1.8.14",
+        "xtst": "1.2.6"
+      },
+      "revision": "6173083024ba3af02d2da2b17843245011b1dd73",
+      "scripts_sha256": {
+        "corpus": "5dbcd36a778f116d4c4eccf21ed80d12c2ea56b10ed38b2c8bc3ac9f51e93668",
+        "driver": "54556fb50655063eb37e4dec21b1b91ffce8e7ddcacb88ffb658c9a57247b74a",
+        "phase_trace": "2a2ab0f0d62284e36bda5f1ba9741f7516aee19c8341c5adabef621c1e1677a0",
+        "qualify": "57efc815fe1e0290c33e5e8eb2ade8e5509cfc71313c204653219a4e3cf7c9aa",
+        "sandbox_compare": "aab3a0655f8a11aea46866b1500547014d3ec77e9b4d06a01e866a6797cc8aad",
+        "scale_local": "aa389cb17861e5f9047735658c0cb6a0151dff9a24aef8f6cfa32c8639a55591",
+        "scale_run": "24264e4b860d5ff3937fe186efb5b8015e368befd15a5035d83d84f5cad929c1",
+        "score": "4dd7f2ea2af662d7a1ff984ec04d00ad78f338c23f1419ad8edde68f5f587a7a",
+        "showcase": "95515f8da4e66af65404ab76854069a5e0d44e9805031a611b0567e6de08cd9d"
+      },
+      "storage": {
+        "available_bytes": 771926163456,
+        "fstype": "btrfs",
+        "mount_options": "rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvolid=256,subvol=/@",
+        "mountpoint": "/",
+        "scratch_parent": "/var/tmp",
+        "total_bytes": 1022042832896
+      },
+      "toolchain": {
+        "bwrap": "bubblewrap 0.13.1",
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+        "clang": "clang version 23.1.5",
+        "docker": "Docker version 29.10.1, build c48360f51c",
+        "gcc": "gcc (GCC) 16.2.1 20260810",
+        "python": "3.14.10",
+        "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+      },
+      "tools_present": {
+        "Xvfb": true,
+        "bwrap": true,
+        "cargo": true,
+        "clang": true,
+        "gcc": true,
+        "pkg-config": true,
+        "python3": true,
+        "rustc": true
+      }
+    },
+    "before": {
+      "arch": "x86_64",
+      "binaries": {
+        "debug_cli": {
+          "path": "/home/fff/work-tk-09ee38-agy/compiler/target/debug/zorn",
+          "sha256": "c18912ea94275b52f9b4cd7b7195a4fb35dd861714c6d19d10697311dc957ab8"
+        },
+        "host": {
+          "path": "/home/fff/work-tk-09ee38-agy/runtime/build/zorn-host",
+          "sha256": "528613ffa3ffa58b002db4653e5c6548c1ed680e5b85e41f46b75ce3cd61d4d1"
+        },
+        "release_cli": {
+          "path": "/home/fff/work-tk-09ee38-agy/compiler/target/release/zorn",
+          "sha256": "d9d5fe65d8351398f15e02fcf0b59da13635a644a60a827bfa2c5bf5bc95c73a"
+        },
+        "sandbox_pick": {
+          "path": "/home/fff/work-tk-09ee38-agy/compiler/target/debug/sandbox-pick",
+          "sha256": "13332544ff0ed84002e086b6326c4e7b722931cd3360731f66f5d6dd13345cf1"
+        },
+        "sound_provider": {
+          "path": "/home/fff/work-tk-09ee38-agy/providers/sound/build/zorn-sound",
+          "sha256": "10a861c33eac83f19e2e38b2798444a9730a11268d713983244fd65497a86e35"
+        },
+        "window_provider": {
+          "path": "/home/fff/work-tk-09ee38-agy/providers/window/build/zorn-window",
+          "sha256": "d5463e20dd719e9dd66a754def54a832029f930f7b6acc05800a40878a46b3d6"
+        }
+      },
+      "cohort": "linux-x86_64-workstation",
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "cpu_model": "Intel(R) Core(TM) Ultra 7 255H",
+      "git_dirty": false,
+      "glibc": "ldd (GNU libc) 2.44",
+      "kernel": "7.3.6-11-omarchy",
+      "load_average": [
+        0.84814453125,
+        0.86083984375,
+        1.580078125
+      ],
+      "logical_cpus": 16,
+      "memory_bytes": 32489512960,
+      "os": "Linux",
+      "pkg_config": {
+        "libpulse-simple": "17.0-134-g77d25",
+        "sdl2": "2.32.74",
+        "x11": "1.8.14",
+        "xtst": "1.2.6"
+      },
+      "revision": "6173083024ba3af02d2da2b17843245011b1dd73",
+      "scripts_sha256": {
+        "corpus": "5dbcd36a778f116d4c4eccf21ed80d12c2ea56b10ed38b2c8bc3ac9f51e93668",
+        "driver": "54556fb50655063eb37e4dec21b1b91ffce8e7ddcacb88ffb658c9a57247b74a",
+        "phase_trace": "2a2ab0f0d62284e36bda5f1ba9741f7516aee19c8341c5adabef621c1e1677a0",
+        "qualify": "57efc815fe1e0290c33e5e8eb2ade8e5509cfc71313c204653219a4e3cf7c9aa",
+        "sandbox_compare": "aab3a0655f8a11aea46866b1500547014d3ec77e9b4d06a01e866a6797cc8aad",
+        "scale_local": "aa389cb17861e5f9047735658c0cb6a0151dff9a24aef8f6cfa32c8639a55591",
+        "scale_run": "24264e4b860d5ff3937fe186efb5b8015e368befd15a5035d83d84f5cad929c1",
+        "score": "4dd7f2ea2af662d7a1ff984ec04d00ad78f338c23f1419ad8edde68f5f587a7a",
+        "showcase": "95515f8da4e66af65404ab76854069a5e0d44e9805031a611b0567e6de08cd9d"
+      },
+      "storage": {
+        "available_bytes": 772157415424,
+        "fstype": "btrfs",
+        "mount_options": "rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvolid=256,subvol=/@",
+        "mountpoint": "/",
+        "scratch_parent": "/var/tmp",
+        "total_bytes": 1022042832896
+      },
+      "toolchain": {
+        "bwrap": "bubblewrap 0.13.1",
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+        "clang": "clang version 23.1.5",
+        "docker": "Docker version 29.10.1, build c48360f51c",
+        "gcc": "gcc (GCC) 16.2.1 20260810",
+        "python": "3.14.10",
+        "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+      },
+      "tools_present": {
+        "Xvfb": true,
+        "bwrap": true,
+        "cargo": true,
+        "clang": true,
+        "gcc": true,
+        "pkg-config": true,
+        "python3": true,
+        "rustc": true
+      }
+    }
+  },
+  "miss_report": {
+    "miss_reasons": [
+      "100k.binding: warm p95 666.62 ms >= 50.00 ms",
+      "100k.state: 0/3 <1000 ms (p95=5511.87 ms, dominant=exec_cli_ns)",
+      "100k.code_local: 0/3 <1000 ms (p95=12939.34 ms, dominant=c_compilation_ns)",
+      "million: cold build limited: build exceeded the command timeout",
+      "standard_case sandbox.car_color: correct=True, bind=147174955, latency=700189985",
+      "standard_case sandbox.person_shirt: correct=True, bind=86460205, latency=702739352",
+      "standard_case sandbox.shared_trunks: correct=True, bind=88301766, latency=699665974",
+      "standard_case sandbox.brighter_sun: correct=True, bind=94354270, latency=1802267018",
+      "standard_case sandbox.cube_spin: correct=True, bind=289919515, latency=903424472",
+      "standard_case_gate: 3/14 deterministic standard cases passed within budget"
+    ],
+    "reproducible_failing_cases": [
+      {
+        "budget_ns": 50000000,
+        "class": "binding",
+        "dominant_stage": "cli_index_load_and_verify",
+        "id": "corpus-100k-warm-binding",
+        "observed_ns": 666617657,
+        "raw_artifact": "corpus-100k.json",
+        "reproduce_command": "python3 bench/live-edit/qualify.py --profile reference",
+        "seed": 20261207,
+        "stage_attribution_ns": {
+          "binding_p95_ns": 666617657
+        },
+        "status": "missed_budget",
+        "tier": "100k"
+      },
+      {
+        "budget_ns": 1000000000,
+        "class": "state",
+        "dominant_stage": "exec_cli_ns",
+        "id": "corpus-100k-warm-state",
+        "observed_ns": 5511867864,
+        "raw_artifact": "corpus-100k.json",
+        "reproduce_command": "python3 bench/live-edit/qualify.py --profile reference",
+        "seed": 20261207,
+        "stage_attribution_ns": {
+          "binding_ns": 1284613934,
+          "exec_cli_ns": 4175781393,
+          "observation_ns": 897435,
+          "other_ns": 424258,
+          "submit_to_reply_ns": 1087180
+        },
+        "status": "missed_budget",
+        "tier": "100k"
+      },
+      {
+        "budget_ns": 1000000000,
+        "class": "code_local",
+        "dominant_stage": "c_compilation_ns",
+        "id": "corpus-100k-warm-code_local",
+        "observed_ns": 12939342699,
+        "raw_artifact": "corpus-100k.json",
+        "reproduce_command": "python3 bench/live-edit/qualify.py --profile reference",
+        "seed": 20261207,
+        "stage_attribution_ns": {
+          "binding_ns": 3847602850,
+          "c_compilation_ns": 3991389067,
+          "c_generation_ns": 1076472628,
+          "observation_ns": 678942,
+          "other_ns": 3343193356,
+          "patch_ready_ns": 792402,
+          "publication_ns": 2600,
+          "snapshot_clone_ns": 7704,
+          "submit_to_reply_ns": 15731847,
+          "verification_ns": 558164226
+        },
+        "status": "missed_budget",
+        "tier": "100k"
+      },
+      {
+        "budget_ns": 300000000000,
+        "class": "cold_build_blocking_live_session",
+        "dominant_stage": "cold_build_timeout",
+        "id": "corpus-million-build",
+        "observed_ns": 300490368205,
+        "raw_artifact": "corpus-million.json",
+        "reproduce_command": "python3 bench/live-edit/corpus.py --tier million --seed 20261207 --timeout 300 --verify",
+        "seed": 20261207,
+        "stage_attribution_ns": {
+          "build_ns": 300490368205,
+          "check_ns": 11296508692,
+          "generate_ns": 4067714589
+        },
+        "status": "limited",
+        "tier": "million"
+      },
+      {
+        "budget_ns": 1000000000,
+        "class": "state",
+        "dominant_stage": "sandbox_binding_or_edit",
+        "id": "std.sandbox.car_color",
+        "observed_ns": 700189985,
+        "raw_artifact": "sandbox-blind/paired.json",
+        "reproduce_command": "python3 bench/live-edit/driver.py --game sandbox --profile smoke --seeds 1 --held-out 0",
+        "seed": 1,
+        "stage_attribution_ns": {
+          "binding_ns": 147174955,
+          "effect_ns": 700189985
+        },
+        "status": "missed_budget",
+        "tier": "sandbox"
+      },
+      {
+        "budget_ns": 1000000000,
+        "class": "state",
+        "dominant_stage": "sandbox_binding_or_edit",
+        "id": "std.sandbox.person_shirt",
+        "observed_ns": 702739352,
+        "raw_artifact": "sandbox-blind/paired.json",
+        "reproduce_command": "python3 bench/live-edit/driver.py --game sandbox --profile smoke --seeds 1 --held-out 0",
+        "seed": 1,
+        "stage_attribution_ns": {
+          "binding_ns": 86460205,
+          "effect_ns": 702739352
+        },
+        "status": "missed_budget",
+        "tier": "sandbox"
+      },
+      {
+        "budget_ns": 1000000000,
+        "class": "state",
+        "dominant_stage": "sandbox_binding_or_edit",
+        "id": "std.sandbox.shared_trunks",
+        "observed_ns": 699665974,
+        "raw_artifact": "sandbox-blind/paired.json",
+        "reproduce_command": "python3 bench/live-edit/driver.py --game sandbox --profile smoke --seeds 1 --held-out 0",
+        "seed": 1,
+        "stage_attribution_ns": {
+          "binding_ns": 88301766,
+          "effect_ns": 699665974
+        },
+        "status": "missed_budget",
+        "tier": "sandbox"
+      },
+      {
+        "budget_ns": 1000000000,
+        "class": "code",
+        "dominant_stage": "sandbox_binding_or_edit",
+        "id": "std.sandbox.brighter_sun",
+        "observed_ns": 1802267018,
+        "raw_artifact": "sandbox-blind/paired.json",
+        "reproduce_command": "python3 bench/live-edit/driver.py --game sandbox --profile smoke --seeds 1 --held-out 0",
+        "seed": 1,
+        "stage_attribution_ns": {
+          "binding_ns": 94354270,
+          "effect_ns": 1802267018
+        },
+        "status": "missed_budget",
+        "tier": "sandbox"
+      },
+      {
+        "budget_ns": 1000000000,
+        "class": "state",
+        "dominant_stage": "sandbox_binding_or_edit",
+        "id": "std.sandbox.cube_spin",
+        "observed_ns": 903424472,
+        "raw_artifact": "sandbox-blind/paired.json",
+        "reproduce_command": "python3 bench/live-edit/driver.py --game sandbox --profile smoke --seeds 1 --held-out 0",
+        "seed": 1,
+        "stage_attribution_ns": {
+          "binding_ns": 289919515,
+          "effect_ns": 903424472
+        },
+        "status": "missed_budget",
+        "tier": "sandbox"
+      }
+    ],
+    "stage_attribution": {
+      "100k.binding": {
+        "budget_ns": 50000000,
+        "dominant_stage": "cli_index_load_and_verify",
+        "max_ns": 666617657,
+        "p50_ns": 616239514,
+        "p95_ns": 666617657
+      },
+      "100k.code_local": {
+        "budget_ns": 1000000000,
+        "dominant_p50_ns": 3991389067,
+        "dominant_stage": "c_compilation_ns",
+        "stages_ns": {
+          "binding_ns": {
+            "count": 3,
+            "max": 3948317632,
+            "p50": 3847602850,
+            "p95": 3948317632,
+            "p99": 3948317632
+          },
+          "c_compilation_ns": {
+            "count": 3,
+            "max": 4080087236,
+            "p50": 3991389067,
+            "p95": 4080087236,
+            "p99": 4080087236
+          },
+          "c_generation_ns": {
+            "count": 3,
+            "max": 1080670421,
+            "p50": 1076472628,
+            "p95": 1080670421,
+            "p99": 1080670421
+          },
+          "observation_ns": {
+            "count": 3,
+            "max": 788887,
+            "p50": 678942,
+            "p95": 788887,
+            "p99": 788887
+          },
+          "other_ns": {
+            "count": 3,
+            "max": 3364705430,
+            "p50": 3343193356,
+            "p95": 3364705430,
+            "p99": 3364705430
+          },
+          "patch_ready_ns": {
+            "count": 3,
+            "max": 852998,
+            "p50": 792402,
+            "p95": 852998,
+            "p99": 852998
+          },
+          "publication_ns": {
+            "count": 3,
+            "max": 2976,
+            "p50": 2600,
+            "p95": 2976,
+            "p99": 2976
+          },
+          "snapshot_clone_ns": {
+            "count": 3,
+            "max": 7723,
+            "p50": 7704,
+            "p95": 7723,
+            "p99": 7723
+          },
+          "submit_to_reply_ns": {
+            "count": 3,
+            "max": 16227020,
+            "p50": 15731847,
+            "p95": 16227020,
+            "p99": 16227020
+          },
+          "verification_ns": {
+            "count": 3,
+            "max": 564945258,
+            "p50": 558164226,
+            "p95": 564945258,
+            "p99": 564945258
+          }
+        },
+        "total_max_ns": 12939342699,
+        "total_p50_ns": 12892311765,
+        "total_p95_ns": 12939342699
+      },
+      "100k.state": {
+        "budget_ns": 1000000000,
+        "dominant_p50_ns": 4175781393,
+        "dominant_stage": "exec_cli_ns",
+        "stages_ns": {
+          "binding_ns": {
+            "count": 3,
+            "max": 1334890832,
+            "p50": 1284613934,
+            "p95": 1334890832,
+            "p99": 1334890832
+          },
+          "exec_cli_ns": {
+            "count": 3,
+            "max": 4175956661,
+            "p50": 4175781393,
+            "p95": 4175956661,
+            "p99": 4175956661
+          },
+          "observation_ns": {
+            "count": 3,
+            "max": 909165,
+            "p50": 897435,
+            "p95": 909165,
+            "p99": 909165
+          },
+          "other_ns": {
+            "count": 3,
+            "max": 433039,
+            "p50": 424258,
+            "p95": 433039,
+            "p99": 433039
+          },
+          "submit_to_reply_ns": {
+            "count": 3,
+            "max": 1701233,
+            "p50": 1087180,
+            "p95": 1701233,
+            "p99": 1701233
+          }
+        },
+        "total_max_ns": 5511867864,
+        "total_p50_ns": 5461702359,
+        "total_p95_ns": 5511867864
+      },
+      "million.cold_build": {
+        "build_ns": 300490368205,
+        "build_status": "limited",
+        "check_ns": 11296508692,
+        "dominant_stage": "cold_build_timeout",
+        "timeout_seconds": 300
+      }
+    }
+  },
+  "ok": false,
+  "output_dir": "tests/verification/live-edit",
+  "plan_sha256": "d5b527fa2f4e2973ffec7f8dfcc28efabb8b50e42c9fd6cbe96cb9d012e602e8",
+  "profile": "reference",
+  "profile_sha256": "538f22eb76d8f6082d1ba9d8e433a118706ab2932e5dd19627832f4637ed83a4",
+  "revision": "6173083024ba3af02d2da2b17843245011b1dd73",
+  "schema": "zorn.live-edit-qualification/v1",
+  "storage_profile": {
+    "cache_isolation": "private_0700_per_run",
+    "native_fragment_cache_policy": "bounded_256x2MiB_base_only",
+    "navigation_index_policy": "per_ir_hash_zornnav_plus_canonical_zorn",
+    "observed": {
+      "available_bytes": 772157415424,
+      "fstype": "btrfs",
+      "mount_options": "rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvolid=256,subvol=/@",
+      "mountpoint": "/",
+      "scratch_parent": "/var/tmp",
+      "total_bytes": 1022042832896
+    },
+    "prebuilt_candidate_patches_allowed": false,
+    "scratch_parent": "/var/tmp",
+    "verified_base_cache_policy": "per_ir_hash_base_only"
+  },
+  "tracks": {
+    "cold_builds": {
+      "substitutable_for_primary_gate": false,
+      "tiers": {
+        "100k": {
+          "baseline_cold_edits": {
+            "code_local": {
+              "budget_met": false,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 3,
+              "latency_ns": {
+                "count": 3,
+                "max": 58500391825,
+                "p50": 51478090717,
+                "p95": 58500391825,
+                "p99": 58500391825
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 3,
+                  "max": 75302307,
+                  "p50": 65487111,
+                  "p95": 75302307,
+                  "p99": 75302307
+                },
+                "c_compilation_ns": {
+                  "count": 3,
+                  "max": 49215972967,
+                  "p50": 42246883493,
+                  "p95": 49215972967,
+                  "p99": 49215972967
+                },
+                "c_generation_ns": {
+                  "count": 3,
+                  "max": 1261812074,
+                  "p50": 1210717123,
+                  "p95": 1261812074,
+                  "p99": 1261812074
+                },
+                "observation_ns": {
+                  "count": 3,
+                  "max": 1057042,
+                  "p50": 976272,
+                  "p95": 1057042,
+                  "p99": 1057042
+                },
+                "other_ns": {
+                  "count": 3,
+                  "max": 6136963203,
+                  "p50": 6103819386,
+                  "p95": 6136963203,
+                  "p99": 6136963203
+                },
+                "patch_ready_ns": {
+                  "count": 3,
+                  "max": 641388,
+                  "p50": 608155,
+                  "p95": 641388,
+                  "p99": 641388
+                },
+                "publication_ns": {
+                  "count": 3,
+                  "max": 2570,
+                  "p50": 2339,
+                  "p95": 2570,
+                  "p99": 2570
+                },
+                "snapshot_clone_ns": {
+                  "count": 3,
+                  "max": 7228,
+                  "p50": 6889,
+                  "p95": 7228,
+                  "p99": 7228
+                },
+                "submit_to_reply_ns": {
+                  "count": 3,
+                  "max": 19261899,
+                  "p50": 18562337,
+                  "p95": 19261899,
+                  "p99": 19261899
+                },
+                "verification_ns": {
+                  "count": 3,
+                  "max": 1869715287,
+                  "p50": 1855252511,
+                  "p95": 1869715287,
+                  "p99": 1869715287
+                }
+              },
+              "successful": 3,
+              "within_1000ms": 0,
+              "within_1000ms_rate": 0.0
+            },
+            "state": {
+              "budget_met": false,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 3,
+              "latency_ns": {
+                "count": 3,
+                "max": 7595258419,
+                "p50": 7556969555,
+                "p95": 7595258419,
+                "p99": 7595258419
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 3,
+                  "max": 70924105,
+                  "p50": 58587486,
+                  "p95": 70924105,
+                  "p99": 70924105
+                },
+                "exec_cli_ns": {
+                  "count": 3,
+                  "max": 7537195432,
+                  "p50": 7484968780,
+                  "p95": 7537195432,
+                  "p99": 7537195432
+                },
+                "observation_ns": {
+                  "count": 3,
+                  "max": 994358,
+                  "p50": 721309,
+                  "p95": 994358,
+                  "p99": 994358
+                },
+                "other_ns": {
+                  "count": 3,
+                  "max": 403268,
+                  "p50": 392815,
+                  "p95": 403268,
+                  "p99": 403268
+                },
+                "submit_to_reply_ns": {
+                  "count": 3,
+                  "max": 5075791,
+                  "p50": 4374367,
+                  "p95": 5075791,
+                  "p99": 5075791
+                }
+              },
+              "successful": 3,
+              "within_1000ms": 0,
+              "within_1000ms_rate": 0.0
+            }
+          },
+          "checked_source_lines": 110200,
+          "cold_build": {
+            "build_native_timings": {
+              "codegen_ms": 3641.3854140000003,
+              "compile_ms": 42926.064097999995,
+              "hits": 0,
+              "link_ms": 94.518871,
+              "misses": 25,
+              "qualify_ms": 452.305153
+            },
+            "build_ns": 47697951433,
+            "build_status": "ok",
+            "bundle_bytes": 108585926,
+            "check_ns": 1117142003,
+            "check_status": "ok",
+            "error": null,
+            "generate_ns": 323002729,
+            "navigation_cold_ns": 3427245666,
+            "navigation_cold_status": "ok"
+          }
+        },
+        "million": {
+          "baseline_cold_edits": null,
+          "checked_source_lines": 1100299,
+          "cold_build": {
+            "build_native_timings": null,
+            "build_ns": 300490368205,
+            "build_status": "limited",
+            "bundle_bytes": null,
+            "check_ns": 11296508692,
+            "check_status": "ok",
+            "error": {
+              "kind": "timeout",
+              "message": "build exceeded the command timeout",
+              "timeout_seconds": 300,
+              "tool": "build"
+            },
+            "generate_ns": 4067714589,
+            "navigation_cold_ns": null,
+            "navigation_cold_status": "not_run"
+          }
+        },
+        "small": {
+          "baseline_cold_edits": {
+            "code_local": {
+              "budget_met": true,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 3,
+              "latency_ns": {
+                "count": 3,
+                "max": 872924924,
+                "p50": 870169671,
+                "p95": 872924924,
+                "p99": 872924924
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 3,
+                  "max": 4856346,
+                  "p50": 2583311,
+                  "p95": 4856346,
+                  "p99": 4856346
+                },
+                "c_compilation_ns": {
+                  "count": 3,
+                  "max": 806217839,
+                  "p50": 800419554,
+                  "p95": 806217839,
+                  "p99": 806217839
+                },
+                "c_generation_ns": {
+                  "count": 3,
+                  "max": 7836392,
+                  "p50": 6961145,
+                  "p95": 7836392,
+                  "p99": 7836392
+                },
+                "observation_ns": {
+                  "count": 3,
+                  "max": 914600,
+                  "p50": 509272,
+                  "p95": 914600,
+                  "p99": 914600
+                },
+                "other_ns": {
+                  "count": 3,
+                  "max": 52092121,
+                  "p50": 49179993,
+                  "p95": 52092121,
+                  "p99": 52092121
+                },
+                "patch_ready_ns": {
+                  "count": 3,
+                  "max": 211225,
+                  "p50": 172202,
+                  "p95": 211225,
+                  "p99": 211225
+                },
+                "publication_ns": {
+                  "count": 3,
+                  "max": 3854,
+                  "p50": 2622,
+                  "p95": 3854,
+                  "p99": 3854
+                },
+                "snapshot_clone_ns": {
+                  "count": 3,
+                  "max": 12845,
+                  "p50": 5114,
+                  "p95": 12845,
+                  "p99": 12845
+                },
+                "submit_to_reply_ns": {
+                  "count": 3,
+                  "max": 1579407,
+                  "p50": 1457917,
+                  "p95": 1579407,
+                  "p99": 1579407
+                },
+                "verification_ns": {
+                  "count": 3,
+                  "max": 9606644,
+                  "p50": 8337920,
+                  "p95": 9606644,
+                  "p99": 9606644
+                }
+              },
+              "successful": 3,
+              "within_1000ms": 3,
+              "within_1000ms_rate": 1.0
+            },
+            "state": {
+              "budget_met": true,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 3,
+              "latency_ns": {
+                "count": 3,
+                "max": 169135406,
+                "p50": 119294673,
+                "p95": 169135406,
+                "p99": 169135406
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 3,
+                  "max": 3747879,
+                  "p50": 3670922,
+                  "p95": 3747879,
+                  "p99": 3747879
+                },
+                "exec_cli_ns": {
+                  "count": 3,
+                  "max": 164102418,
+                  "p50": 114386576,
+                  "p95": 164102418,
+                  "p99": 164102418
+                },
+                "observation_ns": {
+                  "count": 3,
+                  "max": 1130873,
+                  "p50": 959760,
+                  "p95": 1130873,
+                  "p99": 1130873
+                },
+                "other_ns": {
+                  "count": 3,
+                  "max": 324933,
+                  "p50": 277415,
+                  "p95": 324933,
+                  "p99": 324933
+                },
+                "submit_to_reply_ns": {
+                  "count": 3,
+                  "max": 1140812,
+                  "p50": 931321,
+                  "p95": 1140812,
+                  "p99": 1140812
+                }
+              },
+              "successful": 3,
+              "within_1000ms": 3,
+              "within_1000ms_rate": 1.0
+            }
+          },
+          "checked_source_lines": 1041,
+          "cold_build": {
+            "build_native_timings": {
+              "codegen_ms": 27.677516999999998,
+              "compile_ms": 878.607209,
+              "hits": 0,
+              "link_ms": 11.413895,
+              "misses": 16,
+              "qualify_ms": 26.328602999999998
+            },
+            "build_ns": 967277290,
+            "build_status": "ok",
+            "bundle_bytes": 1154874,
+            "check_ns": 16127557,
+            "check_status": "ok",
+            "error": null,
+            "generate_ns": 3428754,
+            "navigation_cold_ns": 32946846,
+            "navigation_cold_status": "ok"
+          }
+        }
+      }
+    },
+    "low_effort_agent": {
+      "accepted": false,
+      "archived_reference": "bench/live-edit/prompts/agent-run-evidence.tar.gz",
+      "backend": "http://127.0.0.1:11434",
+      "effort": "low",
+      "elapsed_ns": 87872204714,
+      "exit_code": 1,
+      "model": "qwen3.5:4b",
+      "plan_sha256": "fc20bfd4cee4a55a6b9488f5cd08144b6629890cf54d77ba78257c5112cf3d76",
+      "raw_report_dir": "low-effort-agent",
+      "reason": null,
+      "rows": [
+        {
+          "groups": {
+            "code": {
+              "ambiguity_rate": 0.0,
+              "ambiguous": 0,
+              "binding_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "controls": 0,
+              "controls_passed": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "metrics": {
+                "agent_elapsed_ns": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "agent_reasoning_ns": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "agent_wait_ns": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "bytes_read": {
+                  "count": 1,
+                  "max": 10133,
+                  "p50": 10133,
+                  "p95": 10133,
+                  "p99": 10133,
+                  "total": 10133
+                },
+                "bytes_returned": {
+                  "count": 1,
+                  "max": 10857,
+                  "p50": 10857,
+                  "p95": 10857,
+                  "p99": 10857,
+                  "total": 10857
+                },
+                "dropped_inputs": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_build_ns": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_update_ns": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "peak_rss_bytes": {
+                  "count": 1,
+                  "max": 3690496,
+                  "p50": 3690496,
+                  "p95": 3690496,
+                  "p99": 3690496
+                },
+                "stalls": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "tool_calls": {
+                  "count": 1,
+                  "max": 2,
+                  "p50": 2,
+                  "p95": 2,
+                  "p99": 2,
+                  "total": 2
+                }
+              },
+              "observer_lag_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "outcomes": {
+                "unsupported": 1
+              },
+              "runner_elapsed_ns": {
+                "count": 1,
+                "max": 31617714,
+                "p50": 31617714,
+                "p95": 31617714,
+                "p99": 31617714
+              },
+              "scheduled_delay_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "score": 0.0,
+              "stages_ns": {
+                "built": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "committed": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "patch_ready": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "verified": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                }
+              },
+              "success_rate": 0.0,
+              "successful": 0,
+              "trials": 1,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            },
+            "state": {
+              "ambiguity_rate": 0.5,
+              "ambiguous": 1,
+              "binding_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "controls": 1,
+              "controls_passed": 1,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "metrics": {
+                "agent_elapsed_ns": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "agent_reasoning_ns": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "agent_wait_ns": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "bytes_read": {
+                  "count": 2,
+                  "max": 82938,
+                  "p50": 10133,
+                  "p95": 82938,
+                  "p99": 82938,
+                  "total": 93071
+                },
+                "bytes_returned": {
+                  "count": 2,
+                  "max": 13481,
+                  "p50": 11931,
+                  "p95": 13481,
+                  "p99": 13481,
+                  "total": 25412
+                },
+                "dropped_inputs": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_build_ns": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_update_ns": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "peak_rss_bytes": {
+                  "count": 2,
+                  "max": 3690496,
+                  "p50": 3575808,
+                  "p95": 3690496,
+                  "p99": 3690496
+                },
+                "stalls": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "tool_calls": {
+                  "count": 2,
+                  "max": 7,
+                  "p50": 3,
+                  "p95": 7,
+                  "p99": 7,
+                  "total": 10
+                }
+              },
+              "observer_lag_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "outcomes": {
+                "ambiguous": 1,
+                "error": 1
+              },
+              "runner_elapsed_ns": {
+                "count": 1,
+                "max": 560187353,
+                "p50": 560187353,
+                "p95": 560187353,
+                "p99": 560187353
+              },
+              "scheduled_delay_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "score": 0.0,
+              "stages_ns": {
+                "built": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "committed": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "patch_ready": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "verified": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                }
+              },
+              "success_rate": 0.0,
+              "successful": 0,
+              "trials": 2,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            }
+          },
+          "id": "grid-agent-floor",
+          "index": "none",
+          "mode": "structured"
+        },
+        {
+          "groups": {
+            "code": {
+              "ambiguity_rate": 0.0,
+              "ambiguous": 0,
+              "binding_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "controls": 0,
+              "controls_passed": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "metrics": {
+                "agent_elapsed_ns": {
+                  "count": 1,
+                  "max": 6000000000,
+                  "p50": 6000000000,
+                  "p95": 6000000000,
+                  "p99": 6000000000,
+                  "total": 6000000000
+                },
+                "agent_reasoning_ns": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "total": null
+                },
+                "agent_wait_ns": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "total": null
+                },
+                "bytes_read": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "bytes_returned": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "dropped_inputs": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_build_ns": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_update_ns": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "peak_rss_bytes": {
+                  "count": 1,
+                  "max": 3665920,
+                  "p50": 3665920,
+                  "p95": 3665920,
+                  "p99": 3665920
+                },
+                "stalls": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "tool_calls": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                }
+              },
+              "observer_lag_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "outcomes": {
+                "timeout": 1
+              },
+              "runner_elapsed_ns": {
+                "count": 1,
+                "max": 6000000000,
+                "p50": 6000000000,
+                "p95": 6000000000,
+                "p99": 6000000000
+              },
+              "scheduled_delay_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "score": 0.0,
+              "stages_ns": {
+                "built": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "committed": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "patch_ready": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "verified": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                }
+              },
+              "success_rate": 0.0,
+              "successful": 0,
+              "trials": 1,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            },
+            "state": {
+              "ambiguity_rate": 0.0,
+              "ambiguous": 0,
+              "binding_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "controls": 1,
+              "controls_passed": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "metrics": {
+                "agent_elapsed_ns": {
+                  "count": 2,
+                  "max": 6000000000,
+                  "p50": 6000000000,
+                  "p95": 6000000000,
+                  "p99": 6000000000,
+                  "total": 12000000000
+                },
+                "agent_reasoning_ns": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "total": null
+                },
+                "agent_wait_ns": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "total": null
+                },
+                "bytes_read": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "bytes_returned": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "dropped_inputs": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_build_ns": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_update_ns": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "peak_rss_bytes": {
+                  "count": 2,
+                  "max": 3665920,
+                  "p50": 3649536,
+                  "p95": 3665920,
+                  "p99": 3665920
+                },
+                "stalls": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "tool_calls": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                }
+              },
+              "observer_lag_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "outcomes": {
+                "timeout": 2
+              },
+              "runner_elapsed_ns": {
+                "count": 1,
+                "max": 6000000000,
+                "p50": 6000000000,
+                "p95": 6000000000,
+                "p99": 6000000000
+              },
+              "scheduled_delay_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "score": 0.0,
+              "stages_ns": {
+                "built": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "committed": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "patch_ready": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "verified": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                }
+              },
+              "success_rate": 0.0,
+              "successful": 0,
+              "trials": 2,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            }
+          },
+          "id": "grid-agent-skill",
+          "index": "none",
+          "mode": "agent"
+        },
+        {
+          "groups": {
+            "code": {
+              "ambiguity_rate": 0.0,
+              "ambiguous": 0,
+              "binding_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "controls": 0,
+              "controls_passed": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "metrics": {
+                "agent_elapsed_ns": {
+                  "count": 1,
+                  "max": 6000000000,
+                  "p50": 6000000000,
+                  "p95": 6000000000,
+                  "p99": 6000000000,
+                  "total": 6000000000
+                },
+                "agent_reasoning_ns": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "total": null
+                },
+                "agent_wait_ns": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "total": null
+                },
+                "bytes_read": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "bytes_returned": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "dropped_inputs": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_build_ns": {
+                  "count": 1,
+                  "max": 67056213,
+                  "p50": 67056213,
+                  "p95": 67056213,
+                  "p99": 67056213,
+                  "total": 67056213
+                },
+                "index_update_ns": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "peak_rss_bytes": {
+                  "count": 1,
+                  "max": 3588096,
+                  "p50": 3588096,
+                  "p95": 3588096,
+                  "p99": 3588096
+                },
+                "stalls": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "tool_calls": {
+                  "count": 1,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                }
+              },
+              "observer_lag_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "outcomes": {
+                "timeout": 1
+              },
+              "runner_elapsed_ns": {
+                "count": 1,
+                "max": 6000000000,
+                "p50": 6000000000,
+                "p95": 6000000000,
+                "p99": 6000000000
+              },
+              "scheduled_delay_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "score": 0.0,
+              "stages_ns": {
+                "built": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "committed": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "patch_ready": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "verified": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                }
+              },
+              "success_rate": 0.0,
+              "successful": 0,
+              "trials": 1,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            },
+            "state": {
+              "ambiguity_rate": 0.0,
+              "ambiguous": 0,
+              "binding_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "controls": 1,
+              "controls_passed": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "metrics": {
+                "agent_elapsed_ns": {
+                  "count": 2,
+                  "max": 6000000000,
+                  "p50": 6000000000,
+                  "p95": 6000000000,
+                  "p99": 6000000000,
+                  "total": 12000000000
+                },
+                "agent_reasoning_ns": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "total": null
+                },
+                "agent_wait_ns": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "total": null
+                },
+                "bytes_read": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "bytes_returned": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "dropped_inputs": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "index_build_ns": {
+                  "count": 2,
+                  "max": 61443550,
+                  "p50": 57886644,
+                  "p95": 61443550,
+                  "p99": 61443550,
+                  "total": 119330194
+                },
+                "index_update_ns": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "peak_rss_bytes": {
+                  "count": 2,
+                  "max": 3686400,
+                  "p50": 3682304,
+                  "p95": 3686400,
+                  "p99": 3686400
+                },
+                "stalls": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                },
+                "tool_calls": {
+                  "count": 2,
+                  "max": 0,
+                  "p50": 0,
+                  "p95": 0,
+                  "p99": 0,
+                  "total": 0
+                }
+              },
+              "observer_lag_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "outcomes": {
+                "timeout": 2
+              },
+              "runner_elapsed_ns": {
+                "count": 1,
+                "max": 6000000000,
+                "p50": 6000000000,
+                "p95": 6000000000,
+                "p99": 6000000000
+              },
+              "scheduled_delay_ns": {
+                "count": 0,
+                "max": null,
+                "p50": null,
+                "p95": null,
+                "p99": null
+              },
+              "score": 0.0,
+              "stages_ns": {
+                "built": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "committed": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "patch_ready": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                },
+                "verified": {
+                  "count": 0,
+                  "max": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null
+                }
+              },
+              "success_rate": 0.0,
+              "successful": 0,
+              "trials": 2,
+              "warm_binding_budget_met": null,
+              "within_1000ms": 0
+            }
+          },
+          "id": "grid-agent-warm",
+          "index": "warm",
+          "mode": "agent"
+        }
+      ],
+      "status": "failed_controls_or_budget",
+      "substitutable_for_primary_gate": false
+    },
+    "migrations_and_high_fanout": {
+      "sandbox_migrations": {
+        "blind_add_cube": {
+          "baseline": {
+            "binding_ns": 35331785,
+            "bytes_read": 90452,
+            "bytes_returned": 101202,
+            "expected": true,
+            "harness_reruns": [],
+            "index_build_ns": 0,
+            "latency_ns": 2201972282,
+            "outcome": "ok",
+            "reason": "patch:new_entity",
+            "reasons": [],
+            "retries": 0,
+            "runner_elapsed_ns": 2078200400,
+            "success": true,
+            "tool_calls": 15
+          },
+          "cold": {
+            "binding_ns": 599144713,
+            "bytes_read": 2509975,
+            "bytes_returned": 13198,
+            "expected": true,
+            "harness_reruns": [],
+            "index_build_ns": 280548000,
+            "latency_ns": 2799610254,
+            "outcome": "ok",
+            "reason": "patch:new_entity",
+            "reasons": [],
+            "retries": 0,
+            "runner_elapsed_ns": 2615274470,
+            "success": true,
+            "tool_calls": 19
+          },
+          "warm": {
+            "binding_ns": 340669987,
+            "bytes_read": 2278240,
+            "bytes_returned": 13198,
+            "expected": true,
+            "harness_reruns": [],
+            "index_build_ns": 315754424,
+            "latency_ns": 2601517302,
+            "outcome": "ok",
+            "reason": "patch:new_entity",
+            "reasons": [],
+            "retries": 0,
+            "runner_elapsed_ns": 2454449555,
+            "success": true,
+            "tool_calls": 19
+          }
+        },
+        "showcase_schema_edits": [
+          {
+            "cli_elapsed_ns": 1200016410,
+            "edit": "04-cube.patch.zorn",
+            "observation_after_request_ns": 1235097019,
+            "rollback": null,
+            "submit_to_reply_ns": 2866500,
+            "update_gap_excess_ns": 0,
+            "verify_and_build_ns": 1189962157
+          },
+          {
+            "cli_elapsed_ns": 1230798589,
+            "edit": "05-rain.patch.zorn",
+            "observation_after_request_ns": 1288307647,
+            "rollback": null,
+            "submit_to_reply_ns": 3183615,
+            "update_gap_excess_ns": 0,
+            "verify_and_build_ns": 1211324664
+          },
+          {
+            "cli_elapsed_ns": 840860976,
+            "edit": "06-moon.patch.zorn",
+            "observation_after_request_ns": 4974548737,
+            "rollback": null,
+            "submit_to_reply_ns": 10132421,
+            "update_gap_excess_ns": 109971,
+            "verify_and_build_ns": 823028655
+          },
+          {
+            "cli_elapsed_ns": 1225916746,
+            "edit": "07-camera.patch.zorn",
+            "observation_after_request_ns": 1231657119,
+            "rollback": null,
+            "submit_to_reply_ns": 3013237,
+            "update_gap_excess_ns": 0,
+            "verify_and_build_ns": 1216829161
+          }
+        ]
+      },
+      "substitutable_for_primary_gate": false,
+      "tiers": {
+        "100k": {
+          "baseline_cold": {
+            "code_fanout": {
+              "budget_met": false,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 55513374121,
+                "p50": 55513374121,
+                "p95": 55513374121,
+                "p99": 55513374121
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 1,
+                  "max": 4710604648,
+                  "p50": 4710604648,
+                  "p95": 4710604648,
+                  "p99": 4710604648
+                },
+                "c_compilation_ns": {
+                  "count": 1,
+                  "max": 41579353323,
+                  "p50": 41579353323,
+                  "p95": 41579353323,
+                  "p99": 41579353323
+                },
+                "c_generation_ns": {
+                  "count": 1,
+                  "max": 1262623565,
+                  "p50": 1262623565,
+                  "p95": 1262623565,
+                  "p99": 1262623565
+                },
+                "observation_ns": {
+                  "count": 1,
+                  "max": 664486,
+                  "p50": 664486,
+                  "p95": 664486,
+                  "p99": 664486
+                },
+                "publication_ns": {
+                  "count": 1,
+                  "max": 855,
+                  "p50": 855,
+                  "p95": 855,
+                  "p99": 855
+                },
+                "snapshot_clone_ns": {
+                  "count": 1,
+                  "max": 7079,
+                  "p50": 7079,
+                  "p95": 7079,
+                  "p99": 7079
+                },
+                "verification_ns": {
+                  "count": 1,
+                  "max": 1861081271,
+                  "p50": 1861081271,
+                  "p95": 1861081271,
+                  "p99": 1861081271
+                }
+              },
+              "successful": 1,
+              "within_1000ms": 0,
+              "within_1000ms_rate": 0.0
+            },
+            "schema": {
+              "budget_met": false,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 46615626363,
+                "p50": 46615626363,
+                "p95": 46615626363,
+                "p99": 46615626363
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 1,
+                  "max": 65623944,
+                  "p50": 65623944,
+                  "p95": 65623944,
+                  "p99": 65623944
+                },
+                "c_compilation_ns": {
+                  "count": 1,
+                  "max": 37373003947,
+                  "p50": 37373003947,
+                  "p95": 37373003947,
+                  "p99": 37373003947
+                },
+                "c_generation_ns": {
+                  "count": 1,
+                  "max": 1282858199,
+                  "p50": 1282858199,
+                  "p95": 1282858199,
+                  "p99": 1282858199
+                },
+                "migration_ns": {
+                  "count": 1,
+                  "max": 5738,
+                  "p50": 5738,
+                  "p95": 5738,
+                  "p99": 5738
+                },
+                "observation_ns": {
+                  "count": 1,
+                  "max": 1429706,
+                  "p50": 1429706,
+                  "p95": 1429706,
+                  "p99": 1429706
+                },
+                "publication_ns": {
+                  "count": 1,
+                  "max": 678,
+                  "p50": 678,
+                  "p95": 678,
+                  "p99": 678
+                },
+                "verification_ns": {
+                  "count": 1,
+                  "max": 1857343520,
+                  "p50": 1857343520,
+                  "p95": 1857343520,
+                  "p99": 1857343520
+                }
+              },
+              "successful": 1,
+              "within_1000ms": 0,
+              "within_1000ms_rate": 0.0
+            }
+          },
+          "candidate_warm": {
+            "code_fanout": {
+              "budget_met": false,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 10438603057,
+                "p50": 10438603057,
+                "p95": 10438603057,
+                "p99": 10438603057
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 1,
+                  "max": 1849138110,
+                  "p50": 1849138110,
+                  "p95": 1849138110,
+                  "p99": 1849138110
+                },
+                "c_compilation_ns": {
+                  "count": 1,
+                  "max": 3789501470,
+                  "p50": 3789501470,
+                  "p95": 3789501470,
+                  "p99": 3789501470
+                },
+                "c_generation_ns": {
+                  "count": 1,
+                  "max": 1054732640,
+                  "p50": 1054732640,
+                  "p95": 1054732640,
+                  "p99": 1054732640
+                },
+                "observation_ns": {
+                  "count": 1,
+                  "max": 918565,
+                  "p50": 918565,
+                  "p95": 918565,
+                  "p99": 918565
+                },
+                "publication_ns": {
+                  "count": 1,
+                  "max": 888,
+                  "p50": 888,
+                  "p95": 888,
+                  "p99": 888
+                },
+                "snapshot_clone_ns": {
+                  "count": 1,
+                  "max": 6976,
+                  "p50": 6976,
+                  "p95": 6976,
+                  "p99": 6976
+                },
+                "verification_ns": {
+                  "count": 1,
+                  "max": 532332269,
+                  "p50": 532332269,
+                  "p95": 532332269,
+                  "p99": 532332269
+                }
+              },
+              "successful": 1,
+              "within_1000ms": 0,
+              "within_1000ms_rate": 0.0
+            },
+            "schema": {
+              "budget_met": false,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 46342669150,
+                "p50": 46342669150,
+                "p95": 46342669150,
+                "p99": 46342669150
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 1,
+                  "max": 1849758206,
+                  "p50": 1849758206,
+                  "p95": 1849758206,
+                  "p99": 1849758206
+                },
+                "c_compilation_ns": {
+                  "count": 1,
+                  "max": 39067330924,
+                  "p50": 39067330924,
+                  "p95": 39067330924,
+                  "p99": 39067330924
+                },
+                "c_generation_ns": {
+                  "count": 1,
+                  "max": 1002648950,
+                  "p50": 1002648950,
+                  "p95": 1002648950,
+                  "p99": 1002648950
+                },
+                "migration_ns": {
+                  "count": 1,
+                  "max": 17689,
+                  "p50": 17689,
+                  "p95": 17689,
+                  "p99": 17689
+                },
+                "observation_ns": {
+                  "count": 1,
+                  "max": 1634258,
+                  "p50": 1634258,
+                  "p95": 1634258,
+                  "p99": 1634258
+                },
+                "publication_ns": {
+                  "count": 1,
+                  "max": 1281,
+                  "p50": 1281,
+                  "p95": 1281,
+                  "p99": 1281
+                },
+                "verification_ns": {
+                  "count": 1,
+                  "max": 1040159284,
+                  "p50": 1040159284,
+                  "p95": 1040159284,
+                  "p99": 1040159284
+                }
+              },
+              "successful": 1,
+              "within_1000ms": 0,
+              "within_1000ms_rate": 0.0
+            }
+          },
+          "direct_caller_counts": {
+            "baseline_cold": [
+              3848
+            ],
+            "candidate_warm": [
+              3848
+            ]
+          },
+          "status": "ok"
+        },
+        "million": {
+          "baseline_cold": null,
+          "candidate_warm": null,
+          "direct_caller_counts": null,
+          "status": "limited"
+        },
+        "small": {
+          "baseline_cold": {
+            "code_fanout": {
+              "budget_met": true,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 999557339,
+                "p50": 999557339,
+                "p95": 999557339,
+                "p99": 999557339
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 1,
+                  "max": 80922440,
+                  "p50": 80922440,
+                  "p95": 80922440,
+                  "p99": 80922440
+                },
+                "c_compilation_ns": {
+                  "count": 1,
+                  "max": 811165395,
+                  "p50": 811165395,
+                  "p95": 811165395,
+                  "p99": 811165395
+                },
+                "c_generation_ns": {
+                  "count": 1,
+                  "max": 6495314,
+                  "p50": 6495314,
+                  "p95": 6495314,
+                  "p99": 6495314
+                },
+                "observation_ns": {
+                  "count": 1,
+                  "max": 1202214,
+                  "p50": 1202214,
+                  "p95": 1202214,
+                  "p99": 1202214
+                },
+                "publication_ns": {
+                  "count": 1,
+                  "max": 529,
+                  "p50": 529,
+                  "p95": 529,
+                  "p99": 529
+                },
+                "snapshot_clone_ns": {
+                  "count": 1,
+                  "max": 4052,
+                  "p50": 4052,
+                  "p95": 4052,
+                  "p99": 4052
+                },
+                "verification_ns": {
+                  "count": 1,
+                  "max": 9666009,
+                  "p50": 9666009,
+                  "p95": 9666009,
+                  "p99": 9666009
+                }
+              },
+              "successful": 1,
+              "within_1000ms": 1,
+              "within_1000ms_rate": 1.0
+            },
+            "schema": {
+              "budget_met": true,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 526589844,
+                "p50": 526589844,
+                "p95": 526589844,
+                "p99": 526589844
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 1,
+                  "max": 9294311,
+                  "p50": 9294311,
+                  "p95": 9294311,
+                  "p99": 9294311
+                },
+                "c_compilation_ns": {
+                  "count": 1,
+                  "max": 406222696,
+                  "p50": 406222696,
+                  "p95": 406222696,
+                  "p99": 406222696
+                },
+                "c_generation_ns": {
+                  "count": 1,
+                  "max": 10077386,
+                  "p50": 10077386,
+                  "p95": 10077386,
+                  "p99": 10077386
+                },
+                "migration_ns": {
+                  "count": 1,
+                  "max": 8519,
+                  "p50": 8519,
+                  "p95": 8519,
+                  "p99": 8519
+                },
+                "observation_ns": {
+                  "count": 1,
+                  "max": 682135,
+                  "p50": 682135,
+                  "p95": 682135,
+                  "p99": 682135
+                },
+                "publication_ns": {
+                  "count": 1,
+                  "max": 1138,
+                  "p50": 1138,
+                  "p95": 1138,
+                  "p99": 1138
+                },
+                "verification_ns": {
+                  "count": 1,
+                  "max": 8483945,
+                  "p50": 8483945,
+                  "p95": 8483945,
+                  "p99": 8483945
+                }
+              },
+              "successful": 1,
+              "within_1000ms": 1,
+              "within_1000ms_rate": 1.0
+            }
+          },
+          "candidate_warm": {
+            "code_fanout": {
+              "budget_met": true,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 390105158,
+                "p50": 390105158,
+                "p95": 390105158,
+                "p99": 390105158
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 1,
+                  "max": 23320387,
+                  "p50": 23320387,
+                  "p95": 23320387,
+                  "p99": 23320387
+                },
+                "c_compilation_ns": {
+                  "count": 1,
+                  "max": 292367608,
+                  "p50": 292367608,
+                  "p95": 292367608,
+                  "p99": 292367608
+                },
+                "c_generation_ns": {
+                  "count": 1,
+                  "max": 7715009,
+                  "p50": 7715009,
+                  "p95": 7715009,
+                  "p99": 7715009
+                },
+                "observation_ns": {
+                  "count": 1,
+                  "max": 867430,
+                  "p50": 867430,
+                  "p95": 867430,
+                  "p99": 867430
+                },
+                "publication_ns": {
+                  "count": 1,
+                  "max": 506,
+                  "p50": 506,
+                  "p95": 506,
+                  "p99": 506
+                },
+                "snapshot_clone_ns": {
+                  "count": 1,
+                  "max": 3787,
+                  "p50": 3787,
+                  "p95": 3787,
+                  "p99": 3787
+                },
+                "verification_ns": {
+                  "count": 1,
+                  "max": 3496174,
+                  "p50": 3496174,
+                  "p95": 3496174,
+                  "p99": 3496174
+                }
+              },
+              "successful": 1,
+              "within_1000ms": 1,
+              "within_1000ms_rate": 1.0
+            },
+            "schema": {
+              "budget_met": true,
+              "budget_ns": 1000000000,
+              "dropped_inputs": 0,
+              "eligible": 1,
+              "latency_ns": {
+                "count": 1,
+                "max": 500142995,
+                "p50": 500142995,
+                "p95": 500142995,
+                "p99": 500142995
+              },
+              "prebuilt_patch_detected": false,
+              "restarts": 0,
+              "stage_attribution_ns": {
+                "binding_ns": {
+                  "count": 1,
+                  "max": 33418941,
+                  "p50": 33418941,
+                  "p95": 33418941,
+                  "p99": 33418941
+                },
+                "c_compilation_ns": {
+                  "count": 1,
+                  "max": 405977723,
+                  "p50": 405977723,
+                  "p95": 405977723,
+                  "p99": 405977723
+                },
+                "c_generation_ns": {
+                  "count": 1,
+                  "max": 7369299,
+                  "p50": 7369299,
+                  "p95": 7369299,
+                  "p99": 7369299
+                },
+                "migration_ns": {
+                  "count": 1,
+                  "max": 6537,
+                  "p50": 6537,
+                  "p95": 6537,
+                  "p99": 6537
+                },
+                "observation_ns": {
+                  "count": 1,
+                  "max": 1170064,
+                  "p50": 1170064,
+                  "p95": 1170064,
+                  "p99": 1170064
+                },
+                "publication_ns": {
+                  "count": 1,
+                  "max": 867,
+                  "p50": 867,
+                  "p95": 867,
+                  "p99": 867
+                },
+                "verification_ns": {
+                  "count": 1,
+                  "max": 8455210,
+                  "p50": 8455210,
+                  "p95": 8455210,
+                  "p99": 8455210
+                }
+              },
+              "successful": 1,
+              "within_1000ms": 1,
+              "within_1000ms_rate": 1.0
+            }
+          },
+          "direct_caller_counts": {
+            "baseline_cold": [
+              32
+            ],
+            "candidate_warm": [
+              32
+            ]
+          },
+          "status": "ok"
+        }
+      }
+    },
+    "native_game_performance": {
+      "archived_reference": "bench/sandbox/reference/matched-report.json",
+      "checksums_matched": true,
+      "elapsed_ns": 206166043667,
+      "exit_code": 0,
+      "raw_report_path": "native-matched-report.json",
+      "reasons": [],
+      "results_summary": [
+        {
+          "c_p50_ns": 794026.5,
+          "c_p95_ns": 992380,
+          "c_rss_kib": 2756,
+          "c_uncapped_fps": 1541.0,
+          "compiler": "gcc",
+          "ratio_p50": 1.0389,
+          "resolution": "320x180",
+          "zorn_max_ns": 882293,
+          "zorn_p50_ns": 824906.0,
+          "zorn_p95_ns": 858757,
+          "zorn_p99_ns": 870564,
+          "zorn_rss_kib": 5760,
+          "zorn_uncapped_fps": 1255.25
+        },
+        {
+          "c_p50_ns": 564771.0,
+          "c_p95_ns": 614120,
+          "c_rss_kib": 2676,
+          "c_uncapped_fps": 2024.86,
+          "compiler": "clang",
+          "ratio_p50": 1.3208,
+          "resolution": "320x180",
+          "zorn_max_ns": 839601,
+          "zorn_p50_ns": 745948.0,
+          "zorn_p95_ns": 789619,
+          "zorn_p99_ns": 801236,
+          "zorn_rss_kib": 4796,
+          "zorn_uncapped_fps": 1382.96
+        },
+        {
+          "c_p50_ns": 1516076.5,
+          "c_p95_ns": 1638556,
+          "c_rss_kib": 4392,
+          "c_uncapped_fps": 713.5,
+          "compiler": "gcc",
+          "ratio_p50": 1.0453,
+          "resolution": "640x360",
+          "zorn_max_ns": 2457632,
+          "zorn_p50_ns": 1584718.5,
+          "zorn_p95_ns": 1678423,
+          "zorn_p99_ns": 1799866,
+          "zorn_rss_kib": 9848,
+          "zorn_uncapped_fps": 629.39
+        },
+        {
+          "c_p50_ns": 1420451.5,
+          "c_p95_ns": 1556139,
+          "c_rss_kib": 4304,
+          "c_uncapped_fps": 770.12,
+          "compiler": "clang",
+          "ratio_p50": 1.1255,
+          "resolution": "640x360",
+          "zorn_max_ns": 1749303,
+          "zorn_p50_ns": 1598665.0,
+          "zorn_p95_ns": 1681403,
+          "zorn_p99_ns": 1717544,
+          "zorn_rss_kib": 8552,
+          "zorn_uncapped_fps": 609.43
+        },
+        {
+          "c_p50_ns": 4571610.5,
+          "c_p95_ns": 4857806,
+          "c_rss_kib": 10300,
+          "c_uncapped_fps": 233.8,
+          "compiler": "gcc",
+          "ratio_p50": 0.9732,
+          "resolution": "1280x720",
+          "zorn_max_ns": 5017627,
+          "zorn_p50_ns": 4449262.0,
+          "zorn_p95_ns": 4679258,
+          "zorn_p99_ns": 4935524,
+          "zorn_rss_kib": 25764,
+          "zorn_uncapped_fps": 216.24
+        },
+        {
+          "c_p50_ns": 4627407.0,
+          "c_p95_ns": 5801780,
+          "c_rss_kib": 10336,
+          "c_uncapped_fps": 225.54,
+          "compiler": "clang",
+          "ratio_p50": 1.0771,
+          "resolution": "1280x720",
+          "zorn_max_ns": 5689069,
+          "zorn_p50_ns": 4984164.5,
+          "zorn_p95_ns": 5574719,
+          "zorn_p99_ns": 5594911,
+          "zorn_rss_kib": 25044,
+          "zorn_uncapped_fps": 192.44
+        },
+        {
+          "c_p50_ns": 10111721.5,
+          "c_p95_ns": 10801755,
+          "c_rss_kib": 19336,
+          "c_uncapped_fps": 97.91,
+          "compiler": "gcc",
+          "ratio_p50": 1.0102,
+          "resolution": "1920x1080",
+          "zorn_max_ns": 11080824,
+          "zorn_p50_ns": 10215220.5,
+          "zorn_p95_ns": 10876902,
+          "zorn_p99_ns": 11026288,
+          "zorn_rss_kib": 53048,
+          "zorn_uncapped_fps": 91.87
+        },
+        {
+          "c_p50_ns": 11193632.5,
+          "c_p95_ns": 13406688,
+          "c_rss_kib": 19360,
+          "c_uncapped_fps": 91.83,
+          "compiler": "clang",
+          "ratio_p50": 1.1023,
+          "resolution": "1920x1080",
+          "zorn_max_ns": 20703110,
+          "zorn_p50_ns": 12338813.5,
+          "zorn_p95_ns": 12925589,
+          "zorn_p99_ns": 13180241,
+          "zorn_rss_kib": 52116,
+          "zorn_uncapped_fps": 78.84
+        }
+      ],
+      "revision": "6173083024ba3af02d2da2b17843245011b1dd73",
+      "source_sha256_verified": true,
+      "status": "ok",
+      "substitutable_for_primary_gate": false
+    }
+  }
+}

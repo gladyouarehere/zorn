@@ -1,0 +1,11 @@
+{
+  "clock": {
+    "domain": "e259376e-3cf3-4db0-b709-0a11daf9c2c8:time:[4026531834]",
+    "source": "CLOCK_MONOTONIC"
+  },
+  "frozen_ns": 212228647192111,
+  "frozen_utc": "2026-12-08T11:29:37.391400+00:00",
+  "plan_sha256": "d5b527fa2f4e2973ffec7f8dfcc28efabb8b50e42c9fd6cbe96cb9d012e602e8",
+  "profile_sha256": "538f22eb76d8f6082d1ba9d8e433a118706ab2932e5dd19627832f4637ed83a4",
+  "schema": "zorn.live-edit-qualification/v1"
+}

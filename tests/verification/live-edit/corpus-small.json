@@ -1,0 +1,1098 @@
+{
+  "base_bundle_hash": "e2a4efcb43b36b7c217fa24b9444ca454c918ab858ca54ea860f3ddeb6d7a0c9",
+  "base_ir_hash": "6c4d00140f79ecce90d746624b533b3f4fabe44b7477b131cb5a93badb8acc16",
+  "baseline_cold": {
+    "binding": [
+      {
+        "binding_ns": 31702155,
+        "correct": true,
+        "index_outcome": "built",
+        "mode": "cold_index",
+        "sample": 0,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 0,
+          "received_bytes": 255123,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            },
+            {
+              "method": "source",
+              "received_bytes": 254018,
+              "sent_bytes": 64
+            },
+            {
+              "method": "history",
+              "received_bytes": 321,
+              "sent_bytes": 52
+            }
+          ],
+          "sent_bytes": 180,
+          "source_bytes_read": 0
+        }
+      }
+    ],
+    "code_fanout": [
+      {
+        "binding_ns": 80922440,
+        "bundle_hash": "06b3b9fe3412989fd6a059105e4a3d99c665f0186df16a685c7637126dc44e36",
+        "class": "code_fanout",
+        "correct": true,
+        "direct_caller_count": 32,
+        "duration_ns": 999557339,
+        "ir_hash": "4a0be5a5987189a8bb587c75a3c39e56feb62e8ff14710a1a9ed0cc85d6c8702",
+        "mode": "baseline_cold",
+        "native_timings": {
+          "codegen_ms": 6.494854,
+          "compile_ms": 754.703601,
+          "hits": 0,
+          "link_ms": 11.336229,
+          "misses": 16,
+          "qualify_ms": 26.13525
+        },
+        "pair": 0,
+        "scope": "materials::crystal",
+        "stages_ns": {
+          "binding_ns": 80922440,
+          "c_compilation_ns": 811165395,
+          "c_generation_ns": 6495314,
+          "migration_ns": null,
+          "observation_ns": 1202214,
+          "publication_ns": 529,
+          "snapshot_clone_ns": 4052,
+          "verification_ns": 9666009
+        },
+        "status": "ok"
+      }
+    ],
+    "code_local": [
+      {
+        "base_ir_hash": "6c4d00140f79ecce90d746624b533b3f4fabe44b7477b131cb5a93badb8acc16",
+        "binding_ns": 4856346,
+        "bundle_hash": "341eed0696809fc392f72aaf5e5964fe4598083fd745e579aa761716065110b1",
+        "bytes_read": 33934,
+        "class": "code_local",
+        "correct": true,
+        "discovery_path": [
+          "atlas::visit",
+          "region_000::visit",
+          "sector_0000::visit",
+          "sector_0000::visit_00000",
+          "sector_0000::paint_00000_b"
+        ],
+        "duration_ns": 872924924,
+        "glyph": 43,
+        "ir_hash": "4d45ce00f09fd37c60c0da0c4d15dafceae54673cc1f76c1278ba70cddfd8486",
+        "mode": "baseline_cold",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 9
+        },
+        "native_timings": {
+          "codegen_ms": 6.960667,
+          "compile_ms": 743.719361,
+          "hits": 0,
+          "link_ms": 11.342039,
+          "misses": 16,
+          "qualify_ms": 26.614867
+        },
+        "pair": 0,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "source",
+            "patch"
+          ],
+          "ready_ns": 212232604502059,
+          "reply_ns": 212233451531180,
+          "submit_ns": 212233450073263,
+          "submit_to_reply_ns": 1457917,
+          "verify_and_build_ns": 845571204
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "sector_0000::paint_00000_b",
+        "stages_ns": {
+          "binding_ns": 4856346,
+          "c_compilation_ns": 799658269,
+          "c_generation_ns": 6961145,
+          "migration_ns": null,
+          "observation_ns": 914600,
+          "other_ns": 52092121,
+          "patch_ready_ns": 172202,
+          "publication_ns": 3854,
+          "snapshot_clone_ns": 12845,
+          "submit_to_reply_ns": 1457917,
+          "verification_ns": 8253542
+        },
+        "status": "ok",
+        "tool_calls": 2
+      },
+      {
+        "base_ir_hash": "6c4d00140f79ecce90d746624b533b3f4fabe44b7477b131cb5a93badb8acc16",
+        "binding_ns": 2253239,
+        "bundle_hash": "b415453d83d577f5a8d0eaafea01df96721fa7bfe50313e03fb3627557853a56",
+        "bytes_read": 33934,
+        "class": "code_local",
+        "correct": true,
+        "discovery_path": [
+          "atlas::visit",
+          "region_000::visit",
+          "sector_0000::visit",
+          "sector_0000::visit_00000",
+          "sector_0000::paint_00000_b"
+        ],
+        "duration_ns": 870169671,
+        "glyph": 45,
+        "ir_hash": "b3e8cdf5b30794e68efcc95a941a05b479569b4bcaa96e83c9b7faf3a05fbfbd",
+        "mode": "baseline_cold",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 9
+        },
+        "native_timings": {
+          "codegen_ms": 6.4878979999999995,
+          "compile_ms": 748.82515,
+          "hits": 0,
+          "link_ms": 12.060633,
+          "misses": 16,
+          "qualify_ms": 26.727767
+        },
+        "pair": 1,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "source",
+            "patch"
+          ],
+          "ready_ns": 212235016862874,
+          "reply_ns": 212235869138350,
+          "submit_ns": 212235867558943,
+          "submit_to_reply_ns": 1579407,
+          "verify_and_build_ns": 850696069
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "sector_0000::paint_00000_b",
+        "stages_ns": {
+          "binding_ns": 2253239,
+          "c_compilation_ns": 806217839,
+          "c_generation_ns": 6488160,
+          "migration_ns": null,
+          "observation_ns": 509272,
+          "other_ns": 46208419,
+          "patch_ready_ns": 147271,
+          "publication_ns": 2471,
+          "snapshot_clone_ns": 5080,
+          "submit_to_reply_ns": 1579407,
+          "verification_ns": 8337920
+        },
+        "status": "ok",
+        "tool_calls": 2
+      },
+      {
+        "base_ir_hash": "6c4d00140f79ecce90d746624b533b3f4fabe44b7477b131cb5a93badb8acc16",
+        "binding_ns": 2583311,
+        "bundle_hash": "9fcbab0e90280a55b122ccd7456c2cdad9b52de66012674627d1e145a0270e0c",
+        "bytes_read": 33934,
+        "class": "code_local",
+        "correct": true,
+        "discovery_path": [
+          "atlas::visit",
+          "region_000::visit",
+          "sector_0000::visit",
+          "sector_0000::visit_00000",
+          "sector_0000::paint_00000_b"
+        ],
+        "duration_ns": 870063903,
+        "glyph": 61,
+        "ir_hash": "b8fc259d37e67a16bab4a2ce844b63a8a7bc0061ad1d66ebc3c6d125a0b494b2",
+        "mode": "baseline_cold",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 9
+        },
+        "native_timings": {
+          "codegen_ms": 7.835827999999999,
+          "compile_ms": 747.026396,
+          "hits": 0,
+          "link_ms": 11.862289,
+          "misses": 16,
+          "qualify_ms": 27.126389
+        },
+        "pair": 2,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "source",
+            "patch"
+          ],
+          "ready_ns": 212236227301020,
+          "reply_ns": 212237081400720,
+          "submit_ns": 212237080439634,
+          "submit_to_reply_ns": 961086,
+          "verify_and_build_ns": 853138614
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "sector_0000::paint_00000_b",
+        "stages_ns": {
+          "binding_ns": 2583311,
+          "c_compilation_ns": 800419554,
+          "c_generation_ns": 7836392,
+          "migration_ns": null,
+          "observation_ns": 219048,
+          "other_ns": 49179993,
+          "patch_ready_ns": 211225,
+          "publication_ns": 2622,
+          "snapshot_clone_ns": 5114,
+          "submit_to_reply_ns": 961086,
+          "verification_ns": 9606644
+        },
+        "status": "ok",
+        "tool_calls": 2
+      }
+    ],
+    "schema": [
+      {
+        "binding_ns": 9294311,
+        "bundle_hash": "132ce4175453a997607430b4229ca7cd576c559e5697a6ad63a6536817a41b27",
+        "class": "schema",
+        "correct": true,
+        "duration_ns": 526589844,
+        "ir_hash": "b48f463c89301b15a038c2d2a1012c33b1ddf798ee429ff50b7a7a1b987395d4",
+        "mode": "baseline_cold",
+        "native_timings": {
+          "codegen_ms": 10.076577,
+          "compile_ms": 357.832524,
+          "hits": 0,
+          "link_ms": 0.0,
+          "misses": 1,
+          "qualify_ms": 26.454645999999997
+        },
+        "new_state_type_hash": "836f4254cfb27fcba285fa4302482a7cc5bc0d1fbe6a23c465c73c52cb70120b",
+        "old_state_type_hash": "5f348c52d7f9cdc75662d7654a532b89b567cc65cab575be707533da7171d48b",
+        "pair": 0,
+        "scope": "Game.bench_marker",
+        "stages_ns": {
+          "binding_ns": 9294311,
+          "c_compilation_ns": 406222696,
+          "c_generation_ns": 10077386,
+          "migration_ns": 8519,
+          "observation_ns": 682135,
+          "publication_ns": 1138,
+          "snapshot_clone_ns": null,
+          "verification_ns": 8483945
+        },
+        "status": "ok"
+      }
+    ],
+    "state": [
+      {
+        "binding_ns": 3670922,
+        "bytes_read": 33934,
+        "class": "state",
+        "correct": true,
+        "desired_stamina": 11,
+        "duration_ns": 119294673,
+        "mode": "baseline_cold",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 2
+        },
+        "native_timings": null,
+        "pair": 0,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "source",
+            "exec"
+          ],
+          "ready_ns": 212230202281452,
+          "reply_ns": 212230306470899,
+          "submit_ns": 212230305569675,
+          "submit_to_reply_ns": 901224,
+          "verify_and_build_ns": 103288223
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "state.scene.stamina",
+        "stages_ns": {
+          "binding_ns": 3670922,
+          "exec_cli_ns": 114386576,
+          "observation_ns": 959760,
+          "other_ns": 277415,
+          "submit_to_reply_ns": 901224
+        },
+        "status": "ok",
+        "tool_calls": 3
+      },
+      {
+        "binding_ns": 3747879,
+        "bytes_read": 33934,
+        "class": "state",
+        "correct": true,
+        "desired_stamina": 10,
+        "duration_ns": 169135406,
+        "mode": "baseline_cold",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 2
+        },
+        "native_timings": null,
+        "pair": 1,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "source",
+            "exec"
+          ],
+          "ready_ns": 212231412463028,
+          "reply_ns": 212231526480409,
+          "submit_ns": 212231525549088,
+          "submit_to_reply_ns": 931321,
+          "verify_and_build_ns": 113086060
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "state.scene.stamina",
+        "stages_ns": {
+          "binding_ns": 3747879,
+          "exec_cli_ns": 164102418,
+          "observation_ns": 1130873,
+          "other_ns": 154236,
+          "submit_to_reply_ns": 931321
+        },
+        "status": "ok",
+        "tool_calls": 3
+      },
+      {
+        "binding_ns": 3569717,
+        "bytes_read": 33934,
+        "class": "state",
+        "correct": true,
+        "desired_stamina": 9,
+        "duration_ns": 118306282,
+        "mode": "baseline_cold",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 2
+        },
+        "native_timings": null,
+        "pair": 2,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "source",
+            "exec"
+          ],
+          "ready_ns": 212231820653384,
+          "reply_ns": 212231926282578,
+          "submit_ns": 212231925141766,
+          "submit_to_reply_ns": 1140812,
+          "verify_and_build_ns": 104488382
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "state.scene.stamina",
+        "stages_ns": {
+          "binding_ns": 3569717,
+          "exec_cli_ns": 113868644,
+          "observation_ns": 542988,
+          "other_ns": 324933,
+          "submit_to_reply_ns": 1140812
+        },
+        "status": "ok",
+        "tool_calls": 3
+      }
+    ]
+  },
+  "candidate_warm": {
+    "binding": [
+      {
+        "binding_ns": 8076783,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 0,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      },
+      {
+        "binding_ns": 7927014,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 1,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      },
+      {
+        "binding_ns": 7626830,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 2,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      },
+      {
+        "binding_ns": 7690412,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 3,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      },
+      {
+        "binding_ns": 7768203,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 4,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      },
+      {
+        "binding_ns": 7538276,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 5,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      },
+      {
+        "binding_ns": 7586363,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 6,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      },
+      {
+        "binding_ns": 7574611,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 7,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      },
+      {
+        "binding_ns": 7530643,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 8,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      },
+      {
+        "binding_ns": 7511840,
+        "correct": true,
+        "index_outcome": "loaded",
+        "sample": 9,
+        "scope": "materials::crystal",
+        "status": "ok",
+        "transfer": {
+          "index_bytes_read": 135296,
+          "received_bytes": 784,
+          "requests": [
+            {
+              "method": "inspect",
+              "received_bytes": 784,
+              "sent_bytes": 64
+            }
+          ],
+          "sent_bytes": 64,
+          "source_bytes_read": 33934
+        }
+      }
+    ],
+    "code_fanout": [
+      {
+        "binding_ns": 23320387,
+        "bundle_hash": "06b3b9fe3412989fd6a059105e4a3d99c665f0186df16a685c7637126dc44e36",
+        "class": "code_fanout",
+        "correct": true,
+        "direct_caller_count": 32,
+        "duration_ns": 390105158,
+        "ir_hash": "4a0be5a5987189a8bb587c75a3c39e56feb62e8ff14710a1a9ed0cc85d6c8702",
+        "mode": "candidate_warm",
+        "native_timings": {
+          "codegen_ms": 7.714566,
+          "compile_ms": 238.372706,
+          "hits": 14,
+          "link_ms": 11.860787,
+          "misses": 2,
+          "qualify_ms": 27.152142
+        },
+        "pair": 0,
+        "scope": "materials::crystal",
+        "stages_ns": {
+          "binding_ns": 23320387,
+          "c_compilation_ns": 292367608,
+          "c_generation_ns": 7715009,
+          "migration_ns": null,
+          "observation_ns": 867430,
+          "publication_ns": 506,
+          "snapshot_clone_ns": 3787,
+          "verification_ns": 3496174
+        },
+        "status": "ok"
+      }
+    ],
+    "code_local": [
+      {
+        "base_ir_hash": "6c4d00140f79ecce90d746624b533b3f4fabe44b7477b131cb5a93badb8acc16",
+        "binding_ns": 46664959,
+        "bundle_hash": "341eed0696809fc392f72aaf5e5964fe4598083fd745e579aa761716065110b1",
+        "bytes_read": 1020300,
+        "class": "code_local",
+        "correct": true,
+        "discovery_path": [
+          "atlas::visit",
+          "region_000::visit",
+          "sector_0000::visit",
+          "sector_0000::visit_00000",
+          "sector_0000::paint_00000_b"
+        ],
+        "duration_ns": 413254910,
+        "glyph": 43,
+        "ir_hash": "4d45ce00f09fd37c60c0da0c4d15dafceae54673cc1f76c1278ba70cddfd8486",
+        "mode": "candidate_warm",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 5
+        },
+        "native_timings": {
+          "codegen_ms": 7.373276,
+          "compile_ms": 226.731671,
+          "hits": 14,
+          "link_ms": 12.368613,
+          "misses": 2,
+          "qualify_ms": 26.869791
+        },
+        "pair": 0,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "patch"
+          ],
+          "ready_ns": 212233856035244,
+          "reply_ns": 212234169906173,
+          "submit_ns": 212234168444152,
+          "submit_to_reply_ns": 1462021,
+          "verify_and_build_ns": 312408908
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "sector_0000::paint_00000_b",
+        "stages_ns": {
+          "binding_ns": 46664959,
+          "c_compilation_ns": 282201416,
+          "c_generation_ns": 7373592,
+          "migration_ns": null,
+          "observation_ns": 556667,
+          "other_ns": 72613254,
+          "patch_ready_ns": 422644,
+          "publication_ns": 4438,
+          "snapshot_clone_ns": 11122,
+          "submit_to_reply_ns": 1462021,
+          "verification_ns": 3406818
+        },
+        "status": "ok",
+        "tool_calls": 7
+      },
+      {
+        "base_ir_hash": "6c4d00140f79ecce90d746624b533b3f4fabe44b7477b131cb5a93badb8acc16",
+        "binding_ns": 46840251,
+        "bundle_hash": "b415453d83d577f5a8d0eaafea01df96721fa7bfe50313e03fb3627557853a56",
+        "bytes_read": 1020300,
+        "class": "code_local",
+        "correct": true,
+        "discovery_path": [
+          "atlas::visit",
+          "region_000::visit",
+          "sector_0000::visit",
+          "sector_0000::visit_00000",
+          "sector_0000::paint_00000_b"
+        ],
+        "duration_ns": 412992199,
+        "glyph": 45,
+        "ir_hash": "b3e8cdf5b30794e68efcc95a941a05b479569b4bcaa96e83c9b7faf3a05fbfbd",
+        "mode": "candidate_warm",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 5
+        },
+        "native_timings": {
+          "codegen_ms": 6.227046,
+          "compile_ms": 239.33997100000002,
+          "hits": 14,
+          "link_ms": 12.189038,
+          "misses": 2,
+          "qualify_ms": 27.724661
+        },
+        "pair": 1,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "patch"
+          ],
+          "ready_ns": 212234459839072,
+          "reply_ns": 212234791982453,
+          "submit_ns": 212234790759812,
+          "submit_to_reply_ns": 1222641,
+          "verify_and_build_ns": 330920740
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "sector_0000::paint_00000_b",
+        "stages_ns": {
+          "binding_ns": 46840251,
+          "c_compilation_ns": 297418484,
+          "c_generation_ns": 6227296,
+          "migration_ns": null,
+          "observation_ns": 313946,
+          "other_ns": 58069477,
+          "patch_ready_ns": 274516,
+          "publication_ns": 4248,
+          "snapshot_clone_ns": 12299,
+          "submit_to_reply_ns": 1222641,
+          "verification_ns": 3831682
+        },
+        "status": "ok",
+        "tool_calls": 7
+      },
+      {
+        "base_ir_hash": "6c4d00140f79ecce90d746624b533b3f4fabe44b7477b131cb5a93badb8acc16",
+        "binding_ns": 48149953,
+        "bundle_hash": "9fcbab0e90280a55b122ccd7456c2cdad9b52de66012674627d1e145a0270e0c",
+        "bytes_read": 1020306,
+        "class": "code_local",
+        "correct": true,
+        "discovery_path": [
+          "atlas::visit",
+          "region_000::visit",
+          "sector_0000::visit",
+          "sector_0000::visit_00000",
+          "sector_0000::paint_00000_b"
+        ],
+        "duration_ns": 415122321,
+        "glyph": 61,
+        "ir_hash": "b8fc259d37e67a16bab4a2ce844b63a8a7bc0061ad1d66ebc3c6d125a0b494b2",
+        "mode": "candidate_warm",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 5
+        },
+        "native_timings": {
+          "codegen_ms": 7.337852,
+          "compile_ms": 234.92623400000002,
+          "hits": 14,
+          "link_ms": 12.069689,
+          "misses": 2,
+          "qualify_ms": 26.12545
+        },
+        "pair": 2,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "patch"
+          ],
+          "ready_ns": 212237481492052,
+          "reply_ns": 212237810480337,
+          "submit_ns": 212237809113604,
+          "submit_to_reply_ns": 1366733,
+          "verify_and_build_ns": 327621552
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "sector_0000::paint_00000_b",
+        "stages_ns": {
+          "binding_ns": 48149953,
+          "c_compilation_ns": 291486299,
+          "c_generation_ns": 7338231,
+          "migration_ns": null,
+          "observation_ns": 957556,
+          "other_ns": 62874540,
+          "patch_ready_ns": 407732,
+          "publication_ns": 4263,
+          "snapshot_clone_ns": 11232,
+          "submit_to_reply_ns": 1366733,
+          "verification_ns": 3892515
+        },
+        "status": "ok",
+        "tool_calls": 7
+      }
+    ],
+    "schema": [
+      {
+        "binding_ns": 33418941,
+        "bundle_hash": "132ce4175453a997607430b4229ca7cd576c559e5697a6ad63a6536817a41b27",
+        "class": "schema",
+        "correct": true,
+        "duration_ns": 500142995,
+        "ir_hash": "b48f463c89301b15a038c2d2a1012c33b1ddf798ee429ff50b7a7a1b987395d4",
+        "mode": "candidate_warm",
+        "native_timings": {
+          "codegen_ms": 7.369035,
+          "compile_ms": 363.411674,
+          "hits": 0,
+          "link_ms": 0.0,
+          "misses": 1,
+          "qualify_ms": 25.455182
+        },
+        "new_state_type_hash": "836f4254cfb27fcba285fa4302482a7cc5bc0d1fbe6a23c465c73c52cb70120b",
+        "old_state_type_hash": "5f348c52d7f9cdc75662d7654a532b89b567cc65cab575be707533da7171d48b",
+        "pair": 0,
+        "scope": "Game.bench_marker",
+        "stages_ns": {
+          "binding_ns": 33418941,
+          "c_compilation_ns": 405977723,
+          "c_generation_ns": 7369299,
+          "migration_ns": 6537,
+          "observation_ns": 1170064,
+          "publication_ns": 867,
+          "snapshot_clone_ns": null,
+          "verification_ns": 8455210
+        },
+        "status": "ok"
+      }
+    ],
+    "state": [
+      {
+        "binding_ns": 20511471,
+        "bytes_read": 340104,
+        "class": "state",
+        "correct": true,
+        "desired_stamina": 11,
+        "duration_ns": 136323834,
+        "mode": "candidate_warm",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 2
+        },
+        "native_timings": null,
+        "pair": 0,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "exec"
+          ],
+          "ready_ns": 212230679221114,
+          "reply_ns": 212230773998366,
+          "submit_ns": 212230773106289,
+          "submit_to_reply_ns": 892077,
+          "verify_and_build_ns": 93885175
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "state.scene.stamina",
+        "stages_ns": {
+          "binding_ns": 20511471,
+          "exec_cli_ns": 114348960,
+          "observation_ns": 860297,
+          "other_ns": 603106,
+          "submit_to_reply_ns": 892077
+        },
+        "status": "ok",
+        "tool_calls": 4
+      },
+      {
+        "binding_ns": 18132692,
+        "bytes_read": 340100,
+        "class": "state",
+        "correct": true,
+        "desired_stamina": 10,
+        "duration_ns": 134103667,
+        "mode": "candidate_warm",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 2
+        },
+        "native_timings": null,
+        "pair": 1,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "exec"
+          ],
+          "ready_ns": 212231052580212,
+          "reply_ns": 212231155536186,
+          "submit_ns": 212231154702435,
+          "submit_to_reply_ns": 833751,
+          "verify_and_build_ns": 102122223
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "state.scene.stamina",
+        "stages_ns": {
+          "binding_ns": 18132692,
+          "exec_cli_ns": 114546337,
+          "observation_ns": 801872,
+          "other_ns": 622766,
+          "submit_to_reply_ns": 833751
+        },
+        "status": "ok",
+        "tool_calls": 4
+      },
+      {
+        "binding_ns": 17466587,
+        "bytes_read": 340100,
+        "class": "state",
+        "correct": true,
+        "desired_stamina": 9,
+        "duration_ns": 132058998,
+        "mode": "candidate_warm",
+        "monitor": {
+          "dropped_inputs": 0,
+          "error": null,
+          "missed_frames": 0,
+          "samples": 2
+        },
+        "native_timings": null,
+        "pair": 2,
+        "proxy_timing": {
+          "methods": [
+            "inspect",
+            "exec"
+          ],
+          "ready_ns": 212232243375630,
+          "reply_ns": 212232343522667,
+          "submit_ns": 212232342469147,
+          "submit_to_reply_ns": 1053520,
+          "verify_and_build_ns": 99093517
+        },
+        "restarts": 0,
+        "same_incarnation": true,
+        "scope": "state.scene.stamina",
+        "stages_ns": {
+          "binding_ns": 17466587,
+          "exec_cli_ns": 113945811,
+          "observation_ns": 425702,
+          "other_ns": 220898,
+          "submit_to_reply_ns": 1053520
+        },
+        "status": "ok",
+        "tool_calls": 4
+      }
+    ]
+  },
+  "checked_source_lines": 1041,
+  "cold_build": {
+    "build_native_timings": {
+      "codegen_ms": 27.677516999999998,
+      "compile_ms": 878.607209,
+      "hits": 0,
+      "link_ms": 11.413895,
+      "misses": 16,
+      "qualify_ms": 26.328602999999998
+    },
+    "build_ns": 967277290,
+    "build_status": "ok",
+    "bundle_bytes": 1154874,
+    "check_ns": 16127557,
+    "check_status": "ok",
+    "error": null,
+    "generate_ns": 3428754,
+    "navigation_cold_ns": 32946846,
+    "navigation_cold_status": "ok"
+  },
+  "command_timeout_seconds": 120,
+  "expected_state_size_bytes": 296,
+  "failure": null,
+  "fixture_pin": {
+    "generated_declarations": {
+      "cell": 1,
+      "fn": 114,
+      "struct": 4
+    },
+    "program_sha256": "f11b0b43fbec829cdf810d93ac939ae74278cdc81f58ad18f9d9c9c50dfc2ef1",
+    "source_bytes": 30865,
+    "trial_workload_sha256": "9b810ea3eda410b27fc30881f3be8c77467be7467eda3e4bfbb52f5a62ed9213",
+    "workload_sha256": "10853a2b2e9e4300620a4524957c1a1119625255782e1b33c38b42691541eded"
+  },
+  "live_controls": {
+    "lost_inputs_detection": {
+      "dropped_inputs": 2,
+      "missed_frames": 2,
+      "ok": true
+    },
+    "restart_incarnation": {
+      "incarnation_changed": true,
+      "nav_refused_code": "E_NAVIGATION_STALE_BASE",
+      "ok": true,
+      "pid_after": 4005994,
+      "pid_before": 4005986
+    },
+    "stale_nav": {
+      "code": "E_NAVIGATION_STALE_BASE",
+      "ok": true
+    },
+    "stale_patch": {
+      "code": "E_PATCH_STALE_BASE",
+      "ok": true,
+      "state_unchanged": true
+    }
+  },
+  "qualifying": false,
+  "resources": {
+    "disk_samples": 9,
+    "disk_scan_incomplete": false,
+    "disk_scope": "logical file sizes under tier scratch, sampled every two seconds",
+    "rss_samples": 53,
+    "rss_scope": "launcher and visible descendants; shared pages counted per process; detached processes excluded",
+    "sampled_peak_disk_bytes": 3495670,
+    "sampled_peak_rss_bytes": 136970240
+  },
+  "seed": 20261207,
+  "standard_case_gate": true,
+  "state_size_bytes": 296,
+  "status": "ok",
+  "tier": "small",
+  "warm_priming": {
+    "native_fragments_seed_bytes": 110068,
+    "native_fragments_seed_count": 15,
+    "navigation_index_build_ns": 32946846,
+    "verified_base_seed_ns": 164100387
+  }
+}
