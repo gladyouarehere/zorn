@@ -18,13 +18,12 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-2bd77f](.tickets/tk-2bd77f.md) | open | medium | task | Compare the sandbox renderer with a matched C implementation |  |
-| [tk-66972f](.tickets/tk-66972f.md) | open | medium | task | Deliver mouse motion, buttons and wheel through the window capability |  |
 | [tk-7e301b](.tickets/tk-7e301b.md) | open | medium | task | Let several agents land disjoint edits on one running sandbox without losing any |  |
 | [tk-a51df9](.tickets/tk-a51df9.md) | open | medium | task | Load a 3D model into the running sandbox |  |
-| [tk-7120db](.tickets/tk-7120db.md) | open | medium | bug | E&#95;UNKNOWN&#95;FIELD span lands on the next line when a doc comment follows a field in assert() |  |
 | [tk-a346e1](.tickets/tk-a346e1.md) | open | medium | task | Measure Zorn fdatasync group commit in the B+ tree WAL benchmark once a files sync import exists |  |
 | [tk-64463f](.tickets/tk-64463f.md) | open | medium | improvement | zorn&#95;clock&#95;now&#95;ns advances in 1 ms steps, so Zorn programs cannot time sub-millisecond work |  |
 | [tk-1585b7](.tickets/tk-1585b7.md) | open | medium | bug | Avoid rebuilding an unchanged compiler on repeated benchmark-container invocations |  |
+| [tk-fece9e](.tickets/tk-fece9e.md) | open | medium | task | Measure production live-edit phases without a parallel microbenchmark |  |
 | [tk-c75f8d](.tickets/tk-c75f8d.md) | open | low | task | Add C#/.NET (CoreCLR and NativeAOT) and SBCL/OCaml runners to cross-language benchmarks |  |
 | [tk-672424](.tickets/tk-672424.md) | open | low | bug | Keep deadline conformance cases deterministic when the cell thread is starved past the 100 ms backstop grace |  |
 | [tk-76484b](.tickets/tk-76484b.md) | open | low | bug | Wire 3 managed build test can miss its 10 s build-job wall deadline on a loaded host |  |
@@ -410,6 +409,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-6b3944](.tickets/tk-6b3944.md) | done | medium | bug | al-codegen-c: E&#95;CC&#95;FAILED 'no stack-usage entry' for a GCC .constprop.isra clone of a checked function |  |
 | [tk-98f75a](.tickets/tk-98f75a.md) | done | medium | bug | process broker refuses starts and loses child exit statuses (-EBUSY/-ECONNRESET/-EPIPE) under rapid start/reap |  |
 | [tk-bb8995](.tickets/tk-bb8995.md) | done | medium | bug | zorn&#95;window&#95;next returns -ECONNRESET before queued events when the provider closes with unread packets |  |
+| [tk-66972f](.tickets/tk-66972f.md) | done | medium | task | Deliver mouse motion, buttons and wheel through the window capability |  |
+| [tk-7120db](.tickets/tk-7120db.md) | done | medium | bug | E&#95;UNKNOWN&#95;FIELD span lands on the next line when a doc comment follows a field in assert() |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
