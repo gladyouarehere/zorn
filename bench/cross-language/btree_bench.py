@@ -32,8 +32,6 @@ WAL_PHASES = ("wal_write", "recovery")
 LATENCY_KEYS = ("p50", "p95", "p99", "max")
 MIB = 1 << 20
 RSS_MARKER = "\n__ZORN_PEAK_RSS_KIB__="
-ZORN_NO_SYNC = ("Zorn programs have no fsync or fdatasync import: the run-once files imports of "
-                "DESIGN.md §10.6.20 read, write, rename and unlink only")
 # runtime/src/guard.c CLOCK_REFRESH_NS: the host publishes the clock the cell reads once per millisecond.
 ZORN_CLOCK_NS = 1_000_000
 ZORN_CLOCK = ("zorn_clock_now_ns returns the host's published monotonic reading, which advances in 1 ms steps "
@@ -202,8 +200,6 @@ def memory_run(name, command, cfg, launcher, env, io_dir, expected):
 
 
 def wal_run(name, command, cfg, launcher, env, io_dir, deleted, group):
-    if name == "zorn" and group:
-        return {"unsupported": ZORN_NO_SYNC}
     n = cfg.sync_n if group else cfg.n
     rounds = cfg.warmup_rounds + cfg.rounds
     expected = oracle.wal_check(n, group, deleted[n])

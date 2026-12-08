@@ -153,6 +153,14 @@ ZORN_SERVICE static int64_t zorn_files_write(zorn_ctx_t *ctx, zorn_handle_t h, c
     return n < 0 ? -(int64_t)errno : (int64_t)n;
 }
 
+ZORN_SERVICE static int64_t zorn_files_sync(zorn_ctx_t *ctx, zorn_handle_t h, bool data_only)
+{
+    int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_FILE, h);
+    if (fd < 0) return -EBADF;
+    long result = syscall(data_only ? SYS_fdatasync : SYS_fsync, fd);
+    return result < 0 ? -(int64_t)errno : 0;
+}
+
 ZORN_SERVICE static int64_t zorn_files_rename(zorn_ctx_t *ctx, zorn_handle_t from, const zorn_bytes_t *old_name,
                                           zorn_handle_t to, const zorn_bytes_t *new_name)
 {
@@ -191,6 +199,8 @@ ZORN_SERVICE static int64_t zorn_files_read(zorn_ctx_t *ctx, zorn_handle_t h, zo
 { (void)ctx; (void)h; (void)buf; (void)start; (void)count; return -EBADF; }
 ZORN_SERVICE static int64_t zorn_files_write(zorn_ctx_t *ctx, zorn_handle_t h, const zorn_bytes_t *buf, uint64_t start, uint64_t count)
 { (void)ctx; (void)h; (void)buf; (void)start; (void)count; return -EBADF; }
+ZORN_SERVICE static int64_t zorn_files_sync(zorn_ctx_t *ctx, zorn_handle_t h, bool data_only)
+{ (void)ctx; (void)h; (void)data_only; return -EBADF; }
 ZORN_SERVICE static int64_t zorn_files_rename(zorn_ctx_t *ctx, zorn_handle_t from, const zorn_bytes_t *old_name,
                                           zorn_handle_t to, const zorn_bytes_t *new_name)
 { (void)ctx; (void)from; (void)old_name; (void)to; (void)new_name; return -EBADF; }

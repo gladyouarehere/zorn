@@ -16,7 +16,7 @@
 #define DIR "Handle<FileDir>"
 #define FILE_HANDLE "Handle<File>"
 #define IMPORT(name, args, result) {"zorn_files_" name, "fn zorn_files_" name "(" args ") caps [files] -> " result, "files"}
-enum { ROOT, DIR_OPEN, OPEN, OPEN_ERROR, NEXT, READ, WRITE, RENAME, UNLINK, CLOSE, DIR_CLOSE, IMPORT_COUNT };
+enum { ROOT, DIR_OPEN, OPEN, OPEN_ERROR, NEXT, READ, WRITE, SYNC, RENAME, UNLINK, CLOSE, DIR_CLOSE, IMPORT_COUNT };
 static const zorn_import_t wanted[] = {
     IMPORT("root", "", DIR),
     IMPORT("dir_open", DIR ", in Bytes", DIR),
@@ -25,6 +25,7 @@ static const zorn_import_t wanted[] = {
     IMPORT("next", DIR ", inout Bytes, usize", "i64"),
     IMPORT("read", FILE_HANDLE ", inout Bytes, usize, usize", "i64"),
     IMPORT("write", FILE_HANDLE ", in Bytes, usize, usize", "i64"),
+    IMPORT("sync", FILE_HANDLE ", bool", "i64"),
     IMPORT("rename", DIR ", in Bytes, " DIR ", in Bytes", "i64"),
     IMPORT("unlink", DIR ", in Bytes", "i64"),
     IMPORT("close", FILE_HANDLE, "bool"),
@@ -40,6 +41,7 @@ typedef struct {
     int64_t (*next)(zorn_ctx_t *, zorn_handle_t, zorn_bytes_t *, size_t);
     int64_t (*read)(zorn_ctx_t *, zorn_handle_t, zorn_bytes_t *, size_t, size_t);
     int64_t (*write)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *, size_t, size_t);
+    int64_t (*sync)(zorn_ctx_t *, zorn_handle_t, bool);
     int64_t (*rename)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *, zorn_handle_t, const zorn_bytes_t *);
     int64_t (*unlink)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *);
     bool (*close)(zorn_ctx_t *, zorn_handle_t);
@@ -75,6 +77,7 @@ static api_t resolve(zorn_fnptr_t *slots)
         (int64_t (*)(zorn_ctx_t *, zorn_handle_t, zorn_bytes_t *, size_t))slots[NEXT],
         (int64_t (*)(zorn_ctx_t *, zorn_handle_t, zorn_bytes_t *, size_t, size_t))slots[READ],
         (int64_t (*)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *, size_t, size_t))slots[WRITE],
+        (int64_t (*)(zorn_ctx_t *, zorn_handle_t, bool))slots[SYNC],
         (int64_t (*)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *, zorn_handle_t, const zorn_bytes_t *))slots[RENAME],
         (int64_t (*)(zorn_ctx_t *, zorn_handle_t, const zorn_bytes_t *))slots[UNLINK],
         (bool (*)(zorn_ctx_t *, zorn_handle_t))slots[CLOSE],
@@ -139,11 +142,26 @@ static void exercise(bool valid)
     assert(f.write(&ctx, out, &source, 4097, 904) == 904);
     assert(f.write(&ctx, out, &source, sizeof data, 1) == -EINVAL);
     assert(f.write(&ctx, out, &source, SIZE_MAX, 1) == -EINVAL);
+    assert(f.sync(&ctx, out, true) == 0);
+    assert(f.sync(&ctx, out, false) == 0);
+    assert(f.sync(&ctx, sub, true) == -EBADF);
+    assert(f.sync(&ctx, sub, false) == -EBADF);
+    int broken_fd = dup(zorn_resource_fd(&ctx, ZORN_RESOURCE_FILE, out));
+    assert(broken_fd >= 0);
+    zorn_handle_t broken = zorn_resource_adopt(&ctx, ZORN_RESOURCE_FILE, broken_fd);
+    assert(zorn_resource_token(broken));
+    assert(close(broken_fd) == 0);
+    assert(f.sync(&ctx, broken, true) == -EBADF);
+    assert(f.sync(&ctx, broken, false) == -EBADF);
+    assert(f.close(&ctx, broken));
     assert(f.close(&ctx, out));
     assert(!f.close(&ctx, out));
+    assert(f.sync(&ctx, out, true) == -EBADF);
+    assert(f.sync(&ctx, out, false) == -EBADF);
     assert(f.write(&ctx, out, &source, 0, 1) < 0);
     zorn_handle_t in = f.open(&ctx, sub, &first, F_READ);
     assert(zorn_resource_token(in));
+    assert(f.sync(&ctx, out, true) == -EBADF);
     assert(!f.close(&ctx, out));
     uint8_t result[5002];
     memset(result, 0xa5, sizeof result);

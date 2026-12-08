@@ -135,10 +135,6 @@ class HarnessTests(unittest.TestCase):
         self.assertIsNone(phases["scan"]["per_second"])
         self.assertEqual(phases["full_scan"]["per_second"], 300 * 1e9 / 500_000)
 
-    def test_zorn_sync_tiers_are_reported_unsupported(self):
-        result = bench.wal_run("zorn", ["unused"], config(), self.launcher, {}, self.io, self.deleted, 128)
-        self.assertIn("fdatasync", result["unsupported"])
-
     def test_every_implementation_passes_every_check(self):
         command = [sys.executable, "-IB", str(HERE / "btree_bench.py"), "--zorn", os.environ["ZORN"],
                    "--n", "3000", "--rounds", "1", "--warmup-rounds", "1", "--sync-groups", "64"]
@@ -148,12 +144,28 @@ class HarnessTests(unittest.TestCase):
             with self.subTest(implementation=name):
                 self.assertEqual(set(runs["memory"]["phases"]), set(bench.MEMORY_PHASES))
                 self.assertEqual(runs["wal"]["buffered"]["wal_sha256"], oracle.wal_sha256(3000))
+                self.assertEqual(runs["wal"]["group_64"]["wal_sha256"], oracle.wal_sha256(3000))
                 if name == "zorn":
-                    self.assertIn("unsupported", runs["wal"]["group_64"])
                     self.assertIn("1 ms", runs["memory"]["latency_ns"]["unsupported"])
                     self.assertEqual(runs["memory"]["phases"]["insert"]["throughput_statistic"], "mean")
+                    latency = runs["wal"]["group_64"]["latency_ns"]["raw"]
                 else:
-                    self.assertEqual(set(runs["wal"]["group_64"]["latency_ns"]), {"wal_write", "fsync"})
+                    latency = runs["wal"]["group_64"]["latency_ns"]
+                self.assertEqual(set(latency), {"wal_write", "fsync"})
+
+    def test_zorn_group_boundaries_match_oracle(self):
+        commands, launcher, _, env = bench.build(self.out, os.environ["ZORN"], ["zorn"])
+        n = 100
+        deleted = {n: oracle.memory_check(n)["deleted"]}
+        for group, syncs in ((0, 0), (1, 150), (128, 2), (150, 1), (151, 1)):
+            with self.subTest(group=group):
+                result = bench.wal_run("zorn", commands["zorn"], config(n=n, sync_n=n),
+                                       launcher, env, self.io, deleted, group)
+                self.assertEqual(result["wal_sha256"], oracle.wal_sha256(n))
+                self.assertEqual(result["rounds"][0]["check"], oracle.wal_check(n, group, deleted[n]))
+                self.assertEqual(result["rounds"][0]["check"]["written"]["fsyncs"], syncs)
+                latency = result["latency_ns"]["raw"]
+                self.assertEqual(set(latency), {"wal_write", "fsync"} if group else {"wal_write"})
 
 
 if __name__ == "__main__":

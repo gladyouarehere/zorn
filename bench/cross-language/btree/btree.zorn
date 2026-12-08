@@ -7,7 +7,7 @@
 // Nodes live in one Arena<Node> per round; merged-away nodes and a collapsed
 // root are released with arena_free. DIR is ignored: the harness sets
 // ZORN_FILES_ROOT to it and the WAL is the component `btree.wal` beneath that
-// root. Zorn programs have no fdatasync import, so GROUP must be 0.
+// root.
 //
 // Constants of btree.c: MAX_KEYS 63, MIN_KEYS 31, SCAN_LEN 100, PAGE 4096,
 // RECORD 32, TORN 20, WAL_MAGIC 0x57414C31, OP_PUT 1, OP_DEL 2,
@@ -31,6 +31,8 @@ extern "C" fn zorn_files_open_error(dir: Handle<FileDir>) caps [files] -> i64;
 extern "C" fn zorn_files_read(file: Handle<File>, inout buffer: Bytes, start: usize, count: usize) caps [files] -> i64;
 
 extern "C" fn zorn_files_write(file: Handle<File>, in buffer: Bytes, start: usize, count: usize) caps [files] -> i64;
+
+extern "C" fn zorn_files_sync(file: Handle<File>, data_only: bool) caps [files] -> i64;
 
 extern "C" fn zorn_files_close(file: Handle<File>) caps [files] -> bool;
 
@@ -108,6 +110,9 @@ fn error_message(code: u8) -> String {
     }
     if code == 8 {
         return string_from("btree: unknown WAL operation\n");
+    }
+    if code == 10 {
+        return string_from("btree: fdatasync failed\n");
     }
     return string_from("btree: stdout write failed\n");
 }
@@ -859,14 +864,35 @@ fn wal_flush(inout w: Wal) caps [files] -> bool {
     return true;
 }
 
-fn wal_append(inout w: Wal, op: u32, k: u64, v: u64) caps [files] -> bool {
+fn wal_sync(inout w: Wal, latency: bool, inout sync_lat: Seq<u64>) caps [clock, files] -> u8 {
+    let mut tick = 0u64;
+    if latency {
+        tick = zorn_clock_now_ns();
+    }
+    if !wal_flush(inout w) {
+        return 3;
+    }
+    if zorn_files_sync(w.file, true) != 0 {
+        return 10;
+    }
+    if latency {
+        sync_lat[cast<usize>(w.fsyncs)] = zorn_clock_now_ns() - tick;
+    }
+    w.fsyncs += 1;
+    return 0;
+}
+
+fn wal_append(inout w: Wal, op: u32, k: u64, v: u64, group: u64, latency: bool, inout sync_lat: Seq<u64>) caps [clock, files] -> u8 {
     encode(inout w.page, w.used, op, k, v, truncate<u32>(w.records));
     w.used += 32;
     w.records += 1;
-    if w.used == 4096 {
-        return wal_flush(inout w);
+    if w.used == 4096 && !wal_flush(inout w) {
+        return 3;
     }
-    return true;
+    if group != 0 && w.records % group == 0 {
+        return wal_sync(inout w, latency, inout sync_lat);
+    }
+    return 0;
 }
 
 fn recover(dir: Handle<FileDir>, inout records: u64, inout torn: u64, inout s: Shape) caps [files] -> u8 {
@@ -925,7 +951,7 @@ fn recover(dir: Handle<FileDir>, inout records: u64, inout torn: u64, inout s: S
     return 0;
 }
 
-fn wal_round(n: u64, latency: bool, inout lat: Seq<u64>, inout out: String) caps [clock, files] -> u8 {
+fn wal_round(n: u64, group: u64, latency: bool, inout lat: Seq<u64>, inout sync_lat: Seq<u64>, inout out: String) caps [clock, files] -> u8 {
     let dir = zorn_files_root();
     let file = zorn_files_open(dir, in string_to_bytes(in string_from("btree.wal")), 2 | 4 | 16);
     if zorn_files_open_error(dir) != 0 {
@@ -941,8 +967,9 @@ fn wal_round(n: u64, latency: bool, inout lat: Seq<u64>, inout out: String) caps
             tick = zorn_clock_now_ns();
         }
         let k = key_of(i);
-        if !wal_append(inout w, 1, k, val_of(k)) {
-            return 3;
+        let status = wal_append(inout w, 1, k, val_of(k), group, latency, inout sync_lat);
+        if status != 0 {
+            return status;
         }
         tree_put(inout t, k, val_of(k));
         if latency {
@@ -955,8 +982,9 @@ fn wal_round(n: u64, latency: bool, inout lat: Seq<u64>, inout out: String) caps
         if latency {
             tick = zorn_clock_now_ns();
         }
-        if !wal_append(inout w, 2, key_of(j), 0) {
-            return 3;
+        let status = wal_append(inout w, 2, key_of(j), 0, group, latency, inout sync_lat);
+        if status != 0 {
+            return status;
         }
         tree_del(inout t, key_of(j));
         if latency {
@@ -965,7 +993,12 @@ fn wal_round(n: u64, latency: bool, inout lat: Seq<u64>, inout out: String) caps
         j += 2;
         m += 1;
     }
-    if !wal_flush(inout w) {
+    if group != 0 && w.records % group != 0 {
+        let status = wal_sync(inout w, latency, inout sync_lat);
+        if status != 0 {
+            return status;
+        }
+    } else if !wal_flush(inout w) {
         return 3;
     }
     let ns_write = zorn_clock_now_ns() - t0;
@@ -1011,6 +1044,10 @@ fn wal_round(n: u64, latency: bool, inout lat: Seq<u64>, inout out: String) caps
     if latency {
         string_push_str(inout out, ",\"latency\":{\"wal_write\":");
         print_latency(inout out, inout lat, m);
+        if group != 0 {
+            string_push_str(inout out, ",\"fsync\":");
+            print_latency(inout out, inout sync_lat, w.fsyncs);
+        }
         string_push_str(inout out, "}");
     }
     string_push_str(inout out, "}");
@@ -1119,13 +1156,17 @@ if n < 100 || n > 10000000 || rounds < 1 {
     complain(in string_from("btree: need 100 <= N <= 10000000 and ROUNDS >= 1\n"));
     exit(1);
 }
-if group != 0 {
-    complain(in string_from("btree: fdatasync is not available to Zorn programs\n"));
-    exit(2);
-}
 let mut lat = Lat { insert: seq_new(), lookup: seq_new(), scan: seq_new(), delete: seq_new() };
 if wal {
     lat.insert = samples(n + (n + 1) / 2);
+    if group != 0 {
+        let records = n + (n + 1) / 2;
+        let mut count = records / group;
+        if records % group != 0 {
+            count += 1;
+        }
+        lat.lookup = samples(count);
+    }
 } else {
     lat.insert = samples(n);
     lat.lookup = samples(n);
@@ -1153,7 +1194,7 @@ while true {
     }
     let mut status = 0u8;
     if wal {
-        status = wal_round(n, r == rounds, inout lat.insert, inout out);
+        status = wal_round(n, group, r == rounds, inout lat.insert, inout lat.lookup, inout out);
     } else {
         status = memory_round(n, r == rounds, inout lat, inout out);
     }
