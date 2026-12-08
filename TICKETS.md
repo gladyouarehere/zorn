@@ -17,7 +17,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-f35f70](.tickets/tk-f35f70.md) | open | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
 | [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | zorn-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
-| [tk-46e519](.tickets/tk-46e519.md) | open | medium | bug | Make isolated audio playback sink setup resilient to asynchronous readiness |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
 | [tk-5da729](.tickets/tk-5da729.md) | open | medium | bug | Make test&#95;timed&#95;process&#95;reaps&#95;timed&#95;out&#95;child independent of the child's startup time |  |
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
@@ -404,6 +403,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ed5024](.tickets/tk-ed5024.md) | done | medium | task | Measure low-effort agents on blind natural-language edits against the deterministic control |  |
 | [tk-61e441](.tickets/tk-61e441.md) | done | medium | bug | Investigate intermittent Node.js SIGSEGV in Havlak allocation profiling |  |
 | [tk-54fc62](.tickets/tk-54fc62.md) | done | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
+| [tk-46e519](.tickets/tk-46e519.md) | done | medium | bug | Make isolated audio playback sink setup resilient to asynchronous readiness |  |
 | [tk-2ac910](.tickets/tk-2ac910.md) | done | medium | bug | Distinguish malformed-frame rejection timeouts from acceptance in the render test |  |
 | [tk-888264](.tickets/tk-888264.md) | cancelled | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
 | [tk-329396](.tickets/tk-329396.md) | done | medium | task | Serve delegated navigation on a private wire 3 backend through a pinned IR read |  |
