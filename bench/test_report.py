@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 from report import Invalid, validate
@@ -13,9 +14,9 @@ from steady.steady import guard_row
 
 
 class FocusComparison(unittest.TestCase):
-    def report(self, pairs, workload="arrays"):
-        return {"format": "zorn.focus/v1", "setup": {"workload": workload}, "result": 1, "result_final": 2,
-                "pairs_ns_per_step": pairs, "summary": focus.summarize(pairs)}
+    def report(self, pairs, case="arrays"):
+        return {"format": focus.FORMAT, "case": case, "unit": "step", "units": 40, "setup": {"workload": case},
+                "result": 1, "result_final": 2, "pairs_ns_per_unit": pairs, "summary": focus.summarize(pairs)}
 
     def test_only_a_clear_gain_with_a_stable_c_control_advances(self):
         baseline = self.report([[200, 100]] * focus.PAIRS)
@@ -28,13 +29,91 @@ class FocusComparison(unittest.TestCase):
         self.assertEqual(focus.compare(baseline, noisy)["decision"], "hold")
         with self.assertRaisesRegex(ValueError, "setup"):
             focus.compare(baseline, self.report([[100, 100]] * focus.PAIRS, "calls"))
+        with self.assertRaisesRegex(ValueError, "remeasure"):
+            focus.compare(dict(baseline, format="zorn.focus/v1"), self.report([[100, 100]] * focus.PAIRS))
 
-    def test_wrong_oracle_and_diverging_end_state_invalidate_the_pair(self):
-        state = {"result": focus.steady.EXPECTED["arrays"], "result_final": 7}
-        for checked, reference in [(dict(state, result=0), dict(state, result=0)),
-                                   (dict(state, result_final=8), state)]:
-            with self.subTest(checked=checked), self.assertRaisesRegex(ValueError, "checksum"):
-                focus.check_pair("arrays", checked, reference)
+    def test_kernel_oracle_rejects_a_wrong_checksum(self):
+        kernel = focus.load_case("arrays")
+        prep = {"setup": {"workload": "arrays"}}
+        kernel.check(prep, "zorn", {"result": focus.steady.EXPECTED["arrays"]})
+        with self.assertRaisesRegex(ValueError, "oracle"):
+            kernel.check(prep, "c", {"result": 0})
+
+
+class FakeCase:
+    """A case without builds: samples come from a table, the oracle expects result 7."""
+
+    def __init__(self, samples, oracle=7):
+        self.samples, self.oracle, self.order = {k: iter(v) for k, v in samples.items()}, oracle, []
+
+    def sample(self, ctx, prep, side):
+        self.order.append(side)
+        return next(self.samples[side])
+
+    def check(self, prep, side, sample):
+        if sample["result"] != self.oracle:
+            raise ValueError(f"{side} result {sample['result']} != oracle {self.oracle}")
+
+
+class FocusProtocol(unittest.TestCase):
+    def ctx(self, seconds=30):
+        return focus.Context("fake", tempfile.gettempdir(), time.monotonic() + seconds)
+
+    @staticmethod
+    def rows(ns, result=7, final=9, n=focus.PAIRS):
+        return [{"ns_per_unit": ns, "result": result, "result_final": final}] * n
+
+    def test_cases_are_files_listed_without_import(self):
+        names = [row["case"] for row in focus.list_cases()]
+        for name in ("arith", "arrays", "calls", "matrix", "particles"):
+            self.assertIn(name, names)
+        self.assertFalse([n for n in names if n.startswith(("_", "test_"))])
+        for bad in ("../calls", "_kernel", "test_x", "Calls", "missing"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "unknown case"):
+                focus.load_case(bad)
+
+    def test_pairs_alternate_and_every_sample_passes_the_oracle(self):
+        case = FakeCase({"zorn": self.rows(20), "c": self.rows(10)})
+        pairs, result, final = focus.collect(case, self.ctx(), {})
+        self.assertEqual(pairs, [[20, 10]] * focus.PAIRS)
+        self.assertEqual((result, final), (7, 9))
+        self.assertEqual(case.order[:4], ["zorn", "c", "c", "zorn"])
+
+    def test_oracle_disagreement_and_bad_samples_fail(self):
+        cases = {
+            "oracle": {"zorn": self.rows(20, result=8), "c": self.rows(10, result=8)},
+            "differs": {"zorn": self.rows(20, final=1), "c": self.rows(10)},
+            "rounds": {"zorn": self.rows(20, final=1, n=1) + self.rows(20), "c": self.rows(10, final=1, n=1) + self.rows(10)},
+            "ns_per_unit": {"zorn": self.rows(0), "c": self.rows(10)},
+        }
+        for message, samples in cases.items():
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                focus.collect(FakeCase(samples), self.ctx(), {})
+
+    def test_an_expired_deadline_reports_no_pairs(self):
+        with self.assertRaises(focus.Timeout):
+            focus.collect(FakeCase({"zorn": self.rows(20), "c": self.rows(10)}), self.ctx(-1), {})
+
+    def test_a_stalled_child_and_its_descendants_are_killed_at_the_deadline(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pidfile = Path(temp) / "pid"
+            script = ("import subprocess, sys, time; p = subprocess.Popen(['sleep', '60']); "
+                      "open(sys.argv[1], 'w').write(str(p.pid)); time.sleep(60)")
+            start = time.monotonic()
+            with self.assertRaisesRegex(focus.Timeout, "stalled"):
+                self.ctx(1).run([sys.executable, "-c", script, pidfile], "stalled child")
+            self.assertLess(time.monotonic() - start, 5)
+            pid = int(pidfile.read_text())
+            for _ in range(50):  # The orphan is reaped asynchronously by its new parent.
+                try:
+                    state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+                except FileNotFoundError:
+                    break
+                if state == "Z":
+                    break
+                time.sleep(.05)
+            else:
+                self.fail(f"descendant {pid} still runs")
 
 
 class ReportValidation(unittest.TestCase):

@@ -28,36 +28,54 @@ output, or a workload that does not reach the result of its C reference. Budgets
 and are reported as `within_budget`, never enforced. Every exceeded budget has a follow-up
 ticket (see RESULTS.md).
 
-### Short loop: one checked kernel against C
+### Short loop: one checked case against C
 
-Pick the kernel that matches the change: `arith`, `arrays`, `calls`, `matrix` or `particles`.
-Choose one allowed CPU (`taskset -pc $$`). Capture the unmodified baseline, make **one**
-compiler or runtime change, run its correctness tests, then repeat on the same core and image:
+`bench/docker/run.sh focus -- --list` lists the cases: the steady kernels `arith`, `arrays`,
+`calls`, `matrix` and `particles`, and any family added under
+[`steady/cases/`](steady/cases/README.md). Choose one allowed CPU (`taskset -pc $$`). Prepare
+once per checkout and image. This step is untimed and may build the image and download
+crates. Capture the unmodified baseline, make **one** compiler or runtime change, run its
+correctness tests, then repeat on the same core and image:
 
 ```sh
+bench/docker/run.sh focus --prepare -- calls
 out=$(mktemp -d)
-bench/docker/run.sh focus --cpu 5 -- calls > "$out/base.json"
+bench/docker/run.sh focus --cpu 5 --io-dir "$out" -- calls > "$out/base.json"
 # After the change:
 bench/docker/run.sh focus --cpu 5 --io-dir "$out" -- calls --baseline /io-work/base.json > "$out/candidate.json"
-jq '{summary, comparison, elapsed_s}' "$out/candidate.json"
+jq '{summary, comparison, command_wall_s, phases_s}' "$out/candidate.json"
 ```
 
-The container incrementally builds the debug **compiler** on the available cores. It still
-emits the production, checked `-O2` **program**. Only this bundle, its hand-written `-O2` C
-control and the harness are built for the run, with the same C compiler. Six pairs alternate
-which side goes first, pinned to the selected CPU. Each side starts fresh, checks the
-independent three-step oracle, warms up, then times 40 steps. Final checksums must agree.
-`pairs_ns_per_step` contains `[Zorn, C]` in round order; `summary.ratio_vs_c` is the median
-of the **paired** ratios (≤1 is C speed for that kernel). `elapsed_s` includes the harness
-and kernel builds, not the container startup or the initial Cargo build.
+The container incrementally builds the debug **compiler** offline on the available cores.
+It still emits the production, checked `-O2` **program**. Only the selected bundle, its
+hand-written C17 control and the driver are built, in parallel, with the same C compiler.
+Six pairs alternate which side goes first, pinned to the selected CPU, and use the same
+input and work. Every sample must pass the case's independent oracle, and results and end
+states must agree between the sides and across rounds. For the kernels each side starts
+fresh, checks the three-step oracle, warms up, then times 40 steps.
+
+`pairs_ns_per_unit` holds `[Zorn, C]` in round order. `unit` and `units` name the timed work
+of one sample. `summary.ratio_vs_c` is the median of the **paired** ratios: ≤1 is C speed
+for that workload, and <1 within the range is not evidence that Zorn is faster.
+`timed_kernel_s` is the timed work. `phases_s` splits startup, compiler build, case build
+and timing. `command_wall_s` is command start to complete JSON, including container
+teardown. A warm run takes 3–10 s; `calls` takes about 3 s.
+
+**Deadline.** The command fails after 50 s (`BENCH_FOCUS_DEADLINE_S`), and cleanup is
+bounded, so it ends below 55 s. The runner stops its commands 2 s before the deadline, and
+a watchdog then kills the container. A timeout (exit 124), an error (exit 1) or a missing
+image or developer compiler (`not_prepared`, exit 3) prints one JSON diagnostic and no speed
+result, and leaves no process or container behind. The timed command never builds the image,
+downloads crates or reuses a stored measurement.
 
 `advance` means the checked median **and** paired ratio improved by at least 10%, the ratio
-ranges do not overlap, and the C median moved by at most 5%. A mismatch in setup or results
-is an error; `hold` is a valid measurement, not a flaky test failure. On `hold`, inspect the
-pairs or remeasure the baseline on a quiet core instead of expanding the run. On `advance`,
-try a related kernel and the affected Linux application before spending time on the full
-qualification. Never remove overflow, bounds, stack or safepoint checks to pass this screen.
-This is a triage rule, not statistical proof or a change to the release budgets below.
+ranges do not overlap, and the C median moved by at most 5%. A baseline from a different
+case, format, toolchain, image, CPU, fixture, source or result is an error; `hold` is a
+valid measurement, not a flaky test failure. On `hold`, inspect the pairs or remeasure the
+baseline on a quiet core instead of expanding the run. On `advance`, try a related kernel
+and the affected Linux application before spending time on the full qualification. Never
+remove overflow, bounds, stack or safepoint checks to pass this screen. This is a triage
+rule, not statistical proof or a change to the release budgets below.
 
 The [cross-language ECS simulation](cross-language/ecs/README.md) compares tick latency
 and peak memory for 100,000 and 1,000,000 entities in the shared benchmark container.

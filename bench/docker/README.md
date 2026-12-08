@@ -20,7 +20,8 @@ and release qualification do not use this image.
    real host filesystem mounted at `/io-work` (`BENCH_IO_DIR`).
 3. **One CPU, balanced rotation.** `--cpu N` pins the container to one CPU for
    timed runs. The `focus` command pins the timed processes, not the compiler
-   build. Add `--pmu` to grant `CAP_PERFMON` for hardware counter telemetry.
+   build, and runs under a hard deadline. It never builds the image; `run.sh
+   focus --prepare` does that once. Add `--pmu` to grant `CAP_PERFMON` for hardware counter telemetry.
 4. **No root-owned files on the host.** The container runs as `--user $(id -u):$(id -g)`
    and mounts linked Git worktrees cleanly (preserving `git rev-parse HEAD`).
 
@@ -50,7 +51,7 @@ Direct `havlak.js --profile` invocations must pass that flag before the script.
 ## Commands
 
 For iterating on one compiler or runtime change before these suites, use the
-[short checked Zorn/C comparison](../README.md#short-loop-one-checked-kernel-against-c).
+[short checked Zorn/C comparison](../README.md#short-loop-one-checked-case-against-c).
 
 ```sh
 # Build (or rebuild after editing Dockerfile) the shared image
