@@ -1,11 +1,11 @@
 ---
 id: tk-eb5cef
 type: bug
-status: open
+status: done
 priority: medium
 title: Accept bounded LEA stack-pointer frame allocations in native qualification
 created_at: 2026-12-08T07:39:13Z
-updated_at: 2026-12-08T07:39:13Z
+updated_at: 2026-12-08T08:57:15Z
 created_by: swarm/omp
 model: openai-codex/gpt-6.1-terra
 tags: native-qualification, compiler
@@ -23,3 +23,9 @@ Model a provable LEA to `%rsp` as a stack-pointer update with its correct depth.
 
 ## Log
 - 2026-12-08T07:39:13Z [swarm/omp] created
+- 2026-12-08T08:52:42Z [swarm/omp] claimed (ttl=30m)
+- 2026-12-08T08:53:42Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T08:54:42Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T08:55:42Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T08:56:42Z [swarm/omp] heartbeat (ttl=30m)
+- 2026-12-08T08:57:15Z [swarm/omp] done: Implemented in 600f3aa309c588002a0451e02fabf4965a039ccf and integrated to main. Passed python3 -m unittest -q test_check.InterpretationTest and test_check.HostProfileTest.

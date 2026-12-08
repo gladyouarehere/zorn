@@ -16,7 +16,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-42e71d](.tickets/tk-42e71d.md) | open | medium | bug | Keep the release build fresh when optional toolchain hash inputs are absent |  |
 | [tk-44e6d6](.tickets/tk-44e6d6.md) | open | medium | bug | Restore the locked benchmark helper build in the container |  |
 | [tk-6f7618](.tickets/tk-6f7618.md) | open | medium | task | Reuse qualified native fragments in managed patch builds |  |
-| [tk-eb5cef](.tickets/tk-eb5cef.md) | open | medium | bug | Accept bounded LEA stack-pointer frame allocations in native qualification |  |
 | [tk-545f09](.tickets/tk-545f09.md) | open | medium | task | Qualify 30 paired managed 50000-line local edits |  |
 | [tk-64d8d1](.tickets/tk-64d8d1.md) | open | medium | task | Run the normal-host managed release gate after verifier reuse |  |
 | [tk-719352](.tickets/tk-719352.md) | open | medium | task | Run the standalone conformance and E2E gate after managed reuse |  |
@@ -437,6 +436,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-b33b55](.tickets/tk-b33b55.md) | done | medium | bug | Keep scaling pacing observations across stale-unit races |  |
 | [tk-7544b7](.tickets/tk-7544b7.md) | done | medium | bug | Keep managed benchmark replies correlated after a timeout |  |
 | [tk-5ba5fd](.tickets/tk-5ba5fd.md) | done | medium | bug | Prevent benchmark discovery from shadowing the sandbox package |  |
+| [tk-eb5cef](.tickets/tk-eb5cef.md) | done | medium | bug | Accept bounded LEA stack-pointer frame allocations in native qualification |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
