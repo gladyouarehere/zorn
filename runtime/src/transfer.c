@@ -1054,9 +1054,21 @@ static void m_source_open(zorn_host_t *host, const zorn_host_req_t *req, zorn_ho
     if (!wire3_call(req, reply)) return;
     zorn_transfer_call_t *call = req->ctx;
     werr_t e;
-    if (!strict(req->doc, req->params, NULL, 0, "params", &e)) {
+    const char *const keys[] = {"format"};
+    bool ir = req->params && zorn_json_kind(req->params) == ZORN_JSON_OBJECT &&
+              zorn_json_first(req->params);
+    if (!strict(req->doc, req->params, ir ? keys : NULL, ir ? 1 : 0, "params", &e)) {
         host_werr(reply, &e);
         return;
+    }
+    if (ir) {
+        size_t n;
+        const char *format = str_of(req->doc, zorn_json_get(req->doc, req->params, "format"), &n);
+        if (!format || n != 2 || memcmp(format, "ir", 2) != 0) {
+            invalid(&e, "format", "\"ir\"");
+            host_werr(reply, &e);
+            return;
+        }
     }
     uint64_t commit = 0;
     if (!zorn_store_head_commit(zorn_store_ext_instance(), &commit)) {
@@ -1064,7 +1076,8 @@ static void m_source_open(zorn_host_t *host, const zorn_host_req_t *req, zorn_ho
         return;
     }
     const zorn_cell_descriptor_t *d = zorn_host_active_descriptor(host);
-    const char *text = d->source_zorn ? d->source_zorn : "";
+    const char *text = ir ? d->ir_json : d->source_zorn;
+    if (!text) text = "";
     size_t len = strlen(text);
     uint32_t ng = 0;
     const char *const *grants = zorn_host_grants(host, &ng);

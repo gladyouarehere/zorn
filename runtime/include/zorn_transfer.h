@@ -35,13 +35,14 @@
  * details.reason "unknown_field", "duplicate_field", "missing_field" or
  * "invalid_field" and details.field).
  *
- *   source_open {}  -> {transfer_id, artifact:{length,sha256}, commit_id,
- *       ir_hash, granted}. At the update point the cell thread copies the
- *       active generation's canonical .zorn text with the store head commit id,
- *       ir_hash and sorted grants; the RPC thread writes it to a private
- *       read-only file of the generation directory and hashes it. A later
- *       commit cannot change the handle's bytes or metadata. E_NO_STORE without
- *       a store.
+ *   source_open {} or {"format":"ir"} -> {transfer_id,
+ *       artifact:{length,sha256}, commit_id, ir_hash, granted}. At the update
+ *       point the cell thread copies the active generation's canonical .zorn
+ *       text or IR with the store head commit id, ir_hash and sorted grants;
+ *       the RPC thread writes it to a private read-only file and hashes it.
+ *       The IR digest equals ir_hash for a valid descriptor; the supervisor
+ *       checks both against its sampled generation. A later commit cannot
+ *       change the handle's bytes or metadata. E_NO_STORE without a store.
  *   code_open {artifact:{length,sha256}} -> {transfer_id}: a binary upload
  *       (no UTF-8 requirement); the declared length is charged to the storage
  *       budget before the handle exists.
@@ -175,7 +176,7 @@ bool zorn_transfer_verb(zorn_transfer_t *t, uint64_t scope, const zorn_json_doc_
 typedef struct zorn_transfer_pin zorn_transfer_pin_t;
 
 /* The ctx of zorn_host_request_ex for a wire 3 request. source_open leaves a
- * captured source in pin; the RPC thread completes it with
+ * captured source or IR in pin; the RPC thread completes it with
  * zorn_transfer_pin_finish, which replaces the provisional reply (deliver
  * false: the client is gone, the pin is discarded). */
 typedef struct zorn_transfer_call {

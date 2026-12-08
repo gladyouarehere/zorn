@@ -539,7 +539,7 @@ fn delegated_navigation_answers_for_one_published_commit_and_ir() {
 /// in the host tests; the confined build path is not under test here.
 mod wire3 {
     use super::*;
-    use std::io::{self, BufRead, BufReader, Write};
+    use std::io::{self, BufRead, BufReader, Read, Write};
     use std::os::unix::net::UnixStream;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
@@ -549,7 +549,7 @@ mod wire3 {
     use zorn_cli::managed_host::{ManagedHost, NativeSeed};
     use zorn_cli::managed_ledger::{Identity, Publication};
     use zorn_cli::managed_service::Daemon;
-    use zorn_cli::managed_transfer::{Artifact, CHUNK_MAX, Call, Chunk, Client, REQUEST_LIMIT};
+    use zorn_cli::managed_transfer::{Artifact, CHUNK_MAX, Call, Chunk, Client, Kind, REQUEST_LIMIT, receive_file, send_file};
     use zorn_cli::managed_transfer_store::Budgets;
     use zorn_cli::managed_wire::{Endpoint, Hash, RESPONSE_FRAME_LIMIT, Receipt, RpcError, SourceResult, SubmitParams, VerifyResult};
     use serde_json::Value;
@@ -581,7 +581,7 @@ mod wire3 {
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         serde_json::to_writer(child.stdin.take().unwrap(), &job).unwrap();
         let out = child.wait_with_output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{}: {} {}", out.status, String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(reply["ok"], true, "{reply}");
         let bundle = dir.join("candidate.zornbundle");
@@ -824,8 +824,9 @@ mod wire3 {
         assert!(d.wire3());
         let base = head(&d);
         let mut agent = negotiate(&d, Endpoint::Agent);
-        // A private wire 3 host lists no IR read, so this backend cannot index its program (§8.8.3).
-        assert_eq!(reason(&refused(&mut agent, "navigation_base", json!({}))), ("E_UNKNOWN_METHOD", "navigation_unavailable"));
+        let nav_base = ok(&mut agent, "navigation_base", json!({}))["base"].clone();
+        assert_eq!((nav_base["commit_id"].as_u64(), nav_base["ir_hash"].as_str()),
+            (Some(base.commit_id), Some(base.ir_hash.as_str())));
         let opened = ok(&mut agent, "source_open", json!({}));
         let id = opened["transfer_id"].clone();
         let artifact: Artifact = serde_json::from_value(opened["artifact"].clone()).unwrap();
@@ -870,6 +871,158 @@ mod wire3 {
         ok(&mut agent, "transfer_close", json!({"transfer_id": fresh["transfer_id"]}));
         assert_eq!(d.transfers().usage(), (0, 0));
         assert_eq!(fs::read_dir(f.path("store-run/transfers")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn navigation_pins_wire3_generations_and_relaunched_host() {
+        let f = Fixture::new();
+        let d = service(&f, "store", COUNTER, Budgets::default(), true);
+        let first = head(&d);
+        let mut agent = negotiate(&d, Endpoint::Agent);
+        let mut operator = negotiate(&d, Endpoint::Operator);
+        let base = ok(&mut agent, "navigation_base", json!({}))["base"].clone();
+        assert_eq!((base["commit_id"].as_u64(), base["ir_hash"].as_str()),
+            (Some(first.commit_id), Some(first.ir_hash.as_str())));
+        let found = ok(&mut agent, "navigate", nav(&base, json!({"kind": "symbols", "name": "step"})));
+        assert_eq!((&found["status"], &found["total"], &found["base"]), (&json!("ok"), &json!(1), &base));
+        assert_eq!(found["items"][0]["def"], function("counter.step"));
+        let span = &found["items"][0]["span"];
+        let expected = &first.text[span[0].as_u64().unwrap() as usize..span[1].as_u64().unwrap() as usize];
+        let (mut text, mut offset, mut pages) = (String::new(), json!(0), 0);
+        while !offset.is_null() {
+            let mut request = nav(&base, json!({"kind": "snippet", "def": function("counter.step")}));
+            request["offset"] = offset;
+            request["limit"] = json!(16);
+            let page = ok(&mut agent, "navigate", request);
+            assert_eq!(page["base"], base);
+            text.push_str(page["text"].as_str().unwrap());
+            offset = page["next_offset"].clone();
+            pages += 1;
+        }
+        assert_eq!(text, expected);
+        assert!(pages > 2);
+
+        let denied = refused(&mut agent, "navigate", nav(&base, json!({"kind": "visible_objects", "frame": {"window": "w", "present": 1}})));
+        assert_eq!(denied.code, "E_NAVIGATION_DENIED");
+        assert!(denied.details.get("actual").is_none());
+        assert_eq!(refused(&mut operator, "navigation_base", json!({})).code, "E_UNKNOWN_METHOD");
+        assert_eq!(refused(&mut agent, "source_open", json!({"format": "ir"})).code, "E_BAD_REQUEST");
+
+        let changed = commit(&f, &d, &first, STEP3, "a");
+        let next = ok(&mut agent, "navigation_base", json!({}))["base"].clone();
+        assert_eq!((next["commit_id"].as_u64(), next["ir_hash"].as_str()),
+            (Some(changed.commit_id), Some(changed.ir_hash.as_str())));
+        assert_ne!(next["ir_hash"], base["ir_hash"]);
+        assert_eq!(next["target"], base["target"]);
+        let stale = refused(&mut agent, "navigate", nav(&base, json!({"kind": "symbols", "name": "step"})));
+        assert_eq!(stale.code, "E_NAVIGATION_STALE_BASE");
+        assert_eq!((&stale.details["expected"], &stale.details["actual"]), (&base, &next));
+        let snippet = ok(&mut agent, "navigate", nav(&next, json!({"kind": "snippet", "def": function("counter.step")})));
+        assert_eq!(snippet["base"], next);
+        assert!(snippet["text"].as_str().unwrap().contains("s.count + 3"));
+
+        let state_hash = d.with_host(|h| h.inspect().unwrap().state_type_hash.unwrap()).unwrap();
+        let reset = commit(&f, &d, &changed, &RESET.replace("{{type_hash:CounterState}}", state_hash.as_str()), "b");
+        let repaired = ok(&mut agent, "navigation_base", json!({}))["base"].clone();
+        assert_eq!((repaired["commit_id"].as_u64(), repaired["ir_hash"].as_str()),
+            (Some(reset.commit_id), Some(reset.ir_hash.as_str())));
+        assert_ne!(repaired["commit_id"], next["commit_id"]);
+        assert_eq!(repaired["ir_hash"], next["ir_hash"]);
+        let stale = refused(&mut agent, "navigate", nav(&next, json!({"kind": "symbols", "name": "step"})));
+        assert_eq!(stale.code, "E_NAVIGATION_STALE_BASE");
+        assert_eq!((&stale.details["expected"], &stale.details["actual"]), (&next, &repaired));
+        assert_eq!(ok(&mut agent, "navigate", nav(&repaired, json!({"kind": "symbols", "name": "step"})))["base"], repaired);
+
+        drop((agent, operator));
+        let weak = Arc::downgrade(&d);
+        drop(d);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while weak.upgrade().is_some() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(weak.upgrade().is_none(), "stream threads did not release the supervisor");
+        let (store, run) = (f.path("store"), f.path("store-run"));
+        let host = settled(|| ManagedHost::open_wire3(&host_binary(), &store, &run, CELL, None, Instant::now)).unwrap();
+        let profile = Profile::system("/usr/bin/bwrap", "/nonexistent/runner", "/nonexistent/worker");
+        let d = Daemon::in_process(CELL, host, &run, profile, Budgets::default(), true).unwrap();
+        let mut agent = negotiate(&d, Endpoint::Agent);
+        let relaunched = ok(&mut agent, "navigation_base", json!({}))["base"].clone();
+        assert_eq!((&relaunched["commit_id"], &relaunched["ir_hash"]), (&repaired["commit_id"], &repaired["ir_hash"]));
+        assert_ne!(relaunched["target"], repaired["target"]);
+        let stale = refused(&mut agent, "navigate", nav(&repaired, json!({"kind": "symbols", "name": "step"})));
+        assert_eq!(stale.code, "E_NAVIGATION_STALE_BASE");
+        assert_eq!((&stale.details["expected"], &stale.details["actual"]), (&repaired, &relaunched));
+        let found = ok(&mut agent, "navigate", nav(&relaunched, json!({"kind": "symbols", "name": "step"})));
+        assert_eq!((&found["base"], &found["items"][0]["def"]), (&relaunched, &function("counter.step")));
+    }
+
+    #[test]
+    fn navigation_indexes_ir_larger_than_a_private_frame() {
+        let f = Fixture::new();
+        let seed = COUNTER.replacen("/// Persistent state", &format!("/// {}\n/// Persistent state", "x".repeat((16 << 20) + 4096)), 1);
+        let mut ctx = zorn_cli::output::Ctx::new(true, None);
+        let ast = zorn_cli::pipeline::parse_bytes(&mut ctx, seed.as_bytes(), "<seed>").unwrap();
+        let ir = zorn_cli::pipeline::check(&mut ctx, ast).unwrap();
+        let finalized = zorn_cli::pipeline::finalize(&ir).unwrap();
+        assert!(finalized.ir_json.len() > 16 << 20);
+        let ir_hash = finalized.ir_hash.clone();
+        drop((finalized, ir));
+
+        struct Pipe(std::process::ChildStdin, std::process::ChildStdout);
+        impl Read for Pipe {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> { self.1.read(buf) }
+        }
+        impl Write for Pipe {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> { self.0.write(buf) }
+            fn flush(&mut self) -> io::Result<()> { self.0.flush() }
+        }
+        let work = f.path("large-worker");
+        DirBuilder::new().mode(0o700).create(&work).unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_zorn-build-worker")).arg("--wire3").current_dir(&work)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut worker = Client::negotiate(Pipe(child.stdin.take().unwrap(), child.stdout.take().unwrap()), RESPONSE_FRAME_LIMIT).unwrap();
+        let source_path = f.path("large.zorn");
+        fs::write(&source_path, &seed).unwrap();
+        let source = fs::File::open(source_path).unwrap();
+        let source_artifact = Artifact::of_file(&source).unwrap();
+        let opened = ok(&mut worker, "job_open", json!({"kind":"seed", "seed":source_artifact, "granted":[], "build":true}));
+        send_file(&mut worker, &serde_json::from_value(opened["seed"].clone()).unwrap(), &source, &source_artifact).unwrap();
+        let built = ok(&mut worker, "job_finish", json!({}));
+        assert_eq!(built["ir_hash"], ir_hash);
+        let native_artifact: Artifact = serde_json::from_value(built["native"]["artifact"].clone()).unwrap();
+        let native = fs::OpenOptions::new().read(true).write(true).create_new(true).open(f.path("large.so")).unwrap();
+        receive_file(&mut worker, &serde_json::from_value(built["native"]["transfer_id"].clone()).unwrap(),
+            &native_artifact, Kind::Binary, &native).unwrap();
+        ok(&mut worker, "transfer_close", json!({"transfer_id": built["native"]["transfer_id"]}));
+        worker.close();
+        assert!(child.wait().unwrap().success());
+        let seed = NativeSeed {
+            source: Arc::new(source),
+            identity: Identity {
+                cell: CELL.into(),
+                seed_hash: ir_hash.parse().unwrap(),
+                seed_grants: vec![],
+                seed_source_length: Some(source_artifact.length),
+                seed_source_hash: Some(source_artifact.sha256),
+            },
+            artifact: native_artifact,
+            native: Arc::new(native),
+        };
+        let (store, run) = (f.path("store"), f.path("store-run"));
+        DirBuilder::new().mode(0o700).create(&store).unwrap();
+        let host = settled(|| ManagedHost::open_wire3(&host_binary(), &store, &run, CELL, Some(seed.clone()), Instant::now)).unwrap();
+        let profile = Profile::system("/usr/bin/bwrap", "/nonexistent/runner", "/nonexistent/worker");
+        let d = Daemon::in_process(CELL, host, &run, profile, Budgets::default(), true).unwrap();
+        let mut agent = negotiate(&d, Endpoint::Agent);
+        let base = ok(&mut agent, "navigation_base", json!({}))["base"].clone();
+        let inspect = ok(&mut agent, "inspect", json!({}));
+        assert_eq!((&base["commit_id"], &base["ir_hash"]), (&inspect["commit_id"], &json!(ir_hash)));
+        let found = ok(&mut agent, "navigate", nav(&base, json!({"kind": "symbols", "name": "step"})));
+        assert_eq!((&found["status"], &found["total"], &found["base"]), (&json!("ok"), &json!(1), &base));
+        assert_eq!(found["items"][0]["def"], function("counter.step"));
+        let snippet = ok(&mut agent, "navigate", nav(&base, json!({"kind": "snippet", "def": function("counter.step")})));
+        assert_eq!(snippet["base"], base);
+        assert!(snippet["text"].as_str().unwrap().contains("s.count + s.step_size"));
     }
 
     #[test]

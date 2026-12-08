@@ -398,8 +398,8 @@ impl ManagedHost {
             && matches!(&self.phase, Phase::Ready(h) if h.rpc.wire3() && h.rpc.connected())
     }
 
-    /// Whether launched hosts serve the canonical IR read navigation needs (host wire 1 only).
-    pub fn ir_readable(&self) -> bool { !self.wire3 }
+    /// Whether launched hosts serve the canonical IR read navigation needs.
+    pub fn ir_readable(&self) -> bool { true }
 
     /// All mutations and monitor recovery share this exclusive ledger.
     pub fn ledger(&mut self) -> &mut Ledger { &mut self.ledger }
@@ -481,6 +481,18 @@ impl ManagedHost {
     pub fn source_open(&mut self) -> io::Result<Result<SourceOpened, RpcError>> {
         let (h, _, _) = self.running()?;
         h.rpc.source_open()
+    }
+
+    pub(crate) fn source_open_ir(&mut self, commit_id: u64, ir_hash: &Hash) -> io::Result<Result<SourceOpened, RpcError>> {
+        let (h, _, _) = self.running()?;
+        h.rpc.source_open_ir(commit_id, ir_hash)
+    }
+
+    pub(crate) fn receive_ir(&mut self, transfer_id: &TransferId, artifact: &Artifact, dest: &fs::File)
+        -> io::Result<Result<(), RpcError>>
+    {
+        let (h, _, _) = self.running()?;
+        h.rpc.receive_ir(transfer_id, artifact, dest)
     }
 
     /// Wire 3: download a pinned object into a private file, validated whole.

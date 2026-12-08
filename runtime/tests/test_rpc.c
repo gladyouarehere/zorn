@@ -3272,11 +3272,27 @@ static void test_wire3_source_patch(void)
     reply_t r = w3(&c, "{\"v\":3,\"id\":\"so\",\"method\":\"source_open\",\"params\":{\"x\":1}}");
     EXPECT(r, err3(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.reason", "unknown_field"));
     drop(&r);
+    const char *bad_source[] = {
+        "{\"format\":\"zorn\"}", "{\"format\":\"IR\"}", "{\"format\":null}",
+        "{\"format\":1}", "{\"format\":\"ir\\u0000\"}",
+        "{\"format\":\"ir\",\"format\":\"ir\"}", "{\"format\":\"ir\",\"x\":1}"
+    };
+    for (size_t i = 0; i < sizeof(bad_source) / sizeof(bad_source[0]); i++) {
+        r = w3(&c, "{\"v\":3,\"id\":\"so\",\"method\":\"source_open\",\"params\":%s}", bad_source[i]);
+        EXPECT(r, err3(&r, "E_BAD_REQUEST"));
+        drop(&r);
+    }
     reply_t a = w3(&c, "{\"v\":3,\"id\":\"so\",\"method\":\"source_open\",\"params\":{}}");
     EXPECT(a, ok3(&a) && is_str(&a, "result.ir_hash", IR_C1) && array_len(&a, "result.granted") == 1 &&
                   is_str(&a, "result.granted[0]", "log"));
     uint64_t base_commit = u64_of(&a, "result.commit_id");
     CHECK(xfer_files(h.gen_dir) == 1);
+    reply_t ir_old = w3(&c, "{\"v\":3,\"id\":\"ir\",\"method\":\"source_open\",\"params\":{\"format\":\"ir\"}}");
+    EXPECT(ir_old, ok3(&ir_old) && is_str(&ir_old, "result.ir_hash", IR_C1) &&
+                   is_u64(&ir_old, "result.commit_id", base_commit) &&
+                   array_len(&ir_old, "result.granted") == 1 && is_str(&ir_old, "result.granted[0]", "log"));
+    /* Hand-written fixtures use synthetic IR hashes; the artifact still reports its real digest. */
+    CHECK(!is_str(&ir_old, "result.artifact.sha256", IR_C1));
 
     /* A sealed code upload of the UTF-8 program, patched at the exact base. */
     char up[33];
@@ -3303,6 +3319,29 @@ static void test_wire3_source_patch(void)
     char *old = read_pinned(&c, &a, &alen);
     CHECK(strstr(old, "s.count += s.step_size * k;"));
     for (size_t i = 0; i < alen; i++) CHECK((unsigned char)old[i] < 0x80);
+    size_t ir_len;
+    char *old_ir = read_pinned(&c, &ir_old, &ir_len);
+    CHECK(strcmp(old_ir, "{\"cell\":\"counter\",\"ir_hash\":\"" IR_C1 "\"}") == 0);
+    free(old_ir);
+    const char *ir_xid = zorn_json_get_string(&ir_old.doc, jget(&ir_old, "result.transfer_id"), NULL);
+    r = xcall(&c, "transfer_close", ir_xid);
+    EXPECT(r, ok3(&r));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"g\",\"method\":\"get_chunk\",\"params\":{\"transfer_id\":\"%s\","
+               "\"offset\":0,\"length\":1}}", ir_xid);
+    EXPECT(r, tstate(&r, "unknown_transfer"));
+    drop(&r);
+    r = w3(&c, "{\"v\":3,\"id\":\"ir\",\"method\":\"source_open\",\"params\":{\"format\":\"ir\"}}");
+    EXPECT(r, ok3(&r) && is_str(&r, "result.ir_hash", IR_U8) && is_u64(&r, "result.commit_id", patched));
+    char *new_ir = read_pinned(&c, &r, &ir_len);
+    CHECK(strcmp(new_ir, "{\"cell\":\"counter\",\"ir_hash\":\"" IR_U8 "\"}") == 0);
+    free(new_ir);
+    ir_xid = zorn_json_get_string(&r.doc, jget(&r, "result.transfer_id"), NULL);
+    reply_t closed = xcall(&c, "transfer_close", ir_xid);
+    EXPECT(closed, ok3(&closed));
+    drop(&closed);
+    drop(&r);
+    drop(&ir_old);
     reply_t b = w3(&c, "{\"v\":3,\"id\":\"so\",\"method\":\"source_open\",\"params\":{}}");
     EXPECT(b, ok3(&b) && is_str(&b, "result.ir_hash", IR_U8) && is_u64(&b, "result.commit_id", patched));
     char *now = read_pinned(&c, &b, &blen);

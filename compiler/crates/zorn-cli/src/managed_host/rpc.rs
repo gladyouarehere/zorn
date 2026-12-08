@@ -510,6 +510,36 @@ impl Rpc {
         Ok(opened)
     }
 
+    /// Pin IR only when its descriptor and generation agree with the sampled durable head.
+    pub(super) fn source_open_ir(&mut self, commit_id: u64, ir_hash: &Hash) -> io::Result<Result<SourceOpened, RpcError>> {
+        self.require_wire3()?;
+        let opened: Result<SourceOpened, RpcError> = self.call_checked("source_open", json!({"format": "ir"}))?;
+        match opened {
+            Ok(mut opened) if opened.commit_id == commit_id && opened.ir_hash == *ir_hash
+                && opened.artifact.sha256 == *ir_hash => {
+                opened.granted.sort_unstable();
+                Ok(Ok(opened))
+            }
+            Err(e) if e.code == "E_TRANSFER_LIMIT" => Ok(Err(e)),
+            _ => {
+                self.stream = None;
+                Err(invalid("private host IR pin disagrees with the published base"))
+            }
+        }
+    }
+
+    pub(super) fn receive_ir(&mut self, transfer_id: &TransferId, artifact: &Artifact, dest: &File)
+        -> io::Result<Result<(), RpcError>>
+    {
+        match self.receive(transfer_id, artifact, Kind::Text, dest)? {
+            Err(e) if e.code != "E_TRANSFER_LIMIT" => {
+                self.stream = None;
+                Err(invalid("private host refused its pinned IR transfer"))
+            }
+            result => Ok(result),
+        }
+    }
+
     /// Download a pinned object into `dest`, validating chunks and then the whole object.
     pub(super) fn receive(&mut self, transfer_id: &TransferId, artifact: &Artifact, kind: Kind, dest: &File)
         -> io::Result<Result<(), RpcError>>
@@ -974,5 +1004,30 @@ mod tests {
         host.write_all(b"{\"v\":1,\"id\":1,\"ok\":true,\"result\":{\"tainted\":false}}\n")
             .unwrap();
         assert!(!rpc.tainted().unwrap(), "a rejected request closed or advanced the host stream");
+    }
+
+    #[test]
+    fn ir_descriptor_disagreement_disconnects_private_host() {
+        let (client, host) = UnixStream::pair().unwrap();
+        let peer = std::thread::spawn(move || {
+            let mut host = BufReader::new(host);
+            let mut request = String::new();
+            host.read_line(&mut request).unwrap();
+            writeln!(host.get_mut(), "{{\"v\":2,\"id\":\"n\",\"ok\":true,\"result\":{{\"version\":3}}}}").unwrap();
+            request.clear();
+            host.read_line(&mut request).unwrap();
+            let request: Value = serde_json::from_str(&request).unwrap();
+            assert_eq!(request["params"], json!({"format": "ir"}));
+            let reply = json!({"v": 3, "id": "r1", "ok": true, "result": {
+                "transfer_id": "1".repeat(32), "artifact": {"length": 1, "sha256": "b".repeat(64)},
+                "commit_id": 7, "ir_hash": "a".repeat(64), "granted": []
+            }});
+            writeln!(host.get_mut(), "{reply}").unwrap();
+        });
+        let mut rpc = Rpc::negotiate(client).unwrap();
+        let sample: Hash = "a".repeat(64).parse().unwrap();
+        assert_eq!(rpc.source_open_ir(7, &sample).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert!(!rpc.connected());
+        peer.join().unwrap();
     }
 }

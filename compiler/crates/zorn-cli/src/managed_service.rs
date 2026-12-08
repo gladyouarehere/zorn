@@ -15,7 +15,7 @@
 //! opening, filling, sealing or reading one never creates an intent, a decision or a dispatch.
 
 use std::fs;
-use std::io::{self, BufReader, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt, FileExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -257,11 +257,6 @@ fn head(line: &[u8]) -> Option<(u64, String)> {
 
 fn internal(message: &str) -> RpcError {
     rpc("E_INTERNAL", message, Map::new())
-}
-
-/// A private wire 3 host lists no IR read, so this backend cannot index its program (§8.8.3).
-fn navigation_unavailable() -> RpcError {
-    RpcError::with_reason("E_UNKNOWN_METHOD", "navigation is not available on this backend", "navigation_unavailable")
 }
 
 fn query_error(e: QueryError) -> RpcError {
@@ -555,9 +550,8 @@ impl Daemon {
         Ok(host.ledger().proposal(id).map_err(ledger_error)?.clone())
     }
 
-    /// The published base under the gate, or the refusal of a backend that cannot read its IR.
+    /// The published base under the gate.
     fn published(host: &mut ManagedHost) -> Result<navigation::Base, RpcError> {
-        if !host.ir_readable() { return Err(navigation_unavailable()); }
         if host.status() != ServiceStatus::Ready { return Err(busy(host.status(), "host_unavailable")); }
         host.navigation_base().map_err(|e| Self::host_unavailable(host, &e))
     }
@@ -588,11 +582,28 @@ impl Daemon {
             None => {
                 // Read under the gate that took the sample, so these are that generation's bytes.
                 let hash: Hash = current.ir_hash.parse().map_err(|_| internal("published ir_hash"))?;
-                let ir = host.source_ir(&hash).map_err(|e| Self::host_unavailable(host, &e))?;
-                drop(guard);
+                let (ir, reservation) = if host.uses_wire3() {
+                    let opened = host.source_open_ir(current.commit_id.expect("managed base has a commit"), &hash)
+                        .map_err(|e| Self::host_unavailable(host, &e))?.map_err(|e| self.scrub(e))?;
+                    let (reservation, file) = self.copy_source(host, &opened, true)?;
+                    drop(guard);
+                    let length = usize::try_from(opened.artifact.length)
+                        .map_err(|_| transfer_error(TransferError::limit("memory", opened.artifact.length)))?;
+                    let mut ir = Vec::new();
+                    ir.try_reserve_exact(length)
+                        .map_err(|_| transfer_error(TransferError::limit("memory", opened.artifact.length)))?;
+                    (&file).read_to_end(&mut ir)
+                        .map_err(|e| transfer_error(TransferError::store(&e)))?;
+                    (ir, Some(reservation))
+                } else {
+                    let ir = host.source_ir(&hash).map_err(|e| Self::host_unavailable(host, &e))?;
+                    drop(guard);
+                    (ir, None)
+                };
                 let built = navigation::build_index(&ir)
                     .map_err(|e| internal(&format!("cannot index the published IR: {e}")))?;
                 if built.ir_hash() != current.ir_hash { return Err(internal("navigation index of another program")); }
+                drop(reservation);
                 self.remember_index(Arc::new(built))
             }
         };
@@ -621,13 +632,17 @@ impl Daemon {
     }
 
     /// Copy the pinned source under the mutation gate and release the host's reference.
-    fn copy_source(&self, host: &mut ManagedHost, opened: &SourceOpened) -> Result<(Reservation, fs::File), RpcError> {
+    fn copy_source(&self, host: &mut ManagedHost, opened: &SourceOpened, ir: bool) -> Result<(Reservation, fs::File), RpcError> {
         let copied = (|| {
             let reservation = self.transfers.admit(opened.artifact.length).map_err(transfer_error)?;
             let file = self.transfers.pin_file(opened.artifact.length)
                 .map_err(|e| transfer_error(TransferError::store(&e)))?;
-            host.receive(&opened.transfer_id, &opened.artifact, Kind::Text, &file)
-                .map_err(|e| Self::host_unavailable(host, &e))?.map_err(|e| self.scrub(e))?;
+            let received = if ir {
+                host.receive_ir(&opened.transfer_id, &opened.artifact, &file)
+            } else {
+                host.receive(&opened.transfer_id, &opened.artifact, Kind::Text, &file)
+            };
+            received.map_err(|e| Self::host_unavailable(host, &e))?.map_err(|e| self.scrub(e))?;
             Ok((reservation, file))
         })();
         if let Err(e) = host.transfer_close(&opened.transfer_id) {
@@ -641,7 +656,7 @@ impl Daemon {
         let mut guard = self.lock();
         let host = guard.as_mut().ok_or_else(|| busy(ServiceStatus::Recovering, "shutting_down"))?;
         let opened = self.open_source(host)?;
-        let (reservation, file) = self.copy_source(host, &opened)?;
+        let (reservation, file) = self.copy_source(host, &opened, false)?;
         drop(guard);
         let binding = Binding::Source { commit_id: opened.commit_id, ir_hash: opened.ir_hash.clone() };
         let transfer_id = self.transfers.open_download(Endpoint::Agent, binding, reservation, file, opened.artifact.clone())
@@ -658,7 +673,7 @@ impl Daemon {
             let _ = host.transfer_close(&opened.transfer_id);
             return Err(stale);
         }
-        let (reservation, file) = self.copy_source(host, &opened)?;
+        let (reservation, file) = self.copy_source(host, &opened, false)?;
         Ok((base, reservation, file, opened.artifact))
     }
 
