@@ -19,7 +19,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-3515ae](.tickets/tk-3515ae.md) | open | medium | task | Add in-memory columnar query executor benchmark (filter, group-by aggregation, hash join) |  |
 | [tk-3c5f06](.tickets/tk-3c5f06.md) | open | medium | task | Build a Language Server Protocol (LSP) prototype reusing zorn-syntax and zorn-check |  |
 | [tk-3cfb02](.tickets/tk-3cfb02.md) | open | medium | task | Add numerical PDE stencil and Barnes-Hut quadtree physics benchmark across languages |  |
-| [tk-4570b7](.tickets/tk-4570b7.md) | open | medium | task | Add canonical source formatter (zorn fmt) built on zorn-syntax |  |
 | [tk-57c2fe](.tickets/tk-57c2fe.md) | open | medium | task | Add bytecode VM interpreter and AST evaluator dispatch benchmark across languages |  |
 | [tk-5905de](.tickets/tk-5905de.md) | open | medium | task | Add structured-format parser and serializer benchmark (TOML, YAML subset, XML, S-expressions) |  |
 | [tk-6f3d64](.tickets/tk-6f3d64.md) | open | medium | task | Add game AI search and cellular-automata benchmark (alpha-beta pruning, MCTS, Game of Life) |  |
@@ -393,6 +392,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-e5d941](.tickets/tk-e5d941.md) | done | medium | task | Add process spawn, pipe streaming, poll fan-in, and Unix RPC throughput benchmark |  |
 | [tk-ebd23a](.tickets/tk-ebd23a.md) | done | medium | task | Add benchmark history tracker, regression alert dashboard, and Linux aarch64 portability benchmark target |  |
 | [tk-025c77](.tickets/tk-025c77.md) | done | medium | improvement | Add unit and E2E regression tests for bench/harness/bench&#95;host.c with Linux 1.0 owned state types |  |
+| [tk-4570b7](.tickets/tk-4570b7.md) | done | medium | task | Add canonical source formatter (zorn fmt) built on zorn-syntax |  |
 | [tk-5ea4eb](.tickets/tk-5ea4eb.md) | done | medium | bug | Explicitly reject excess client connections in providers/sound/sound.c when CLIENTS&#95;MAX is reached |  |
 | [tk-9361ca](.tickets/tk-9361ca.md) | done | medium | bug | Propagate ASan builds to providers and perf.sh under make asan and guard redundant rebuilds in E2E scripts |  |
 | [tk-2c3eb8](.tickets/tk-2c3eb8.md) | done | medium | bug | Fix suite-level skip diagnostics in tests/e2e/run.sh and add sound-playback preflight checks to release.sh |  |
