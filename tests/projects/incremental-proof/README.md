@@ -175,11 +175,12 @@ In the CLI the warm path also skips fetching, decoding and finalizing the live I
 After building the runtime and release CLI binaries with `--features bench-managed`,
 run `ZORN_A90_ROOT="$PWD" A90_SIZE=50000 python3 -I tests/projects/incremental-proof/managed_measure.py --cpu 5 --pairs 30 --bin-dir compiler/target/release --host runtime/build/zorn-host --quota 1g`.
 Choose an available CPU and meet the [two-principal prerequisites](../../e2e/managed/README.md).
-The JSON report includes the binary identities, budgets, individual samples and median and
-p95 timings. The host remains running: benchmark-only private inspections delay dispatch
-until the selected live tick, and each trial checks its actual probation tick and state
-against the numeric oracle. The default 15,000th tick gives the 180-second build budget
-time to complete. Synchronization is timed separately; tracing and RSS sampling overhead
+The JSON report includes binary identities, budgets, individual samples, native cache
+hits and misses, and median and p95 timings. The host remains running: benchmark-only
+private inspections delay dispatch until the selected live tick, and each trial checks
+its actual probation tick and state against the numeric oracle. The default 15,000th
+tick gives the 180-second build budget time to complete. Synchronization is timed
+separately; tracing and RSS sampling overhead
 remain in the measured intervals.
 
 ## Native build
@@ -199,9 +200,10 @@ target, ordered flags, driver command expansion, compiler/back-end/assembler and
 libraries. An unknown profile is not cached. Each private slot is replaced atomically only
 after a successful qualified bundle build; 256 slots of at most 2 MiB plus one publication
 temporary bound storage. `ZORN_CACHE=off` disables reuse. A missing, foreign, truncated or
-wrong-key entry triggers compilation, not a loader exception. The managed worker takes the
-cold path in its bounded scratch directory; no shared writable cache or client-supplied object
-is mounted.
+wrong-key entry triggers compilation, not a loader exception. In managed builds the
+operator's compiler service exchanges bounded, validated fragments with each confined
+worker. The worker's cache is private scratch; only a completed job can populate the
+operator-owned cache. No client chooses a cache path or supplies object files.
 
 Every build links the full candidate and qualifies that binary's stack and symbols. The host
 checks the current lineage, imports, layout and grants before probation, as on a fresh build.
@@ -209,6 +211,9 @@ checks the current lineage, imports, layout and grants before probation, as on a
 bundle build, without overwriting existing files. Codegen measures C generation after patch preparation; compile includes cache reads and
 preprocessing. Link and qualification are separate in split builds. In a single-driver build
 compile includes link.
+
+With `bench-managed`, the operator log includes `zorn_native` records containing
+the native phase timings and hit/miss counts for each successful managed build.
 
 `python3 tests/projects/incremental-proof/window.py` edits a live rule with three probation
 ticks on a private Xvfb display. It checks the original XID and window handle and samples the

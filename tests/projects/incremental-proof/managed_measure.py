@@ -34,6 +34,16 @@ def require(condition, message):
     if not condition:
         raise DemoError(message)
 
+def native_telemetry(lines, mode):
+    records = [json.loads(line[len(b"zorn_native "):]) for line in lines if line.startswith(b"zorn_native ")]
+    require(len(records) == 1 and all(key in records[0] for key in
+            ("codegen_ms", "compile_ms", "link_ms", "qualify_ms", "hits", "misses")),
+            "missing managed native telemetry")
+    native = records[0]
+    require((native["hits"] > 0 and native["misses"] > 0) if mode == "warm" else native["hits"] == 0,
+            f"{mode} native cache observation disagrees: {native}")
+    return native
+
 
 def summary(values):
     values = sorted(values)
@@ -227,7 +237,9 @@ class Measurement(Demo):
                         units, checked, reused = map(int, reuse[0][2:])
                         require((cached and reused > 0) if mode == "warm" else (not cached and reused == 0),
                                 f"{mode} cache observation disagrees: {reuse[0]!r}")
-                        reuse_rows[mode].append({"cached_base": cached, "units": units, "checked": checked, "reused": reused})
+                        native = native_telemetry(lines, mode)
+                        reuse_rows[mode].append({"cached_base": cached, "units": units, "checked": checked,
+                                                 "reused": reused, "native": native})
                         require(receipt["status"] == "committed" and receipt["generation"] == 2,
                                 f"candidate did not commit through probation: {receipt}")
                         after = rpc("state", {})["value"]
@@ -277,6 +289,9 @@ class Measurement(Demo):
         timing_keys = [key for key in rows["cold"][0] if key.endswith("_ns")]
         phases = {mode: {key: summary([row[key] for row in samples]) for key in timing_keys}
                   for mode, samples in rows.items()}
+        native_phases = {mode: {key: summary([int(row["native"][key] * 1e6) for row in samples])
+                                for key in ("codegen_ms", "compile_ms", "link_ms", "qualify_ms")}
+                         for mode, samples in reuse.items()}
         warm, cold = phases["warm"], phases["cold"]
         ratios = {key: warm[key]["median_ms"] / cold[key]["median_ms"]
                   for key in ("verification_ns", "build_ns")}
@@ -298,7 +313,8 @@ class Measurement(Demo):
                 "source_sha256": base["source_sha256"], "base_source_sha256": source_digest,
                 "candidate_source_sha256": edited_digest, "base_ir_hash": base_hash, "candidate_ir_hash": candidate_hash,
                 "initial_state_at_patch": state(target_value, target), "direct_callers": ["m0::run", "m1::run"],
-                "transitive_callers": ["workload.step"], "phases": phases, "samples": rows, "reuse": reuse,
+                "transitive_callers": ["workload.step"], "phases": phases, "native_phases": native_phases,
+                "samples": rows, "reuse": reuse,
                 "warm_to_cold_median": ratios,
                 "targets_met": {"body_checks": max(fractions) <= 0.10,
                                 "verification": ratios["verification_ns"] <= 0.50,

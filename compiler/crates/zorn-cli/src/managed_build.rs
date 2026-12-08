@@ -185,7 +185,7 @@ impl Profile {
         Ok(())
     }
 
-    fn bwrap_args(&self, wire3: bool) -> Vec<std::ffi::OsString> {
+    fn bwrap_args(&self, wire3: bool, native_limit: u64) -> Vec<std::ffi::OsString> {
         let mut a: Vec<std::ffi::OsString> = Vec::new();
         let mut push = |items: &[&std::ffi::OsStr]| a.extend(items.iter().map(|s| s.to_os_string()));
         let s = |x: &'static str| std::ffi::OsStr::new(x);
@@ -193,9 +193,17 @@ impl Profile {
             s("--new-session"), s("--cap-drop"), s("ALL"), s("--clearenv")]);
         let path = std::env::join_paths(&self.path).expect("validated managed PATH");
         for (k, v) in [("PATH", path.as_os_str()), ("CC", self.cc.as_os_str()), ("TMPDIR", s(JOB_TMP)),
-            ("HOME", s(JOB_WORK)), ("LC_ALL", s("C")), ("LANG", s("C")), ("ZORN_CACHE", s("off"))] {
+            ("HOME", s(JOB_WORK)), ("LC_ALL", s("C")), ("LANG", s("C")),
+            ("ZORN_CACHE", s(if native_limit != 0 { "on" } else { "off" }))] {
             push(&[s("--setenv"), s(k), v]);
         }
+        if native_limit != 0 {
+            let limit = native_limit.to_string();
+            push(&[s("--setenv"), s("XDG_CACHE_HOME"), s("/job/work/.cache"),
+                s("--setenv"), s("ZORN_MANAGED_NATIVE_LIMIT"), std::ffi::OsStr::new(&limit)]);
+        }
+        #[cfg(feature = "bench-managed")]
+        push(&[s("--setenv"), s("ZORN_NATIVE_TIMINGS"), s("/job/work/native-timings.json")]);
         if std::env::var("ZORN_PHASE_TRACE").as_deref() == Ok("1") {
             push(&[s("--setenv"), s("ZORN_PHASE_TRACE"), s("1")]);
         }
@@ -281,8 +289,11 @@ pub fn run_cached(profile: &Profile, job: &Job, publish: Option<&Path>, excluded
         job: &'a Job,
         build: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
-        reuse: Option<String>,
+        reuse: Option<&'a str>,
         cache_limit: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        native_reuse: Option<&'a str>,
+        native_limit: u64,
     }
     let cache_limit = if cache.is_some() {
         (profile.limits.scratch / 8).min(profile.limits.address_space / 16).min((RESPONSE_FRAME_LIMIT / 8) as u64)
@@ -292,10 +303,17 @@ pub fn run_cached(profile: &Profile, job: &Job, publish: Option<&Path>, excluded
             .map(|p| crate::managed_transfer::base64_encode(&p)),
         _ => None,
     };
-    let request = encode_frame(&Request { job, build: publish.is_some(), reuse, cache_limit }, RESPONSE_FRAME_LIMIT)
-        .or_else(|_| encode_frame(&Request { job, build: publish.is_some(), reuse: None, cache_limit }, RESPONSE_FRAME_LIMIT))
+    let native_limit = if publish.is_some() { cache_limit } else { 0 };
+    let native_reuse = cache.filter(|_| native_limit != 0)
+        .and_then(|s| read_cache(profile, s, "native", native_limit, deadline))
+        .map(|p| crate::managed_transfer::base64_encode(&p));
+    let request = |reuse, native_reuse| encode_frame(&Request { job, build: publish.is_some(), reuse, cache_limit,
+        native_reuse, native_limit }, RESPONSE_FRAME_LIMIT);
+    let request = request(reuse.as_deref(), native_reuse.as_deref())
+        .or_else(|_| request(reuse.as_deref(), None))
+        .or_else(|_| request(None, None))
         .map_err(|_| limit("request", "worker request exceeds its limit", json!({"bytes": RESPONSE_FRAME_LIMIT})))?;
-    let out = spawn_and_wait(profile, request, deadline)?;
+    let out = spawn_and_wait(profile, request, deadline, native_limit)?;
     let frame = parse_stream(&out, profile.limits)?;
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -326,6 +344,8 @@ pub fn run_cached(profile: &Profile, job: &Job, publish: Option<&Path>, excluded
             let is_base = matches!(job, Job::Patch { base_ir_hash, .. } if base_ir_hash.as_str() == *hash);
             if is_base || facts["ir_hash"].as_str() == Some(*hash) {
                 publish_cache(profile, cache, hash, pack, cache_limit, deadline);
+            } else if *hash == "native" && native_limit != 0 {
+                publish_cache(profile, cache, hash, pack, native_limit, deadline);
             }
         }
     }
@@ -379,7 +399,7 @@ fn reader(mut src: impl Read + Send + 'static, limit: u64, over: Option<Arc<Atom
 
 #[cfg(feature = "bench-managed")]
 fn report_reuse(stderr: &str) {
-    for line in stderr.lines().filter(|line| line.starts_with("zorn_reuse ")) { eprintln!("{line}"); }
+    for line in stderr.lines().filter(|line| line.starts_with("zorn_reuse ") || line.starts_with("zorn_native ")) { eprintln!("{line}"); }
 }
 
 /// Validate within a quarter of the remaining wall budget; cold fallback keeps the
@@ -390,9 +410,10 @@ fn read_cache(profile: &Profile, cache: &Store, hash: &str, limit: u64, deadline
     let cutoff = now + deadline.saturating_duration_since(now) / 4;
     if cutoff <= now { return None; }
     let limits = profile.limits;
+    let root = cache.root_handle().ok()?;
     let mut cmd = Command::new(&profile.runner);
-    cmd.env_clear().arg("--cache-read").arg(cache.root()).arg(hash).arg(limit.to_string())
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    cmd.env_clear().arg("--cache-read").arg("/proc/self/fd/0/.").arg(hash).arg(limit.to_string())
+        .stdin(Stdio::from(root)).stdout(Stdio::piped()).stderr(Stdio::null());
     // SAFETY: the same descriptor and resource ceilings as the build job.
     unsafe { cmd.pre_exec(move || confine_child(&limits)); }
     let mut child = cmd.spawn().ok()?;
@@ -419,9 +440,10 @@ fn publish_cache(profile: &Profile, cache: &Store, hash: &str, bytes: &[u8], lim
     let now = Instant::now();
     let cutoff = deadline.min(now + limits.wall / 4);
     if cutoff <= now { return; }
+    let Ok(root) = cache.root_handle() else { return };
     let mut cmd = Command::new(&profile.runner);
-    cmd.env_clear().arg("--cache-publish").arg(cache.root()).arg(hash).arg(limit.to_string())
-        .stdin(Stdio::from(file)).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.env_clear().arg("--cache-publish").arg("/proc/self/fd/1/.").arg(hash).arg(limit.to_string())
+        .stdin(Stdio::from(file)).stdout(Stdio::from(root)).stderr(Stdio::null());
     // SAFETY: the same descriptor and resource ceilings as the build job.
     unsafe { cmd.pre_exec(move || confine_child(&limits)); }
     let Ok(mut child) = cmd.spawn() else { return };
@@ -434,10 +456,10 @@ fn publish_cache(profile: &Profile, cache: &Store, hash: &str, bytes: &[u8], lim
     }
 }
 
-fn spawn_and_wait(profile: &Profile, request: Vec<u8>, deadline: Instant) -> Result<Output, Rejected> {
+fn spawn_and_wait(profile: &Profile, request: Vec<u8>, deadline: Instant, native_limit: u64) -> Result<Output, Rejected> {
     let limits = profile.limits;
     let mut cmd = Command::new(&profile.bwrap);
-    cmd.env_clear().args(profile.bwrap_args(false)).current_dir("/")
+    cmd.env_clear().args(profile.bwrap_args(false, native_limit)).current_dir("/")
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // SAFETY: only async-signal-safe calls run between fork and exec.
     unsafe { cmd.pre_exec(move || confine_child(&limits)); }
@@ -568,7 +590,7 @@ fn parse_stream(out: &Output, limits: Limits) -> Result<Frame<'_>, Rejected> {
                 let name = c.bytes().ok_or_else(|| broken("truncated cache record"))?;
                 let hash = std::str::from_utf8(name).map_err(|_| broken("invalid cache record"))?;
                 let bytes = c.bytes().ok_or_else(|| broken("truncated cache record"))?;
-                if frame.caches.len() < 2 && bytes.len() as u64 <= (limits.scratch / 8).min((RESPONSE_FRAME_LIMIT / 8) as u64) {
+                if frame.caches.len() < 3 && bytes.len() as u64 <= (limits.scratch / 8).min((RESPONSE_FRAME_LIMIT / 8) as u64) {
                     frame.caches.push((hash, bytes));
                 }
             }
@@ -658,8 +680,10 @@ fn publish_bundle(dest: &Path, files: &[(&str, &[u8])], facts: &Value, job: &Job
 pub fn job_main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let [flag, root, hash, limit] = args.as_slice() && flag == "--cache-read" {
-        let pack = hash.to_str().zip(limit.to_str().and_then(|s| s.parse().ok()))
-            .and_then(|(hash, limit)| Store::at(Path::new(root))?.load_pack(hash, limit));
+        let pack = hash.to_str().zip(limit.to_str().and_then(|s| s.parse().ok())).and_then(|(hash, limit)| {
+            if hash == "native" { zorn_codegen_c::native_cache::snapshot(Path::new(root), limit) }
+            else { Store::at(Path::new(root))?.load_pack(hash, limit) }
+        });
         return match pack {
             Some(bytes) if io::stdout().write_all(&bytes).is_ok() => ExitCode::SUCCESS,
             _ => ExitCode::FAILURE,
@@ -667,11 +691,15 @@ pub fn job_main() -> ExitCode {
     }
     if let [flag, root, hash, limit] = args.as_slice() && flag == "--cache-publish" {
         let publish = || -> Option<()> {
-            let (hash, limit) = hash.to_str()?.parse::<Hash>().ok().zip(limit.to_str()?.parse::<u64>().ok())?;
+            let (hash, limit) = hash.to_str().zip(limit.to_str()?.parse::<u64>().ok())?;
             let mut bytes = Vec::new();
             io::stdin().take(limit.saturating_add(1)).read_to_end(&mut bytes).ok()?;
             if bytes.len() as u64 > limit { return None; }
-            Store::at(Path::new(root))?.publish_pack(hash.as_str(), &bytes);
+            if hash == "native" {
+                zorn_codegen_c::native_cache::restore_snapshot(Path::new(root), &bytes, limit);
+            } else {
+                Store::at(Path::new(root))?.publish_pack(hash.parse::<Hash>().ok()?.as_str(), &bytes);
+            }
             Some(())
         };
         return if publish().is_some() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
@@ -775,7 +803,7 @@ fn runner(out: &mut impl Write, worker: &Path, reply_limit: usize) -> Result<(),
             for entry in entries.flatten() {
                 let name = entry.file_name();
                 let Some(hash) = name.to_str().and_then(|n| n.strip_prefix("cache-")) else { continue };
-                if hash.parse::<Hash>().is_err() { continue; }
+                if hash != "native" && hash.parse::<Hash>().is_err() { continue; }
                 let Ok(bytes) = fs::read(entry.path()) else { continue };
                 out.write_all(b"C").and_then(|_| write_bytes(out, hash.as_bytes()))
                     .and_then(|_| write_bytes(out, &bytes)).map_err(io)?;
@@ -873,7 +901,7 @@ pub fn run_wire3_cached(profile: &Profile, input: JobInput<'_>, granted: &[Strin
     }
     let deadline = Instant::now() + profile.limits.wall;
     let cache_limit = if cache.is_some() && profile.limits.reply >= WIRE3_MIN_REPLY {
-        profile.limits.scratch.saturating_sub(total.unwrap_or(0)).min(profile.limits.scratch / 8)
+        (profile.limits.scratch.saturating_sub(total.unwrap_or(0)) / 4).min(profile.limits.scratch / 8)
             .min(profile.limits.address_space / 16).min(1 << 26)
     } else { 0 };
     if cache_limit != 0 { params["cache_limit"] = json!(cache_limit); }
@@ -884,7 +912,16 @@ pub fn run_wire3_cached(profile: &Profile, input: JobInput<'_>, granted: &[Strin
         params["reuse"] = json!(artifact);
         inputs.push(("reuse", file, artifact));
     }
-    let (job, stream) = Wire3Job::spawn(profile, deadline)?;
+    let native_limit = if build { cache_limit } else { 0 };
+    if native_limit != 0 { params["native_limit"] = json!(native_limit); }
+    let native_reuse = cache.filter(|_| native_limit != 0)
+        .and_then(|s| read_cache(profile, s, "native", native_limit, deadline))
+        .and_then(|bytes| { let file = memory_file()?; file.write_all_at(&bytes, 0).ok()?; Some((file, Artifact::of(&bytes))) });
+    if let Some((file, artifact)) = &native_reuse {
+        params["native_reuse"] = json!(artifact);
+        inputs.push(("native_reuse", file, artifact));
+    }
+    let (job, stream) = Wire3Job::spawn(profile, deadline, native_limit)?;
     let mut client = match Client::negotiate(stream, profile.limits.reply) {
         Ok(client) => client,
         // No downgrade to the whole-text job: an incompatible worker fails the job.
@@ -893,16 +930,17 @@ pub fn run_wire3_cached(profile: &Profile, input: JobInput<'_>, granted: &[Strin
             return Err(unavailable(format!("build worker did not negotiate wire 3: {e}"), json!({"stderr": stderr})).into());
         }
     };
-    let outcome = exchange(&mut client, params, &inputs, native_dir, granted, profile.limits, base_hash, cache_limit);
+    let outcome = exchange(&mut client, params, &inputs, native_dir, granted, profile.limits, base_hash, cache_limit, native_limit);
     client.close();
     let wall = profile.limits.wall;
     match outcome {
-        Ok((built, packs)) => match job.reap() {
+        Ok((built, packs, native_pack)) => match job.reap() {
             (Some(status), _stderr) if status.success() => {
                 #[cfg(feature = "bench-managed")]
                 report_reuse(&_stderr);
                 if let Some(cache) = cache {
                     for (hash, bytes) in packs { publish_cache(profile, cache, hash.as_str(), &bytes, cache_limit, deadline); }
+                    if let Some(bytes) = native_pack { publish_cache(profile, cache, "native", &bytes, native_limit, deadline); }
                 }
                 Ok(built)
             }
@@ -939,7 +977,7 @@ pub fn run_wire3_cached(profile: &Profile, input: JobInput<'_>, granted: &[Strin
 /// Startup readiness: start a worker under the profile, negotiate `[3]` and close.
 pub fn probe_wire3(profile: &Profile, excluded: &[&Path]) -> Result<(), Rejected> {
     profile.validate_for_wire(excluded, true)?;
-    let (job, stream) = Wire3Job::spawn(profile, Instant::now() + profile.limits.wall)?;
+    let (job, stream) = Wire3Job::spawn(profile, Instant::now() + profile.limits.wall, 0)?;
     match Client::negotiate(stream, profile.limits.reply) {
         Ok(mut client) => {
             client.close();
@@ -1033,10 +1071,13 @@ struct Finished {
     native: Option<NativeRef>,
     #[serde(default)]
     caches: Vec<CacheRef>,
+    #[serde(default)]
+    native_cache: Option<NativeRef>,
 }
 
 fn exchange(client: &mut impl Call, params: Value, inputs: &[(&str, &fs::File, &Artifact)], native_dir: Option<&Path>,
-    granted: &[String], limits: Limits, base_hash: Option<&Hash>, cache_limit: u64) -> Result<(BuiltWire3, Vec<(Hash, Vec<u8>)>), Abort>
+    granted: &[String], limits: Limits, base_hash: Option<&Hash>, cache_limit: u64, native_limit: u64)
+    -> Result<(BuiltWire3, Vec<(Hash, Vec<u8>)>, Option<Vec<u8>>), Abort>
 {
     let protocol = |m: &str| Abort::Protocol(m.to_string());
     let opened = match client.call_value("job_open", params).map_err(Abort::Io)? {
@@ -1057,7 +1098,7 @@ fn exchange(client: &mut impl Call, params: Value, inputs: &[(&str, &fs::File, &
     }
     for ((role, file, artifact), id) in inputs.iter().zip(&ids) {
         if let Err(e) = send_file(client, id, file, artifact) {
-            if *role == "reuse" && !matches!(e, MoveError::Io(_)) {
+            if matches!(*role, "reuse" | "native_reuse") && !matches!(e, MoveError::Io(_)) {
                 match client.call_value("transfer_close", json!({"transfer_id": id})).map_err(Abort::Io)? {
                     Ok(_) => continue,
                     Err(e) => return Err(Abort::Protocol(format!("worker refused cache transfer close: {}: {}", e.code, e.message))),
@@ -1108,7 +1149,15 @@ fn exchange(client: &mut impl Call, params: Value, inputs: &[(&str, &fs::File, &
         remaining -= entry.artifact.length;
         packs.push((entry.ir_hash, bytes));
     }
-    Ok((BuiltWire3 { checked, native }, packs))
+    let native_pack = f.native_cache.filter(|entry| native_limit != 0 && !ids.contains(&entry.transfer_id)
+        && entry.artifact.length <= native_limit).and_then(|entry| {
+            let file = memory_file()?;
+            receive_file(client, &entry.transfer_id, &entry.artifact, Kind::Binary, &file).ok()?;
+            let mut bytes = Vec::new();
+            (&file).read_to_end(&mut bytes).ok()?;
+            Some(bytes)
+        });
+    Ok((BuiltWire3 { checked, native }, packs, native_pack))
 }
 
 fn memory_file() -> Option<fs::File> {
@@ -1218,10 +1267,10 @@ struct Wire3Job {
 }
 
 impl Wire3Job {
-    fn spawn(profile: &Profile, deadline: Instant) -> Result<(Wire3Job, JobStream), Rejected> {
+    fn spawn(profile: &Profile, deadline: Instant, native_limit: u64) -> Result<(Wire3Job, JobStream), Rejected> {
         let limits = profile.limits;
         let mut cmd = Command::new(&profile.bwrap);
-        cmd.env_clear().args(profile.bwrap_args(true)).current_dir("/")
+        cmd.env_clear().args(profile.bwrap_args(true, native_limit)).current_dir("/")
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // SAFETY: only async-signal-safe calls run between fork and exec.
         unsafe { cmd.pre_exec(move || confine_child(&limits)); }

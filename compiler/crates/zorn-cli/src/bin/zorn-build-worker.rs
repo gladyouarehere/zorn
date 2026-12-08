@@ -13,6 +13,7 @@
 
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::os::unix::fs::DirBuilderExt;
 use std::process::ExitCode;
 
 use zorn_cli::managed_wire::{Hash, RESPONSE_FRAME_LIMIT, SOURCE_LIMIT, encode_frame};
@@ -31,9 +32,11 @@ const BUNDLE: &str = "candidate.zornbundle";
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Job {
-    Seed { source: String, granted: Vec<String>, build: bool, #[serde(default)] cache_limit: u64 },
+    Seed { source: String, granted: Vec<String>, build: bool, #[serde(default)] cache_limit: u64,
+        #[serde(default)] native_limit: u64, #[serde(default)] native_reuse: Option<String> },
     Patch { base_source: String, base_ir_hash: Hash, granted: Vec<String>, source: String, build: bool,
-        #[serde(default)] cache_limit: u64, #[serde(default)] reuse: Option<String> },
+        #[serde(default)] cache_limit: u64, #[serde(default)] reuse: Option<String>,
+        #[serde(default)] native_limit: u64, #[serde(default)] native_reuse: Option<String> },
 }
 
 fn build_limit() -> Failure {
@@ -80,6 +83,31 @@ impl Checked {
         }
     }
 }
+
+const NATIVE_CACHE_ROOT: &str = "/job/work/.cache/zorn";
+
+fn restore_native(bytes: Option<&[u8]>, limit: u64) {
+    if let Some(bytes) = bytes.filter(|_| limit != 0) {
+        if std::fs::DirBuilder::new().recursive(true).mode(0o700).create(NATIVE_CACHE_ROOT).is_err() { return; }
+        if !zorn_codegen_c::native_cache::restore_snapshot(Path::new(NATIVE_CACHE_ROOT), bytes, limit) {
+            let _ = std::fs::remove_dir_all(Path::new(NATIVE_CACHE_ROOT).join("native-fragments"));
+        }
+    }
+}
+
+fn native_snapshot(limit: u64) -> Option<Vec<u8>> {
+    (limit != 0).then(|| zorn_codegen_c::native_cache::snapshot(Path::new(NATIVE_CACHE_ROOT), limit)).flatten()
+}
+
+#[cfg(feature = "bench-managed")]
+fn report_native() {
+    if let Ok(record) = std::fs::read_to_string("native-timings.json") {
+        eprintln!("zorn_native {}", record.trim());
+    }
+}
+
+#[cfg(not(feature = "bench-managed"))]
+fn report_native() {}
 
 #[cfg(test)]
 thread_local! { static COLD_BASE_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
@@ -180,20 +208,26 @@ fn run(ctx: &mut Ctx) -> Result<Vec<u8>, Failure> {
     if bytes.len() > RESPONSE_FRAME_LIMIT { return Err(build_limit()); }
     let job: Job = serde_json::from_slice(&bytes).map_err(|e| Failure::new(EXIT_REFUSED, "E_BAD_REQUEST", e.to_string(), json!({})))?;
     drop(bytes);
-    let (program, granted, build, patch, cache_limit, reuse) = match job {
-        Job::Seed { source, granted, build, cache_limit } => (source, granted, build, None, cache_limit, None),
-        Job::Patch { base_source, base_ir_hash, granted, source, build, cache_limit, reuse } =>
-            (base_source, granted, build, Some((base_ir_hash, source)), cache_limit, reuse.and_then(|s| zorn_cli::managed_transfer::base64_decode(&s))),
+    let (program, granted, build, patch, cache_limit, reuse, native_limit, native_reuse) = match job {
+        Job::Seed { source, granted, build, cache_limit, native_limit, native_reuse } =>
+            (source, granted, build, None, cache_limit, None, native_limit, native_reuse),
+        Job::Patch { base_source, base_ir_hash, granted, source, build, cache_limit, reuse, native_limit, native_reuse } =>
+            (base_source, granted, build, Some((base_ir_hash, source)), cache_limit,
+                reuse.and_then(|s| zorn_cli::managed_transfer::base64_decode(&s)), native_limit, native_reuse),
     };
     let (checked, packs) = check(ctx, &program, patch, granted, true, reuse.as_deref(), cache_limit)?;
     let reply = frame(ctx, true, Some(checked.facts()), None)?;
     if build {
+        let native_reuse = native_reuse.and_then(|s| zorn_cli::managed_transfer::base64_decode(&s));
+        restore_native(native_reuse.as_deref(), native_limit);
         // Same filesystem as the final directory. Never expose a partly written bundle.
         let tmp = Path::new("candidate.tmp");
         std::fs::create_dir(tmp).map_err(|e| Failure::io(tmp, "create", &e))?;
         let stage = Scratch(tmp.to_owned());
         checked.compile(&stage.0)?;
         std::fs::rename(&stage.0, BUNDLE).map_err(|e| Failure::io(BUNDLE, "publish", &e))?;
+        report_native();
+        if let Some(pack) = native_snapshot(native_limit) { let _ = std::fs::write("cache-native", pack); }
     }
     for (hash, pack) in packs { let _ = std::fs::write(format!("cache-{hash}"), pack); }
     Ok(reply)
@@ -257,7 +291,7 @@ mod wire3 {
     use serde_json::value::RawValue;
     use serde_json::{Map, Value, json};
 
-    use super::check;
+    use super::{check, native_snapshot, report_native, restore_native};
 
     /// Room the native descriptor and the envelope need beside the checked facts.
     const NATIVE_HEADROOM: usize = 1024;
@@ -266,7 +300,8 @@ mod wire3 {
     #[derive(Deserialize)]
     #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
     enum JobOpen {
-        Seed { seed: Artifact, granted: Vec<String>, build: bool, #[serde(default)] cache_limit: u64 },
+        Seed { seed: Artifact, granted: Vec<String>, build: bool, #[serde(default)] cache_limit: u64,
+            #[serde(default)] native_reuse: Option<Artifact>, #[serde(default)] native_limit: u64 },
         Patch {
             base: Artifact,
             // The worker checks the base by content; the commit is the supervisor's concern.
@@ -280,6 +315,10 @@ mod wire3 {
             reuse: Option<Artifact>,
             #[serde(default)]
             cache_limit: u64,
+            #[serde(default)]
+            native_reuse: Option<Artifact>,
+            #[serde(default)]
+            native_limit: u64,
         },
     }
 
@@ -296,6 +335,7 @@ mod wire3 {
         build: bool,
         base_ir_hash: Option<Hash>,
         cache_limit: u64,
+        native_limit: u64,
     }
 
     struct Worker {
@@ -424,14 +464,16 @@ mod wire3 {
             if self.job.is_some() {
                 return Err(bad_request("job_open", "this worker already opened its job"));
             }
-            let (roles, granted, build, base_ir_hash, cache_limit) = match open {
-                JobOpen::Seed { seed, granted, build, cache_limit } => (vec![("seed", seed)], granted, build, None, cache_limit),
-                JobOpen::Patch { base, base_ir_hash, patch, granted, build, reuse, cache_limit, .. } => {
+            let (mut roles, granted, build, base_ir_hash, cache_limit, native_limit, native_reuse) = match open {
+                JobOpen::Seed { seed, granted, build, cache_limit, native_limit, native_reuse } =>
+                    (vec![("seed", seed)], granted, build, None, cache_limit, native_limit, native_reuse),
+                JobOpen::Patch { base, base_ir_hash, patch, granted, build, reuse, cache_limit, native_limit, native_reuse, .. } => {
                     let mut roles = vec![("base", base), ("patch", patch)];
                     if let Some(reuse) = reuse { roles.push(("reuse", reuse)); }
-                    (roles, granted, build, Some(base_ir_hash), cache_limit)
+                    (roles, granted, build, Some(base_ir_hash), cache_limit, native_limit, native_reuse)
                 }
             };
+            if let Some(reuse) = native_reuse { roles.push(("native_reuse", reuse)); }
             if !granted.windows(2).all(|p| p[0] < p[1]) {
                 return Err(bad_request("invalid_params", "granted must be a sorted set"));
             }
@@ -440,14 +482,15 @@ mod wire3 {
             for (role, artifact) in roles {
                 let id = new_transfer_id().map_err(|e| RpcError::from(TransferError::store(&e)))?;
                 let path = format!("input-{role}");
-                let upload = Upload::create(Path::new(&path), artifact, if role == "reuse" { Kind::Binary } else { Kind::Text });
-                let upload = if role == "reuse" { upload.ok() } else {
+                let optional = matches!(role, "reuse" | "native_reuse");
+                let upload = Upload::create(Path::new(&path), artifact, if optional { Kind::Binary } else { Kind::Text });
+                let upload = if optional { upload.ok() } else {
                     Some(upload.map_err(|e| RpcError::from(TransferError::store(&e)))?)
                 };
                 result.insert(role.into(), json!(id));
                 slots.push(Slot { role, id, upload });
             }
-            self.job = Some(Job { slots, granted, build, base_ir_hash, cache_limit });
+            self.job = Some(Job { slots, granted, build, base_ir_hash, cache_limit, native_limit });
             Ok(Value::Object(result))
         }
 
@@ -459,7 +502,7 @@ mod wire3 {
                 return Err(bad_request("job_finish", "this worker already finished its job"));
             }
             for slot in &job.slots {
-                if slot.role == "reuse" { continue; }
+                if matches!(slot.role, "reuse" | "native_reuse") { continue; }
                 match &slot.upload {
                     Some(u) if u.status().1 => {}
                     Some(u) => return Err(TransferError::state("incomplete", Some(u.status().0)).into()),
@@ -504,6 +547,15 @@ mod wire3 {
                 file.read_to_end(&mut bytes).ok()?;
                 Some(bytes)
             });
+            let native_reuse = job.slots.iter_mut().find(|s| s.role == "native_reuse").and_then(|slot| {
+                let upload = slot.upload.take()?;
+                if upload.declared().length > job.native_limit { return None; }
+                let mut file = upload.sealed_file()?;
+                file.seek(SeekFrom::Start(0)).ok()?;
+                let mut bytes = Vec::new();
+                file.read_to_end(&mut bytes).ok()?;
+                Some(bytes)
+            });
             let (checked, packs) = check(ctx, &program, patch, job.granted.clone(), false, reuse.as_deref(), job.cache_limit)?;
             drop(program);
             let mut result = checked.facts();
@@ -519,10 +571,13 @@ mod wire3 {
                 self.add_caches(&mut result, packs);
                 return Ok(result);
             }
+            restore_native(native_reuse.as_deref(), job.native_limit);
             let stage = Path::new(NATIVE_STAGE);
             std::fs::create_dir(stage).map_err(|e| Failure::io(stage, "create", &e))?;
             let stage = Scratch(stage.to_owned());
             let report = checked.compile(&stage.0)?;
+            report_native();
+            let native_pack = native_snapshot(job.native_limit);
             // Pin the one qualified binary by descriptor; the staging directory goes away, so
             // nothing can name or rewrite the served bytes.
             let file = File::open(&report.binary).map_err(|e| Failure::io(&report.binary, "open", &e))?;
@@ -531,6 +586,14 @@ mod wire3 {
             let id = new_transfer_id().map_err(|e| Failure::io("getrandom", "read", &e))?;
             result["native"] = json!({"transfer_id": id, "artifact": download.artifact()});
             self.native = Some((id, download));
+            if let Some(pack) = native_pack {
+                if let Ok(download) = Download::pin_bytes(Path::new("cache-native"), &pack) {
+                    if let Ok(id) = new_transfer_id() {
+                        result["native_cache"] = json!({"transfer_id": id, "artifact": download.artifact()});
+                        self.caches.push((id, download));
+                    }
+                }
+            }
             self.add_caches(&mut result, packs);
             Ok(result)
         }
@@ -571,7 +634,7 @@ mod wire3 {
             }
             slots.push(Slot { role: "reuse", id: new_transfer_id().unwrap(), upload: None });
             let mut worker = Worker { job: Some(Job { slots, granted: vec![], build: false,
-                base_ir_hash: Some(hash), cache_limit: 0 }), finished: false, native: None, caches: Vec::new(), reply_limit: 8 << 20 };
+                base_ir_hash: Some(hash), cache_limit: 0, native_limit: 0 }), finished: false, native: None, caches: Vec::new(), reply_limit: 8 << 20 };
             assert!(worker.finish().is_ok());
         }
     }

@@ -290,15 +290,55 @@ fn confined_split_patch_matches_standalone_with_both_compilers() {
     let edit = leaf.replace("+ 1", "+ 2");
     let (_, expected) = standalone(&source.replace(leaf, &edit));
     let job = patch(&base, &format!("patch counter base #{} {{ {edit} }}", base.ir_hash));
+    let cross = patch(&base, &format!("patch counter base #{} {{ \
+        fn rule_31(x: i64) -> i64 {{ return rule_32(x, 3); }} \
+        fn rule_32(x: i64, n: i64) -> i64 {{ return x + n; }} }}", base.ir_hash));
     for cc in ["gcc", "clang"] {
         profile.cc = Path::new("/usr/bin").join(cc);
-        let dest = out.0.join(cc);
-        let built = run(&profile, &job, Some(&dest), &[]).unwrap();
-        let m: Value = serde_json::from_slice(&fs::read(dest.join("manifest.json")).unwrap()).unwrap();
-        assert_eq!(built.facts["ir_hash"], expected.ir_hash);
+        let cache_dir = out.0.join(format!("{cc}-cache"));
+        let cache = Store::at(&cache_dir).unwrap();
+        let seed = Job::Seed { source: source.clone(), granted: vec![] };
+        run_cached(&profile, &seed, Some(&out.0.join(format!("{cc}-seed"))), &[], Some(&cache)).unwrap();
+        let snapshot = || zorn_codegen_c::native_cache::snapshot(&cache_dir, 2 << 20);
+        assert!(snapshot().is_some(), "{cc} seed did not publish native fragments");
+        let cold_dir = out.0.join(format!("{cc}-cold"));
+        let warm_dir = out.0.join(format!("{cc}-warm"));
+        let cold = run_cached(&profile, &job, Some(&cold_dir), &[], None).unwrap();
+        let warm = run_cached(&profile, &job, Some(&warm_dir), &[], Some(&cache)).unwrap();
+        assert_eq!((cold.facts, cold.diagnostics), (warm.facts.clone(), warm.diagnostics));
+        let m: Value = serde_json::from_slice(&fs::read(warm_dir.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(warm.facts["ir_hash"], expected.ir_hash);
         assert_eq!(m["base_ir_hash"], base.ir_hash);
-        assert_eq!(fs::read(dest.join("ir.json")).unwrap(), expected.ir_json);
+        assert_eq!(fs::read(warm_dir.join("ir.json")).unwrap(), expected.ir_json);
         assert!(m["build"]["cc"].as_str().unwrap().starts_with(cc), "{m}");
+        for file in ["generated.c", "ir.json", "manifest.json", "source.zorn"] {
+            assert_eq!(fs::read(cold_dir.join(file)).unwrap(), fs::read(warm_dir.join(file)).unwrap(), "{cc}: {file}");
+        }
+        let cold_cross = out.0.join(format!("{cc}-cold-cross"));
+        let warm_cross = out.0.join(format!("{cc}-warm-cross"));
+        let a = run_cached(&profile, &cross, Some(&cold_cross), &[], None).unwrap();
+        let b = run_cached(&profile, &cross, Some(&warm_cross), &[], Some(&cache)).unwrap();
+        assert_eq!((a.facts, a.diagnostics), (b.facts, b.diagnostics));
+        assert_eq!(fs::read(cold_cross.join("generated.c")).unwrap(), fs::read(warm_cross.join("generated.c")).unwrap());
+        let before = snapshot().unwrap();
+        let stale = Job::Patch { base_source: base.source.clone(), base_ir_hash: serde_json::from_value(json!("0".repeat(64))).unwrap(),
+            granted: vec![], source: format!("patch counter base #{} {{ {edit} }}", base.ir_hash) };
+        assert_eq!(run_cached(&profile, &stale, Some(&out.0.join(format!("{cc}-stale"))), &[], Some(&cache))
+            .unwrap_err().failure.code, "E_PATCH_STALE_BASE");
+        assert_eq!(snapshot().unwrap(), before);
+        for entry in fs::read_dir(cache_dir.join("native-fragments")).unwrap() {
+            fs::write(entry.unwrap().path(), b"truncated").unwrap();
+        }
+        let fallback_dir = out.0.join(format!("{cc}-fallback"));
+        let fallback = run_cached(&profile, &job, Some(&fallback_dir), &[], Some(&cache)).unwrap();
+        assert_eq!(fallback.facts, warm.facts);
+        assert_eq!(fs::read(fallback_dir.join("generated.c")).unwrap(), fs::read(cold_dir.join("generated.c")).unwrap());
+        assert!(snapshot().is_some(), "{cc} did not replace damaged fragments");
+        let native_cache = cache_dir.join("native-fragments");
+        fs::remove_dir_all(&native_cache).unwrap();
+        fs::write(&native_cache, b"not a directory").unwrap();
+        let unusable = run_cached(&profile, &job, Some(&out.0.join(format!("{cc}-unusable"))), &[], Some(&cache)).unwrap();
+        assert_eq!(unusable.facts, warm.facts);
     }
 }
 
@@ -619,6 +659,62 @@ mod wire3 {
         fs::write(cache_dir.join("verified-bases"), b"not a directory").unwrap();
         let fallback = run_wire3_cached(&p, input, &[], None, &[], Some(&cache)).unwrap();
         assert_eq!(fallback.checked, expected);
+        empty(&native.0);
+    }
+
+    #[test]
+    #[ignore = "two system C compilers and the release build sandbox required"]
+    fn wire3_native_fragments_match_cold_for_both_compilers() {
+        let Some(mut p) = profile() else { return };
+        p.limits.wall = Duration::from_secs(60);
+        let files = Scratch::new("w3b-native-fragments").unwrap();
+        let native = Scratch::new("w3b-native-fragments-output").unwrap();
+        let mut source = SEED.replace("s.count + s.step_size", "rule_0(s.count)");
+        for i in 0..32 {
+            source.push_str(&format!("\nfn rule_{i}(x: i64) -> i64 {{ return rule_{}(x); }}\n", i + 1));
+        }
+        source.push_str("\nfn rule_32(x: i64) -> i64 { return x + 1; }\n");
+        let (_, base) = standalone(&source);
+        let edit = format!("patch counter base #{} {{ fn rule_32(x: i64) -> i64 {{ return x + 2; }} }}", base.ir_hash);
+        let (seed_file, seed_artifact) = text(&files.0, "native-seed.zorn", &source);
+        let (base_file, base_artifact) = text(&files.0, "native-base.zorn", &base.source);
+        let (patch_file, patch_artifact) = text(&files.0, "native-patch.zorn", &edit);
+        let cross = format!("patch counter base #{} {{ \
+            fn rule_31(x: i64) -> i64 {{ return rule_32(x, 3); }} \
+            fn rule_32(x: i64, n: i64) -> i64 {{ return x + n; }} }}", base.ir_hash);
+        let (cross_file, cross_artifact) = text(&files.0, "native-cross.zorn", &cross);
+        let base_hash = hash(&base.ir_hash);
+        let seed = JobInput::Seed { seed: (&seed_file, &seed_artifact) };
+        let patch = JobInput::Patch { base: (&base_file, &base_artifact), base_commit: 1, base_ir_hash: &base_hash,
+            patch: (&patch_file, &patch_artifact) };
+        let cross = JobInput::Patch { base: (&base_file, &base_artifact), base_commit: 1, base_ir_hash: &base_hash,
+            patch: (&cross_file, &cross_artifact) };
+        for cc in ["gcc", "clang"] {
+            p.cc = Path::new("/usr/bin").join(cc);
+            let cache_dir = files.0.join(format!("{cc}-native-cache"));
+            let cache = Store::at(&cache_dir).unwrap();
+            run_wire3_cached(&p, seed, &[], Some(&native.0), &[], Some(&cache)).unwrap();
+            assert!(zorn_codegen_c::native_cache::snapshot(&cache_dir, 8 << 20).is_some());
+            let cold = run_wire3_cached(&p, patch, &[], Some(&native.0), &[], None).unwrap();
+            let warm = run_wire3_cached(&p, patch, &[], Some(&native.0), &[], Some(&cache)).unwrap();
+            assert_eq!(cold.checked, warm.checked);
+            assert_eq!(cold.native.unwrap().1, warm.native.unwrap().1);
+            let a = run_wire3_cached(&p, cross, &[], Some(&native.0), &[], None).unwrap();
+            let b = run_wire3_cached(&p, cross, &[], Some(&native.0), &[], Some(&cache)).unwrap();
+            assert_eq!(a.checked, b.checked);
+            assert_eq!(a.native.unwrap().1, b.native.unwrap().1);
+            for entry in fs::read_dir(cache_dir.join("native-fragments")).unwrap() {
+                fs::write(entry.unwrap().path(), b"truncated").unwrap();
+            }
+            let fallback = run_wire3_cached(&p, patch, &[], Some(&native.0), &[], Some(&cache)).unwrap();
+            assert_eq!(fallback.checked, cold.checked);
+            assert!(zorn_codegen_c::native_cache::snapshot(&cache_dir, 8 << 20).is_some());
+            let native_cache = cache_dir.join("native-fragments");
+            fs::remove_dir_all(&native_cache).unwrap();
+            fs::write(&native_cache, b"not a directory").unwrap();
+            let unusable = run_wire3_cached(&p, patch, &[], Some(&native.0), &[], Some(&cache)).unwrap();
+            assert_eq!(unusable.checked, cold.checked);
+        }
         empty(&native.0);
     }
 

@@ -10,6 +10,7 @@ mod managed;
 use std::fs::{self, DirBuilder};
 use std::io::{BufRead, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -275,6 +276,146 @@ fn managed_warm_verification_reuses_certificates_end_to_end() {
         cold.stop();
         warm.stop();
     }
+}
+
+#[cfg(feature = "bench-managed")]
+#[test]
+fn managed_native_fragments_preserve_live_edits_and_rollback() {
+    if !sandbox() { return; }
+    let timings = |daemon: &Daemon, count: usize| {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let rows: Vec<serde_json::Value> = daemon.stderr.lock().unwrap().lines()
+                .filter_map(|line| line.strip_prefix("zorn_native "))
+                .filter_map(|line| serde_json::from_str(line).ok()).collect();
+            if rows.len() >= count { break rows.last().unwrap().clone(); }
+            assert!(Instant::now() < deadline, "missing native timing record");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let mut source = COUNTER.replace("s.count + s.step_size", "rule_0(s.count)");
+    for i in 0..32 {
+        source.push_str(&format!("\nfn rule_{i}(x: i64) -> i64 {{ return rule_{}(x); }}\n", i + 1));
+    }
+    source.push_str("\nfn rule_32(x: i64) -> i64 { return x + 1; }\n");
+    let edit = "patch counter base #{{ir_hash}} { fn rule_32(x: i64) -> i64 { return x + 2; } }";
+
+    for wire in ["2", "3"] {
+        let mut f = Fixture::new();
+        let seed = f.write("counter.zorn", &source);
+        let args = ["--initial", seed.to_str().unwrap()];
+        let mut cold = launch_with_env(&f, "counter", "cold-store", "cold-run", &args,
+            &[("ZORN_CACHE", "off"), ("ZORN_MANAGED_WIRE", wire), ("ZORN_MANAGED_JOB_WALL_MS", "60000")]).unwrap();
+        let mut warm = launch_with_env(&f, "counter", "warm-store", "warm-run", &args,
+            &[("ZORN_CACHE", "on"), ("ZORN_MANAGED_WIRE", wire), ("ZORN_MANAGED_JOB_WALL_MS", "60000")]).unwrap();
+        assert_eq!(timings(&cold, 1)["hits"], 0);
+        assert_eq!(timings(&warm, 1)["hits"], 0);
+        assert_eq!(head(&mut cold), head(&mut warm));
+
+        let proposal = cold.proposal(&mut f, edit);
+        let mut stale = proposal.clone();
+        stale.as_object_mut().unwrap().remove("nonce");
+        let a = cold.ok("submit", proposal.clone());
+        let b = warm.ok("submit", proposal);
+        assert_eq!(a, b);
+        assert_eq!(a["status"], "committed");
+        assert_eq!(head(&mut cold), head(&mut warm));
+        assert_eq!(timings(&cold, 2)["hits"], 0);
+        let warm_timing = timings(&warm, 2);
+        assert!(warm_timing["hits"].as_u64().unwrap() > 0, "wire {wire}: {warm_timing}");
+        assert!(warm_timing["misses"].as_u64().unwrap() > 0, "wire {wire}: {warm_timing}");
+        let before = warm.count();
+        thread::sleep(Duration::from_millis(100));
+        let delta = warm.count() - before;
+        assert!(delta > 0 && delta % 2 == 0, "changed transitive leaf is not live: {delta}");
+        assert_eq!(error_code(&cold.agent("verify", stale.clone())), "E_PATCH_STALE_BASE");
+        assert_eq!(error_code(&warm.agent("verify", stale)), "E_PATCH_STALE_BASE");
+
+        let cross = "patch counter base #{{ir_hash}} { \
+            fn rule_31(x: i64) -> i64 { return rule_32(x, 3); } \
+            fn rule_32(x: i64, n: i64) -> i64 { return x + n; } }";
+        let proposal = cold.proposal(&mut f, cross);
+        assert_eq!(cold.ok("submit", proposal.clone()), warm.ok("submit", proposal));
+        assert_eq!(head(&mut cold), head(&mut warm));
+        assert_eq!(timings(&warm, 3)["hits"], 0, "wire {wire}: prototype changes invalidate groups");
+        let before = warm.count();
+        thread::sleep(Duration::from_millis(100));
+        let delta = warm.count() - before;
+        assert!(delta > 0 && delta % 3 == 0, "changed signature is not live: {delta}");
+
+        for entry in fs::read_dir(f.path("warm-run/compiler-cache/native-fragments")).unwrap() {
+            fs::write(entry.unwrap().path(), b"truncated").unwrap();
+        }
+        let repaired = "patch counter base #{{ir_hash}} { \
+            fn rule_32(x: i64, n: i64) -> i64 { return x + n + 1; } }";
+        let proposal = cold.proposal(&mut f, repaired);
+        assert_eq!(cold.ok("submit", proposal.clone()), warm.ok("submit", proposal));
+        assert_eq!(head(&mut cold), head(&mut warm));
+        assert_eq!(timings(&warm, 4)["hits"], 0, "wire {wire}: damaged fragments must miss");
+        let before = warm.count();
+        thread::sleep(Duration::from_millis(100));
+        let delta = warm.count() - before;
+        assert!(delta > 0 && delta % 4 == 0, "cache fallback changed behavior: {delta}");
+
+        let before = head(&mut cold);
+        let proposal = cold.proposal(&mut f, OVERFLOW);
+        for result in [cold.ok("submit", proposal.clone()), warm.ok("submit", proposal)] {
+            assert_eq!(result["status"], "failed");
+            assert_eq!(result["error"]["code"], "E_PROBATION_TRAP");
+            assert_eq!(result["error"]["details"]["rolled_back"], true);
+        }
+        assert_eq!(head(&mut cold), before);
+        assert_eq!(head(&mut warm), before);
+        cold.stop();
+        warm.stop();
+    }
+}
+
+#[test]
+fn paused_managed_native_edits_compare_from_identical_state() {
+    if !sandbox() { return; }
+    let mut f = Fixture::new();
+    let real = std::env::var_os("ZORN_HOST").map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/build/zorn-host"))
+        .canonicalize().unwrap();
+    let target = real.to_string_lossy().replace('\'', "'\\''");
+    let wrapper = f.write("paused-host", &format!("#!/bin/sh\nexec '{target}' --paused \"$@\"\n"));
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut source = COUNTER.replace("s.count + s.step_size", "rule_0(s.count)");
+    for i in 0..32 {
+        source.push_str(&format!("\nfn rule_{i}(x: i64) -> i64 {{ return rule_{}(x); }}\n", i + 1));
+    }
+    source.push_str("\nfn rule_32(x: i64) -> i64 { return x + 1; }\n");
+    let seed = f.write("paused-counter.zorn", &source);
+    let args = ["--initial", seed.to_str().unwrap()];
+    let host = wrapper.to_str().unwrap();
+    let mut cold = launch_with_env(&f, "counter", "paused-cold-store", "paused-cold-run", &args,
+        &[("ZORN_HOST", host), ("ZORN_CACHE", "off"), ("ZORN_MANAGED_WIRE", "3"), ("ZORN_MANAGED_JOB_WALL_MS", "60000")]).unwrap();
+    let mut warm = launch_with_env(&f, "counter", "paused-warm-store", "paused-warm-run", &args,
+        &[("ZORN_HOST", host), ("ZORN_CACHE", "on"), ("ZORN_MANAGED_WIRE", "3"), ("ZORN_MANAGED_JOB_WALL_MS", "60000")]).unwrap();
+    assert_eq!(cold.inspect()["host_status"], "paused");
+    assert_eq!(warm.inspect()["host_status"], "paused");
+    let original = cold.ok("state", json!({}))["value"].clone();
+    assert_eq!(original, warm.ok("state", json!({}))["value"]);
+    assert_eq!(original["count"], 0);
+    let edit = "patch counter base #{{ir_hash}} { fn rule_32(x: i64) -> i64 { return x + 2; } }";
+    let proposal = cold.proposal(&mut f, edit);
+    assert_eq!(cold.ok("submit", proposal.clone()), warm.ok("submit", proposal));
+    let state = cold.ok("state", json!({}))["value"].clone();
+    assert_eq!(state, warm.ok("state", json!({}))["value"]);
+    assert_eq!(state["count"], 2);
+    let before = head(&mut cold);
+    let rollback = cold.proposal(&mut f, OVERFLOW);
+    for result in [cold.ok("submit", rollback.clone()), warm.ok("submit", rollback)] {
+        assert_eq!(result["error"]["code"], "E_PROBATION_TRAP");
+        assert_eq!(result["error"]["details"]["rolled_back"], true);
+    }
+    assert_eq!(cold.ok("state", json!({}))["value"], state);
+    assert_eq!(warm.ok("state", json!({}))["value"], state);
+    assert_eq!(head(&mut cold), before);
+    assert_eq!(head(&mut warm), before);
+    cold.stop();
+    warm.stop();
 }
 
 #[test]

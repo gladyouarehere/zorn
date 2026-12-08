@@ -17,10 +17,11 @@
 //! foreign, unwritable) is ignored and the work is done afresh. `ZORN_CACHE=off` disables
 //! reuse altogether, for cold qualification runs.
 use std::{
-    fs::{self, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{self, Read, Write},
-    os::unix::{ffi::OsStrExt, fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt}},
+    os::{fd::AsRawFd, unix::{ffi::OsStrExt, fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt}}},
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, SystemTime},
 };
 
@@ -75,6 +76,7 @@ pub fn enabled() -> bool {
 #[derive(Debug, Clone)]
 pub struct Store {
     dir: PathBuf,
+    root: Arc<File>,
 }
 
 fn hex(bytes: &[u8]) -> String { format!("{:x}", Sha256::digest(bytes)) }
@@ -106,15 +108,20 @@ impl Store {
 
     /// A cache in `root` (created `0700`) with the same checks as the user's cache.
     pub fn at(root: &Path) -> Option<Store> {
-        let dir = root.join("verified-bases");
+        fs::DirBuilder::new().recursive(true).mode(0o700).create(root).ok()?;
+        let root = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(root).ok()?;
+        let meta = root.metadata().ok()?;
+        if !meta.is_dir() || meta.uid() != euid() || meta.mode() & 0o077 != 0 { return None; }
+        let dir = PathBuf::from(format!("/proc/self/fd/{}/verified-bases", root.as_raw_fd()));
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).ok()?;
-        (private_dir(root) && private_dir(&dir)).then_some(Store { dir })
+        private_dir(&dir).then_some(Store { dir, root: Arc::new(root) })
     }
 
     /// Packs of different toolchains for the same program coexist.
     fn path(&self, ir_hash: &str) -> PathBuf { self.dir.join(format!("{ir_hash}-{}.pack", &TOOLCHAIN[..16])) }
 
-    pub(crate) fn root(&self) -> &Path { self.dir.parent().expect("cache directory has a parent") }
+    pub(crate) fn root_handle(&self) -> io::Result<File> { self.root.try_clone() }
 
     /// The verified base recorded for exactly `ir_hash`, or `None` to do the work afresh.
     pub fn load(&self, ir_hash: &str) -> Option<VerifiedBase> {
@@ -356,6 +363,24 @@ mod tests {
         std::os::unix::fs::symlink(&target, dir.join("link")).unwrap();
         assert!(Store::at(&dir.join("link")).is_none());
         assert!(Store::at(&dir.join("private")).is_some());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn renamed_cache_root_cannot_redirect_publication() {
+        let dir = scratch("pinned");
+        let original = dir.join("cache");
+        let moved = dir.join("moved");
+        let target = dir.join("target");
+        let store = Store::at(&original).unwrap();
+        fs::DirBuilder::new().mode(0o700).create(&target).unwrap();
+        fs::rename(&original, &moved).unwrap();
+        std::os::unix::fs::symlink(&target, &original).unwrap();
+        let (ir, fin, certificates) = verified();
+        store.publish(&fin.ir_hash, &fin.ir_json, &fin.source, &fin.manifest, &ir.expression_types, Some(&certificates));
+        assert!(store.load(&fin.ir_hash).is_some());
+        assert!(moved.join("verified-bases").join(format!("{}-{}.pack", fin.ir_hash, &TOOLCHAIN[..16])).is_file());
+        assert!(!target.join("verified-bases").exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 

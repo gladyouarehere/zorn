@@ -185,10 +185,10 @@ fn private_dir(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn compiler_cache(runtime: &Path, store: &Path) -> Option<Store> {
+fn compiler_cache(runtime: &Path, store: &Path, runtime_handle: &fs::File) -> Option<Store> {
     let root = runtime.join(COMPILER_CACHE);
     if !reuse_store::enabled() || root.starts_with(store) || store.starts_with(&root) { return None; }
-    Store::at(&root)
+    Store::at(&PathBuf::from(format!("/proc/self/fd/{}/{}", runtime_handle.as_raw_fd(), COMPILER_CACHE)))
 }
 
 /// Takes ownership of the inherited agent stream after checking that it is a connected
@@ -379,11 +379,12 @@ impl Daemon {
         worker_negotiated: bool) -> io::Result<Arc<Daemon>>
     {
         let runtime = fs::canonicalize(runtime)?;
+        let runtime_handle = fs::File::open(&runtime)?;
         let builds = runtime.join(BUILDS);
         private_dir(&builds)?;
         let transfers = TransferStore::open(&runtime.join(TRANSFERS), budgets)?;
         let store = host.store_root().to_owned();
-        let cache = compiler_cache(&runtime, &store);
+        let cache = compiler_cache(&runtime, &store, &runtime_handle);
         let mut daemon = Daemon::new(cell.into(), profile, vec![runtime.clone(), store.clone()], builds, cache,
             vec![runtime.display().to_string(), store.display().to_string()], transfers);
         daemon.install(host, worker_negotiated);
@@ -1242,7 +1243,7 @@ pub fn run(config: Config, mut tools: Tools) -> Result<(), Failure> {
     budgets.storage = operator_budget("ZORN_MANAGED_TRANSFER_STORAGE", budgets.storage)?;
     let transfers = TransferStore::open(&runtime.join(TRANSFERS), budgets)
         .map_err(|e| Failure::io(runtime.join(TRANSFERS), "create", &e))?;
-    let cache = compiler_cache(&runtime, &store);
+    let cache = compiler_cache(&runtime, &store, &runtime_lock);
     let mut daemon = Daemon::new(config.cell.clone(), tools.profile, excluded, builds, cache, private, transfers);
     let mut seed_bundle = None;
     let host = if wire3 {
@@ -1320,10 +1321,11 @@ mod tests {
         let scratch = Scratch::new("managed-cache-location").unwrap();
         let runtime = scratch.0.join("runtime");
         private_dir(&runtime).unwrap();
+        let handle = fs::File::open(&runtime).unwrap();
         if reuse_store::enabled() {
-            assert!(compiler_cache(&runtime, &scratch.0.join("store")).is_some());
+            assert!(compiler_cache(&runtime, &scratch.0.join("store"), &handle).is_some());
         }
-        assert!(compiler_cache(&runtime, &scratch.0).is_none());
-        assert!(compiler_cache(&runtime, &runtime.join(COMPILER_CACHE).join("store")).is_none());
+        assert!(compiler_cache(&runtime, &scratch.0, &handle).is_none());
+        assert!(compiler_cache(&runtime, &runtime.join(COMPILER_CACHE).join("store"), &handle).is_none());
     }
 }

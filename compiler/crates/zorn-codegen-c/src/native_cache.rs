@@ -2,12 +2,13 @@
 //! Direct-mapped slots bound storage even across crashes. Eviction replaces the directory
 //! entry, never the inode a concurrent reader is validating.
 use std::{collections::BTreeSet, fs::{self, File, OpenOptions}, io::{self, Read, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt}, path::{Path, PathBuf}, process::Command};
+    os::{fd::AsRawFd, unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt}}, path::{Path, PathBuf}, process::Command};
 use sha2::{Digest, Sha256};
 use crate::CompilerProfile;
 
 const MAGIC: &[u8] = b"zorn-native/v1\0";
 const MAX_ENTRY: u64 = 2 << 20; // 256 slots plus one locked publication temporary.
+const SNAPSHOT_MAGIC: &[u8] = b"zorn-native-snapshot/v1\0";
 type Key = [u8; 32];
 
 pub(crate) fn command(cc: &Path) -> Command {
@@ -128,30 +129,50 @@ impl Cache {
         let mut bytes = Vec::with_capacity(m.len() as usize);
         file.take(MAX_ENTRY + 1).read_to_end(&mut bytes)?;
         let Some((object, report)) = unpack(&bytes, key) else { return Ok(false) };
-        fs::write(obj, object)?;
-        fs::write(su, report)?;
+        if let Err(e) = fs::write(obj, object).and_then(|_| fs::write(su, report)) {
+            let _ = fs::remove_file(obj);
+            let _ = fs::remove_file(su);
+            return Err(e);
+        }
         Ok(true)
     }
 
     /// Only called after final qualification and successful bundle publication. A failed
     /// write, cache clash or unavailable lock never affects the candidate.
     pub(crate) fn publish(&self, entries: &[(Key, PathBuf, PathBuf)]) -> io::Result<()> {
+        let quota = std::env::var("ZORN_MANAGED_NATIVE_LIMIT").ok().and_then(|s| s.parse().ok());
+        self.publish_bounded(entries, quota)
+    }
+
+    fn publish_bounded(&self, entries: &[(Key, PathBuf, PathBuf)], quota: Option<u64>) -> io::Result<()> {
         if entries.is_empty() { return Ok(()); }
         let lock = File::open(&self.dir)?;
         if lock.try_lock().is_err() { return Ok(()); }
         let tmp = self.dir.join(".pending");
+        let _ = fs::remove_file(&tmp);
+        let mut used = if quota.is_some() {
+            fs::read_dir(&self.dir)?.filter_map(Result::ok).filter_map(|entry| entry.metadata().ok())
+                .filter(|m| m.is_file()).fold(0u64, |sum, m| sum.saturating_add(m.len()))
+        } else { 0 };
         for (key, obj, su) in entries {
             let len = obj.metadata()?.len();
-            if len + su.metadata()?.len() + (MAGIC.len() + 72) as u64 > MAX_ENTRY { continue; }
+            let size = len.saturating_add(su.metadata()?.len()).saturating_add((MAGIC.len() + 72) as u64);
+            if size > MAX_ENTRY || quota.is_some_and(|max| used.saturating_add(size) > max) { continue; }
             let obj = fs::read(obj)?;
             let su = fs::read(su)?;
             let mut digest = Sha256::new();
             digest.update(key); digest.update(len.to_le_bytes()); digest.update(&obj); digest.update(&su);
-            let _ = fs::remove_file(&tmp);
-            let mut f = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
-            for b in [MAGIC, key, &len.to_le_bytes(), &digest.finalize()[..], &obj, &su] { f.write_all(b)?; }
-            drop(f);
-            fs::rename(&tmp, self.slot(key))?;
+            let slot = self.slot(key);
+            let old = fs::metadata(&slot).map_or(0, |m| m.len());
+            let written = (|| {
+                let mut f = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+                for b in [MAGIC, key, &len.to_le_bytes(), &digest.finalize()[..], &obj, &su] { f.write_all(b)?; }
+                drop(f);
+                fs::rename(&tmp, &slot)
+            })();
+            if written.is_err() { let _ = fs::remove_file(&tmp); }
+            written?;
+            used = used.saturating_sub(old).saturating_add(size);
         }
         Ok(())
     }
@@ -166,9 +187,85 @@ fn unpack<'a>(bytes: &'a [u8], key: &Key) -> Option<(&'a [u8], &'a [u8])> {
     payload.split_at_checked(usize::try_from(u64::from_le_bytes(len.try_into().ok()?)).ok()?)
 }
 
+fn packed_key(bytes: &[u8]) -> Option<Key> {
+    let key: Key = bytes.strip_prefix(MAGIC)?.get(..32)?.try_into().ok()?;
+    unpack(bytes, &key)?;
+    Some(key)
+}
+
+fn managed_dir(root: &Path, create: bool) -> Option<File> {
+    let open = |path: &Path| OpenOptions::new().read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC).open(path).ok();
+    let private = |file: &File| file.metadata().is_ok_and(|m| m.is_dir()
+        && m.uid() == unsafe { libc::geteuid() } && m.mode() & 0o077 == 0);
+    let root = open(root)?;
+    if !private(&root) { return None; }
+    let path = PathBuf::from(format!("/proc/self/fd/{}/native-fragments", root.as_raw_fd()));
+    if create { let _ = fs::DirBuilder::new().mode(0o700).create(&path); }
+    let dir = open(&path)?;
+    private(&dir).then_some(dir)
+}
+
+fn anchored(dir: &File) -> PathBuf { PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd())) }
+
+/// Copy records from a pinned, operator-owned private cache into a bounded job exchange.
+pub fn snapshot(root: &Path, limit: u64) -> Option<Vec<u8>> {
+    if limit < SNAPSHOT_MAGIC.len() as u64 { return None; }
+    let handle = managed_dir(root, false)?;
+    let dir = anchored(&handle);
+    let mut result = SNAPSHOT_MAGIC.to_vec();
+    for slot in 0..=u8::MAX {
+        let path = dir.join(format!("{slot:02x}.pack"));
+        let Ok(file) = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path) else { continue };
+        let Ok(meta) = file.metadata() else { continue };
+        if !meta.is_file() || meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0
+            || meta.len() > MAX_ENTRY || (result.len() as u64).saturating_add(4).saturating_add(meta.len()) > limit { continue; }
+        let mut bytes = Vec::new();
+        if file.take(MAX_ENTRY + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 != meta.len()
+            || packed_key(&bytes).is_none_or(|key| key[0] != slot) { continue; }
+        result.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        result.extend_from_slice(&bytes);
+    }
+    (result.len() > SNAPSHOT_MAGIC.len()).then_some(result)
+}
+
+/// Install only complete, bounded records, replacing directory entries rather than open files.
+pub fn restore_snapshot(root: &Path, bytes: &[u8], limit: u64) -> bool {
+    if bytes.len() as u64 > limit { return false; }
+    let Some(mut remaining) = bytes.strip_prefix(SNAPSHOT_MAGIC) else { return false };
+    let mut entries = Vec::new();
+    let mut seen = [false; 256];
+    while !remaining.is_empty() {
+        let Some((length, rest)) = remaining.split_at_checked(4) else { return false };
+        let len = u32::from_le_bytes(length.try_into().expect("four bytes")) as usize;
+        if len as u64 > MAX_ENTRY { return false; }
+        let Some((record, rest)) = rest.split_at_checked(len) else { return false };
+        let Some(key) = packed_key(record) else { return false };
+        if std::mem::replace(&mut seen[key[0] as usize], true) { return false; }
+        entries.push((key[0], record));
+        remaining = rest;
+    }
+    if entries.is_empty() { return false; }
+    let Some(lock) = managed_dir(root, true) else { return false };
+    if lock.try_lock().is_err() { return false; }
+    let dir = anchored(&lock);
+    let temporary = dir.join(".pending");
+    for (slot, record) in entries {
+        let _ = fs::remove_file(&temporary);
+        let written = OpenOptions::new().write(true).create_new(true).mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW).open(&temporary).and_then(|mut file| file.write_all(record));
+        if written.is_err() || fs::rename(&temporary, dir.join(format!("{slot:02x}.pack"))).is_err() {
+            let _ = fs::remove_file(&temporary);
+            return false;
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     #[test]
     fn damaged_report_or_colliding_profile_never_restores_an_object() {
@@ -187,5 +284,68 @@ mod tests {
         assert!(unpack(&bad, &key).is_none());
         assert!(unpack(&bad[..bad.len()-1], &key).is_none());
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn bounded_snapshots_reject_damage_and_restore_complete_records() {
+        let root = std::env::temp_dir().join(format!("zorn-native-snapshot-{}", std::process::id()));
+        let source = root.join("source");
+        let dir = source.join("native-fragments");
+        fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).unwrap();
+        let cache = Cache { dir, profile: [9; 32] };
+        let key = cache.key(b"body");
+        let obj = root.join("input.o");
+        let su = root.join("input.su");
+        fs::write(&obj, b"native").unwrap();
+        fs::write(&su, b"stack").unwrap();
+        cache.publish(&[(key, obj.clone(), su.clone())]).unwrap();
+
+        let pack = snapshot(&source, 1 << 20).unwrap();
+        let dest = root.join("dest");
+        fs::DirBuilder::new().mode(0o700).create(&dest).unwrap();
+        assert!(restore_snapshot(&dest, &pack, 1 << 20));
+        let restored = Cache { dir: dest.join("native-fragments"), profile: [9; 32] };
+        assert!(restored.restore(&key, &obj, &su).unwrap());
+        assert_eq!(fs::read(&obj).unwrap(), b"native");
+        assert_eq!(fs::read(&su).unwrap(), b"stack");
+        let mut damaged = pack.clone();
+        *damaged.last_mut().unwrap() ^= 1;
+        assert!(!restore_snapshot(&dest, &damaged, 1 << 20));
+        assert!(!restore_snapshot(&dest, &pack[..pack.len() - 1], 1 << 20));
+        assert!(!restore_snapshot(&dest, &pack, pack.len() as u64 - 1));
+        assert_eq!(snapshot(&dest, 1 << 20).unwrap(), pack);
+        let redirected = root.join("redirected");
+        symlink(&dest, &redirected).unwrap();
+        assert!(snapshot(&redirected, 1 << 20).is_none());
+        assert!(!restore_snapshot(&redirected, &pack, 1 << 20));
+        let redirect_parent = root.join("redirect-parent");
+        fs::DirBuilder::new().mode(0o700).create(&redirect_parent).unwrap();
+        symlink(dest.join("native-fragments"), redirect_parent.join("native-fragments")).unwrap();
+        assert!(snapshot(&redirect_parent, 1 << 20).is_none());
+        assert!(!restore_snapshot(&redirect_parent, &pack, 1 << 20));
+        fs::set_permissions(cache.slot(&key), fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(snapshot(&source, 1 << 20).is_none());
+        fs::remove_file(cache.slot(&key)).unwrap();
+        symlink(restored.slot(&key), cache.slot(&key)).unwrap();
+        assert!(snapshot(&source, 1 << 20).is_none());
+        fs::remove_file(cache.slot(&key)).unwrap();
+        fs::write(cache.slot(&key), b"truncated").unwrap();
+        fs::set_permissions(cache.slot(&key), fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(snapshot(&source, 1 << 20).is_none());
+        let unwritable = root.join("not-a-directory");
+        fs::write(&unwritable, b"file").unwrap();
+        assert!(!restore_snapshot(&unwritable, &pack, 1 << 20));
+        let quota_dir = root.join("quota");
+        fs::DirBuilder::new().mode(0o700).create(&quota_dir).unwrap();
+        let quota_cache = Cache { dir: quota_dir, profile: [9; 32] };
+        quota_cache.publish_bounded(&[(key, obj.clone(), su.clone())], Some(1)).unwrap();
+        assert!(!quota_cache.slot(&key).exists());
+        quota_cache.publish_bounded(&[(key, obj.clone(), su.clone())], Some(1024)).unwrap();
+        let used = fs::metadata(quota_cache.slot(&key)).unwrap().len();
+        let mut another = key;
+        another[0] ^= 1;
+        quota_cache.publish_bounded(&[(another, obj, su)], Some(used)).unwrap();
+        assert!(!quota_cache.slot(&another).exists());
+        fs::remove_dir_all(root).unwrap();
     }
 }
