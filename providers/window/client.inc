@@ -3,6 +3,7 @@
 #include "zorn_host_base.h"
 #include "zorn_guard.h"
 #include "zorn_native.h"
+#include "zorn_capture.h"
 #define ZORN_WINDOW_FN ZORN_SERVICE static inline
 #include "frame.h"
 #ifdef __linux__
@@ -33,6 +34,9 @@ static struct sockaddr_un window_address;
 static socklen_t window_address_len;
 static uint64_t window_capacity;
 static int window_observation_fd = -1;
+static int window_capture_descriptor = -1;
+static _Atomic(void *) window_observed_resources;
+static _Atomic uint64_t window_observed_handle;
 static atomic_flag window_observation_lock = ATOMIC_FLAG_INIT;
 
 __attribute__((constructor)) static void window_init_address(void)
@@ -42,6 +46,24 @@ __attribute__((constructor)) static void window_init_address(void)
     const char suffix[] = "/zorn-window.sock";
     size_t n;
     const char *observation = getenv("ZORN_WINDOW_OBSERVATION_FD");
+    const char *capture = getenv("ZORN_WINDOW_CAPTURE_FD");
+    if (capture && *capture) {
+        char *end;
+        errno = 0;
+        long value = strtol(capture, &end, 10);
+        if (!errno && end != capture && !*end && value >= 0 && value <= INT_MAX) {
+            int fd = (int)value;
+            struct stat st;
+            int seals = fcntl(fd, F_GET_SEALS);
+            if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
+                st.st_size == 128 + ZORN_CAPTURE_META_MAX + ZORN_CAPTURE_PLANE_MAX &&
+                seals >= 0 && (seals & (F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL)) ==
+                    (F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) &&
+                fcntl(fd, F_SETFD, FD_CLOEXEC) == 0)
+                window_capture_descriptor = fd;
+        }
+    }
+    (void)unsetenv("ZORN_WINDOW_CAPTURE_FD");
     if (observation && *observation) {
         char *end;
         errno = 0;
@@ -75,6 +97,22 @@ __attribute__((constructor)) static void window_init_address(void)
         n += sizeof suffix - 1;
     }
     window_address_len = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + n + 1);
+}
+
+int zorn_window_capture_fd(void) { return window_capture_descriptor; }
+
+ZORN_SERVICE bool zorn_window_capture_matches(void *resources, zorn_handle_t h)
+{
+    uint64_t token = ((uint64_t)h.gen << 32) | h.index;
+    return atomic_load_explicit(&window_observed_resources, memory_order_acquire) == resources &&
+           atomic_load_explicit(&window_observed_handle, memory_order_relaxed) == token && token != 0;
+}
+
+ZORN_SERVICE void zorn_window_capture_forget(void *resources)
+{
+    void *expected = resources;
+    (void)atomic_compare_exchange_strong_explicit(&window_observed_resources, &expected, NULL,
+                                                   memory_order_acq_rel, memory_order_relaxed);
 }
 
 /* A new, sealed arena for one window: its header names the protocol and the
@@ -142,7 +180,8 @@ ZORN_SERVICE static zorn_handle_t zorn_window_open(zorn_ctx_t *ctx, uint32_t wid
     if (window_observation_fd >= 0)
         memcpy(CMSG_DATA(c) + sizeof passed, &window_observation_fd, sizeof window_observation_fd);
     long sent = syscall(SYS_sendmsg, fd, &table->process_scratch.msg, MSG_DONTWAIT | MSG_NOSIGNAL);
-    if (sent == (long)sizeof request && window_observation_fd >= 0) {
+    bool observed = sent == (long)sizeof request && window_observation_fd >= 0;
+    if (observed) {
         (void)syscall(SYS_close, window_observation_fd);
         window_observation_fd = -1;
     }
@@ -153,7 +192,13 @@ ZORN_SERVICE static zorn_handle_t zorn_window_open(zorn_ctx_t *ctx, uint32_t wid
         (void)syscall(SYS_close, arena);
         return (zorn_handle_t){0};
     }
-    return zorn_resource_adopt_aux(ctx, ZORN_RESOURCE_WINDOW, (int)fd, (int)arena);
+    zorn_handle_t handle = zorn_resource_adopt_aux(ctx, ZORN_RESOURCE_WINDOW, (int)fd, (int)arena);
+    if (observed && handle.gen) {
+        atomic_store_explicit(&window_observed_handle, ((uint64_t)handle.gen << 32) | handle.index,
+                              memory_order_relaxed);
+        atomic_store_explicit(&window_observed_resources, table, memory_order_release);
+    }
+    return handle;
 }
 
 ZORN_SERVICE static int64_t zorn_window_next(zorn_ctx_t *ctx, zorn_handle_t h)
@@ -220,6 +265,85 @@ __attribute__((noinline)) ZORN_SERVICE static long window_send(int fd, uint32_t 
     return n == (long)sizeof frame ? 0 : -EIO;
 }
 
+ZORN_SERVICE static bool capture_text(zorn_capture_t *c, zorn_capture_text_t *out, const zorn_bytes_t *s)
+{
+    if (s->len > s->cap || (s->len && !s->data) || s->len > ZORN_CAPTURE_TEXT_MAX - c->text_len)
+        return false;
+    out->start = c->text_len;
+    out->len = s->len;
+    if (s->len) memcpy(c->text + c->text_len, s->data, s->len);
+    c->text_len += s->len;
+    return true;
+}
+
+__attribute__((noinline)) ZORN_SERVICE static void capture_submitted(zorn_ctx_t *ctx, zorn_handle_t h, const zorn_bytes_t *pixels,
+                                           uint32_t width, uint32_t height, uint64_t seq)
+{
+    zorn_capture_t *c = zorn_capture_active;
+    if (!c) return;
+    zorn_capture_plan_t *p = &c->plan;
+    void *resources = ((zorn_ctx_host_t *)ctx->host)->resources;
+    if (!zorn_window_capture_matches(resources, h)) return;
+    if (c->sequence || resources != p->resources || h.index != p->window.index || h.gen != p->window.gen) {
+        c->sequence = UINT64_MAX;
+        return;
+    }
+    c->sequence = UINT64_MAX;
+    unsigned char *root = p->root;
+    if ((const void *)pixels != root + p->rgba.offset || !width || !height ||
+        (uint64_t)width * height > ZORN_CAPTURE_PLANE_MAX / 8u ||
+        pixels->len != (uint64_t)width * height * 4u || pixels->len > pixels->cap || !pixels->data)
+        return;
+    uint64_t fw, fh;
+    memcpy(&fw, root + p->width.offset, sizeof fw);
+    memcpy(&fh, root + p->height.offset, sizeof fh);
+    const zorn_seq_t *ids = (const zorn_seq_t *)(root + p->ids.offset);
+    if (fw != width || fh != height || ids->len != (uint64_t)width * height ||
+        ids->len > ids->cap || !ids->data) return;
+    c->width = width;
+    c->height = height;
+    c->bytes = pixels->len;
+    c->text_len = 0;
+    const zorn_bytes_t *names = (const zorn_bytes_t *)(root + p->names.offset);
+    for (unsigned i = 0; i < 10; i++)
+        if (!capture_text(c, &c->names[i], &names[i])) return;
+    for (unsigned i = 0; i < 9; i++) {
+        const zorn_capture_object_plan_t *o = &p->objects[i];
+        memcpy(&c->mesh[i], root + o->mesh.offset, sizeof(uint32_t));
+        memcpy(&c->material[i], root + o->material.offset, sizeof(uint32_t));
+        memcpy(c->overrides[i], root + o->override.offset, o->override.size);
+    }
+    memcpy(c->materials, root + p->materials.offset, p->materials.size);
+    const zorn_seq_t *models = (const zorn_seq_t *)(root + p->models.offset);
+    const zorn_seq_t *model_names = (const zorn_seq_t *)(root + p->model_names.offset);
+    if (models->len > 32 || models->len > models->cap || model_names->len != models->len ||
+        model_names->len > model_names->cap || (models->len && (!models->data || !model_names->data)))
+        return;
+    c->model_count = models->len;
+    for (uint32_t i = 0; i < models->len; i++) {
+        const unsigned char *model = models->data + (size_t)i * p->model_stride;
+        memcpy(&c->models[i].id, model + p->model_id.offset, sizeof(uint32_t));
+        memcpy(c->models[i].material, model + p->model_material.offset, p->model_material.size);
+        const zorn_bytes_t *name = (const zorn_bytes_t *)model_names->data + i;
+        if (!capture_text(c, &c->models[i].name, name)) return;
+    }
+    for (unsigned plane = 0; plane < 2; plane++) {
+        const unsigned char *src = plane ? ids->data : pixels->data;
+        unsigned char *dst = c->planes + (size_t)plane * c->bytes;
+        for (uint32_t at = 0; at < c->bytes;) {
+            if (atomic_load_explicit(&ctx->poll, memory_order_relaxed)) {
+                zorn_guard_safepoint(ctx, ZORN_GUARD_DISPATCH_SITE);
+                return;
+            }
+            uint32_t chunk = c->bytes - at < ZORN_WINDOW_COPY_CHUNK ?
+                             c->bytes - at : (uint32_t)ZORN_WINDOW_COPY_CHUNK;
+            memcpy(dst + at, src + at, chunk);
+            at += chunk;
+        }
+    }
+    c->sequence = seq;
+}
+
 /* Copies the whole frame into ring space and queues its descriptor; nothing
  * is published unless every step succeeds. The copy polls for a cooperative
  * interruption, which unmaps everything before the trap (§7.4). */
@@ -281,6 +405,7 @@ ZORN_SERVICE static int64_t zorn_window_present(zorn_ctx_t *ctx, zorn_handle_t h
         header->seq = seq + 1;
     }
     window_unmap(header, ZORN_WINDOW_ARENA_HEADER);
+    if (!result) capture_submitted(ctx, h, pixels, width, height, seq + 1);
     return result;
 }
 
@@ -291,9 +416,15 @@ ZORN_SERVICE static int64_t zorn_window_watch(zorn_ctx_t *ctx, zorn_handle_t h, 
 
 ZORN_SERVICE static bool zorn_window_close(zorn_ctx_t *ctx, zorn_handle_t h)
 {
+    void *resources = ((zorn_ctx_host_t *)ctx->host)->resources;
+    if (zorn_window_capture_matches(resources, h)) zorn_window_capture_forget(resources);
     return zorn_resource_close(ctx, ZORN_RESOURCE_WINDOW, h);
 }
 #else
+int zorn_window_capture_fd(void) { return -1; }
+void zorn_window_capture_forget(void *resources) { (void)resources; }
+bool zorn_window_capture_matches(void *resources, zorn_handle_t h)
+{ (void)resources; (void)h; return false; }
 ZORN_SERVICE static zorn_handle_t zorn_window_open(zorn_ctx_t *ctx, uint32_t width, uint32_t height)
 { (void)ctx; (void)width; (void)height; return (zorn_handle_t){0}; }
 ZORN_SERVICE static int64_t zorn_window_next(zorn_ctx_t *ctx, zorn_handle_t h)

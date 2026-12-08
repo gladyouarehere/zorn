@@ -6,6 +6,7 @@
 #include "zorn_native.h"
 #include "zorn_platform.h"
 #include "zorn_reflect.h"
+#include "zorn_capture.h"
 
 #include <dlfcn.h>
 #include <errno.h>
@@ -85,6 +86,7 @@ typedef struct host_ctx {
 
 struct zorn_host {
     zorn_resources_t resources;
+    zorn_capture_t *capture;
     zorn_ctx_t ctx;
     host_ctx_t hctx;
     zorn_host_api_t api;
@@ -1725,9 +1727,11 @@ static bool do_step(zorn_host_t *host, bool debug, zorn_host_fault_t *f, zorn_ho
     if (!code->d->step) return false; /* a run-once program never ticks */
     double dt = debug ? nominal_dt(host) : scheduled_dt(host);
     zorn_guard_result_t r;
+    zorn_capture_begin(code->d, host->live.state, &host->resources, &host->capture);
     run_step(host, code, &host->live, dt, host->cfg.step_deadline_ms, &r);
     host->dirty = true;
     if (r.kind != ZORN_GUARD_OK) {
+        zorn_capture_end(false, 0, NULL);
         zorn_host_fault_describe(host, code->d->trap_sites, code->d->trap_site_count, &r, "step", f);
         after_trap(host, code->d, host->live.state, host->live.domain, &r, f);
         steady_fault(host, f, debug);
@@ -1738,11 +1742,13 @@ static bool do_step(zorn_host_t *host, bool debug, zorn_host_fault_t *f, zorn_ho
         host->since_check = 0;
         if (!zorn_host_check_invariants(host, NULL, NULL, host->live.state, host->live.domain,
                                       host->cfg.step_deadline_ms, f)) {
+            zorn_capture_end(false, 0, NULL);
             f->phase = "step";
             steady_fault(host, f, debug);
             return false;
         }
     }
+    zorn_capture_end(true, host->active.gen, code->ir_hash);
     if (host->cfg.max_ticks && host->live.tick >= host->cfg.max_ticks) request_exit(host, 0);
     if (host->cfg.store.after_step)
         host->cfg.store.after_step(host->cfg.store.user, host, checkpoint_error);
@@ -2741,6 +2747,8 @@ static bool start_recovered(zorn_host_t *host, code_t *code, zorn_host_error_t *
 static void host_free(zorn_host_t *host)
 {
     if (host->unit_data_destroy) host->unit_data_destroy(host, host->unit_data);
+    zorn_window_capture_forget(&host->resources);
+    free(host->capture);
     zorn_resources_destroy(&host->resources);
     inst_free(&host->live);
     for (uint32_t i = 0; i < host->ring_len; i++) gen_release(host, &host->ring[i]);
