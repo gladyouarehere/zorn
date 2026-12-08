@@ -16,7 +16,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-68368f](.tickets/tk-68368f.md) | open | medium | task | Avoid recompiling unaffected native code for an exact-base live rule change |  |
 | [tk-f35f70](.tickets/tk-f35f70.md) | open | medium | task | Make intent-to-effect regressions repeatable on every change and visible on large runs |  |
 | [tk-09ee38](.tickets/tk-09ee38.md) | open | medium | task | Qualify the one-second live-edit target on a pinned large game build |  |
-| [tk-61e441](.tickets/tk-61e441.md) | open | medium | bug | Investigate intermittent Node.js SIGSEGV in Havlak allocation profiling |  |
 | [tk-25ce0f](.tickets/tk-25ce0f.md) | open | medium | bug | zorn-check sub-spans wrong when trivia surrounds :: in variant paths and qualified calls |  |
 | [tk-46e519](.tickets/tk-46e519.md) | open | medium | bug | Make isolated audio playback sink setup resilient to asynchronous readiness |  |
 | [tk-a486d1](.tickets/tk-a486d1.md) | open | medium | task | Reuse verified bases and unit certificates in managed patch builds |  |
@@ -402,6 +401,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-bdebb2](.tickets/tk-bdebb2.md) | done | medium | task | Measure high-resolution frame pacing, copies and stalls during a live edit |  |
 | [tk-3d5448](.tickets/tk-3d5448.md) | done | medium | task | Qualify large-source managed edits across two UIDs, restart and exhausted quotas |  |
 | [tk-ed5024](.tickets/tk-ed5024.md) | done | medium | task | Measure low-effort agents on blind natural-language edits against the deterministic control |  |
+| [tk-61e441](.tickets/tk-61e441.md) | done | medium | bug | Investigate intermittent Node.js SIGSEGV in Havlak allocation profiling |  |
 | [tk-54fc62](.tickets/tk-54fc62.md) | done | medium | bug | RPC and host dispatch method names by C-string prefix: embedded NUL in method is truncated |  |
 | [tk-2ac910](.tickets/tk-2ac910.md) | done | medium | bug | Distinguish malformed-frame rejection timeouts from acceptance in the render test |  |
 | [tk-888264](.tickets/tk-888264.md) | cancelled | medium | bug | sound-playback e2e fails at pactl set-default-sink before the session manager is ready |  |
