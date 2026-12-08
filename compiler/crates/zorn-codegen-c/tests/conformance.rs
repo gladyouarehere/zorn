@@ -125,6 +125,30 @@ fn numeric_expectations_compare_without_rounding_integers() {
 }
 
 #[test]
+fn deadline_grace_distinguishes_delayed_and_missing_polls() {
+    let dir = TempDir::new("deadline-grace");
+    let root = repo();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/harness/deadline_delay.c");
+    for (name, no_poll, code) in [("delayed", false, "TRAP_DEADLINE"), ("missing", true, "TRAP_SIGNAL")] {
+        let binary = dir.path().join(format!("{name}.so"));
+        let mut cc = std::process::Command::new("cc");
+        cc.args(["-std=c17", "-O1", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-fPIC", "-shared"])
+            .arg("-I").arg(root.join("runtime/include"))
+            .arg("-I").arg(root.join("runtime/tests/fixtures"));
+        if no_poll { cc.arg("-DNO_POLL"); }
+        let output = cc.arg(&source).arg("-o").arg(&binary).output().unwrap();
+        assert!(output.status.success(), "fixture build failed: {}", String::from_utf8_lossy(&output.stderr));
+        let run = run_cell(&binary, false, &["--deadline-ms".into(), "50".into()]);
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        assert_eq!(run.json["status"], "parked", "{}", run.json);
+        assert_eq!(run.json["trap"]["phase"], "step", "{}", run.json);
+        assert_eq!(run.json["trap"]["code"], code, "{}", run.json);
+        assert_eq!(run.json["trap"]["signal"], no_poll, "{}", run.json);
+        if !no_poll { assert_eq!(run.json["trap"]["fn"], "counter.step", "{}", run.json); }
+    }
+}
+
+#[test]
 fn run_corpus_gcc() {
     if !have("gcc") { eprintln!("notice: gcc not found; skipped"); return; }
     run_all("gcc", "-O2", false);
