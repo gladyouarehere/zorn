@@ -489,6 +489,10 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-177c05](.tickets/tk-177c05.md) | cancelled | medium | task | Improve portable rotate and integer idiom lowering used by SHA-256 |  |
 | [tk-306d5a](.tickets/tk-306d5a.md) | cancelled | medium | task | Reduce general verified runtime startup cost to first useful output |  |
 | [tk-8bd53a](.tickets/tk-8bd53a.md) | cancelled | medium | task | Use the coverage map to find and optimize an uncovered compiler or runtime hot path |  |
+| [tk-7f236d](.tickets/tk-7f236d.md) | done | medium | improvement | Support project-owned trusted C bindings without library-specific compiler changes |  |
+| [tk-6b293c](.tickets/tk-6b293c.md) | done | medium | task | Resolve operator-selected C FFI adapter tables in the standalone host |  |
+| [tk-2b99e6](.tickets/tk-2b99e6.md) | done | medium | task | Generate typed project-native C ABI adapters and verify their signatures |  |
+| [tk-c8663b](.tickets/tk-c8663b.md) | done | medium | task | Read trusted native inputs from the local project descriptor and build adapter libraries |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
