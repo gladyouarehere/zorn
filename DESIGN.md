@@ -2336,13 +2336,14 @@ A Grid Runner author can use the live `ir_hash` to find `draw`, inspect its call
 
 This is an owner decision of 2026-12-09. A comparative benchmark measures Zorn against C, C++, Rust or another language on the same program. These benchmarks are worked one case at a time, and only the current focus case has an open ticket. It stays the focus until it runs within noise of C with GCC and with Clang, or until the owner accepts the remaining gap as the measured price of a language guarantee. Only then is the next case ticketed, normally the first entry of the queue below. A finding about another case goes into this section, not into a new ticket. Benchmarks of Zorn's own operations are not affected and are ticketed as usual: patch and live-edit latency, migration, checkpoints, guard cost and compiler scaling.
 
-**Current focus.** The case is `gemm-ikj` at n = 64 (`bench/steady/cases/gemm-ikj.py`, timed with `bench/docker/run.sh focus`): [tk-901423](.tickets/tk-901423.md). After tk-55ee78 (fc0887c) it runs at 1.20x C with GCC and 1.32x with Clang, down from 5.57x and 7.72x. With GCC at n = 256 and 512 it reaches 1.01x and 0.99x, so what remains is a cost per row, not per element. The guard runs once per inner loop instead of once per loop nest. In a hand-edited experiment, proving the whole nest once took the host A/B from 1.26x to 1.16x C. About 20 instructions of loop bookkeeping per row account for the rest.
+**Current focus.** [tk-7756e6](.tickets/tk-7756e6.md): the unchanged physics `jacobi` stencil, 200 steps on a 32×32 grid. Measure time per interior-cell update against C with the same compiler and verify the final grid against the discrete solution. The GEMM change already improved the 512×512 GCC case from 80.21 to 68.98 ms; Clang was essentially unchanged (70.51 to 70.32 ms). Those are not baselines for the short-row case.
+
+**Completed focus.** The owner accepted [`gemm-ikj` at n = 64](.tickets/tk-901423.md) at `501b47c8be`. Proving the whole loop nest once brought the median Zorn/C ratio from 1.227 to 1.007 with GCC and from 1.174 to 0.911 with Clang. Clang passed the advance rule; GCC's before/after ranges overlapped. This was an explicit acceptance of the measured result, not a change to the rule for future cases.
 
 **Queue.** These tickets were open on 2026-12-09 and were cancelled so that only the focus case remains. Their records keep the reproducer and the acceptance loop. Reopen the next one with `agenticket reopen` when the focus is done. The proposed order puts cases with the focus mechanism first, then other indexed loops, calls, arena handles and runtime services.
 
 | Ticket | Case | Cost it targets |
 |---|---|---|
-| tk-7756e6 | physics `jacobi` | Stencil indexing. Already a proved chunk since fc0887c (1.04x C with GCC, 0.95x with Clang); measure again first. |
 | tk-c64cba | numeric FFT | Butterfly accesses. The loop takes the proved-chunk path since fc0887c; measure again first. |
 | tk-d31aad | steady `arrays` | Fixed-array indexing with masked bounds |
 | tk-9a1782 | Sieve, Mandelbrot | Integer sieve and floating-point loops |
