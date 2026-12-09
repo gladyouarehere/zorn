@@ -20,45 +20,6 @@ use crate::{
 
 pub(crate) const FRAME_LIMIT: u64 = 64 * 1024;
 
-pub(crate) const BUILTINS: &[&str] = &[
-    "arena_new", "arena_alloc", "arena_free", "arena_contains", "arena_get", "arena_len", "is_some", "is_none",
-    "unwrap", "unwrap_or", "wrapping_add", "wrapping_sub", "wrapping_mul", "swap", "println",
-    "bytes_new", "bytes_push", "bytes_len", "bytes_get", "bytes_set", "bytes_clear",
-    "seq_new", "seq_push", "seq_len", "seq_get", "seq_remove",
-    "arg_count", "arg", "exit",
-    "string_new", "string_from", "string_len", "string_char_count", "string_byte", "string_char_at", "string_next",
-    "string_push_str", "string_append", "string_push_char", "string_slice", "string_find", "string_eq", "string_cmp",
-    "string_clear", "string_push_utf8", "string_push_utf8_lossy", "string_to_bytes",
-];
-
-fn builtin_modes(name: &str) -> &'static [Mode] {
-    use Mode::*;
-    match name {
-        "arena_new" | "seq_new" => &[],
-        "arena_alloc" | "arena_free" | "seq_push" | "seq_remove" => &[InOut, Value],
-        "arena_contains" | "arena_get" | "seq_get" => &[In, Value],
-        "arena_len" | "bytes_len" | "seq_len" => &[In],
-        "bytes_new" | "arg_count" => &[],
-        "arg" | "exit" => &[Value],
-        "bytes_push" => &[InOut, Value],
-        "bytes_get" => &[In, Value],
-        "bytes_set" => &[InOut, Value, Value],
-        "bytes_clear" | "string_clear" => &[InOut],
-        "string_new" => &[],
-        "string_from" => &[Value],
-        "string_len" | "string_char_count" | "string_to_bytes" => &[In],
-        "string_byte" | "string_char_at" | "string_next" => &[In, Value],
-        "string_push_str" | "string_push_char" => &[InOut, Value],
-        "string_append" | "string_push_utf8" | "string_push_utf8_lossy" => &[InOut, In],
-        "string_slice" => &[In, Value, Value],
-        "string_find" => &[In, In, Value],
-        "string_eq" | "string_cmp" => &[In, In],
-        "is_some" | "is_none" | "unwrap" | "println" => &[Value],
-        "swap" => &[InOut, InOut],
-        _ => &[Value, Value],
-    }
-}
-
 /// The base program of a migration and the conversions the patch verifier can derive.
 pub(crate) struct OldCtx<'a> {
     pub model: Model,
@@ -1529,7 +1490,8 @@ impl<'a> Body<'a> {
 
     fn call(&mut self, e: &'a Expr, q: &QName, args: &'a [Arg], expected: Option<&Ty>) -> Ty {
         let name = qname(q);
-        let builtin = q.member.is_none() && BUILTINS.contains(&name.as_str());
+        let known = if q.member.is_none() { crate::builtins::lookup(&name) } else { None };
+        let builtin = known.is_some();
         let callee = if builtin { None } else { self.model.functions.get(&name).cloned() };
         if !builtin && callee.is_none() {
             self.report("E_UNKNOWN_NAME", e.part(args.len()).unwrap_or(&e.span), format!("Unknown function {name}"), json!({"name": name}));
@@ -1540,7 +1502,7 @@ impl<'a> Body<'a> {
             Some(c) => c.params.iter().map(|(m, _)| *m).collect(),
             // `println(in t)` borrows a String; `println(s)` takes a literal.
             None if name == zorn_ir::PRINTLN && args.len() == 1 && args[0].mode == Mode::In => vec![Mode::In],
-            None => builtin_modes(&name).to_vec(),
+            None => known.map_or_else(Vec::new, |b| b.forms[0].modes.to_vec()),
         };
         if modes.len() != args.len() {
             let noun = if modes.len() == 1 { "argument" } else { "arguments" };
