@@ -13,6 +13,7 @@ mod call;
 mod check;
 mod checkpoint;
 mod diff;
+mod doc;
 mod explain;
 mod fmt;
 mod help;
@@ -57,6 +58,7 @@ pub const COMMANDS: &[&Command] = &[
     &build::COMMAND,
     &package::COMMAND,
     &explain::COMMAND,
+    &doc::COMMAND,
     &run::COMMAND,
     &list::COMMAND,
     &managed::MANAGED,
