@@ -2336,7 +2336,9 @@ A Grid Runner author can use the live `ir_hash` to find `draw`, inspect its call
 
 This is an owner decision of 2026-12-09. A comparative benchmark measures Zorn against C, C++, Rust or another language on the same program. These benchmarks are worked one case at a time, and only the current focus case has an open ticket. It stays the focus until it runs within noise of C with GCC and with Clang, or until the owner accepts the remaining gap as the measured price of a language guarantee. Only then is the next case ticketed, normally the first entry of the queue below. A finding about another case goes into this section, not into a new ticket. Benchmarks of Zorn's own operations are not affected and are ticketed as usual: patch and live-edit latency, migration, checkpoints, guard cost and compiler scaling.
 
-**Current focus: [steady `arrays`](.tickets/tk-d31aad.md).** The workload indexes a 4,096-element fixed array using a value masked with `4095`. Unlike a loop counter, this index depends on the array's contents, but the mask still bounds it to `0..4095` inclusive. Compare the checked program with same-backend C on GCC and Clang to find out whether either backend still pays for a redundant bounds check.
+**Current focus: [AWFY Sieve at 5,000 flags](.tickets/tk-9a1782.md).** The marking loop writes `flags[k - 1]` and advances `k` by the current prime. The [previous study](bench/cross-language/codegen-study/README.md) found that polling less often helped Clang but slowed GCC; bounds and overflow branches remained. Compare the unchanged sieve with its matched C17 implementation on both backends. Test whether one range proof per chunk can replace repeated checks while preserving the first trap and all preceding writes.
+
+**Completed focus: [steady `arrays`](.tickets/tk-d31aad.md).** Both backends already removed the masked bounds check. Forwarding the previous fixed-array element in short Clang loops instead reduced checked time from 467 to 271 µs per step (`c364608bc1`; Zorn/C 1.097 to 0.638). The GCC binary was byte-identical. An independent prefix CRC32 scan confirmed the Clang improvement.
 
 **Completed focus: 64-point radix-2 FFT.** The owner accepted the remaining measured gap and moved on after `cbdb2d1136`. The compiler can now prove bounds once for a counted loop that repeatedly indexes the same sequence and reuse sequence headers that the enclosing loop cannot change. If the proof fails, it runs the original checked loop. The FFT source, floating-point operation order, trap behavior and safepoints are unchanged.
 
@@ -2357,7 +2359,6 @@ Run the [short comparison](bench/README.md#short-loop-one-checked-case-against-c
 
 | Ticket | Case | Cost it targets |
 |---|---|---|
-| tk-9a1782 | Sieve, Mandelbrot | Integer sieve and floating-point loops |
 | tk-5cfaea | bytes CRC32 | Byte iteration and indexed loads |
 | tk-ddde89 | regex_lexer source lexer | Byte-scanning loops |
 | tk-3d41c0 | wire protobuf decode | Bounds-checked cursor reads |
@@ -2387,7 +2388,7 @@ Run the [short comparison](bench/README.md#short-loop-one-checked-case-against-c
 **Not yet ticketed.** These comparisons are built or measured but have no ticket. They come after the queue, unless a focus result makes one urgent.
 - physics Barnes-Hut: 2.68x C with GCC and 1.81x with Clang (2026-12-09, after fc0887c). Its time goes into the recursive `force` function: calls, arena handles and `zorn_sqrt_f64` through the import table.
 - steady `matrix`: 1.73x C with GCC (2026-12-09, after fc0887c). It uses fixed arrays, which the proved path does not cover. Its floating-point reduction is not vectorized in either language.
-- AWFY: Bounce, CD, DeltaBlue, Havlak, Json, List, NBody, Permute, Richards, Storage, Towers.
+- AWFY: Bounce, CD, DeltaBlue, Havlak, Json, List, Mandelbrot, NBody, Permute, Richards, Storage, Towers.
 - Benchmarks Game: fannkuch-redux, spectral-norm, binary-trees, fasta, revcomp.
 - Other cases without a ticket:
   - kernels: Queens;
