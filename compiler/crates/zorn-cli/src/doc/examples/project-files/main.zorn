@@ -1,0 +1,4 @@
+// The main block lives in one member; Pair and sum come from other files.
+let p = Pair { a: 2, b: 3 };
+assert sum(in p) == 5;
+println("ok");

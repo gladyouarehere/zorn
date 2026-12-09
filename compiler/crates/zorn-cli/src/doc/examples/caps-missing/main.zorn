@@ -1,0 +1,5 @@
+fn greet() -> void {
+    println("hi"); // fix: fn greet() caps [stdout] -> void
+}
+
+greet();
