@@ -179,6 +179,7 @@ pub struct FnLower<'p, 'a> {
     slot_scopes: Vec<HashMap<(String, String), String>>,
     mutation: usize,
     range_bounds: Vec<(String, u32)>,
+    carried_read: Option<(usize, String)>,
     /// The first loop/repeat can share the entry poll only when nothing observable precedes it.
     entry_loop: Option<usize>,
     entry_repeat: Option<usize>,
@@ -202,7 +203,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
     pub fn new(prog: &'p mut Program<'a>, func: &str, drops: &'p DropPlan) -> Self {
         FnLower { prog, func: func.into(), drops, out: String::new(), indent: 1, next_temp: 1, next_label: 1,
             scopes: vec![Vec::new()], loops: Vec::new(), ret: Ret::Void, migration: None,
-            slot_scopes: vec![HashMap::new()], mutation: 0, range_bounds: Vec::new(),
+            slot_scopes: vec![HashMap::new()], mutation: 0, range_bounds: Vec::new(), carried_read: None,
             entry_loop: None, entry_repeat: None, seq_snaps: Vec::new(), nest_sites: HashMap::new(), chunks: None }
     }
 
@@ -662,7 +663,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
     /// the loop and none on its back-edge (DESIGN.md §7.4). An enclosing loop therefore still
     /// polls at least once per iteration of its own.
     fn short_open(&mut self, site: u32, tag: &str, i: &str, h: &str, entry_poll: bool,
-        chunk: Option<&ChunkBody<'_>>) -> (usize, bool)
+        chunk: Option<&ChunkBody<'_>>, seed: Option<&str>) -> (usize, bool)
     {
         // As in `loop_open`: a write later in the body can invalidate a preheader fact.
         self.forget_slots();
@@ -672,6 +673,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
             self.line(&format!("zorn_safepoint(ctx, {site}u);"));
         }
         if let Some(chunk) = chunk { self.chunk_prologue(chunk, site, i, h, None); }
+        if let Some(seed) = seed { self.line(seed); }
         let label = self.next_label;
         self.next_label += 1;
         self.loops.push((format!("zorn_g_brk{label}"), false));
@@ -782,7 +784,10 @@ impl<'p, 'a> FnLower<'p, 'a> {
                         self.seq_snaps.truncate(snaps);
                     }
                     let snaps = self.seq_snaps.len();
-                    let label = if short { self.short_open(site, tag, &i, &h, entry_poll, chunk.as_ref()) }
+                    let carry = if short && ty == "usize" {
+                        self.array_carry(name, lo, hi, body, &i)
+                    } else { None };
+                    let label = if short { self.short_open(site, tag, &i, &h, entry_poll, chunk.as_ref(), carry.as_ref().map(|c| c.seed.as_str())) }
                         else { self.strip_open(site, &ty, tag, &i, &h, entry_poll, chunk.as_ref()) };
                     let c = self.c_ty(&ty);
                     self.line(&format!("{c} {} = {i};", names::local(name)));
@@ -793,7 +798,12 @@ impl<'p, 'a> FnLower<'p, 'a> {
                         integer_value(lit).and_then(|n| u32::try_from(n).ok())
                     } else { self.extent(hi) };
                     if let Some(n) = upper { self.range_bounds.push((name.into(), n)); }
+                    if let Some(c) = &carry { self.carried_read = Some((c.read, c.temp.clone())); }
                     self.block(body);
+                    if let Some(c) = carry {
+                        self.carried_read = None;
+                        self.line(&c.update);
+                    }
                     if upper.is_some() { self.range_bounds.pop(); }
                     self.scopes.pop();
                     self.counted_close(label);
@@ -905,6 +915,39 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 .is_some_and(|v| { terms.push(v); true }),
             _ => false,
         }
+    }
+
+    /// A short loop ending in the only store `a[i] = ...` can forward it to a read of
+    /// `a[i-1]` next iteration. No calls, other stores, control transfers or intervening poll.
+    fn array_carry(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Block, i: &str) -> Option<ArrayCarry> {
+        let (last, prefix) = body.kind.split_last()?;
+        let StmtKind::Assign { place, op: AssignOp::Set, .. } = &last.kind else { return None };
+        let ExprKind::Index(base, index) = &place.kind else { return None };
+        if !matches!(&index.kind, ExprKind::Name(n) if n == var) || !field_path(base) { return None; }
+        let ty = self.ty(base);
+        let layout = self.ct().try_layout(&ty)?;
+        let (lo, hi) = (const_int(lo)?, const_int(hi)?);
+        if layout.kind != "array" || lo < 1 || lo >= hi || hi > i128::from(layout.count?) { return None; }
+        if !prefix.iter().all(|s| matches!(s.kind, StmtKind::Let { .. }) && self.pure_stmt(s))
+            || !self.pure_stmt(last) { return None; }
+        let mut read = None;
+        for s in &body.kind {
+            stmt_exprs(s, &mut |e| {
+                if let ExprKind::Index(src, idx) = &e.kind && same_fields(src, base)
+                    && let ExprKind::Binary(BinaryOp::Sub, v, one) = &idx.kind
+                    && matches!(&v.kind, ExprKind::Name(n) if n == var) && const_int(one) == Some(1) {
+                    read = Some(e as *const Expr as usize);
+                }
+            });
+        }
+        let read = read?;
+        let plan = self.plan(base);
+        let lv = self.resolve(&plan);
+        let elem = self.ty(place);
+        let ct = self.c_ty(&elem);
+        let temp = self.temp();
+        Some(ArrayCarry { read, seed: format!("{ct} {temp} = {lv}.e[{}u];", lo - 1),
+            update: format!("{temp} = {lv}.e[{i}];"), temp })
     }
 
     /// Only scalar writes and header-preserving control flow, including nested loop bounds.
@@ -1427,7 +1470,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let leaf = depth + 1 == dims.len();
         let emit = |slf: &mut Self, prefix: &[Stmt], tail: &[Stmt]| {
             let i = slf.let_temp("usize", &dim.lo);
-            let label = if dim.short || single { slf.short_open(dim.site, "usize", &i, &dim.hi, dim.entry, None) }
+            let label = if dim.short || single { slf.short_open(dim.site, "usize", &i, &dim.hi, dim.entry, None, None) }
                 else { slf.strip_open(dim.site, "usize", "usize", &i, &dim.hi, dim.entry, None) };
             slf.scopes.push(Vec::new());
             slf.bind(name, i, "usize");
@@ -1897,6 +1940,10 @@ impl<'p, 'a> FnLower<'p, 'a> {
             ExprKind::Name(_) | ExprKind::Field(..) | ExprKind::Index(..) => {
                 let plan = self.plan(e);
                 let lv = self.resolve(&plan);
+                let lv = match &self.carried_read {
+                    Some((read, temp)) if *read == e as *const Expr as usize => temp.clone(),
+                    _ => lv,
+                };
                 let v = self.read(lv, &ty, later || !plan.drops.is_empty());
                 for (t, tty) in &plan.drops {
                     let stmt = self.ct().drop_stmt(tty, t);
@@ -2061,7 +2108,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let i = self.let_temp("usize", "0u");
         let h = format!("{count}u");
         let site = self.site(&e.span);
-        let label = if count <= STRIP_ITERS { self.short_open(site, "usize", &i, &h, false, None) }
+        let label = if count <= STRIP_ITERS { self.short_open(site, "usize", &i, &h, false, None, None) }
             else { self.strip_open(site, "usize", "usize", &i, &h, false, None) };
         self.line(&format!("{dest}.e[{i}] = {value};"));
         self.counted_close(label);
@@ -2628,6 +2675,16 @@ fn varies(e: &Expr, axes: &[(&str, String)], lets: &[ScopedLet<'_>]) -> bool {
         ExprKind::Name(n) if axes.iter().any(|(var, _)| var == n) => true,
         ExprKind::Name(n) => lets.iter().rev().find(|(l, _, _)| l == n).is_some_and(|(_, _, v)| *v),
         ExprKind::Binary(_, l, r) => varies(l, axes, lets) || varies(r, axes, lets),
+        _ => false,
+    }
+}
+
+struct ArrayCarry { read: usize, temp: String, seed: String, update: String }
+
+fn same_fields(a: &Expr, b: &Expr) -> bool {
+    match (&a.kind, &b.kind) {
+        (ExprKind::Name(x), ExprKind::Name(y)) => x == y,
+        (ExprKind::Field(x, f), ExprKind::Field(y, g)) => f == g && same_fields(x, y),
         _ => false,
     }
 }

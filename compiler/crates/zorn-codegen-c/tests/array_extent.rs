@@ -124,6 +124,26 @@ fn trap(probe: &str, code: &str, what: &str) -> Value {
 }
 
 #[test]
+fn adjacent_array_reads_observe_the_last_store_and_preserve_the_trapping_prefix() {
+    let (j, _) = run(&grid("
+        s.real.items[1] = 3;
+        for k in 2usize..5usize {
+            s.real.items[k] = s.real.items[k - 1] + 2;
+        }
+        assert s.real.items[4] == 9;
+        for k in 1usize..5usize {
+            s.real.items[k - 1] = 12;
+            s.real.items[k] = s.real.items[k - 1] + 1;
+        }
+    "), cc(), "-O2", false, 1);
+    assert_eq!(j["state"]["real"]["items"], json!([12,12,12,12,13]), "{j}");
+    let state = trap("s.real.items[1] = 65534;
+        for k in 2usize..5usize { s.real.items[k] = s.real.items[k - 1] + 1; }",
+        "TRAP_INT_OVERFLOW", "s.real.items[k - 1] + 1");
+    assert_eq!(state["real"]["items"], json!([0,65534,65535,0,0]));
+}
+
+#[test]
 fn masked_indices_preserve_bounds_and_effects() {
     let (j, _) = run(&grid("
         let k = cast<usize>(cast<u64>(pick(inout s.log, 3, 7)) & 3);
