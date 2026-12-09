@@ -1,0 +1,7 @@
+// Wrong: no &T or &mut T; write `inout n: i32` and call bump(inout count).
+fn bump(n: &mut i32) -> void {
+    n += 1;
+}
+
+let mut count: i32 = 41;
+bump(count);

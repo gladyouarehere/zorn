@@ -1,0 +1,15 @@
+let mut b = bytes_new();
+bytes_push(inout b, 0x68);
+bytes_push(inout b, 0x69);
+bytes_push(inout b, 0);
+bytes_set(inout b, 2, 0x21); // b[2] does not exist: use bytes_get / bytes_set
+assert bytes_len(in b) == 3 && bytes_get(in b, 0) == 0x68;
+let mut t = string_new();
+assert string_push_utf8(inout t, in b); // false, and t unchanged, if not UTF-8
+bytes_push(inout b, 0xff);
+let mut fixed = string_new();
+assert string_push_utf8_lossy(inout fixed, in b) == 1; // 0xFF became U+FFFD
+let back = string_to_bytes(in t);
+assert bytes_len(in back) == 3;
+bytes_clear(inout b);
+println(in t);

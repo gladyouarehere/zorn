@@ -1,0 +1,19 @@
+// Doc is owned because its field title is owned.
+struct Doc {
+    title: String,
+    pages: i32,
+}
+
+let d = Doc { title: string_from("notes"), pages: 3 };
+let n = d.pages; // a Copy field is copied out
+let mut copy = string_new();
+string_append(inout copy, in d.title); // no clone: copy explicitly
+let kept = move copy; // copy is gone from here on
+let mut all: Seq<String> = seq_new();
+for i in 0..n {
+    let line = string_from("page"); // made inside the loop, so it may move
+    seq_push(inout all, move line);
+}
+let doc = move d; // whole bindings move; d.title alone cannot
+assert seq_len(in all) == 3 && doc.pages == 3 && string_len(in kept) == 5;
+println("ok"); // kept, all and doc are released here

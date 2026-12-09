@@ -1,0 +1,27 @@
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+struct Rect {
+    min: Point,
+    max: Point,
+}
+
+// No methods: free functions take the struct by `in` or `inout`.
+fn area(in r: Rect) -> f64 {
+    return (r.max.x - r.min.x) * (r.max.y - r.min.y);
+}
+
+fn grow(inout r: Rect, d: f64) -> void {
+    r.max.x += d;
+    r.max.y += d;
+}
+
+let mut r = Rect { min: Point { x: 0.0, y: 0.0 }, max: Point { x: 2.0, y: 2.0 } };
+let corner = r.min; // Rect and Point are Copy: this is a copy
+r.max.x = 3.0;
+grow(inout r, 1.0);
+assert area(in r) == 12.0;
+assert corner.x == 0.0 && r.max.y == 3.0;
+println("ok");
