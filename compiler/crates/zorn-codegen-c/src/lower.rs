@@ -594,7 +594,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
         self.line(&format!("if (!({i} < {h})) break;"));
         let e = self.let_temp(ty, &format!("zorn_strip_end_{tag}({i}, {h}, {STRIP_ITERS}u)"));
         if let Some(chunk) = chunk { self.chunk_prologue(chunk, site, i, &e, None); }
-        self.open(&format!("for (; {i} < {e}; {i} = zorn_wrapping_add_{tag}({i}, 1)) {{"));
+        // Expose the source bound to C range analysis as well as the chunk boundary.
+        self.open(&format!("for (; {i} < {h} && {i} < {e}; {i} = zorn_wrapping_add_{tag}({i}, 1)) {{"));
         (label, true)
     }
 
