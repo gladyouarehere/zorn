@@ -1,0 +1,41 @@
+header("SDL3/SDL.h");
+
+fn run_frames(count: i32) -> i32 {
+    if !SDL_Init(SDL_INIT_VIDEO) {
+        return -1;
+    }
+    let window: Handle<SDL_Window> = SDL_CreateWindow("reference", 320, 240, 0);
+    let device: Handle<SDL_GPUDevice> = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, c_null());
+    if !SDL_ClaimWindowForGPUDevice(device, window) {
+        return -2;
+    }
+    let mut frames: i32 = 0;
+    let mut i: i32 = 0;
+    while i < count {
+        let mut event: SDL_Event = c_zero();
+        while SDL_PollEvent(c_addr(event)) {
+        }
+        let cmd: Handle<SDL_GPUCommandBuffer> = SDL_AcquireGPUCommandBuffer(device);
+        let mut texture: Handle<SDL_GPUTexture> = c_null();
+        if SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, c_addr(texture), c_null(), c_null()) {
+            let mut target: SDL_GPUColorTargetInfo = c_zero();
+            target.texture = texture;
+            target.clear_color.r = 0.2;
+            target.clear_color.g = 0.3;
+            target.clear_color.b = 0.8;
+            target.clear_color.a = 1.0;
+            target.load_op = SDL_GPU_LOADOP_CLEAR;
+            target.store_op = SDL_GPU_STOREOP_STORE;
+            let pass: Handle<SDL_GPURenderPass> = SDL_BeginGPURenderPass(cmd, c_addr(target), 1, c_null());
+            SDL_EndGPURenderPass(pass);
+            frames = frames + 1;
+        }
+        SDL_SubmitGPUCommandBuffer(cmd);
+        i = i + 1;
+    }
+    SDL_ReleaseWindowFromGPUDevice(device, window);
+    SDL_DestroyGPUDevice(device);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return frames;
+}
