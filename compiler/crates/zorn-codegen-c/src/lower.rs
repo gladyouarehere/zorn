@@ -796,10 +796,10 @@ impl<'p, 'a> FnLower<'p, 'a> {
 
     // ----- chunks of pure counted loops ----------------------------------------------------------
 
-    /// Facts about the body of `for name in lo..hi` that let each chunk read its sequence headers
-    /// once and, when the chunk is proved free of traps, run without per-element checks. `None`
-    /// when the body can change a header: it calls, moves, builds or stores aggregates, or nests
-    /// loops, matches or returns.
+    /// Facts about the body of `for name in lo..hi` (`usize`) that let each chunk read its sequence
+    /// headers once and, when the chunk is proved free of traps, run without per-element checks.
+    /// `None` when the body can change a header (it calls, moves, builds or stores aggregates, or
+    /// nests loops, matches or returns) or can trap other than in an affine element access.
     fn chunk_body<'b>(&mut self, name: &str, ty: &str, body: &'b Block) -> Option<ChunkBody<'b>> {
         if !body.kind.iter().all(|s| self.pure_stmt(s)) { return None; }
         let mut seqs: Vec<&'b Expr> = Vec::new();
@@ -808,9 +808,12 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 && !seqs.iter().any(|x| std::ptr::eq(*x, base.as_ref())) { seqs.push(base) });
         }
         seqs.retain(|base| self.ct().try_layout(&self.ty(base)).is_some_and(|l| l.kind == "seq"));
-        if seqs.is_empty() { return None; }
-        let fast = (ty == "usize").then(|| self.fast_body(name, body, &seqs)).flatten();
-        Some(ChunkBody { name: name.into(), body, seqs, fast })
+        if seqs.is_empty() || ty != "usize" { return None; }
+        // Snapshots alone are not kept: in a body with many live values the headers held in
+        // registers displace the loop state (physics `jacobi` ran 5% slower, tk-55ee78). They pay
+        // off with the proved chunk, which needs them.
+        let (fast, lets) = self.fast_body(name, body, &seqs)?;
+        Some(ChunkBody { name: name.into(), body, seqs, fast, lets })
     }
 
     /// No statement can write a sequence header, release storage or poll.
@@ -838,55 +841,123 @@ impl<'p, 'a> FnLower<'p, 'a> {
         }
     }
 
-    /// The accesses of a body that can run unchecked once its chunk is proved: scalar lets and
-    /// stores, floating-point arithmetic and comparisons, and sequence elements indexed by
-    /// `j`, `inv + j` or `j + inv`, where `inv` adds and multiplies `usize` literals and locals
-    /// that the body never writes. Nothing else in it can trap.
-    fn fast_body<'b>(&mut self, var: &str, body: &'b Block, seqs: &[&'b Expr]) -> Option<Vec<Access<'b>>> {
+    /// The accesses of a body that can run unchecked once its chunk is proved. The body consists
+    /// of lets, stores and `if` statements; its floating-point arithmetic, comparisons, bitwise
+    /// operations and remainders by nonzero literals cannot trap. Every `usize` addition,
+    /// subtraction and multiplication is part of a sequence index or of a `usize` let: a tree
+    /// over the loop variable `j`, `usize` literals, unwritten locals and earlier such lets, in
+    /// which `j` occurs at most once, never multiplied or subtracted. Every value in such a tree
+    /// is non-decreasing in `j`, so the chunk's first and last iterations bound all others.
+    fn fast_body<'b>(&mut self, var: &str, body: &'b Block, seqs: &[&'b Expr]) -> Option<(Vec<Access<'b>>, Vec<LetCheck<'b>>)> {
         let mut written = vec![var.to_string()];
-        for s in &body.kind {
+        collect_written(&body.kind, &mut written)?;
+        let mut f = FastScan { var, written: &written, seqs, accesses: Vec::new(), lets: Vec::new(),
+            let_checks: Vec::new(), opaque: Vec::new(), ok: true };
+        self.fast_stmts(&mut f, &body.kind);
+        // Each access adds a few comparisons to the chunk's guard.
+        (f.ok && f.accesses.len() + f.let_checks.len() <= 16).then_some((f.accesses, f.let_checks))
+    }
+
+    fn fast_stmts<'b>(&mut self, f: &mut FastScan<'_, 'b>, stmts: &'b [Stmt]) {
+        for s in stmts {
             match &s.kind {
-                StmtKind::Let { name, .. } => written.push(name.clone()),
-                StmtKind::Assign { place, .. } => written.extend(place_root(place).map(str::to_string)),
-                _ => return None,
-            }
-        }
-        let mut f = FastScan { var, written: &written, seqs, accesses: Vec::new(), ok: true };
-        for s in &body.kind {
-            match &s.kind {
-                StmtKind::Let { value, .. } => self.fast_expr(&mut f, value),
+                StmtKind::Let { name, ty, value, .. } => {
+                    let ty = match ty { Some(t) => self.written(t), None => self.ty(value) };
+                    // A shadowed loop variable or let would make an index mean something else.
+                    if name == f.var || f.lets.iter().any(|(n, _, _)| n == name) { f.ok = false; return; }
+                    if let Some(var) = (ty == "usize").then(|| self.affine(f, value)).flatten() {
+                        // Guarded like an index, without a bound, even if no index uses it.
+                        f.let_checks.push((value, f.lets.clone()));
+                        f.lets.push((name.clone(), value, var));
+                    } else {
+                        if names::int_tag(&ty).is_some() && !self.quiet_int(value) { f.ok = false; return; }
+                        self.fast_expr(f, value);
+                        // Not affine: no index may use it.
+                        f.lets.push((name.clone(), value, false));
+                        f.opaque.push(name.clone());
+                    }
+                }
                 StmtKind::Assign { place, op, value } => {
                     let ty = self.ty(place);
                     match op {
                         AssignOp::Set => {}
                         AssignOp::Compound(BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div)
                             if names::is_float(&ty) => {}
-                        AssignOp::Compound(_) => return None,
+                        AssignOp::Compound(_) => { f.ok = false; return; }
                     }
-                    self.fast_expr(&mut f, value);
+                    if names::int_tag(&ty).is_some() && !self.quiet_int(value) { f.ok = false; return; }
+                    self.fast_expr(f, value);
                     match &place.kind {
-                        ExprKind::Name(n) if n != var && self.lookup(n).lv.starts_with("v_") => {}
-                        ExprKind::Index(..) => self.fast_access(&mut f, place),
-                        _ => return None,
+                        // A plain local declared before the loop (the body's own lets are immutable here).
+                        ExprKind::Name(n) if n != f.var && !f.lets.iter().any(|(l, _, _)| l == n)
+                            && self.lookup(n).lv.starts_with("v_") => {}
+                        ExprKind::Index(..) => self.fast_access(f, place),
+                        _ => { f.ok = false; return; }
                     }
                 }
-                _ => return None,
+                StmtKind::If { cond, then, otherwise } => {
+                    if !self.quiet_bool(f, cond) { f.ok = false; return; }
+                    let lets = f.lets.len();
+                    self.fast_stmts(f, &then.kind);
+                    f.lets.truncate(lets);
+                    match otherwise {
+                        None => {}
+                        Some(Else::Block(b)) => self.fast_stmts(f, &b.kind),
+                        Some(Else::If(s)) => self.fast_stmts(f, std::slice::from_ref(s.as_ref())),
+                    }
+                    f.lets.truncate(lets);
+                }
+                _ => { f.ok = false; return; }
             }
+            if !f.ok { return; }
         }
-        // Each access adds a few comparisons to the chunk's guard.
-        (f.ok && f.accesses.len() <= 8).then_some(f.accesses)
+    }
+
+    /// An integer expression that cannot trap and needs no guard: literals, names, bitwise
+    /// operations and remainders by nonzero literals.
+    fn quiet_int(&mut self, e: &Expr) -> bool {
+        if names::int_tag(&self.ty(e)).is_none() { return false; }
+        match &e.kind {
+            ExprKind::Integer(_) | ExprKind::Name(_) => true,
+            _ if scalar_literal(e) => true,
+            ExprKind::Binary(BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor, l, r) => self.quiet_int(l) && self.quiet_int(r),
+            ExprKind::Binary(BinaryOp::Rem, l, r) => const_int(r).is_some_and(|v| v != 0) && self.quiet_int(l),
+            _ => false,
+        }
+    }
+
+    /// A condition of an `if` in a proved chunk.
+    fn quiet_bool<'b>(&mut self, f: &mut FastScan<'_, 'b>, e: &'b Expr) -> bool {
+        match &e.kind {
+            ExprKind::Bool(_) => true,
+            ExprKind::Unary(UnaryOp::Not, inner) => self.quiet_bool(f, inner),
+            ExprKind::Binary(op, l, r) if relation(*op).is_some() => {
+                let operand = self.ty(l);
+                if self.ct().try_layout(&operand).is_some_and(|t| t.kind == "handle") { return false; }
+                if names::int_tag(&operand).is_some() { self.quiet_int(l) && self.quiet_int(r) }
+                else { self.fast_expr(f, l); self.fast_expr(f, r); f.ok }
+            }
+            _ => false,
+        }
     }
 
     fn fast_expr<'b>(&mut self, f: &mut FastScan<'_, 'b>, e: &'b Expr) {
         let ty = self.ty(e);
         if self.ct().is_aggregate(&ty) { f.ok = false; return; }
         match &e.kind {
+            // A body let that is not affine stays opaque; reading any scalar name cannot trap.
             ExprKind::Integer(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::Name(_) => {}
             _ if scalar_literal(e) => {}
             ExprKind::Field(..) if field_path(e) => {}
             ExprKind::Index(..) => self.fast_access(f, e),
             ExprKind::Binary(op, l, r) => {
                 let operand = self.ty(l);
+                if names::int_tag(&operand).is_some() {
+                    if !self.quiet_int(e) && !(relation(*op).is_some() && self.quiet_int(l) && self.quiet_int(r)) {
+                        f.ok = false;
+                    }
+                    return;
+                }
                 let float = names::is_float(&operand) && matches!(op, BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div);
                 let compare = relation(*op).is_some() && !self.ct().try_layout(&operand).is_some_and(|t| t.kind == "handle");
                 if !(float || compare) { f.ok = false; return; }
@@ -902,36 +973,43 @@ impl<'p, 'a> FnLower<'p, 'a> {
     fn fast_access<'b>(&mut self, f: &mut FastScan<'_, 'b>, e: &'b Expr) {
         let ExprKind::Index(base, idx) = &e.kind else { f.ok = false; return };
         let elem = self.ty(e);
-        if !f.seqs.iter().any(|s| std::ptr::eq(*s, base.as_ref())) || self.ct().is_aggregate(&elem) || self.ty(idx) != "usize" {
+        if !f.seqs.iter().any(|s| std::ptr::eq(*s, base.as_ref())) || self.ct().is_aggregate(&elem)
+            || self.affine(f, idx).is_none() {
             f.ok = false;
             return;
         }
-        let is_var = |x: &Expr| matches!(&x.kind, ExprKind::Name(n) if n == f.var);
-        let inv = match &idx.kind {
-            _ if is_var(idx) => None,
-            ExprKind::Binary(BinaryOp::Add, l, r) if is_var(r) => Some(l.as_ref()),
-            ExprKind::Binary(BinaryOp::Add, l, r) if is_var(l) => Some(r.as_ref()),
-            _ => { f.ok = false; return; }
-        };
-        if let Some(inv) = inv && !self.invariant(f, inv) { f.ok = false; return; }
-        f.accesses.push(Access { index: e, base, inv });
+        f.accesses.push(Access { index: e, base, idx, lets: f.lets.clone() });
     }
 
-    fn invariant(&mut self, f: &FastScan<'_, '_>, e: &Expr) -> bool {
-        if self.ty(e) != "usize" { return false; }
+    /// `Some(depends on j)` when `e` is a monotone affine `usize` tree (see `fast_body`).
+    fn affine(&mut self, f: &FastScan<'_, '_>, e: &Expr) -> Option<bool> {
+        if self.ty(e) != "usize" { return None; }
         match &e.kind {
-            ExprKind::Integer(_) => true,
-            ExprKind::Name(n) => !f.written.contains(n) && self.lookup(n).lv.starts_with("v_"),
-            ExprKind::Binary(BinaryOp::Add | BinaryOp::Mul, l, r) => self.invariant(f, l) && self.invariant(f, r),
-            _ => false,
+            ExprKind::Integer(_) => Some(false),
+            ExprKind::Name(n) if n == f.var => Some(true),
+            ExprKind::Name(n) => match f.lets.iter().rev().find(|(l, _, _)| l == n) {
+                Some((_, _, var)) if !f.opaque.contains(n) => Some(*var),
+                Some(_) => None,
+                None => (!f.written.contains(n) && self.lookup(n).lv.starts_with("v_")).then_some(false),
+            },
+            ExprKind::Binary(op @ (BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul), l, r) => {
+                let (a, b) = (self.affine(f, l)?, self.affine(f, r)?);
+                match op {
+                    BinaryOp::Add if !(a && b) => Some(a || b),
+                    BinaryOp::Sub if !b => Some(a),
+                    BinaryOp::Mul if !a && !b => Some(false),
+                    _ => None,
+                }
+            }
+            _ => None,
         }
     }
 
-    /// Emitted at the start of each chunk `[i, e)`, after its poll: snapshots of the headers, and
-    /// when the body qualifies, a guarded copy of the chunk without per-element checks. The guard
-    /// proves, without trapping, every index evaluation and bounds check of the whole chunk; the
-    /// copy then leaves `i == e`. Otherwise the original checked loop that follows runs the chunk
-    /// and traps exactly where it always did.
+    /// Emitted at the start of each chunk `[i, e)`, after its poll: snapshots of the headers and a
+    /// guard that proves, without trapping, every affine evaluation and bounds check of the whole
+    /// chunk, then a copy of the chunk without per-element checks, which leaves `i == e`.
+    /// Otherwise the original checked loop that follows runs the chunk and traps exactly where it
+    /// always did.
     fn chunk_prologue(&mut self, chunk: &ChunkBody<'_>, i: &str, e: &str) {
         let mut snaps = HashMap::new();
         for base in &chunk.seqs {
@@ -950,25 +1028,30 @@ impl<'p, 'a> FnLower<'p, 'a> {
             };
             snaps.insert(*base as *const Expr as usize, snap);
         }
-        let Some(accesses) = &chunk.fast else { return };
         let one = names::int_const("usize", 1).unwrap();
         let last = self.let_temp("usize", &format!("zorn_wrapping_sub_usize({e}, {one})"));
         let ok = self.let_temp("bool", &format!("({i} < {e})"));
-        let mut bases = HashMap::new();
-        for a in accesses {
+        let mut seen = Vec::new();
+        for a in &chunk.fast {
             let snap = snaps[&(a.base as *const Expr as usize)].clone();
+            // The same index text means the same value only under the same let declarations.
+            let key = (snap.clone(), self.prog.text(&a.idx.span),
+                a.lets.iter().map(|(_, v, _)| *v as *const Expr as usize).collect::<Vec<_>>());
+            if seen.contains(&key) { continue; }
+            seen.push(key);
+            // Subtractions can only fail at the first iteration, additions and the bound only at the last.
+            let (_, first_ok) = self.guard_value(a.idx, &chunk.name, i, &a.lets);
+            let (high, last_ok) = self.guard_value(a.idx, &chunk.name, &last, &a.lets);
             let len = self.let_temp("usize", &format!("{snap}.len"));
-            let base = match a.inv {
-                None => None,
-                Some(inv) => {
-                    let (v, fits) = self.guard_value(inv);
-                    self.line(&format!("{ok} = {ok} && {fits} && {last} < {len} && {v} < zorn_wrapping_sub_usize({len}, {last});"));
-                    Some(v)
-                }
-            };
-            if base.is_none() { self.line(&format!("{ok} = {ok} && {last} < {len};")); }
-            bases.insert(a.index as *const Expr as usize, (snap, base));
+            self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok} && {high} < {len};"));
         }
+        // A `usize` let of the body that no index uses is still evaluated by the copy.
+        for (value, lets) in &chunk.lets {
+            let (_, first_ok) = self.guard_value(value, &chunk.name, i, lets);
+            let (_, last_ok) = self.guard_value(value, &chunk.name, &last, lets);
+            self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok};"));
+        }
+        self.line("/* zorn_proved_chunk */");
         self.open(&format!("if ({ok}) {{"));
         self.open(&format!("for (; {i} < {e}; {i} = zorn_wrapping_add_usize({i}, 1)) {{"));
         self.scopes.push(Vec::new());
@@ -977,7 +1060,9 @@ impl<'p, 'a> FnLower<'p, 'a> {
         self.bind(&chunk.name, j.clone(), "usize");
         self.open("{");
         self.scopes.push(Vec::new());
-        for s in &chunk.body.kind { self.fast_stmt(s, &j, &bases); }
+        let bases: HashMap<usize, String> = chunk.fast.iter()
+            .map(|a| (a.index as *const Expr as usize, snaps[&(a.base as *const Expr as usize)].clone())).collect();
+        self.fast_stmts_emit(&chunk.body.kind, &bases);
         self.scopes.pop();
         self.close("}");
         self.scopes.pop();
@@ -985,87 +1070,129 @@ impl<'p, 'a> FnLower<'p, 'a> {
         self.close("}");
     }
 
-    /// The value of an invariant index part, wrapping, and whether no checked step overflows.
-    fn guard_value(&mut self, e: &Expr) -> (String, String) {
+    /// The value of an affine tree with `j` at `at`, wrapping, and whether no checked step on the
+    /// way overflows or underflows.
+    fn guard_value(&mut self, e: &Expr, var: &str, at: &str, lets: &[(String, &Expr, bool)]) -> (String, String) {
         match &e.kind {
             ExprKind::Binary(op, l, r) => {
-                let (a, fa) = self.guard_value(l);
-                let (b, fb) = self.guard_value(r);
+                let (a, fa) = self.guard_value(l, var, at, lets);
+                let (b, fb) = self.guard_value(r, var, at, lets);
                 let zero = names::int_const("usize", 0).unwrap();
-                let (fits, v) = if *op == BinaryOp::Add {
-                    (format!("({fa} && {fb} && {a} <= zorn_wrapping_sub_usize(SIZE_MAX, {b}))"),
-                     format!("zorn_wrapping_add_usize({a}, {b})"))
-                } else {
+                let fa = if fa == "true" { String::new() } else { format!("{fa} && ") };
+                let fb = if fb == "true" { String::new() } else { format!("{fb} && ") };
+                let (fits, v) = match op {
+                    BinaryOp::Add => (format!("({fa}{fb}{a} <= zorn_wrapping_sub_usize(SIZE_MAX, {b}))"),
+                        format!("zorn_wrapping_add_usize({a}, {b})")),
+                    BinaryOp::Sub => (format!("({fa}{fb}{a} >= {b})"), format!("zorn_wrapping_sub_usize({a}, {b})")),
                     // The divisor is nonzero where the quotient is evaluated.
-                    (format!("({fa} && {fb} && ({b} == {zero} || {a} <= zorn_div_usize(ctx, SIZE_MAX, {b}, 0u)))"),
-                     format!("zorn_wrapping_mul_usize({a}, {b})"))
+                    _ => (format!("({fa}{fb}({b} == {zero} || {a} <= zorn_div_usize(ctx, SIZE_MAX, {b}, 0u)))"),
+                        format!("zorn_wrapping_mul_usize({a}, {b})")),
                 };
                 let fits = self.let_temp("bool", &fits);
                 (self.let_temp("usize", &v), fits)
+            }
+            ExprKind::Name(n) if n == var => (at.to_string(), "true".into()),
+            // An affine let of the body, with the lets in scope where it was declared.
+            ExprKind::Name(n) if let Some(k) = lets.iter().rposition(|(l, _, _)| l == n) => {
+                let value = lets[k].1;
+                self.guard_value(value, var, at, &lets[..k])
             }
             _ => (self.value(e, false), "true".into()),
         }
     }
 
-    fn fast_stmt(&mut self, s: &Stmt, j: &str, bases: &HashMap<usize, (String, Option<String>)>) {
-        match &s.kind {
-            StmtKind::Let { name, ty, value, .. } => {
-                let ty = match ty { Some(t) => self.written(t), None => self.ty(value) };
-                let v = self.fast_value(value, j, bases);
-                let local = names::local(name);
-                let c = self.c_ty(&ty);
-                self.line(&format!("{c} {local} = {v};"));
-                self.bind(name, local, &ty);
-            }
-            StmtKind::Assign { place, op, value } => {
-                let ty = self.ty(place);
-                let v = self.fast_value(value, j, bases);
-                let lv = self.fast_place(place, j, bases);
-                match op {
-                    AssignOp::Set => self.line(&format!("{lv} = {v};")),
-                    AssignOp::Compound(op) => {
-                        let p = self.temp();
-                        let c = self.c_ty(&ty);
-                        self.line(&format!("{c} *{p} = &({lv});"));
-                        let r = self.binary_op(*op, &ty, &format!("(*{p})"), &v, 0);
-                        self.line(&format!("*{p} = {r};"));
+    fn fast_stmts_emit(&mut self, stmts: &[Stmt], bases: &HashMap<usize, String>) {
+        for s in stmts {
+            match &s.kind {
+                StmtKind::Let { name, ty, value, .. } => {
+                    let ty = match ty { Some(t) => self.written(t), None => self.ty(value) };
+                    let v = self.fast_value(value, bases);
+                    let local = names::local(name);
+                    let c = self.c_ty(&ty);
+                    self.line(&format!("{c} {local} = {v};"));
+                    self.bind(name, local, &ty);
+                }
+                StmtKind::Assign { place, op, value } => {
+                    let ty = self.ty(place);
+                    let v = self.fast_value(value, bases);
+                    let lv = self.fast_place(place, bases);
+                    match op {
+                        AssignOp::Set => self.line(&format!("{lv} = {v};")),
+                        AssignOp::Compound(op) => {
+                            let p = self.temp();
+                            let c = self.c_ty(&ty);
+                            self.line(&format!("{c} *{p} = &({lv});"));
+                            let r = self.binary_op(*op, &ty, &format!("(*{p})"), &v, 0);
+                            self.line(&format!("*{p} = {r};"));
+                        }
                     }
                 }
+                StmtKind::If { cond, then, otherwise } => {
+                    let c = self.fast_value(cond, bases);
+                    self.open(&format!("if ({c}) {{"));
+                    self.scopes.push(Vec::new());
+                    self.fast_stmts_emit(&then.kind, bases);
+                    self.scopes.pop();
+                    match otherwise {
+                        None => self.close("}"),
+                        Some(other) => {
+                            self.close("}");
+                            self.open("else {");
+                            self.scopes.push(Vec::new());
+                            match other {
+                                Else::Block(b) => self.fast_stmts_emit(&b.kind, bases),
+                                Else::If(s) => self.fast_stmts_emit(std::slice::from_ref(s.as_ref()), bases),
+                            }
+                            self.scopes.pop();
+                            self.close("}");
+                        }
+                    }
+                }
+                _ => self.prog.fail("statement outside a proved chunk".into()),
             }
-            _ => self.prog.fail("statement outside a fast chunk".into()),
         }
     }
 
-    fn fast_place(&mut self, e: &Expr, j: &str, bases: &HashMap<usize, (String, Option<String>)>) -> String {
-        match bases.get(&(e as *const Expr as usize)) {
-            Some((snap, base)) => {
+    fn fast_place(&mut self, e: &Expr, bases: &HashMap<usize, String>) -> String {
+        match (&e.kind, bases.get(&(e as *const Expr as usize))) {
+            (ExprKind::Index(_, idx), Some(snap)) => {
+                let snap = snap.clone();
+                let i = self.fast_value(idx, bases);
                 let ety = self.ty(e);
                 let c = self.c_ty(&ety);
-                let idx = match base { Some(b) => format!("zorn_wrapping_add_usize({b}, {j})"), None => j.into() };
-                // The guard proved `idx < len` for the whole chunk.
-                format!("(({c} *){snap}.data)[{idx}]")
+                // The guard proved `i < len` for the whole chunk.
+                format!("(({c} *){snap}.data)[{i}]")
             }
-            None => { let plan = self.plan(e); self.resolve(&plan) }
+            _ => { let plan = self.plan(e); self.resolve(&plan) }
         }
     }
 
-    fn fast_value(&mut self, e: &Expr, j: &str, bases: &HashMap<usize, (String, Option<String>)>) -> String {
+    /// A value in a proved chunk. Affine `usize` arithmetic wraps: the guard proved it exact.
+    fn fast_value(&mut self, e: &Expr, bases: &HashMap<usize, String>) -> String {
         let ty = self.ty(e);
         match &e.kind {
-            ExprKind::Index(..) => { let lv = self.fast_place(e, j, bases); self.let_temp(&ty, &lv) }
+            ExprKind::Index(..) => { let lv = self.fast_place(e, bases); self.let_temp(&ty, &lv) }
             ExprKind::Binary(op, l, r) => {
                 let operand = self.ty(l);
-                let a = self.fast_value(l, j, bases);
-                let b = self.fast_value(r, j, bases);
-                let expr = self.binary_op(*op, &operand, &a, &b, 0);
+                let a = self.fast_value(l, bases);
+                let b = self.fast_value(r, bases);
+                let expr = match op {
+                    BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul if operand == "usize" => {
+                        let name = match op { BinaryOp::Add => "add", BinaryOp::Sub => "sub", _ => "mul" };
+                        format!("zorn_wrapping_{name}_usize({a}, {b})")
+                    }
+                    // Floating-point operations, comparisons, bitwise operations and remainders by
+                    // nonzero literals: their helpers never trap.
+                    _ => self.binary_op(*op, &operand, &a, &b, 0),
+                };
                 self.let_temp(&ty, &expr)
             }
             ExprKind::Unary(UnaryOp::Neg, inner) if !scalar_literal(e) => {
-                let v = self.fast_value(inner, j, bases);
+                let v = self.fast_value(inner, bases);
                 self.let_temp(&ty, &format!("-({v})"))
             }
             ExprKind::Unary(UnaryOp::Not, inner) => {
-                let v = self.fast_value(inner, j, bases);
+                let v = self.fast_value(inner, bases);
                 self.let_temp(&ty, &format!("!{v}"))
             }
             _ => self.value(e, false),
@@ -1975,15 +2102,24 @@ struct ChunkBody<'b> {
     body: &'b Block,
     /// Sequence places `x.f.g` (a name and fields only) indexed in the body.
     seqs: Vec<&'b Expr>,
-    /// Every access of a body that can run without per-element checks once its chunk is proved.
-    fast: Option<Vec<Access<'b>>>,
+    /// Every element access of the body, all of which run without per-element checks once its
+    /// chunk is proved.
+    fast: Vec<Access<'b>>,
+    /// The affine `usize` lets of the body.
+    lets: Vec<LetCheck<'b>>,
 }
 
-/// `base[inv + j]`, `base[j + inv]` or `base[j]` (`inv` is `None`).
+/// A body let in scope: its name, value and whether it depends on the loop variable.
+type ScopedLet<'b> = (String, &'b Expr, bool);
+/// An affine let value with the lets in scope at its declaration.
+type LetCheck<'b> = (&'b Expr, Vec<ScopedLet<'b>>);
+
+/// `base[idx]` with a monotone affine `idx`, and the lets in scope at the access.
 struct Access<'b> {
     index: &'b Expr,
     base: &'b Expr,
-    inv: Option<&'b Expr>,
+    idx: &'b Expr,
+    lets: Vec<ScopedLet<'b>>,
 }
 
 struct FastScan<'s, 'b> {
@@ -1991,7 +2127,32 @@ struct FastScan<'s, 'b> {
     written: &'s [String],
     seqs: &'s [&'b Expr],
     accesses: Vec<Access<'b>>,
+    lets: Vec<ScopedLet<'b>>,
+    let_checks: Vec<LetCheck<'b>>,
+    /// Lets of the body whose value is not affine.
+    opaque: Vec<String>,
     ok: bool,
+}
+
+/// The names a body of lets, stores and `if` statements declares or writes; `None` for any other
+/// statement.
+fn collect_written(stmts: &[Stmt], out: &mut Vec<String>) -> Option<()> {
+    for s in stmts {
+        match &s.kind {
+            StmtKind::Let { name, .. } => out.push(name.clone()),
+            StmtKind::Assign { place, .. } => out.extend(place_root(place).map(str::to_string)),
+            StmtKind::If { then, otherwise, .. } => {
+                collect_written(&then.kind, out)?;
+                match otherwise {
+                    None => {}
+                    Some(Else::Block(b)) => collect_written(&b.kind, out)?,
+                    Some(Else::If(s)) => collect_written(std::slice::from_ref(s.as_ref()), out)?,
+                }
+            }
+            _ => return None,
+        }
+    }
+    Some(())
 }
 
 /// A name followed by fields only: storage of the root, never of a sequence or arena element.
