@@ -96,6 +96,11 @@ impl Platform {
         PLATFORM.get_or_init(|| Self::parse(BASE).expect("invalid embedded platform catalog"))
     }
 
+    /// The embedded `runtime/platform/base.zornplatform.json` bytes that externs are checked against.
+    pub fn base_catalog() -> &'static [u8] {
+        BASE
+    }
+
     /// Extend the embedded platform only for an explicitly authorized standalone program.
     pub fn with_native(program: &Program) -> Result<Self, String> {
         let FileKind::Program(items) = &program.kind else { return Err("native imports require a complete program".into()) };

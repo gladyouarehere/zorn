@@ -274,6 +274,38 @@ pub enum Primitive {
 }
 
 impl Primitive {
+    /// Every primitive type, in declaration order.
+    pub const ALL: [Primitive; 12] = [
+        Primitive::Bool, Primitive::I8, Primitive::I16, Primitive::I32, Primitive::I64, Primitive::U8,
+        Primitive::U16, Primitive::U32, Primitive::U64, Primitive::Usize, Primitive::F32, Primitive::F64,
+    ];
+
+    /// The storage width in bits (`bool` is one byte, `usize` 64 bits).
+    pub fn bits(self) -> u32 {
+        use Primitive::*;
+        match self {
+            Bool | I8 | U8 => 8,
+            I16 | U16 => 16,
+            I32 | U32 | F32 => 32,
+            I64 | U64 | Usize | F64 => 64,
+        }
+    }
+
+    /// A signed integer type.
+    pub fn is_signed(self) -> bool {
+        matches!(self, Primitive::I8 | Primitive::I16 | Primitive::I32 | Primitive::I64)
+    }
+
+    /// A floating-point type.
+    pub fn is_float(self) -> bool {
+        matches!(self, Primitive::F32 | Primitive::F64)
+    }
+
+    /// An integer type, signed or unsigned.
+    pub fn is_integer(self) -> bool {
+        !matches!(self, Primitive::Bool | Primitive::F32 | Primitive::F64)
+    }
+
     pub fn spelling(self) -> &'static str {
         use Primitive::*;
         match self {
