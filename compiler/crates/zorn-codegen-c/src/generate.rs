@@ -195,14 +195,17 @@ fn generate_checked_mode(canon: &ProgramIr, fin: FinalIr, opts: &GenOptions, pat
             FnLower::c_params(&ct, &params, ret.as_deref()));
         writeln!(prototypes, "{header};").unwrap();
         let drops = canon.drops.get(&name).unwrap_or(&empty);
-        let body = FnLower::new(&mut prog, &name, drops).function(&params, ret.as_deref(), &f.body, entry);
+        // Helpers of proved loop chunks precede their function (in the same fragment).
+        let mut chunks = String::new();
+        let body = FnLower::new(&mut prog, &name, drops).outline_chunks(&mut chunks)
+            .function(&params, ret.as_deref(), &f.body, entry);
         let output = if inline { &mut leaf_bodies } else { &mut bodies };
-        writeln!(output, "/* {} */\n{header}\n{{\n{body}}}\n", comment(&zorn_ir::signature(&f.signature))).unwrap();
+        writeln!(output, "{chunks}/* {} */\n{header}\n{{\n{body}}}\n", comment(&zorn_ir::signature(&f.signature))).unwrap();
         if split {
             let fragment_header = format!("__attribute__((visibility(\"hidden\"))) {} {c_name}({})",
                 FnLower::c_return(&ct, ret.as_deref()), FnLower::c_params(&ct, &params, ret.as_deref()));
             writeln!(fragment_prototypes, "{fragment_header};").unwrap();
-            fragment_bodies.push(format!("/* {} */\n{fragment_header}\n{{\n{body}}}\n", comment(&zorn_ir::signature(&f.signature))));
+            fragment_bodies.push(format!("{chunks}/* {} */\n{fragment_header}\n{{\n{body}}}\n", comment(&zorn_ir::signature(&f.signature))));
         }
         checked.push(c_name);
     }
@@ -214,8 +217,9 @@ fn generate_checked_mode(canon: &ProgramIr, fin: FinalIr, opts: &GenOptions, pat
         let header = format!("static uint8_t {c_name}(zorn_ctx_t *ctx)");
         writeln!(prototypes, "{header};").unwrap();
         let drops = canon.drops.get(zorn_ir::MAIN_BLOCK).unwrap_or(&empty);
-        let body = FnLower::new(&mut prog, zorn_ir::RUN_ONCE_CELL, drops).main_block(block, entry);
-        writeln!(bodies, "/* main block */\n{header}\n{{\n{body}}}\n").unwrap();
+        let mut chunks = String::new();
+        let body = FnLower::new(&mut prog, zorn_ir::RUN_ONCE_CELL, drops).outline_chunks(&mut chunks).main_block(block, entry);
+        writeln!(bodies, "{chunks}/* main block */\n{header}\n{{\n{body}}}\n").unwrap();
         checked.push(c_name.to_string());
         main_hook = Some((c_name, entry));
     }
