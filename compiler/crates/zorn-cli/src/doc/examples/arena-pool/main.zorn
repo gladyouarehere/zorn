@@ -1,0 +1,18 @@
+struct Ball {
+    x: i32,
+}
+
+let mut balls: Arena<Ball> = arena_new(); // the annotation is required
+let a = arena_alloc(inout balls, Ball { x: 1 });
+let b = arena_alloc(inout balls, Ball { x: 2 });
+balls[a].x += 10; // a[h] is a place: read and write
+assert balls[a].x == 11 && arena_len(in balls) == 2;
+assert arena_free(inout balls, b); // b is stale from now on
+assert !arena_contains(in balls, b) && is_none(arena_get(in balls, b));
+// balls[b] would trap with TRAP_STALE_HANDLE; a freed handle never revives.
+let mut sum: i32 = 0;
+for h in handles(in balls) {
+    sum += balls[h].x;
+}
+assert sum == 11;
+println("ok");

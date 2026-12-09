@@ -1,0 +1,22 @@
+fn find(in xs: [i32; 3], v: i32) -> Option<usize> {
+    for i in 0..xs.len {
+        if xs[i] == v {
+            return Some(i);
+        }
+    }
+    return None; // None takes its type from the return type
+}
+
+let xs: [i32; 3] = [4, 5, 6];
+let hit = find(in xs, 6);
+assert is_some(hit) && unwrap(hit) == 2;
+assert unwrap_or(find(in xs, 9), 99) == 99;
+match hit {
+    Some(i) => {
+        assert i == 2;
+    },
+    None => {
+        assert false;
+    },
+}
+println("ok");
