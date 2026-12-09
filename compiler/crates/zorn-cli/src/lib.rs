@@ -1,4 +1,5 @@
 pub mod client;
+pub mod doc;
 pub mod managed_build;
 #[cfg(target_os = "linux")]
 pub mod managed_host;
