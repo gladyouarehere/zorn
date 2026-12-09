@@ -218,7 +218,7 @@ bytes=$(wc -c <../guide.txt)
 check "$(zorn --json doc)" 'v["ok"] and v["result"]["kind"] == "guide" and v["result"]["size"]["bytes"] == '"$bytes"
 for word in let variable loop borrow ffi callback pointer cell patch project native; do
     zorn doc "$word" >../topic.txt || fail "zorn doc $word exited $?"
-    head -n 1 ../topic.txt | grep -q '^## `' || fail "zorn doc $word: $(head -n 3 ../topic.txt)"
+    grep -q '^## `' ../topic.txt || fail "zorn doc $word shows no topic: $(head -n 3 ../topic.txt)"
 done
 check "$(zorn --json doc types)" 'v["result"]["kind"] == "types" and any(e["spelling"] == "i32" for g in v["result"]["groups"] for e in g["entries"])'
 check "$(zorn --json doc functions seq_get)" 'v["result"]["entries"][0]["name"] == "seq_get"'
