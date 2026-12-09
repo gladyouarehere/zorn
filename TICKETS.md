@@ -9,7 +9,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-198d5c](.tickets/tk-198d5c.md) | open | high | bug | Focus baseline rejects valid code-generator changes |  |
 | [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
 
 ## Closed tickets
@@ -265,6 +264,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-9a1782](.tickets/tk-9a1782.md) | done | high | task | Optimize checked strided marking in AWFY Sieve at 5,000 flags |  |
 | [tk-86f07d](.tickets/tk-86f07d.md) | done | high | task | Require the measuring agent to try a general compiler or runtime optimization in every cross-implementation benchmark |  |
 | [tk-b5f283](.tickets/tk-b5f283.md) | cancelled | high | bug | focus --baseline refuses every compiler change: setup.cells bundle&#95;hash is compared |  |
+| [tk-198d5c](.tickets/tk-198d5c.md) | done | high | bug | Focus baseline rejects valid code-generator changes |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
