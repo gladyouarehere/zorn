@@ -13,7 +13,7 @@ SIZE, SCANS = 32768, 16
 
 def expected(data):
     row = oracle['lex_expected'](data)
-    return (*row[:3], *row[3]) if row[0] == 'ok' else row
+    return [*row[:3], *row[3]] if row[0] == 'ok' else list(row)
 
 
 def check(prep, side, sample):
@@ -26,7 +26,7 @@ def scan(ctx, cmd):
     ns = int(elapsed)
     if ns <= 0:
         raise ValueError('invalid lexer duration')
-    return (status, *map(int, fields)), ns
+    return [status, *map(int, fields)], ns
 
 
 def prepare(ctx):
