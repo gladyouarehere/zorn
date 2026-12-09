@@ -18,6 +18,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-5d3b81](.tickets/tk-5d3b81.md) | open | low | bug | Text-mode zorn run prints the host's raw JSON error line on stderr when a run-once program traps |  |
 | [tk-68d7ed](.tickets/tk-68d7ed.md) | open | low | bug | x--; reports E&#95;PARSE&#95;UNEXPECTED&#95;TOKEN instead of E&#95;PARSE&#95;NO&#95;INCREMENT |  |
 | [tk-46f9e0](.tickets/tk-46f9e0.md) | open | low | bug | cli.rs DESIGN&#95;8&#95;2&#95;CODES fixture lacks E&#95;NAVIGATION&#95;STALE&#95;SELECTION |  |
+| [tk-a7c1d6](.tickets/tk-a7c1d6.md) | open | low | bug | formatter&#95;projects checks native-math with the base platform (E&#95;EXTERN&#95;UNKNOWN) |  |
 
 ## Closed tickets
 
