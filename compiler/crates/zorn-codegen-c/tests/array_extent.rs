@@ -124,6 +124,52 @@ fn trap(probe: &str, code: &str, what: &str) -> Value {
 }
 
 #[test]
+fn adjacent_array_reads_observe_the_last_store_and_preserve_the_trapping_prefix() {
+    let update = grid("
+        s.real.items[1] = 3;
+        for k in 2usize..5usize {
+            s.real.items[k] = s.real.items[k - 1] + 2;
+        }
+        assert s.real.items[4] == 9;
+        for k in 1usize..5usize {
+            s.real.items[k - 1] = 12;
+            s.real.items[k] = s.real.items[k - 1] + 1;
+        }
+    ");
+    let overflow = grid("s.real.items[1] = 65534;
+        for k in 2usize..5usize { s.real.items[k] = s.real.items[k - 1] + 1; }");
+    for cc in compilers() {
+        let (j, _) = run(&update, cc, "-O2", false, 1);
+        assert_eq!(j["state"]["real"]["items"], json!([12,12,12,12,13]), "{cc}: {j}");
+        let (j, _) = run(&overflow, cc, "-O2", false, 1);
+        assert_eq!(j["trap"]["code"], "TRAP_INT_OVERFLOW", "{cc}: {j}");
+        assert_eq!(j["trap"]["what"], "s.real.items[k - 1] + 1");
+        assert_eq!(j["state"]["real"]["items"], json!([0,65534,65535,0,0]));
+    }
+}
+
+#[test]
+fn masked_indices_preserve_bounds_and_effects() {
+    let (j, _) = run(&grid("
+        let k = cast<usize>(cast<u64>(pick(inout s.log, 3, 7)) & 3);
+        s.cube[0][0][k] = 17;
+        s.real.items[pick(inout s.log, 4, 7) & 4] = 19;
+        assert s.log == 34;
+    "), cc(), "-O2", false, 1);
+    assert_eq!(j["state"]["cube"][0][0][3], 17, "{j}");
+    assert_eq!(j["state"]["real"]["items"][4], 19, "{j}");
+    for (probe, what) in [
+        ("let k = pick(inout s.log, 1, 5) & 5; s.real.items[k] = 1;", "s.real.items[k]"),
+        ("let mut k = pick(inout s.log, 1, 7) & 3; k = 5; s.real.items[k] = 1;", "s.real.items[k]"),
+        ("let mask = pick(inout s.log, 1, 5); s.real.items[7 & mask] = 1;", "s.real.items[7 & mask]"),
+        ("let k = cast<usize>(s.real.items[pick(inout s.log, 1, 5)] & 3); s.real.items[k] = 1;",
+            "s.real.items[pick(inout s.log, 1, 5)]"),
+    ] {
+        assert_eq!(trap(probe, "TRAP_INDEX_OOB", what)["log"], 1);
+    }
+}
+
+#[test]
 fn a_computed_out_of_bounds_index_traps_after_both_index_effects() {
     // The outer index is valid, the inner one is not: both picks run before the bounds checks.
     let state = trap("s.out[0] = s.cube[pick(inout s.log, 1, 1)][pick(inout s.log, 2, 3)].len;",
