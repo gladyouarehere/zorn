@@ -1,16 +1,13 @@
 ---
 id: tk-e67ce7
 type: task
-status: open
+status: cancelled
 priority: high
 title: Optimize recursive calls and deep call chains in checked code generation
 created_at: 2026-12-08T14:31:05Z
-updated_at: 2026-12-09T02:10:57Z
+updated_at: 2026-12-09T03:34:24Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
-workspace_branch: agent/tk-e67ce7-omp
-handoff_reason: released
-handoff_by: swarm/omp
 tags: performance, c-parity, fast-bench, benchmark, production-optimization
 depends_on: tk-c08607
 ---
@@ -84,3 +81,4 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 - 2026-12-09T02:10:45Z [swarm/omp] note: depth final candidate raw alternating [Zorn,C] ns per invocation: [[3515.746365,1.2902],[3695.52291,1.260635],[3749.175565,1.291115],[3701.760175,1.32835],[3651.58159,1.25883],[3636.964005,1.258835]]
 - 2026-12-09T02:10:45Z [swarm/omp] note: depth final candidate summary: {"summary":{"checked_ns":3673.5522499999997,"c_ns":1.2754175,"ratio_vs_c":2894.9624449872363,"ratio_range":[2724.962304293908,2931.477318970202]},"result":12884903888,"result_final":859027818940368,"command_wall_s":7.471}; noisy C medians invalidate an advance decision.
 - 2026-12-09T02:10:57Z [swarm/omp] release: HOLD: no reproducible improvement. Trial da34b59354 is pushed on agent/tk-e67ce7-omp for handoff, not merge. See recorded pairs, tests, and comparator bug tk-198d5c; discard the return-guard hint before the next experiment.
+- 2026-12-09T03:34:24Z [claude/gemm-opus] cancel: Cancelled by owner decision 2026-12-09: comparative benchmarks (Zorn against C and other languages) are worked one case at a time. The only open comparative ticket is the focus tk-901423 (gemm-ikj at n=64). This ticket is listed in the queue in DESIGN.md §10.9; reopen it from there once the focus is done. The reproducer and the acceptance loop in this record stay valid.

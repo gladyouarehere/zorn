@@ -1,11 +1,11 @@
 ---
 id: tk-8bd53a
 type: task
-status: open
+status: cancelled
 priority: medium
 title: Use the coverage map to find and optimize an uncovered compiler or runtime hot path
 created_at: 2026-12-08T14:36:31Z
-updated_at: 2026-12-08T15:09:28Z
+updated_at: 2026-12-09T03:34:24Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
 tags: performance, c-parity, fast-bench, catalog, production-optimization
@@ -37,3 +37,4 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 - 2026-12-08T14:36:31Z [omp-perf-planning] created
 - 2026-12-08T15:05:30Z [omp-perf-planning] updated
 - 2026-12-08T15:09:28Z [omp-perf-planning] updated
+- 2026-12-09T03:34:24Z [claude/gemm-opus] cancel: Cancelled by owner decision 2026-12-09: comparative benchmarks (Zorn against C and other languages) are worked one case at a time. The only open comparative ticket is the focus tk-901423 (gemm-ikj at n=64). This ticket is listed in the queue in DESIGN.md §10.9; reopen it from there once the focus is done. The reproducer and the acceptance loop in this record stay valid.
