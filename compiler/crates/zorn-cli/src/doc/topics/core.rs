@@ -24,6 +24,7 @@ pub const TOPICS: &[Topic] = &[
             files: &[File { name: "main.zorn", role: Role::Program, text: include_str!("../examples/let-forms/main.zorn") }],
             entry: "main.zorn",
             expect: Expect::Output { stdout: "ok\n", status: 0 },
+            stdlib: &[],
             also: &[],
         }],
         see: &["scalars", "operators", "ownership", "cell"],
