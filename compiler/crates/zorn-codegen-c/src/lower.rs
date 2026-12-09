@@ -747,8 +747,9 @@ impl<'p, 'a> FnLower<'p, 'a> {
                         self.loop_close(label);
                     }
                 } else {
+                    let mut chunk = self.chunk_body(name, &ty, body);
                     let nest = (nested_site.is_none() && self.chunks.is_some() && ty == "usize")
-                        .then(|| self.nest_body(name, body)).flatten();
+                        .then(|| self.nest_body(name, body).or_else(|| if short { None } else { chunk.take() })).flatten();
                     if let Some(nest) = &nest {
                         let snaps = self.seq_snaps.len();
                         for axis in &nest.inner {
@@ -758,7 +759,6 @@ impl<'p, 'a> FnLower<'p, 'a> {
                         self.chunk_prologue(nest, site, &i, &h, Some((short, entry_poll)));
                         self.seq_snaps.truncate(snaps);
                     }
-                    let chunk = self.chunk_body(name, &ty, body);
                     let snaps = self.seq_snaps.len();
                     let label = if short { self.short_open(site, tag, &i, &h, entry_poll, chunk.as_ref()) }
                         else { self.strip_open(site, &ty, tag, &i, &h, entry_poll, chunk.as_ref()) };
@@ -1162,8 +1162,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
             let (_, first_ok, last_ok) = endpoints(self, value, lets);
             self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok};"));
         }
-        // Multiple output streams can use ordinary typed pointers without pairwise alias guards.
-        let outline = self.chunks.is_some() && (nest.is_some() || stores.iter().filter(|s| s.written).nth(1).is_none());
+        let outline = self.chunks.is_some();
         if outline {
             // The helper's storage is `restrict`: nothing the chunk writes may be reached through
             // the storage of another sequence. Addresses are compared as integers.
