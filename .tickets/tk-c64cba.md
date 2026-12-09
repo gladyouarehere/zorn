@@ -1,15 +1,15 @@
 ---
 id: tk-c64cba
 type: task
-status: cancelled
-priority: medium
-title: Optimize checked butterfly accesses for the unchanged FFT
+status: open
+priority: critical
+title: Focus: measure and optimize the checked 64-point FFT
 created_at: 2026-12-08T14:31:05Z
-updated_at: 2026-12-09T03:34:24Z
+updated_at: 2026-12-09T05:22:38Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
-tags: performance, c-parity, fast-bench, benchmark, production-optimization
-depends_on: tk-c08607
+tags: performance, c-parity, fast-bench, benchmark, production-optimization, focus
+depends_on: tk-c08607, tk-7756e6
 ---
 
 Improve the shipped language implementation using the selectable Zorn/C17 case as its reproducer. Build the short case first if missing, then freeze it for baseline and candidate. Background: bench/cross-language/numeric/{workload.zorn,native.c,bench.py,oracle.py,README.md}; a supported 64-point fixture already exists.
@@ -44,3 +44,5 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 - 2026-12-08T15:03:00Z [omp-perf-planning] updated
 - 2026-12-08T15:09:27Z [omp-perf-planning] updated
 - 2026-12-09T03:34:24Z [claude/gemm-opus] cancel: Cancelled by owner decision 2026-12-09: comparative benchmarks (Zorn against C and other languages) are worked one case at a time. The only open comparative ticket is the focus tk-901423 (gemm-ikj at n=64). This ticket is listed in the queue in DESIGN.md §10.9; reopen it from there once the focus is done. The reproducer and the acceptance loop in this record stay valid. Since fc0887c (tk-55ee78) the FFT butterfly loop takes the proved-chunk path. Measure again first.
+- 2026-12-09T05:22:38Z [omp-jacobi] updated
+- 2026-12-09T05:22:38Z [omp-jacobi] reopen: Next focus after the accepted Jacobi result. Start at cd9764f2cf or a descendant. The butterfly loop already takes the proved-chunk path since fc0887c: establish fresh GCC/C and Clang/C baselines separately with unchanged 64-point input, strict FP and precomputed twiddles. Measure any remaining cost before selecting a production change. Validate every complex bin by direct DFT plus Parseval; retain wrong-phase and wrong-bin negatives. No rejected Jacobi lowering belongs in the baseline.

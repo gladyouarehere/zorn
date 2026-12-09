@@ -8,7 +8,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
-| [tk-7756e6](.tickets/tk-7756e6.md) | open | critical | task | Focus: measure and optimize checked Jacobi on a 32×32 grid |  |
+| [tk-c64cba](.tickets/tk-c64cba.md) | open | critical | task | Focus: measure and optimize the checked 64-point FFT |  |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-198d5c](.tickets/tk-198d5c.md) | open | high | bug | Focus baseline rejects valid code-generator changes |  |
 
@@ -23,6 +23,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-db5d5d](.tickets/tk-db5d5d.md) | done | critical | task | Bound native stack consumption before freezing the entry-check ABI |  |
 | [tk-53b022](.tickets/tk-53b022.md) | done | critical | task | Admit the first runnable, pinned native-service host profile |  |
 | [tk-d2b234](.tickets/tk-d2b234.md) | done | critical | task | Run a one-line Hello World from source |  |
+| [tk-7756e6](.tickets/tk-7756e6.md) | done | critical | task | Focus: measure and optimize checked Jacobi on a 32×32 grid |  |
 | [tk-55ee78](.tickets/tk-55ee78.md) | done | critical | improvement | Optimize checked GEMM in the C backend: implement and test the measured 5.27x gap |  |
 | [tk-901423](.tickets/tk-901423.md) | done | critical | improvement | Focus: drive gemm-ikj at n=64 to C parity (one proof per loop nest, then per-row loop overhead) |  |
 | [tk-2c263f](.tickets/tk-2c263f.md) | done | high | task | &#91;P1&#93; runtime: allocation domains &#38; generational Arena (domain.c, arena.c) |  |
@@ -474,7 +475,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-695784](.tickets/tk-695784.md) | cancelled | medium | task | Reduce checked bucket-index overhead in integer sort |  |
 | [tk-7e502e](.tickets/tk-7e502e.md) | cancelled | medium | task | Optimize checked queue or adjacency accesses on graph traversal |  |
 | [tk-a70177](.tickets/tk-a70177.md) | cancelled | medium | task | Optimize checked arena-handle iteration on entity ticks |  |
-| [tk-c64cba](.tickets/tk-c64cba.md) | cancelled | medium | task | Optimize checked butterfly accesses for the unchanged FFT |  |
 | [tk-eeeca0](.tickets/tk-eeeca0.md) | cancelled | medium | task | Optimize checked Seq column access during group-by |  |
 | [tk-0aca4e](.tickets/tk-0aca4e.md) | cancelled | medium | task | Optimize general Bytes append/growth on compression workloads |  |
 | [tk-454233](.tickets/tk-454233.md) | cancelled | medium | task | Reduce production runtime overhead in the shipped word-count invocation |  |
