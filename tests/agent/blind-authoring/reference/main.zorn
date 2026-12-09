@@ -1,0 +1,9 @@
+// Reference SDL3 GPU window for the frame-probe self-test of tests/agent/blind-authoring.
+// Never visible to the agent under test.
+extern "C" fn run_frames(count: i32) caps [native] -> i32;
+
+if run_frames(30) > 0 {
+    println("reference: frames presented");
+} else {
+    println("reference: no frame presented");
+}
