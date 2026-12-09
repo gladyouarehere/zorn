@@ -88,7 +88,7 @@ mod tests {
         for (_, e) in examples() {
             if let Expect::Patch { base, .. } = e.expect {
                 let base = examples().find(|(_, b)| b.id == base).map(|(_, b)| b);
-                assert!(base.is_some_and(|b| b.kind == Kind::Cell), "{}: base must be a cell example", e.id);
+                assert!(base.is_some_and(|b| matches!(b.expect, Expect::State { .. })), "{}: base must be a cell example", e.id);
                 assert_eq!(e.kind, Kind::Patch, "{}", e.id);
             }
         }

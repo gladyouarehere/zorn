@@ -5,10 +5,10 @@ use crate::doc::model::*;
 pub const TOPICS: &[Topic] = &[
     Topic {
         id: "let",
-        title: "Bindings: let and let mut",
+        title: "Variables: let and let mut",
         summary: "Every local is a binding initialized where it is declared: `let` is immutable, `let mut` is mutable.",
-        aliases: &["variable", "variables", "var", "binding", "bindings", "mut", "mutable", "immutable", "const", "constant",
-            "local", "declaration", "assign", "assignment", "shadowing"],
+        aliases: &["variable", "variables", "var", "mut", "mutable", "immutable", "const", "constant", "local", "locals",
+            "declaration", "declare", "assign", "assignment", "shadowing", "shadow", "global", "globals"],
         rules: &[
             "Four forms: `let x = 1;` (immutable, type inferred), `let x: i32 = 1;` (immutable, explicit type), `let mut x = 1;` and `let mut x: i32 = 1;` (mutable). An initializer is always required (`E_PARSE_LET_NEEDS_INIT`).",
             "An unsuffixed literal takes the type its context expects; with no expectation it is `i64` or `f64`, so `let x = 1;` is an `i64`.",
@@ -27,6 +27,6 @@ pub const TOPICS: &[Topic] = &[
             also: &[],
         }],
         see: &["scalars", "operators", "ownership", "cell"],
-        codes: &["E_SHADOW", "E_PARSE_LET_NEEDS_INIT", "E_TYPE_ANNOTATION_NEEDED", "E_MUTATE_IN"],
+        codes: &["E_SHADOW", "E_PARSE_LET_NEEDS_INIT", "E_TYPE_ANNOTATION_NEEDED"],
     },
 ];
