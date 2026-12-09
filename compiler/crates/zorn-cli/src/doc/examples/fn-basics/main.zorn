@@ -1,0 +1,17 @@
+report(gcd(12, 18)); // a function may be used before its declaration
+
+fn gcd(a: u64, b: u64) -> u64 {
+    if b == 0 {
+        return a;
+    }
+    return gcd(b, a % b); // recursion is allowed
+}
+
+// println is an effect: the function declares caps [stdout]
+fn report(g: u64) caps [stdout] -> void {
+    if g == 1 {
+        println("coprime");
+        return;
+    }
+    println("shared factor");
+}

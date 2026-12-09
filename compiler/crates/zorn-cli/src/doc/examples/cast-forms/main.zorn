@@ -1,0 +1,11 @@
+let big: i64 = 300;
+let small: i32 = 7;
+assert truncate<u8>(big) == 44; // low 8 bits; `cast<u8>(big)` would trap
+assert cast<u8>(255.75) == 255; // float to int truncates toward zero
+assert cast<f64>(small) == 7.0;
+assert cast<i64>(true) == 1;
+let sum = cast<i64>(small) + big; // both operands must have one type
+assert sum == 307;
+let nonzero = small != 0; // int to bool: compare
+assert nonzero;
+println("ok");

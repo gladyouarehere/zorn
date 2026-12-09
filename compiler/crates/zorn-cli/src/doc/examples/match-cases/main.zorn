@@ -1,0 +1,31 @@
+enum Shape {
+    Dot,
+    Circle(f64),
+    Square(i64),
+}
+
+fn width(s: Shape) -> f64 {
+    match s {
+        // `Shape::Circle(r)` binds the payload to r
+        Shape::Circle(r) => {
+            return 2.0 * r;
+        },
+        Shape::Square(side) => {
+            return cast<f64>(side);
+        },
+        // `_` takes all remaining cases and must be the last arm
+        _ => {
+            return 0.0;
+        },
+    }
+}
+
+assert width(Shape::Square(3)) == 3.0 && width(Shape::Dot) == 0.0;
+let found: Option<i64> = Some(5);
+match found {
+    Some(v) => {
+        assert v == 5;
+    },
+    None => {},
+}
+println("ok");

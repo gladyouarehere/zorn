@@ -1,0 +1,15 @@
+// The top-level statements are the main block; they run once, top to bottom.
+greet();
+if twice(2) != 4 {
+    exit(1); // only the main block may call exit
+}
+println("done");
+
+// Declarations may stand before or after the main block, not inside it.
+fn greet() caps [stdout] -> void {
+    println("Hello, world!");
+}
+
+fn twice(x: i64) -> i64 {
+    return x * 2;
+}
