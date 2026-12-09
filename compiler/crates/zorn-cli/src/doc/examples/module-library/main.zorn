@@ -1,0 +1,8 @@
+import geo;
+
+// One import serves every member of this project; use pub items as geo::item.
+let a = geo::Point { x: 1, y: 2 };
+let b = geo::Point { x: 4, y: -2 };
+assert geo::manhattan(in a, in b) == 7;
+// geo::dist(1, 2) here would be E_PRIVATE_ITEM: dist is not pub
+println("ok");

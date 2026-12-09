@@ -1,0 +1,11 @@
+// Run as `zorn run greet.zorn -- Ada`; arg(0) is the first word after `--`.
+if arg_count() == 0 {
+    println("usage: greet NAME");
+    exit(2);
+}
+let mut line = string_from("hello, ");
+if !string_push_utf8(inout line, in arg(0)) {
+    println("NAME is not UTF-8");
+    exit(1);
+}
+println(in line);

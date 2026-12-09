@@ -1,0 +1,9 @@
+extern "C" fn zorn_stdout_write(in buffer: Bytes, start: usize, count: usize) caps [stdout] -> i64;
+
+fn write(in text: String) caps [stdout] -> i64 {
+    let data = string_to_bytes(in text);
+    return zorn_stdout_write(in data, 0, bytes_len(in data));
+}
+
+println("printed when the program ends");
+assert write(in string_from("written now\n")) == 12;

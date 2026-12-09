@@ -1,0 +1,12 @@
+import textmap;
+
+let mut m = textmap::new();
+assert textmap::insert(inout m, textmap::Entry { key: string_from("red"), value: 1 });
+let i = unwrap(textmap::index(in m, in string_from("red")));
+m.entries[i].value += 1; // update a value in place
+assert m.entries[i].value == 2;
+// insert returns false when it replaces the value of an existing key
+assert !textmap::insert(inout m, textmap::Entry { key: string_from("red"), value: 5 });
+assert textmap::remove(inout m, in string_from("red"));
+assert is_none(textmap::index(in m, in string_from("red")));
+println("ok");
