@@ -185,12 +185,14 @@ exact "$E2E_TMP/text.err" 'error[E_UNKNOWN_FIELD]: Greeting has no field cout
   |
 3 |     if g.cout > 0 {
   |          ^^^^
+  = doc: zorn doc struct
 error[E_ARG_MODE_MISMATCH]: Argument 1 of greet is passed by-value, but the parameter is in
   --> app/main.zorn:2:7
   |
 2 | greet(g);
   |       ^
   = fix: Insert the in marker (replace 2:7 with `in `)
+  = doc: zorn doc inout
 error: 2 errors reported
 '
 e2e_assert_clean

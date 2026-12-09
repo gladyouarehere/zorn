@@ -8,12 +8,18 @@
 #
 #   install             `make install PREFIX=...` into a fresh prefix outside the checkout installs
 #                       exactly the CLI, the production host with its qualification record, the
-#                       evidence, the platform data and the agent skill (skill/zorn/SKILL.md);
-#                       the host implements the installed platform
+#                       evidence, the platform data, the agent skill (skill/zorn/SKILL.md) and
+#                       the standard library sources (stdlib/); the host implements the
+#                       installed platform
 #   hello               the one-line program runs from a fresh directory outside the checkout with
 #                       only PREFIX/bin and the system directories on PATH and no zorn
 #                       variables; with bubblewrap the checkout is hidden while it runs
 #   json_envelope       the same run with --json: exactly one envelope on stdout
+#   doc                 in an empty directory with only PREFIX/bin on PATH (and with bubblewrap
+#                       the checkout hidden), `zorn doc`, its topic, types, functions and examples
+#                       forms, `zorn help doc` and `zorn explain E_HOOK_SIG` answer; a miss exits
+#                       2 with a recovery command; every `zorn doc` command of the installed skill
+#                       works; a standard-library example copied with its documented command runs
 #   installed_host      a detached cell started by the installed CLI runs PREFIX/bin/zorn-host
 #   skill_operator      in a fresh HOME with a non-default runtime directory (and with bubblewrap
 #                       the checkout hidden), an operator finds the skill next to the installed CLI
@@ -103,6 +109,11 @@ layout='./bin
 ./share/zorn/skill/zorn
 ./share/zorn/skill/zorn/SKILL.md
 ./share/zorn/zorn-host.evidence.json'
+# The standard library is installed file by file, as it is in the checkout.
+layout=$({ printf '%s\n' "$layout" ./share/zorn/stdlib; (cd "$root/stdlib" && find . -mindepth 1 ! -name '.*') |
+    sed 's|^\./|./share/zorn/stdlib/|'; } | LC_ALL=C sort)
+stdlib_files=$(cd "$root/stdlib" && find . -type f ! -name '.*' | wc -l)
+stdlib_dirs=$(cd "$root/stdlib" && find . -mindepth 1 -type d | LC_ALL=C sort | sed 's|^\./|share/zorn/stdlib/|' | tr '\n' ' ')
 
 # check_layout DIR: DIR holds exactly the installed layout, with the expected modes and contents.
 check_layout() {
@@ -122,6 +133,9 @@ check_layout() {
     cmp -s "$1/share/zorn/platform/base.zornplatform.json" "$root/runtime/platform/base.zornplatform.json" \
         || e2e_fail "the platform data differs"
     cmp -s "$1/share/zorn/skill/zorn/SKILL.md" "$root/skill/zorn/SKILL.md" || e2e_fail "the skill differs"
+    diff -r "$1/share/zorn/stdlib" "$root/stdlib" >/dev/null || e2e_fail "the standard library differs from stdlib/"
+    bad=$(find "$1/share/zorn/stdlib" -type f ! -perm 0644)
+    [ -z "$bad" ] || e2e_fail "standard library files without mode 644: $bad"
 }
 
 # A prefix and a working directory outside the checkout, and an environment without any zorn
@@ -149,7 +163,7 @@ check_layout "$prefix"
 cmp -s "$E2E_TMP/platform.json" "$prefix/share/zorn/platform/base.zornplatform.json" \
     || e2e_fail "the installed host does not implement the installed platform data"
 grep -q '^dir \.$' "$prefix/share/zorn/install-manifest" || e2e_fail "the manifest does not record the new prefix"
-result install files=6 prefix_outside_checkout=true
+result install files=6 stdlib_files="$stdlib_files" prefix_outside_checkout=true
 
 # ---- hello -------------------------------------------------------------------------------------
 in_prefix zorn run hello.zorn >"$E2E_TMP/hello.out" 2>"$E2E_TMP/hello.err"
@@ -183,6 +197,90 @@ rc=$?
 json_eval "$(cat "$E2E_TMP/json.out")" 'v["ok"] is True and v["result"]["run_once"] is True and v["result"]["exit_status"] == 0'
 exact "$E2E_TMP/json.err" 'Hello, world!\n'
 result json_envelope envelopes=1 ok=true
+
+# ---- doc ---------------------------------------------------------------------------------------
+docdir=$E2E_TMP/doc
+mkdir "$docdir" "$docdir/home" "$docdir/work"
+cat >"$docdir/doc.sh" <<'DOC'
+set -eu
+fail() { echo "doc: $*" >&2; exit 1; }
+if [ "$HIDDEN" = true ] && [ -n "$(ls -A "$CHECKOUT")" ]; then exit 99; fi
+cd "$DOCDIR/work"
+[ -z "$(ls -A .)" ] || fail "the working directory is not empty"
+zorn=$(command -v zorn)
+check() { # check JSON PYTHON-EXPRESSION-ON-v
+    printf '%s' "$1" | python3 -c 'import json, sys; v = json.load(sys.stdin); sys.exit(0 if eval(sys.argv[1]) else 1)' "$2" ||
+        fail "not ($2): $(printf '%s' "$1" | head -c 600)"
+}
+zorn doc >../guide.txt || fail "zorn doc exited $?"
+bytes=$(wc -c <../guide.txt)
+[ "$bytes" -gt 20000 ] || fail "the guide has only $bytes bytes"
+check "$(zorn --json doc)" 'v["ok"] and v["result"]["kind"] == "guide" and v["result"]["size"]["bytes"] == '"$bytes"
+for word in let variable loop borrow ffi callback pointer cell patch project native; do
+    zorn doc "$word" >../topic.txt || fail "zorn doc $word exited $?"
+    head -n 1 ../topic.txt | grep -q '^## `' || fail "zorn doc $word: $(head -n 3 ../topic.txt)"
+done
+check "$(zorn --json doc types)" 'v["result"]["kind"] == "types" and any(e["spelling"] == "i32" for g in v["result"]["groups"] for e in g["entries"])'
+check "$(zorn --json doc functions seq_get)" 'v["result"]["entries"][0]["name"] == "seq_get"'
+zorn doc examples for | grep -q 'for-range' || fail "zorn doc examples for shows no for-range example"
+zorn help doc | grep -q 'zorn doc functions' || fail "zorn help doc"
+zorn explain E_HOOK_SIG | grep -qx 'doc:     zorn doc cell' || fail "zorn explain E_HOOK_SIG has no doc line"
+rc=0
+zorn doc no-such-topic-anywhere >/dev/null 2>../miss.err || rc=$?
+[ "$rc" -eq 2 ] || fail "a miss exited $rc"
+grep -q 'zorn doc topics' ../miss.err || fail "a miss names no recovery command: $(cat ../miss.err)"
+# Every `zorn doc` command the installed skill shows, in a code span or a code block, works.
+skill=$(dirname "$zorn")/../share/zorn/skill/zorn/SKILL.md
+awk '
+    /^[[:space:]]*```/ { fenced = !fenced; next }
+    fenced { sub(/[[:space:]]+#.*/, ""); print; next }
+    { line = $0; while (match(line, /`[^`]*`/)) { print substr(line, RSTART + 1, RLENGTH - 2); line = substr(line, RSTART + RLENGTH) } }
+' "$skill" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -E '^zorn (--json )?doc( |$)' | LC_ALL=C sort -u >../skill-commands
+n=0
+while IFS= read -r c; do
+    case $c in *'<'*) continue ;; esac
+    sh -c "$c" >/dev/null 2>&1 </dev/null || fail "the skill's \`$c\` failed"
+    n=$((n + 1))
+done <../skill-commands
+[ "$n" -ge 8 ] || fail "the installed skill shows only $n runnable zorn doc commands"
+# A standard-library example, reproduced from its JSON entry: the files, then its commands, the
+# first of which copies the library out of the installed prefix.
+zorn --json doc examples map >../map.json
+python3 - ../map.json <<'EXAMPLE' || fail "the textmap example did not reproduce"
+import json, os, subprocess, sys
+v = json.load(open(sys.argv[1]))
+e = next(e for e in v["result"]["examples"] if e["stdlib"])
+for f in e["files"]:
+    os.makedirs(os.path.dirname(f["name"]) or ".", exist_ok=True)
+    with open(f["name"], "w") as out:
+        out.write(f["text"])
+assert e["expect"]["type"] == "output", e["expect"]
+for c in e["commands"]:
+    r = subprocess.run(c["command"], shell=True, capture_output=True, text=True)
+    if c["output"] is None:
+        assert r.returncode == 0, (c["command"], r.returncode, r.stderr)
+    else:
+        assert (r.stdout, r.returncode) == (e["expect"]["stdout"], e["expect"]["status"]), (c["command"], r.stdout, r.returncode, r.stderr)
+print(e["id"])
+EXAMPLE
+echo "skill_commands=$n"
+echo doc-done
+DOC
+set -- env -i HOME="$docdir/home" TMPDIR="$E2E_TMP/tmp" LC_ALL=C PATH="$prefix/bin:/usr/bin:/bin" \
+    ZORN_RUNTIME_DIR="$ZORN_RUNTIME_DIR" DOCDIR="$docdir" CHECKOUT="$root" HIDDEN="$hidden" sh "$docdir/doc.sh"
+if [ "$hidden" = true ]; then
+    (cd "$docdir" && bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs "$root" --bind "$E2E_TMP" "$E2E_TMP" \
+        --chdir "$docdir" "$@") >"$docdir/out" 2>"$docdir/err"
+else
+    (cd "$docdir" && "$@") >"$docdir/out" 2>"$docdir/err"
+fi
+rc=$?
+[ "$rc" -ne 99 ] || e2e_fail "the checkout is still visible inside the sandbox"
+[ "$rc" -eq 0 ] || e2e_fail "the doc checks exited $rc: $(cat "$docdir/out" "$docdir/err")"
+[ "$(tail -n 1 "$docdir/out")" = doc-done ] || e2e_fail "the doc checks did not finish: $(cat "$docdir/out")"
+skill_commands=$(sed -n 's/^skill_commands=//p' "$docdir/out")
+e2e_assert_clean
+result doc guide_bytes="$(wc -c <"$docdir/guide.txt")" skill_commands="$skill_commands" stdlib_example=true checkout_hidden="$hidden"
 
 # ---- installed_host ----------------------------------------------------------------------------
 # The exit trap's cleanup uses this CLI while a host from the prefix may be running.
@@ -340,7 +438,7 @@ snapshot "$shared" >"$E2E_TMP/before"
 (cd "$root" && sh "$script" install "$shared") >"$E2E_TMP/make.out" 2>&1 || e2e_fail "install: $(cat "$E2E_TMP/make.out")"
 (cd "$root" && sh "$script" install "$shared") >"$E2E_TMP/make.out" 2>&1 || e2e_fail "reinstall: $(cat "$E2E_TMP/make.out")"
 manifest_dirs=$(sed -n 's/^dir //p' "$shared/share/zorn/install-manifest" | tr '\n' ' ')
-[ "$manifest_dirs" = "share/zorn share/zorn/platform share/zorn/skill share/zorn/skill/zorn " ] || e2e_fail "the reinstall records created directories: $manifest_dirs"
+[ "$manifest_dirs" = "share/zorn share/zorn/platform share/zorn/skill share/zorn/skill/zorn share/zorn/stdlib $stdlib_dirs" ] || e2e_fail "the reinstall records created directories: $manifest_dirs"
 [ "$(cat "$shared/bin/other-tool")" = "$(printf '#!/bin/sh\necho other')" ] || e2e_fail "install changed bin/other-tool"
 mk uninstall PREFIX="$shared"
 [ "$MK_RC" -eq 0 ] || e2e_fail "make uninstall exited $MK_RC: $(cat "$E2E_TMP/make.out")"

@@ -666,47 +666,57 @@ fn primitive(word: &str) -> Option<Primitive> {
     })
 }
 
+/// Every reserved word with its token: the lexer reads words from this table, and tools list the
+/// language's keywords from it (`keywords`).
+static KEYWORDS: [(&str, TokenKind); 37] = [
+    ("struct", TokenKind::Struct),
+    ("enum", TokenKind::Enum),
+    ("cell", TokenKind::Cell),
+    ("fn", TokenKind::Fn),
+    ("extern", TokenKind::Extern),
+    ("patch", TokenKind::Patch),
+    ("migrate", TokenKind::Migrate),
+    ("in", TokenKind::In),
+    ("inout", TokenKind::InOut),
+    ("move", TokenKind::Move),
+    ("let", TokenKind::Let),
+    ("mut", TokenKind::Mut),
+    ("if", TokenKind::If),
+    ("else", TokenKind::Else),
+    ("while", TokenKind::While),
+    ("for", TokenKind::For),
+    ("match", TokenKind::Match),
+    ("return", TokenKind::Return),
+    ("break", TokenKind::Break),
+    ("continue", TokenKind::Continue),
+    ("assert", TokenKind::Assert),
+    ("true", TokenKind::True),
+    ("false", TokenKind::False),
+    ("cast", TokenKind::Cast),
+    ("truncate", TokenKind::Truncate),
+    ("Some", TokenKind::Some),
+    ("None", TokenKind::None),
+    ("void", TokenKind::Void),
+    ("update_point", TokenKind::UpdatePoint),
+    ("Arena", TokenKind::Arena),
+    ("Seq", TokenKind::Seq),
+    ("Bytes", TokenKind::Bytes),
+    ("String", TokenKind::StringType),
+    ("Handle", TokenKind::Handle),
+    ("Option", TokenKind::Option),
+    ("str", TokenKind::Str),
+    ("_", TokenKind::Underscore),
+];
+
+/// The reserved words of the language, in the lexer's order.
+pub fn keywords() -> impl Iterator<Item = &'static str> {
+    KEYWORDS.iter().map(|(word, _)| *word)
+}
+
 fn word(word: &str) -> TokenKind {
-    use TokenKind::*;
-    match word {
-        "struct" => Struct,
-        "enum" => Enum,
-        "cell" => Cell,
-        "fn" => Fn,
-        "extern" => Extern,
-        "patch" => Patch,
-        "migrate" => Migrate,
-        "in" => In,
-        "inout" => InOut,
-        "move" => Move,
-        "let" => Let,
-        "mut" => Mut,
-        "if" => If,
-        "else" => Else,
-        "while" => While,
-        "for" => For,
-        "match" => Match,
-        "return" => Return,
-        "break" => Break,
-        "continue" => Continue,
-        "assert" => Assert,
-        "true" => True,
-        "false" => False,
-        "cast" => Cast,
-        "truncate" => Truncate,
-        "Some" => Some,
-        "None" => None,
-        "void" => Void,
-        "update_point" => UpdatePoint,
-        "Arena" => Arena,
-        "Seq" => Seq,
-        "Bytes" => Bytes,
-        "String" => StringType,
-        "Handle" => Handle,
-        "Option" => Option,
-        "str" => Str,
-        "_" => Underscore,
-        _ => primitive(word).map_or_else(|| Ident(word.into()), Primitive),
+    match KEYWORDS.iter().find(|(keyword, _)| *keyword == word) {
+        Some((_, token)) => token.clone(),
+        None => primitive(word).map_or_else(|| TokenKind::Ident(word.into()), TokenKind::Primitive),
     }
 }
 

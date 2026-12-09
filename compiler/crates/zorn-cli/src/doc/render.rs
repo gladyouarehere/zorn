@@ -34,6 +34,9 @@ fn base_of(e: &Example) -> Option<&'static Example> {
     examples().map(|(_, b)| b).find(|b| b.id == base)
 }
 
+/// What `zorn state CELL --path P` prints: the value's type and type hash, then the value.
+fn state_shown(value: &str) -> String { format!("<type> #<type-hash>\n{value}\n") }
+
 /// The commands that reproduce an example, each with the output it must show (if any).
 pub fn commands(e: &Example) -> Vec<(String, Option<String>)> {
     let mut out: Vec<(String, Option<String>)> = e.stdlib.iter().map(|d| (stdlib_copy(d), None)).collect();
@@ -48,18 +51,18 @@ pub fn commands(e: &Example) -> Vec<(String, Option<String>)> {
         Expect::State { cell, ticks, path, value } => {
             out.push((format!("zorn run {} --detach --paused{}", e.entry, native(e)), None));
             out.push((format!("zorn tick {cell} {ticks}"), None));
-            out.push((format!("zorn state {cell} --path {path}"), Some(format!("{value}\n"))));
+            out.push((format!("zorn state {cell} --path {path}"), Some(state_shown(value))));
             out.push((format!("zorn stop {cell}"), None));
         }
         Expect::Patch { base, cell, ticks, path, before, after } => {
             let (entry, flag) = base_of(e).map_or((base.to_string(), ""), |b| (b.entry.to_string(), native(b)));
             out.push((format!("zorn run {entry} --detach --paused{flag}"), None));
             out.push((format!("zorn tick {cell} {ticks}"), None));
-            out.push((format!("zorn state {cell} --path {path}"), Some(format!("{before}\n"))));
+            out.push((format!("zorn state {cell} --path {path}"), Some(state_shown(before))));
             out.push((format!("zorn verify {cell} {}", e.entry), None));
             out.push((format!("zorn patch {cell} {} --probation-ticks 1", e.entry), None));
             out.push((format!("zorn tick {cell} {ticks}"), None));
-            out.push((format!("zorn state {cell} --path {path}"), Some(format!("{after}\n"))));
+            out.push((format!("zorn state {cell} --path {path}"), Some(state_shown(after))));
             out.push((format!("zorn stop {cell}"), None));
         }
     }
