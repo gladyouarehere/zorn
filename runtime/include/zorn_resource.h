@@ -2,6 +2,7 @@
 #define ZORN_RESOURCE_H
 
 #include "zorn_rt.h"
+#include "zorn_native.h"
 
 #include <poll.h>
 #include <sys/stat.h>
@@ -93,7 +94,11 @@ void zorn_resources_poll_wait(zorn_ctx_t *ctx, uint32_t ms, uint64_t now);
 int zorn_resources_poll_collect(zorn_resources_t *table, uint64_t now);
 size_t zorn_resources_poll_fds(zorn_resources_t *table, struct pollfd *fds, uint64_t *deadline);
 
-static inline bool zorn_resource_token(zorn_handle_t h)
+/* ZORN_SERVICE: native-service closure functions call this check. GCC inlines
+ * only between functions with matching sanitizer attributes, so a plain inline
+ * helper would be emitted out of line, instrumented, into the closure of a
+ * sanitizer host, where check.py cannot bound its ASan stack frame. */
+ZORN_SERVICE static inline bool zorn_resource_token(zorn_handle_t h)
 {
     return h.index - ZORN_RESOURCE_INDEX_BASE < ZORN_RESOURCE_LIMIT && h.gen && !(h.gen & 1u);
 }
