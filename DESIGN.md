@@ -880,8 +880,18 @@ typedef struct zorn_cell_descriptor {
     int32_t (*check_invariants)(zorn_ctx_t *, const void *state);      /* -1, or index of the first violated invariant */
     const char *migrate_from_hash;                                    /* NULL for code-only bundles */
     void    (*migrate)(zorn_ctx_t *, const void *old_state, void *new_state);
+    /* additive tail (A110); descriptor_size gates access */
+    const zorn_callback_target_t *callbacks;                          /* NULL if callback_count == 0 */
+    uint32_t callback_count;
 } zorn_cell_descriptor_t;
+
+typedef struct zorn_callback_target {
+    const char *name, *sig;                                           /* verified stateless function and its scalar signature */
+    void (*invoke)(zorn_ctx_t *, const void *const *args, void *result);
+} zorn_callback_target_t;
 ```
+
+`descriptor_size` is either `sizeof(zorn_cell_descriptor_t)` or `offsetof(zorn_cell_descriptor_t, callbacks)` for a descriptor without the callback tail; the host reads `callbacks` and `callback_count` only when `descriptor_size` covers them. The code generator always emits the full size and sets `callbacks` only for a cell with `caps [native]` (§2.3, A110).
 
 All hooks may trap; the host always calls them under its guard. Imports receive `zorn_ctx_t *` as their first argument and are called through `ctx->imports[i]` cast to the import's C type: integer and float parameters and results map to the fixed-width C types (`uint64_t`, `double`, …), `bool` to `bool`, `in str` to `zorn_str_t` passed by value, `void` to `void`.
 

@@ -221,7 +221,12 @@ static void abi_descriptor_layouts(void) {
     FIELD(zorn_import_t, sig, 8);
     FIELD(zorn_import_t, cap, 16);
 
-    LAYOUT(zorn_cell_descriptor_t, 192);
+    LAYOUT(zorn_callback_target_t, 24);
+    FIELD(zorn_callback_target_t, name, 0);
+    FIELD(zorn_callback_target_t, sig, 8);
+    FIELD(zorn_callback_target_t, invoke, 16);
+
+    LAYOUT(zorn_cell_descriptor_t, 208);
     U32_FIELD(zorn_cell_descriptor_t, abi_version, 0);
     U32_FIELD(zorn_cell_descriptor_t, descriptor_size, 4);
     FIELD(zorn_cell_descriptor_t, cell_name, 8);
@@ -248,6 +253,9 @@ static void abi_descriptor_layouts(void) {
     FIELD(zorn_cell_descriptor_t, check_invariants, 168);
     FIELD(zorn_cell_descriptor_t, migrate_from_hash, 176);
     FIELD(zorn_cell_descriptor_t, migrate, 184);
+    /* A110 additive tail: a descriptor without it ends at offset 192. */
+    FIELD(zorn_cell_descriptor_t, callbacks, 192);
+    U32_FIELD(zorn_cell_descriptor_t, callback_count, 200);
 
     LAYOUT(zorn_unit_descriptor_t, 112);
     U32_FIELD(zorn_unit_descriptor_t, abi_version, 0);
