@@ -256,14 +256,17 @@ impl<'p, 'a> FnLower<'p, 'a> {
     pub fn function(mut self, params: &[Param], ret: Option<&str>, body: &Block, entry_site: u32) -> String {
         let ct = self.ct();
         self.ret = match ret { None => Ret::Void, Some(r) if ct.is_aggregate(r) => Ret::Aggregate, Some(_) => Ret::Scalar };
+        self.line(&format!("zorn_stack_check(ctx, {entry_site}u);"));
+        self.line(&format!("zorn_safepoint(ctx, {entry_site}u);"));
         for p in params {
             let local = names::local(&p.name);
             let by_pointer = p.mode == Mode::InOut || (p.mode == Mode::In && ct.is_aggregate(&p.ty));
-            let lv = if by_pointer { format!("(*{local})") } else { local };
+            // An immutable borrow keeps the header stable even across calls and safepoints.
+            let lv = if p.mode == Mode::In && p.ty == "Bytes" {
+                self.let_temp("Bytes", &format!("*{local}"))
+            } else if by_pointer { format!("(*{local})") } else { local };
             self.bind(&p.name, lv, &p.ty);
         }
-        self.line(&format!("zorn_stack_check(ctx, {entry_site}u);"));
-        self.line(&format!("zorn_safepoint(ctx, {entry_site}u);"));
         self.mark_entry_poll(body);
         self.block_body(body);
         if matches!(self.ret, Ret::Scalar) {
