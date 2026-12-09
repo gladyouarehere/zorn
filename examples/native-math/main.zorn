@@ -1,0 +1,4 @@
+extern "C" fn twice(x: i32) caps [native] -> i32;
+
+if twice(21) != 42 { exit(1); }
+println("42");

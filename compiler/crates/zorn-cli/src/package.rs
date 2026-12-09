@@ -309,7 +309,7 @@ fn read_at(
         return Err(invalid(&path, "graph", "expected a root program"));
     }
     let allocation = |e| input::allocation(&path.to_string_lossy(), e);
-    let mut project = Project { units: Vec::new(), manifests: Vec::new(), versions: Vec::new(), requires: Vec::new() };
+    let mut project = Project { units: Vec::new(), manifests: Vec::new(), versions: Vec::new(), requires: Vec::new(), native: None };
     project.units.try_reserve_exact(count).map_err(allocation)?;
     project.manifests.try_reserve_exact(count).map_err(allocation)?;
     project.versions.try_reserve_exact(count).map_err(allocation)?;
@@ -321,6 +321,9 @@ fn read_at(
         let manifest_path = dir.join("inputs").join(&unit.manifest);
         let manifest = input::descriptor(&manifest_path.to_string_lossy(), &bytes)
             .map_err(|e| input::at_index(input_error(&manifest_path, "schema", e), index))?;
+        if manifest.native.is_some() {
+            return Err(invalid(&path, "schema", "native project inputs are not supported in a portable package"));
+        }
         if manifest.name.is_some() == (index == 0) || manifest.sources.len() != unit.members.len()
             || manifest.libraries.len() != unit.libraries.len() {
             return Err(invalid(&path, "graph", format_args!("inconsistent manifest or library edges for unit {index}")));
@@ -460,6 +463,23 @@ fn scratch_failure(path: &Path, e: Failure) -> Failure {
     e
 }
 
+pub(crate) fn build_native_project(ir: &ProgramIr, platform: &zorn_check::Platform, native: &crate::native_project::NativeProject,
+    out: &Path, recorded: Vec<(PathBuf, Metadata)>) -> Result<BundleReport, Failure> {
+    let parent = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = parent.canonicalize().map_err(|e| output_io(parent, "resolve build destination", &e))?;
+    let name = out.file_name().ok_or_else(|| Failure::usage("use a dedicated bundle directory for native output", BUILD_USAGE))?;
+    let output = parent.join(name);
+    let exists = output.try_exists().map_err(|e| output_io(&output, "inspect", &e))?;
+    if exists && (!output.is_dir() || output.is_symlink() || (!output.join("manifest.json").is_file()
+        && fs::read_dir(&output).map_err(|e| output_io(&output, "inspect", &e))?.next().is_some())) {
+        return Err(Failure::usage("native output must be a bundle directory or a new or empty directory", BUILD_USAGE));
+    }
+    let staging = stage_dir("native-build", &parent)?;
+    let report = pipeline::build_native(ir, platform, native, &staging.0)?;
+    let inputs = recorded.into_iter().map(|(p, m)| ((m.dev(), m.ino()), p)).collect();
+    publish_staged(report, &staging, &output, out, exists, &inputs)
+}
+
 /// Rebuild from recorded inputs and publish the verified bundle as one directory.
 pub fn rebuild(ctx: &mut Ctx, dir: &Path, out: &Path) -> Result<BundleReport, Failure> {
     let (output, exists) = resolve_out(dir, out)?;
@@ -484,11 +504,16 @@ pub fn rebuild(ctx: &mut Ctx, dir: &Path, out: &Path) -> Result<BundleReport, Fa
     package.verify_hashes(dir, &pipeline::finalize(&ir)?.ir_hash, &package.bundle_hash)?;
 
     let staging = stage_dir("package-build", output.parent().expect("rebuild destination has a parent"))?;
-    let mut report = stage_build(&ir, &staging.0)?;
+    let report = stage_build(&ir, &staging.0)?;
     let same_profile = original.compiler_version == report.manifest.compiler_version
         && original.target == report.manifest.target && original.build == report.manifest.build;
     let bundle_hash = if same_profile { &report.bundle_hash } else { &package.bundle_hash };
     package.verify_hashes(dir, &report.manifest.ir_hash, bundle_hash)?;
+    publish_staged(report, &staging, &output, out, exists, &inputs)
+}
+
+fn publish_staged(mut report: BundleReport, staging: &Scratch, output: &Path, out: &Path, exists: bool,
+    inputs: &HashMap<(u64, u64), PathBuf>) -> Result<BundleReport, Failure> {
 
     if exists {
         let entries = fs::read_dir(&staging.0).map_err(|e| output_io(&staging.0, "read", &e))?;

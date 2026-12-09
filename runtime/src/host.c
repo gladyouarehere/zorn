@@ -641,6 +641,11 @@ static bool resolve_into(zorn_host_t *host, const zorn_cell_descriptor_t *d, zor
         zorn_host_error_str(err, "cap", "process");
         return false;
     }
+    if (host->cfg.controlled && granted(grants, n, "native")) {
+        zorn_host_error_set(err, "E_CAP_NOT_GRANTED", "native adapters are unavailable on a controlled host");
+        zorn_host_error_str(err, "cap", "native");
+        return false;
+    }
     zorn_platform_error_t pe = {0};
     if (!zorn_platform_resolve(d->imports, d->import_count, grants, n, allow_run_once, slots, &pe)) {
         zorn_host_error_set(err, pe.code, "import %s: %s", pe.name,
@@ -683,6 +688,7 @@ static void grants_free(char **g, uint32_t n)
 
 static bool known_cap(const char *cap)
 {
+    if (strcmp(cap, "native") == 0) return zorn_platform_has_native();
     size_t n;
     const char *const *caps = zorn_platform_caps(&n);
     for (size_t i = 0; i < n; i++)

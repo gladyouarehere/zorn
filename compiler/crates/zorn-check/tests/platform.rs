@@ -13,6 +13,28 @@ fn errors(source: &str, platform: &Platform) -> Vec<Diagnostic> {
 }
 
 #[test]
+fn native_platform_requires_explicit_safe_imports() {
+    let source = r#"extern "C" fn native_add(x: i32, inout y: i32) caps [native] -> i32;"#;
+    let (ast, diagnostics) = parse_program(source, "native.zorn");
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let platform = Platform::with_native(&ast.unwrap()).unwrap();
+    assert!(errors(source, &platform).is_empty());
+    assert!(errors(source, Platform::base()).iter().any(|d| d.code == "E_EXTERN_UNKNOWN"));
+
+    for source in [
+        r#"extern "C" fn zorn_clock_now_ns() caps [native] -> u64;"#,
+        r#"extern "C" fn bad(in x: i32) caps [native] -> i32;"#,
+        r#"extern "C" fn bad(x: Bytes) caps [native] -> i32;"#,
+        r#"extern "C" fn bad() caps [native, log] -> i32;"#,
+        r#"extern "C" fn bad() caps [native] -> i32; extern "C" fn bad() caps [native] -> i32;"#,
+    ] {
+        let (ast, diagnostics) = parse_program(source, "native.zorn");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(Platform::with_native(&ast.unwrap()).is_err(), "{source}");
+    }
+}
+
+#[test]
 fn embedded_platform_accepts_all_base_imports() {
     let source = r#"
 extern "C" fn zorn_clock_now_ns() caps [clock] -> u64;

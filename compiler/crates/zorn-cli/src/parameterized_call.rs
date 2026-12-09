@@ -20,11 +20,13 @@ pub fn fetch_live(client: &mut Client) -> Result<Live, Failure> {
         let granted: Vec<String> = inspect["caps"]["granted"].as_array()
             .map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default();
         let live_hash = inspect["ir_hash"].as_str().unwrap_or_default();
-        if let Some(cached) = store.as_ref().and_then(|s| s.load(live_hash)) {
+        // Base-platform certificates are not evidence for a project-specific import registry.
+        let store = store.as_ref().filter(|_| !granted.iter().any(|c| c == "native"));
+        if let Some(cached) = store.and_then(|s| s.load(live_hash)) {
             let base = LiveBase { ir_json: cached.ir_json, source: cached.source, manifest: cached.manifest,
-                certificates: cached.certificates, store: store.clone() };
+                certificates: cached.certificates, store: store.cloned() };
             return Ok(Live { cell_name: base.manifest.cell_name.clone(), ir: cached.ir, ir_hash: cached.ir_hash, granted,
-                generation: inspect["generation"].clone(), base: Some(Box::new(base)) });
+                native_platform: None, generation: inspect["generation"].clone(), base: Some(Box::new(base)) });
         }
         let source = client.call("source", json!({"format": "ir"}))?;
         let ir_hash = source["ir_hash"].as_str().unwrap_or_default().to_string();
@@ -38,12 +40,13 @@ pub fn fetch_live(client: &mut Client) -> Result<Live, Failure> {
                 .with_detail("live", json!(ir_hash)).with_detail("decoded", json!(local.ir_hash)));
         }
         let cell_name = local.manifest.cell_name.clone();
-        let base = reuse_store::enabled().then(|| {
-            let certificates = store.as_ref().and_then(|store| certify(store, &ir, &local));
+        let native_platform = pipeline::standalone_platform(&granted, &ir.ast)?;
+        let base = (native_platform.is_none() && reuse_store::enabled()).then(|| {
+            let certificates = store.and_then(|store| certify(store, &ir, &local));
             Box::new(LiveBase { ir_json: local.ir_json, source: local.source, manifest: local.manifest,
-                certificates, store: store.clone() })
+                certificates, store: store.cloned() })
         });
-        return Ok(Live { cell_name, ir, ir_hash, granted, generation: inspect["generation"].clone(), base });
+        return Ok(Live { cell_name, ir, ir_hash, granted, native_platform, generation: inspect["generation"].clone(), base });
     }
     Err(Failure::transport("the running program changed during every attempt to read it", json!({})))
 }
@@ -118,7 +121,7 @@ impl PreparedCall {
             .map_err(|ds| { ctx.extend(ds); Failure::diagnostics(&ctx.diagnostics) })?;
         ctx.extend(checked.diagnostics().iter().cloned());
         let scratch = Scratch::new("eval")?;
-        let artifact = zorn_codegen_c::build_unit(&live.ir, &checked, zorn_check::Platform::base(), &scratch.0,
+        let artifact = zorn_codegen_c::build_unit(&live.ir, &checked, live.platform(), &scratch.0,
             &zorn_codegen_c::BuildOptions::default()).map_err(pipeline::codegen_failure)?;
         let result = client.call("eval_prepare", json!({"so_path": artifact.so_path,
             "base_ir_hash": live.ir_hash, "base_generation": live.generation}))?;

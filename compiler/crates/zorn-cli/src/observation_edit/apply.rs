@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use zorn_check::{Platform, check_exec};
+use zorn_check::check_exec;
 use zorn_codegen_c::{BuildOptions, build_unit};
 use zorn_ir::{ProgramIr, TypeLayout};
 use serde_json::{Value, json};
@@ -38,11 +38,12 @@ fn fetch_live(client: &mut Client, base: &Base) -> Result<Live, EditError> {
     if local.ir_hash != ir_hash {
         return Err(EditError::new("E_INTERNAL", "the live ir.json does not reproduce the live ir_hash", json!({})));
     }
-    let granted = inspect["caps"]["granted"].as_array()
+    let granted: Vec<String> = inspect["caps"]["granted"].as_array()
         .map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect())
         .unwrap_or_default();
     // No reuse of cached verification: a guarded edit is always verified from scratch.
-    Ok(Live { cell_name: local.manifest.cell_name, ir, ir_hash, granted, generation: inspect["generation"].clone(), base: None })
+    let native_platform = pipeline::standalone_platform(&granted, &ir.ast)?;
+    Ok(Live { cell_name: local.manifest.cell_name, ir, ir_hash, granted, native_platform, generation: inspect["generation"].clone(), base: None })
 }
 
 enum Segment<'a> {
@@ -319,7 +320,7 @@ pub(super) fn state_edit(
         EditError::new("E_INTERNAL", "the generated edit unit does not check", json!({"diagnostics": diagnostics, "source": source}))
     })?;
     let scratch = Scratch::new("observation-edit")?;
-    let artifact = build_unit(&live.ir, &unit, Platform::base(), &scratch.0, &BuildOptions::default()).map_err(pipeline::codegen_failure)?;
+    let artifact = build_unit(&live.ir, &unit, live.platform(), &scratch.0, &BuildOptions::default()).map_err(pipeline::codegen_failure)?;
     let reply = gate.call(frames, req, guard, |nonce| client.call(
         "exec",
         json!({"so_path": artifact.so_path, "base_ir_hash": base.ir_hash, "base_generation": base.generation, "frame_guard_nonce": nonce}),

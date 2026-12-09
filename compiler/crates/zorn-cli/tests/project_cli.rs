@@ -54,6 +54,79 @@ fn project(root: &Path, manifest: &str, members: &[(&str, &str)]) {
 }
 
 #[test]
+fn native_project_requires_explicit_trust_and_runs_the_math_example() {
+    let tmp = Scratch::new("native-math").unwrap();
+    let cwd = &tmp.0;
+    for (name, contents) in [
+        ("math.c", include_str!("../../../../examples/native-math/math.c")),
+        ("main.zorn", include_str!("../../../../examples/native-math/main.zorn")),
+        ("math.zornproj", include_str!("../../../../examples/native-math/math.zornproj")),
+    ] { fs::write(cwd.join(name), contents).unwrap(); }
+    envelope(cwd, &["check", "math.zornproj"], 0);
+    for command in ["build", "run"] {
+        let denied = envelope(cwd, &[command, "math.zornproj"], 2);
+        assert_eq!(denied["error"]["details"]["reason"], "native_approval_required");
+    }
+    assert_eq!(run(cwd, &["run", "math.zornproj", "--allow-native"], false, 0).stdout, b"42\n");
+    envelope(cwd, &["build", "math.zornproj", "--allow-native"], 0);
+    let denied = envelope(cwd, &["run", "math.zornbundle"], 2);
+    assert_eq!(denied["error"]["details"]["reason"], "native_approval_required");
+    assert_eq!(run(cwd, &["run", "math.zornbundle", "--allow-native"], false, 0).stdout, b"42\n");
+
+    // Unknown C symbols must still fail closed without a native project.
+    let denied = envelope(cwd, &["check", "main.zorn"], 1);
+    assert!(denied["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "E_EXTERN_UNKNOWN"));
+    // A failed relink must not replace the previously working bundle.
+    fs::write(cwd.join("math.c"), "int other(void) { return 1; }\n").unwrap();
+    assert_eq!(envelope(cwd, &["build", "math.zornproj", "--allow-native"], 1)["error"]["code"], "E_CC_FAILED");
+    assert_eq!(run(cwd, &["run", "math.zornbundle", "--allow-native"], false, 0).stdout, b"42\n");
+}
+
+#[test]
+fn native_library_and_opaque_output_arguments_cross_the_abi() {
+    let tmp = Scratch::new("native-abi").unwrap();
+    let cwd = &tmp.0;
+    fs::write(cwd.join("app.zornproj"), r#"{"format":"zorn.project/v3","sources":["app.zorn"],"native":{"sources":["object.c"],"libraries":["m"]}}"#).unwrap();
+    fs::write(cwd.join("object.c"), r#"
+        #include <stddef.h>
+        #include <stdint.h>
+        struct Object { int32_t value; };
+        static struct Object item = { 42 };
+        struct Object *object(void) { return &item; }
+        int32_t value(struct Object *p) { return p->value; }
+        void release(struct Object **p) { *p = 0; }
+        size_t text_bytes(const char *s, size_t n) { return n && s[0] == 'h' ? n : 0; }
+        void paint(uint8_t *p, size_t n) { if (n) p[n-1] = 77; }
+        int32_t last(const uint8_t *p, size_t n) { return n ? p[n-1] : -1; }
+    "#).unwrap();
+    fs::write(cwd.join("app.zorn"), r#"
+        struct Object { unused: u8 }
+        extern "C" fn object() caps [native] -> Handle<Object>;
+        extern "C" fn value(p: Handle<Object>) caps [native] -> i32;
+        extern "C" fn release(inout p: Handle<Object>) caps [native] -> void;
+        extern "C" fn modf(n: f64, inout whole: f64) caps [native] -> f64;
+        extern "C" fn text_bytes(in s: str) caps [native] -> usize;
+        extern "C" fn paint(inout b: Bytes) caps [native] -> void;
+        extern "C" fn last(in b: Bytes) caps [native] -> i32;
+        assert text_bytes(in "hello") == 5;
+        let mut b = bytes_new();
+        assert last(in b) == -1;
+        bytes_push(inout b, 0);
+        paint(inout b);
+        assert last(in b) == 77;
+        let mut whole: f64 = 0.0;
+        let fraction = modf(2.75, inout whole);
+        assert fraction == 0.75;
+        assert whole == 2.0;
+        let mut p = object();
+        assert value(p) == 42;
+        release(inout p);
+        println("ok");
+    "#).unwrap();
+    assert_eq!(run(cwd, &["run", "app.zornproj", "--allow-native"], false, 0).stdout, b"ok\n");
+}
+
+#[test]
 fn relocation_and_repartition_preserve_the_single_file_artifacts() {
     let tmp = Scratch::new("pack").unwrap();
     let root = &tmp.0;

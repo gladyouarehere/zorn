@@ -1,7 +1,7 @@
 use std::{collections::{BTreeMap, BTreeSet}, fs, path::Path, sync::OnceLock};
 
 use zorn_ir::{ABI_VERSION, signature};
-use zorn_syntax::{Diagnostic, Extern, Mode, NamedType, Param, Primitive, QName, Signature, Span, Token, TokenKind, Type, TypeKind, lex};
+use zorn_syntax::{Diagnostic, Extern, FileKind, ItemKind, Mode, NamedType, Param, Primitive, Program, QName, Signature, Span, Token, TokenKind, Type, TypeKind, lex};
 use serde::{Deserialize, de::value::{Error, StrDeserializer}};
 use serde_json::json;
 
@@ -10,7 +10,32 @@ use crate::error;
 const CALLING_CONVENTION: &str = "C";
 const BASE: &[u8] = include_bytes!("../../../../runtime/platform/base.zornplatform.json");
 
-#[derive(Debug)]
+fn native_type(ty: &TypeKind) -> bool {
+    match ty {
+        TypeKind::Primitive(_) => true,
+        TypeKind::Handle(inner) => match &inner.kind {
+            TypeKind::Named(n) if n.hash.is_none() => {
+                let mut parts = n.name.split("::");
+                parts.next().is_some_and(|p| identifier(p) && !reserved_native_name(p))
+                    && parts.next().is_none_or(|p| identifier(p) && !reserved_native_name(p))
+                    && parts.next().is_none()
+            },
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn reserved_native_name(name: &str) -> bool {
+    name.starts_with('_') || name.starts_with("zorn_") || name.starts_with("zn_") || matches!(name, "strcmp" |
+        "size_t" | "uintptr_t" | "int8_t" | "int16_t" | "int32_t" | "int64_t" | "uint8_t" | "uint16_t" | "uint32_t" | "uint64_t" | "atomic_flag" |
+        "auto" | "break" | "case" | "char" | "const" | "continue" | "default" | "do" | "double" |
+        "else" | "enum" | "extern" | "float" | "for" | "goto" | "if" | "inline" | "int" | "long" |
+        "register" | "restrict" | "return" | "short" | "signed" | "sizeof" | "static" | "struct" |
+        "switch" | "typedef" | "union" | "unsigned" | "void" | "volatile" | "while")
+}
+
+#[derive(Debug, Clone)]
 pub struct Platform {
     caps: BTreeSet<String>,
     imports: BTreeMap<String, Import>,
@@ -56,7 +81,7 @@ struct CatalogParam {
     ty: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Import {
     sig: String,
     cap: Option<String>,
@@ -70,6 +95,50 @@ impl Platform {
         static PLATFORM: OnceLock<Platform> = OnceLock::new();
         PLATFORM.get_or_init(|| Self::parse(BASE).expect("invalid embedded platform catalog"))
     }
+
+    /// Extend the embedded platform only for an explicitly authorized standalone program.
+    pub fn with_native(program: &Program) -> Result<Self, String> {
+        let FileKind::Program(items) = &program.kind else { return Err("native imports require a complete program".into()) };
+        let mut platform = Self::base().clone();
+        platform.caps.insert("native".into());
+        let mut count = 0usize;
+        for item in items {
+            let ItemKind::Extern(ext) = &item.kind else { continue };
+            let sig = &ext.signature;
+            if !sig.caps.as_deref().unwrap_or_default().iter().any(|c| c == "native") { continue; }
+            let name = &sig.name.name;
+            if sig.name.member.is_some() || !identifier(name) || reserved_native_name(name) {
+                return Err(format!("invalid or reserved native import name {name:?}"));
+            }
+            if platform.imports.contains_key(name) {
+                return Err(format!("native import {name} collides with another import"));
+            }
+            if ext.abi != "C" || !matches!(sig.caps.as_deref(), Some([cap]) if cap == "native") {
+                return Err(format!("native import {name} must use extern \"C\" and caps [native]"));
+            }
+            if sig.params.len() > 127 || sig.params.iter().any(|p| !match (&p.ty.kind, p.mode) {
+                (TypeKind::Str, Mode::In) | (TypeKind::Bytes, Mode::In | Mode::InOut) => true,
+                (ty, Mode::Value | Mode::InOut) => native_type(ty),
+                _ => false,
+            })
+                || sig.ret.as_ref().is_some_and(|t| !native_type(&t.kind)) {
+                return Err(format!("unsupported native signature for {name}"));
+            }
+            let canonical = signature(sig);
+            if canonical.len() > 4095 {
+                return Err(format!("native signature for {name} exceeds the registry limit"));
+            }
+            count += 1;
+            if count > 4096 { return Err("too many native imports".into()); }
+            platform.imports.insert(name.clone(), Import {
+                sig: canonical, cap: Some("native".into()), run_once: false,
+                params: sig.params.iter().map(|p| (p.mode, p.ty.kind.clone())).collect(),
+                ret: sig.ret.as_ref().map(|t| t.kind.clone()),
+            });
+        }
+        Ok(platform)
+    }
+
 
     pub fn load(path: &Path) -> Result<Self, String> {
         let with_path = |err| format!("{}: {err}", path.display());

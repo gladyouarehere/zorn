@@ -10,7 +10,7 @@ use crate::pipeline;
 pub const COMMAND: Command = Command {
     name: "build",
     summary: "compile a cell bundle",
-    spec: Spec { usage: "zorn build <file.zorn | project.zornproj | package> [-o out.zornbundle]", valued: &["-o", "--out"], flags: &[], positional: (1, 1) },
+    spec: Spec { usage: "zorn build <file.zorn | project.zornproj | package> [-o out.zornbundle] [--allow-native]", valued: &["-o", "--out"], flags: &["--allow-native"], positional: (1, 1) },
     run,
 };
 
@@ -27,7 +27,7 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let report = if Path::new(path).is_dir() {
         pipeline::build_package(ctx, Path::new(path), &out)?
     } else {
-        pipeline::build_file(ctx, path, &out)?
+        pipeline::build_file(ctx, path, &out, args.has("--allow-native"))?
     };
     let result = pipeline::bundle_facts(&report);
     let human = format!("built {} #{} → {}\n  binary {}\n  bundle_hash {}", report.manifest.cell_name, report.manifest.ir_hash,

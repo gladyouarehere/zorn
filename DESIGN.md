@@ -97,7 +97,7 @@ The standalone verifier, capability checks, traps, state migrations and rollback
 - **Mid-function update points / control-flow migration.** Swapping code underneath an active stack frame (the hard part of *Kitsune*-style DSU) is out of scope. Long-running work must be structured as repeated entry-point invocations.
 - **Asynchronous unwinding as a correctness mechanism.** `siglongjmp` out of a signal handler that interrupted arbitrary code is a last-resort backstop for unverified native code only (§7.4), never the way verified code is stopped.
 - **Raw pointers, function pointers, or code addresses in cell state or in values handed to native code.**
-- **User-declared bindings to arbitrary native symbols.**
+- **Ambient bindings to arbitrary native symbols.** Managed cells and ordinary standalone cells use only the base platform. A trusted standalone operator can select additional typed imports at build and launch (A109); a patch cannot load libraries.
 - **Exceptions / stack unwinding in the language.** Recoverable conditions are values (`Option`); unrecoverable ones are traps.
 
 ### 2.3 Feature Admission Rubric (Gate for Every Future Feature)
@@ -248,7 +248,7 @@ Applying `move` to a `Copy` place is `E_TYPE_MISMATCH`; use the value directly. 
    extern "C" fn zorn_log_str(in msg: str) caps [log] -> void;
    extern "C" fn zorn_sqrt_f64(x: f64) -> f64;
    ```
-   An `extern` is **not** a way to bind an arbitrary C symbol. It must match an entry of the **platform manifest** (§8.5) exactly — name, signature, capability (`E_EXTERN_UNKNOWN`, `E_EXTERN_SIG_MISMATCH`, `E_EXTERN_CAP_MISMATCH`). Results are scalars, nominal resource handles (§10.6.10), or `void`; parameters are scalars or nominal handles by value, `in str`, `in Bytes` or `inout Bytes` (§10.6.4). Imports without a capability are pure and may be called from pure code.
+   An `extern` must match an entry of the selected **platform manifest** (§8.5) exactly — name, signature, capability (`E_EXTERN_UNKNOWN`, `E_EXTERN_SIG_MISMATCH`, `E_EXTERN_CAP_MISMATCH`). Results are scalars, nominal resource handles (§10.6.10), or `void`; parameters are scalars or nominal handles by value, `in str`, `in Bytes` or `inout Bytes` (§10.6.4). The trusted A109 extension also accepts `inout` scalars and handles. Imports without a capability are pure and may be called from pure code.
    The ABI string is parsed as a string literal, but only `"C"` is supported: a known import declared with another ABI is `E_EXTERN_SIG_MISMATCH`.
 5. **`patch`** — an atomic live-update transaction against a running cell:
    ```text
@@ -1316,7 +1316,7 @@ Each compiler crate publishes its codes in a table (code, title, explanation, mi
 - *Delivery:* each accepted call is one sink line, exactly once, in issue order (integers in decimal, floats with `DBL_DECIMAL_DIG` significant digits).
 - *Overflow:* the first record that does not fit is dropped, and so is every later record of the same activation, even one that would fit. The delivered lines are therefore always a gap-free prefix of the issued ones. If any record was dropped, the prefix is followed by exactly one line `zorn: <N> log records dropped`, where N counts the dropped calls.
 
-Adding native functionality (SDL3, Wayland, sockets) means adding a *provider* to the platform — a privileged, reviewed act — never an `extern` written by a patch.
+Adding functionality to the base platform means adding a reviewed provider. A standalone operator may instead select project native sources and link libraries (A109). Each additional binding requires `caps [native]`; its adapter is fixed at startup, outside the verified cell bundle. Borrowed strings and byte buffers use a pointer and a `size_t` byte count (no implied terminator, call-duration only). Scalar `inout` maps to an output pointer. Opaque native pointers map to nominal, generation-checked handles; replacement through `inout Handle<T>` invalidates aliases. A patch cannot introduce new native code. Managed and store-backed hosts do not load these adapters.
 
 **Standalone grants.** A process starts with the capabilities granted at launch (`--grant`; by default exactly the cell's declared `caps`). A patch may not need more than is granted. Extending the grant set requires an explicit `--grant` on the request, which is recorded in the history and the journal.
 
@@ -2545,3 +2545,4 @@ Revision 1 was the initial canon. Revision 2 changed the following. *Verified* m
 | A106 | Admit bounded, explicitly attested sandbox submission capture outside rollback, joined only to exact provider confirmations (§2.3). | Frame evidence must preserve the actual submitted ID and material facts without confusing later live state, trial renders or an untrusted renderer with the displayed frame. |
 | A107 | Revalidate exact frame, object and owner at the serialized host mutation gate, with an optional authoritative raw-window watermark (§§2.3, 8.2, 8.8.2). | A pre-dispatch lookup cannot prevent an eviction or close from racing the edit, and raw capture can miss accepted submissions. |
 | A108 | Refuse raw-window watermark reads and strict frame guards after a native signal taints the host (§2.3). | A signal can interrupt a successful window send before its sequence is recorded; restarting reacquires the external resources without changing cell state, IR or capabilities. |
+| A109 | Admit project-owned C sources and system libraries as an explicitly selected standalone platform extension. Project bindings declare `caps [native]`. A generated host-side adapter registers exact signatures and converts supported C ABI arguments; the cell binary still calls through the checked import table. `--allow-native` selects trusted code at build/run, never via a managed request, live patch or stored path. | A Zorn application can call a project function such as `twice(i32)` or use an independently linked library without rebuilding Zorn. Native functions are as trusted as the operator: Zorn cannot bound their stack/time, undo their effects, or validate their C implementations and declarations. Opaque native resources are process-local, not checkpointable pointers. |

@@ -10,6 +10,7 @@ mod bundle;
 mod generate;
 mod lower;
 mod migrate;
+mod native_adapter;
 mod names;
 pub mod native_cache;
 mod patch_bundle;
@@ -23,6 +24,7 @@ use serde_json::{Value, json};
 pub use bundle::{BuildOptions, BundleReport, CompilerProfile, StackPolicy, SymbolReport, Target, build_bundle,
     build_bundle_preserving, check_symbols, copy_atomic, detect_profile, ensure_distinct_output, write_atomic, write_atomic_checked, SYMBOL_ALLOW_LIST};
 pub use generate::{GenOptions, Generated, PRAGMA_BLOCK, canonical_program, generate};
+pub use native_adapter::native_adapter;
 pub use lower::{Callee, FnLower, MigrationLowering, Param, Program, STRIP_ITERS, TrapSite, WHAT_LIMIT};
 pub use patch_bundle::{PatchBuild, build_patch_bundle, generate_patch};
 pub use stack::{CallGraph, FrameBound, Function, StackReport, qualify_graph, qualify_stack, read_stack_usage};

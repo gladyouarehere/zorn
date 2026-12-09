@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use zorn_cli::native_project::{ADAPTER_FILE, NativeProject};
+use zorn_check::Platform;
 
 use super::Command;
 use crate::args::{Args, Spec};
@@ -25,10 +27,10 @@ pub const COMMAND: Command = Command {
         usage: "zorn run <file.zorn | project.zornproj | package | bundle | cell.so | cell-name> [--detach] [--paused] [--tick-ms N] [--dt nominal|measured] \
 [--max-ticks N] [--socket-dir DIR] [--grant a,b] [--step-deadline-ms N] [--on-fault park|exit|restore] \
 [--check-invariants never|tick|N] [--snapshots N] [--mem-limit BYTES] [--request-timeout-ms N] \
-[--store [DIR] | --store=DIR] [--restore] [--checkpoint-every N] [-- ARG...]  (a cell-name needs --store: it runs the stored head; \
+[--store [DIR] | --store=DIR] [--restore] [--checkpoint-every N] [--allow-native] [-- ARG...]  (a cell-name needs --store: it runs the stored head; \
 the program reads each ARG with arg(i))",
         valued: HOST_VALUED,
-        flags: &["--detach", "--paused", "--restore"],
+        flags: &["--detach", "--paused", "--restore", "--allow-native"],
         positional: (1, usize::MAX),
     },
     run,
@@ -36,7 +38,7 @@ the program reads each ARG with arg(i))",
 
 /// The cell binary to start, the bundle facts, and the scratch directory that holds a fresh build.
 /// This handles non-project inputs; a project is checked before looking up the host.
-fn input(ctx: &mut Ctx, path: &str) -> Result<(PathBuf, Value, Option<Scratch>), Failure> {
+fn input(path: &str) -> Result<(PathBuf, Value, Option<Scratch>), Failure> {
     let p = Path::new(path);
     if p.is_dir() {
         let manifest_path = p.join("manifest.json");
@@ -47,14 +49,15 @@ fn input(ctx: &mut Ctx, path: &str) -> Result<(PathBuf, Value, Option<Scratch>),
             return Err(Failure::usage(format!("{} names no binary", manifest_path.display()), COMMAND.spec.usage));
         };
         let facts = json!({"cell_name": manifest["cell_name"], "ir_hash": manifest["ir_hash"],
-            "state_type_hash": manifest["state_type_hash"], "bundle_hash": manifest["bundle_hash"], "dir": p});
+            "state_type_hash": manifest["state_type_hash"], "bundle_hash": manifest["bundle_hash"], "dir": p,
+            "uses_native": manifest["imports"].as_array().is_some_and(|imports| imports.iter().any(|i| i["cap"] == "native"))});
         return Ok((p.join(binary), facts, None));
     }
     if path.ends_with(".so") {
         if !p.is_file() { return Err(Failure::io(p, "read", &std::io::Error::from(std::io::ErrorKind::NotFound))); }
         return Ok((p.to_path_buf(), json!({}), None));
     }
-    build_input(&pipeline::check_file(ctx, path)?)
+    Err(Failure::usage("expected a stored cell, a bundle or a cell binary", COMMAND.spec.usage))
 }
 
 /// A source program with a main block runs once (DESIGN.md §10.6.1): it has nothing to detach,
@@ -69,9 +72,12 @@ fn refuse_run_once_flags(args: &Args) -> Result<(), Failure> {
     Ok(())
 }
 
-fn build_input(ir: &zorn_ir::ProgramIr) -> Result<(PathBuf, Value, Option<Scratch>), Failure> {
+fn build_input(ir: &zorn_ir::ProgramIr, native: Option<&(NativeProject, Platform)>) -> Result<(PathBuf, Value, Option<Scratch>), Failure> {
     let scratch = Scratch::new("run")?;
-    let report = pipeline::build(ir, &scratch.0)?;
+    let report = match native {
+        Some((native, platform)) => pipeline::build_native(ir, platform, native, &scratch.0)?,
+        None => pipeline::build(ir, &scratch.0)?,
+    };
     let mut facts = pipeline::bundle_facts(&report);
     if let Some(o) = facts.as_object_mut() { o.remove("dir"); o.remove("binary"); o.remove("manifest"); }
     Ok((report.binary.clone(), facts, Some(scratch)))
@@ -88,7 +94,12 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     // Check a source program before looking up the host, so a run-once program is known early.
     let p = Path::new(target.as_str());
     let source = (stored.is_none() && (pipeline::is_project(target) || (!p.is_dir() && !target.ends_with(".so"))))
-        .then(|| pipeline::check_file(ctx, target)).transpose()?;
+        .then(|| {
+            let (ast, native) = pipeline::parse_build_input(ctx, target, None)?;
+            if native.is_some() { pipeline::native_permission(args.has("--allow-native"))?; }
+            let (ir, platform) = pipeline::check_build_input(ctx, ast, native.as_ref())?;
+            Ok::<_, Failure>((ir, native.zip(platform)))
+        }).transpose()?;
     // Validate the recorded program and generated C before using the package.
     let packaged = if let Some((package, project)) = crate::package::read(p)? {
         let ast = pipeline::parse_project(ctx, &project)?;
@@ -99,15 +110,15 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     } else {
         None
     };
-    let run_once = packaged.as_ref().is_some_and(|(package, _)| package.run_once) || source.as_ref().is_some_and(|ir| zorn_ir::is_run_once(&ir.ast));
+    let run_once = packaged.as_ref().is_some_and(|(package, _)| package.run_once) || source.as_ref().is_some_and(|(ir, _)| zorn_ir::is_run_once(&ir.ast));
     if run_once { refuse_run_once_flags(args)?; }
     let host = launcher::find_host()?;
     let (mut so, mut facts, mut scratch) = match &stored {
         Some(_) => (None, json!({}), None),
         None => {
             let (so, facts, scratch) = match &source {
-                Some(ir) => build_input(ir)?,
-                None => input(ctx, target)?,
+                Some((ir, native)) => build_input(ir, native.as_ref())?,
+                None => input(target)?,
             };
             (Some(so), facts, scratch)
         }
@@ -121,7 +132,7 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
             so = Some(binary);
             scratch = Some(stage);
         } else {
-            let (binary, mut rebuilt_facts, rebuilt_scratch) = build_input(ir)?;
+            let (binary, mut rebuilt_facts, rebuilt_scratch) = build_input(ir, None)?;
             rebuilt_facts["dir"] = json!(p);
             so = Some(binary);
             facts = rebuilt_facts;
@@ -132,11 +143,18 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let store_dir: Option<PathBuf> = store_opts.as_ref().and_then(|opts| stored.clone().or_else(|| opts.dir.clone())
         .or_else(|| facts["cell_name"].as_str().and_then(store::default_dir)));
     let mut host_args = Vec::new();
+    if source.as_ref().is_some_and(|(_, native)| native.is_some()) || facts["uses_native"] == true {
+        pipeline::native_permission(args.has("--allow-native"))?;
+        let dir = so.as_deref().and_then(Path::parent).expect("a native bundle has a binary");
+        let adapter = std::fs::canonicalize(dir.join(ADAPTER_FILE)).map_err(|e| Failure::io(dir.join(ADAPTER_FILE), "resolve trusted native adapter", &e))?;
+        let adapter = adapter.into_os_string().into_string().map_err(|_| Failure::usage("native adapter path must be UTF-8", COMMAND.spec.usage))?;
+        host_args.extend(["--native-adapter".to_string(), adapter]);
+    }
     if store_opts.is_some() { host_args.push(store::host_arg(store_dir.as_deref())); }
     // The host checks the name against the stored head under the store lock (DESIGN.md §7.8).
     if stored.is_some() { host_args.extend(["--expect-cell".to_string(), target.clone()]); }
     for (name, value) in &args.ordered {
-        if name == "--detach" || name == "--store" { continue; }
+        if matches!(name.as_str(), "--detach" | "--store" | "--allow-native") { continue; }
         host_args.push(name.clone());
         if let Some(v) = value { host_args.push(v.clone()); }
     }

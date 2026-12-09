@@ -103,6 +103,10 @@ fn grants_are_facts_not_authority_and_invalid_patches_keep_diagnostics() {
     let bad = job(&t.0, seed(&SEED.replace("caps: [];", "caps: [log];"), true), &env);
     assert_eq!(bad["error"]["code"], "E_CAP_NOT_GRANTED");
     assert_eq!(job(&t.0, seed("struct", true), &env)["ok"], false);
+    let mut native = seed(include_str!("../../../../examples/native-math/main.zorn"), true);
+    native["granted"] = json!(["native", "stdout"]);
+    let denied = job(&t.0, native, &env);
+    assert!(denied["diagnostics"].as_array().unwrap().iter().any(|d| d["code"] == "E_EXTERN_UNKNOWN"), "{denied}");
     let mut paths = seed(SEED, true);
     paths["output"] = json!("client.zornbundle");
     assert_eq!(job(&t.0, paths, &env)["error"]["code"], "E_BAD_REQUEST");

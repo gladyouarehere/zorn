@@ -1,7 +1,7 @@
 //! Compile against the exact live IR; keep the private binary until the RPC finishes.
 use std::io::Read;
 
-use zorn_check::{CheckedUnit, Platform, UnitKind, check_eval, check_exec};
+use zorn_check::{CheckedUnit, UnitKind, check_eval, check_exec};
 use zorn_codegen_c::{BuildOptions, build_unit};
 use zorn_syntax::Diagnostic;
 use serde_json::json;
@@ -65,7 +65,7 @@ pub(super) fn submit(ctx: &mut Ctx, client: &mut Client, live: &Live,
     ctx.extend(unit.diagnostics().iter().cloned());
     let method = match unit.kind() { UnitKind::Eval => "eval", UnitKind::Exec => "exec" };
     let scratch = Scratch::new(method)?;
-    let artifact = build_unit(&live.ir, &unit, Platform::base(), &scratch.0, &BuildOptions::default())
+    let artifact = build_unit(&live.ir, &unit, live.platform(), &scratch.0, &BuildOptions::default())
         .map_err(pipeline::codegen_failure)?;
     let mut params = json!({"so_path": artifact.so_path, "base_ir_hash": live.ir_hash});
     if let Some(ms) = deadline { params["deadline_ms"] = json!(ms); }

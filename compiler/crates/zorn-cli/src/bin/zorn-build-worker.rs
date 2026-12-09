@@ -128,7 +128,7 @@ fn check(ctx: &mut Ctx, program: &str, patch: Option<(Hash, String)>, granted: V
     let cached_base = cached.is_some();
     let mut packs = Vec::new();
     let live = if let Some(cached) = cached {
-        Live { ir: cached.ir, cell_name: cached.manifest.cell_name.clone(), ir_hash: cached.ir_hash, granted,
+        Live { ir: cached.ir, cell_name: cached.manifest.cell_name.clone(), ir_hash: cached.ir_hash, granted, native_platform: None,
             generation: Value::Null, base: Some(Box::new(LiveBase { ir_json: cached.ir_json, source: cached.source,
                 manifest: cached.manifest, certificates: cached.certificates, store: None })) }
     } else {
@@ -156,7 +156,7 @@ fn check(ctx: &mut Ctx, program: &str, patch: Option<(Hash, String)>, granted: V
         if patch.is_none() { return Ok((Checked::Seed { ir, program: base }, packs)); }
         let live_base = (cache_limit != 0).then(|| Box::new(LiveBase { ir_json: base.ir_json, source: base.source,
             manifest: base.manifest.clone(), certificates, store: None }));
-        Live { ir, cell_name: base.manifest.cell_name, ir_hash: base.ir_hash, granted, generation: Value::Null, base: live_base }
+        Live { ir, cell_name: base.manifest.cell_name, ir_hash: base.ir_hash, granted, native_platform: None, generation: Value::Null, base: live_base }
     };
     let (hash, source) = patch.expect("seed returned above");
     // verify_patch diagnoses the merged program, including any inherited warnings.

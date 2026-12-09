@@ -5,6 +5,7 @@
 #include "../../providers/event/event.h"
 
 #include <errno.h>
+#include <dlfcn.h>
 #include <float.h>
 #include <inttypes.h>
 #include <limits.h>
@@ -561,6 +562,114 @@ static const zorn_platform_import_t imports[] = {
 
 static const char *const caps[] = {"args", "clock", "event", "files", "log", "poll", "process", "sound", "stderr", "stdin", "stdout", "tcp", "window"};
 
+enum { NATIVE_IMPORT_MAX = 4096, NATIVE_PARAM_MAX = 128, NATIVE_TEXT_MAX = 4096 };
+static const zorn_platform_import_t *native_imports;
+static size_t native_count;
+static void *native_handle;
+
+static bool native_text(const char *s)
+{
+    return s && strnlen(s, NATIVE_TEXT_MAX) < NATIVE_TEXT_MAX;
+}
+
+static bool native_ident(const char *s, size_t n)
+{
+    if (!n) return false;
+    bool start = true;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == ':' && !start && i + 1 < n && s[i + 1] == ':') {
+            start = true;
+            i++;
+        } else if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' ||
+                   (!start && c >= '0' && c <= '9')) {
+            start = false;
+        } else return false;
+    }
+    return !start;
+}
+
+static bool native_type(const char *type)
+{
+    static const char *const scalar[] = {
+        "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64"
+    };
+    if (!native_text(type)) return false;
+    for (size_t i = 0; i < sizeof scalar / sizeof scalar[0]; i++)
+        if (strcmp(type, scalar[i]) == 0) return true;
+    size_t n = strlen(type);
+    return n > 8 && strncmp(type, "Handle<", 7) == 0 && type[n - 1] == '>' &&
+           native_ident(type + 7, n - 8);
+}
+
+static bool native_entry_valid(const zorn_platform_import_t *p)
+{
+    if (!native_text(p->name) || !native_ident(p->name, strlen(p->name)) ||
+        !native_text(p->sig) || !native_text(p->doc) || !native_text(p->cap) ||
+        strcmp(p->cap, "native") || !p->fn || p->run_once || !native_text(p->ret) ||
+        (strcmp(p->ret, "void") && !native_type(p->ret))) return false;
+    char sig[NATIVE_TEXT_MAX];
+    int written = snprintf(sig, sizeof sig, "fn %s(", p->name);
+    if (written < 0 || (size_t)written >= sizeof sig) return false;
+    size_t used = (size_t)written;
+    if (p->params) {
+        size_t i;
+        for (i = 0; i < NATIVE_PARAM_MAX && p->params[i].mode; i++) {
+            const zorn_platform_param_t *param = &p->params[i];
+            if (!native_text(param->mode) || !native_text(param->type)) return false;
+            bool in = strcmp(param->mode, "in") == 0, inout = strcmp(param->mode, "inout") == 0;
+            if (in) {
+                if (strcmp(param->type, "str") && strcmp(param->type, "Bytes")) return false;
+            } else {
+                if (!inout && strcmp(param->mode, "value")) return false;
+                if (!native_type(param->type) && !(inout && strcmp(param->type, "Bytes") == 0)) return false;
+            }
+            written = snprintf(sig + used, sizeof sig - used, "%s%s%s", i ? ", " : "",
+                               in ? "in " : inout ? "inout " : "", param->type);
+            if (written < 0 || (size_t)written >= sizeof sig - used) return false;
+            used += (size_t)written;
+        }
+        if (i == NATIVE_PARAM_MAX || p->params[i].type) return false;
+    }
+    written = snprintf(sig + used, sizeof sig - used, ") caps [native] -> %s", p->ret);
+    return written >= 0 && (size_t)written < sizeof sig - used && strcmp(sig, p->sig) == 0;
+}
+
+bool zorn_platform_load_native(const char *path, const char **error)
+{
+    *error = "invalid native adapter";
+    if (native_handle || !path || path[0] != '/') return false;
+    void *handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!handle) { *error = dlerror(); return false; }
+    void *symbol = dlsym(handle, "zorn_native_imports_v1");
+    const zorn_platform_import_t *(*get_imports)(size_t *) = NULL;
+    memcpy(&get_imports, &symbol, sizeof get_imports);
+    if (!get_imports) { *error = "missing zorn_native_imports_v1"; dlclose(handle); return false; }
+    size_t count = 0;
+    const zorn_platform_import_t *table = get_imports(&count);
+    if (count > NATIVE_IMPORT_MAX || (count && !table)) goto invalid;
+    for (size_t i = 0; i < count; i++) {
+        if (!native_entry_valid(&table[i])) goto invalid;
+        for (size_t j = 0; j < sizeof imports / sizeof imports[0]; j++)
+            if (strcmp(table[i].name, imports[j].name) == 0) goto invalid;
+        for (size_t j = 0; j < i; j++)
+            if (strcmp(table[i].name, table[j].name) == 0) goto invalid;
+    }
+    native_imports = table;
+    native_count = count;
+    native_handle = handle;
+    return true;
+invalid:
+    *error = "malformed native adapter import table";
+    dlclose(handle);
+    return false;
+}
+
+bool zorn_platform_has_native(void)
+{
+    return native_handle != NULL;
+}
+
 const zorn_platform_import_t *zorn_platform_imports(size_t *count)
 {
     *count = sizeof imports / sizeof imports[0];
@@ -640,6 +749,11 @@ bool zorn_platform_resolve(const zorn_import_t *wanted, uint32_t wanted_count,
         const zorn_platform_import_t *p = NULL;
         for (size_t j = 0; j < sizeof imports / sizeof imports[0]; ++j) {
             if (same(imports[j].name, w->name)) { p = &imports[j]; break; }
+        }
+        if (!p) {
+            for (size_t j = 0; j < native_count; ++j) {
+                if (same(native_imports[j].name, w->name)) { p = &native_imports[j]; break; }
+            }
         }
         const char *code = NULL;
         if (!p || !same(p->sig, w->sig) || !same(p->cap, w->cap) ||

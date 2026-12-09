@@ -14,6 +14,7 @@ use zorn_ir::{FinalIr, Manifest, ProgramIr};
 use zorn_syntax::{Diagnostic, FileKind, Patch, Program, diag::Severity};
 use serde_json::{Value, json};
 
+use crate::native_project::{NativeProject, build_adapter};
 use crate::output::{Ctx, EXIT_DIAGNOSTICS, EXIT_TARGET, Failure};
 use crate::project_input::{self, InputBudget, Project};
 use crate::reuse_store::Store;
@@ -92,13 +93,16 @@ pub fn is_project(path: &str) -> bool { path.trim_end_matches('/').ends_with(".z
 
 /// A project always contains program declarations. A single file may also be a standalone patch.
 pub fn parse_file(ctx: &mut Ctx, path: &str) -> Result<Program, Failure> {
-    parse_input(ctx, path, None)
+    let (ast, native) = parse_build_input(ctx, path, None)?;
+    require_base_project(native.as_ref())?;
+    Ok(ast)
 }
 
-fn parse_input(ctx: &mut Ctx, path: &str, mut inputs: Option<&mut Vec<(PathBuf, Metadata)>>) -> Result<Program, Failure> {
+pub fn parse_build_input(ctx: &mut Ctx, path: &str, mut inputs: Option<&mut Vec<(PathBuf, Metadata)>>)
+    -> Result<(Program, Option<NativeProject>), Failure> {
     if !is_project(path) {
         let src = read_source_recorded(ctx, path, PathBuf::from(path), inputs)?;
-        return parse(ctx, &src);
+        return Ok((parse(ctx, &src)?, None));
     }
     if ctx.project_input_budget.is_none() {
         ctx.project_input_budget = Some(InputBudget::from_env()?);
@@ -123,12 +127,13 @@ fn parse_input(ctx: &mut Ctx, path: &str, mut inputs: Option<&mut Vec<(PathBuf, 
             ctx.sources.insert(label, source);
         }
     }
-    parsed(ctx, result)
+    Ok((parsed(ctx, result)?, project.native))
 }
 
 /// The program and every library it imports compose into one program (DESIGN.md §10.6.6); unit 0
 /// is the program.
 pub fn parse_project(ctx: &mut Ctx, project: &Project) -> Result<Program, Failure> {
+    require_base_project(project.native.as_ref())?;
     let result = zorn_syntax::parse_modules(&project.units, 0);
     if !ctx.json {
         ctx.sources.extend(project.units.iter().flat_map(|unit| unit.members.iter())
@@ -149,26 +154,26 @@ fn file_kind_error(ctx: &mut Ctx, ast: &Program, expected: &str) -> Failure {
 
 /// Lowers and verifies a complete program. On success the IR is elaborated (ready to build).
 pub fn check(ctx: &mut Ctx, ast: Program) -> Result<ProgramIr, Failure> {
-    check_inner(ctx, ast, None)
+    check_inner(ctx, ast, None, Platform::base())
 }
 
 /// Verify a complete program and collect its reusable unit certificates in the same pass.
 pub fn check_certified(ctx: &mut Ctx, ast: Program) -> Result<(ProgramIr, Certificates), Failure> {
     let mut certificates = Certificates::default();
-    let ir = check_inner(ctx, ast, Some(&mut certificates))?;
+    let ir = check_inner(ctx, ast, Some(&mut certificates), Platform::base())?;
     Ok((ir, certificates))
 }
 
-fn check_inner(ctx: &mut Ctx, ast: Program, certificates: Option<&mut Certificates>) -> Result<ProgramIr, Failure> {
+fn check_inner(ctx: &mut Ctx, ast: Program, certificates: Option<&mut Certificates>, platform: &Platform) -> Result<ProgramIr, Failure> {
     if !matches!(ast.kind, FileKind::Program(_)) { return Err(file_kind_error(ctx, &ast, "program")); }
     let (mut ir, mut diagnostics) = zorn_ir::lower(ast);
     if !diagnostics.iter().any(|d| d.severity == Severity::Error) {
         if let Some(certificates) = certificates {
-            let (checked, collected, _) = zorn_check::check_program_reusing(&mut ir, Platform::base(), &Options::default(), None);
+            let (checked, collected, _) = zorn_check::check_program_reusing(&mut ir, platform, &Options::default(), None);
             diagnostics.extend(checked);
             *certificates = collected;
         } else {
-            diagnostics.extend(zorn_check::check_program(&mut ir, Platform::base(), &Options::default()));
+            diagnostics.extend(zorn_check::check_program(&mut ir, platform, &Options::default()));
         }
     }
     // Both passes sort by byte offset. Offsets restart at zero in each project member.
@@ -201,16 +206,49 @@ pub fn codegen_failure(e: CodegenError) -> Failure {
     Failure::new(exit, e.code, e.message, e.details)
 }
 
-/// Check a complete program and record the input files for a later output-alias check.
-pub fn check_file_recorded(ctx: &mut Ctx, path: &str, inputs: &mut Vec<(PathBuf, Metadata)>) -> Result<ProgramIr, Failure> {
-    let ast = parse_input(ctx, path, Some(inputs))?;
-    check(ctx, ast)
+fn require_base_project(native: Option<&NativeProject>) -> Result<(), Failure> {
+    if native.is_some() {
+        return Err(Failure::new(crate::output::EXIT_USAGE, "E_USAGE", "this operation does not carry native project inputs; use check, build or run on the project", json!({"reason":"native_project"})));
+    }
+    Ok(())
 }
 
-pub fn build_file(ctx: &mut Ctx, path: &str, out_dir: &Path) -> Result<BundleReport, Failure> {
+pub fn native_permission(allow: bool) -> Result<(), Failure> {
+    if allow { return Ok(()); }
+    Err(Failure::new(crate::output::EXIT_USAGE, "E_USAGE", "this project uses native code; review its C sources and libraries, then pass --allow-native",
+        json!({"reason":"native_approval_required"})))
+}
+
+fn native_signature_error(message: String) -> Failure {
+    Failure::new(EXIT_DIAGNOSTICS, "E_EXTERN_SIG_MISMATCH", message, json!({"platform":"native"}))
+}
+
+pub fn standalone_platform(granted: &[String], ast: &Program) -> Result<Option<Platform>, Failure> {
+    granted.iter().any(|g| g == "native").then(|| Platform::with_native(ast)).transpose().map_err(native_signature_error)
+}
+
+pub fn check_build_input(ctx: &mut Ctx, ast: Program, native: Option<&NativeProject>) -> Result<(ProgramIr, Option<Platform>), Failure> {
+    let platform = native.map(|_| Platform::with_native(&ast)).transpose().map_err(native_signature_error)?;
+    let ir = check_inner(ctx, ast, None, platform.as_ref().unwrap_or_else(|| Platform::base()))?;
+    Ok((ir, platform))
+}
+
+pub fn build_file(ctx: &mut Ctx, path: &str, out_dir: &Path, allow_native: bool) -> Result<BundleReport, Failure> {
     let mut inputs = Vec::new();
-    let ir = check_file_recorded(ctx, path, &mut inputs)?;
+    let (ast, native) = parse_build_input(ctx, path, Some(&mut inputs))?;
+    if native.is_some() { native_permission(allow_native)?; }
+    let (ir, platform) = check_build_input(ctx, ast, native.as_ref())?;
+    if let Some((native, platform)) = native.as_ref().zip(platform.as_ref()) {
+        return crate::package::build_native_project(&ir, platform, native, out_dir, inputs);
+    }
     build_bundle_preserving(&ir, Platform::base(), out_dir, &BuildOptions::default(), &inputs).map_err(codegen_failure)
+}
+
+pub fn build_native(ir: &ProgramIr, platform: &Platform, native: &NativeProject, dir: &Path) -> Result<BundleReport, Failure> {
+    let adapter = zorn_codegen_c::native_adapter(ir).map_err(native_signature_error)?;
+    let report = build_bundle(ir, platform, dir, &BuildOptions::default()).map_err(codegen_failure)?;
+    build_adapter(&adapter, native, dir)?;
+    Ok(report)
 }
 
 pub use crate::package::rebuild as build_package;
@@ -272,6 +310,8 @@ pub struct Live {
     pub ir: ProgramIr,
     pub ir_hash: String,
     pub granted: Vec<String>,
+    /// Only a standalone host's already-admitted imports, never a candidate's declarations.
+    pub native_platform: Option<Platform>,
     pub generation: Value,
     /// The finalized live program, when the standalone CLI may reuse verified work for it.
     pub base: Option<Box<LiveBase>>,
@@ -290,15 +330,26 @@ pub struct LiveBase {
 }
 
 impl Live {
+    pub fn platform(&self) -> &Platform {
+        self.native_platform.as_ref().unwrap_or_else(|| Platform::base())
+    }
+
+    pub fn check_edited(&self, ctx: &mut Ctx, path: &str, inputs: Option<&mut Vec<(PathBuf, Metadata)>>) -> Result<ProgramIr, Failure> {
+        let (ast, native) = parse_build_input(ctx, path, inputs)?;
+        if self.native_platform.is_none() { require_base_project(native.as_ref())?; }
+        // A live edit can call existing bindings, never build or switch the native adapter.
+        check_inner(ctx, ast, None, self.platform())
+    }
+
     pub fn verify(&self, patch: &Patch, extra_grants: &[String]) -> PatchOutcome {
         let start = (std::env::var_os("ZORN_PHASE_TRACE").as_deref() == Some(std::ffi::OsStr::new("1")))
             .then(phase_clock).flatten();
         let outcome = if let Some(base) = &self.base {
             let patch_base = PatchBase { ir: &self.ir, ir_hash: &self.ir_hash, ir_json: &base.ir_json, source: &base.source,
                 manifest: &base.manifest, certificates: base.certificates.as_ref() };
-            verify_patch_with(&patch_base, true, &self.granted, extra_grants, patch, Platform::base(), &Options::default())
+            verify_patch_with(&patch_base, true, &self.granted, extra_grants, patch, self.platform(), &Options::default())
         } else {
-            verify_patch(&self.ir, &self.granted, extra_grants, patch, Platform::base(), &Options::default())
+            verify_patch(&self.ir, &self.granted, extra_grants, patch, self.platform(), &Options::default())
         };
         if start.is_some() { verification_trace(start, &self.ir_hash, &outcome); }
         if let (Some(base), Some(merged), Some(certified)) = (&self.base, &outcome.merged, &outcome.certified) {
@@ -358,5 +409,5 @@ pub fn verified_facts(v: &Verified, live: &Live) -> Value {
 
 pub fn build_patch(live: &Live, v: &Verified, out_dir: &Path) -> Result<BundleReport, Failure> {
     let build = PatchBuild::new(&live.ir, &v.outcome, &v.source).map_err(codegen_failure)?;
-    build_patch_bundle(&build, Platform::base(), out_dir, &BuildOptions::default()).map_err(codegen_failure)
+    build_patch_bundle(&build, live.platform(), out_dir, &BuildOptions::default()).map_err(codegen_failure)
 }

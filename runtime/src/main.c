@@ -36,6 +36,7 @@ static const zorn_host_ext_t *const extensions[] = {
  *                [--snapshots N] [--mem-limit BYTES] [--request-timeout-ms N] [--paused]
  *                [--store [DIR]] [--restore] [--checkpoint-every N] [--expect-cell NAME]
  *                [--control-fd FD] [--stdout-fd FD] [--stderr-fd FD] [--arg VALUE]...
+ *                [--native-adapter ABSOLUTE_DSO]
  *                [--cli-launch foreground|detached]
  *                [--await-seed] [--transfer-storage BYTES] [--transfer-handles N]
  *                [--transfer-idle-ms MS]   (managed wire 3, zorn_transfer.h)
@@ -45,6 +46,8 @@ static const zorn_host_ext_t *const extensions[] = {
 typedef struct options {
     const char *cell, *socket_dir;
     const char *cli_launch;
+    const char *native_adapter;
+    bool store_requested;
     bool print_platform;
     int control_fd;
     uint32_t request_timeout_ms;
@@ -177,6 +180,11 @@ static int parse_args(int argc, char **argv, options_t *o, zorn_host_config_t *c
                 return usage_error(arg, "--cli-launch needs foreground or detached");
             o->cli_launch = value;
             used = 2;
+        } else if (strcmp(arg, "--native-adapter") == 0) {
+            if (o->native_adapter || !value || value[0] != '/')
+                return usage_error(arg, "--native-adapter needs one absolute DSO path");
+            o->native_adapter = value;
+            used = 2;
         } else if (strcmp(arg, "--print-platform") == 0) {
             o->print_platform = true;
         } else if (strcmp(arg, "--paused") == 0) {
@@ -256,6 +264,7 @@ static int parse_args(int argc, char **argv, options_t *o, zorn_host_config_t *c
                 if (!extensions[e]->parse_flag) continue;
                 taken = extensions[e]->parse_flag(arg, value);
                 if (taken < 0) return usage_error(arg, extensions[e]->usage ? extensions[e]->usage : "invalid value");
+                if (taken && extensions[e] == &zorn_ext_store) o->store_requested = true;
             }
             if (!taken) return usage_error(arg, "unknown flag");
             if (taken == 2 && !value) return usage_error(arg, "the flag needs a value");
@@ -350,12 +359,17 @@ int main(int argc, char **argv)
     zorn_host_config_init(&run.cfg);
     int status = parse_args(argc, argv, &opts, &run.cfg);
     if (status == 0 && opts.print_platform) {
-        status = opts.cell || opts.control_fd >= 0
+        status = opts.cell || opts.control_fd >= 0 || opts.native_adapter
                      ? usage_error("--print-platform", "--print-platform takes no cell or control stream")
                      : print_platform();
         goto out;
     }
     if (status) goto out;
+    if (opts.native_adapter && (opts.control_fd >= 0 || opts.store_requested ||
+                                run.cfg.on_fault == ZORN_ON_FAULT_RESTORE)) {
+        status = usage_error("--native-adapter", "native adapters require standalone execution without store or restore");
+        goto out;
+    }
     if (opts.cli_launch) {
         run.cfg.initial_loaded = cli_initial_loaded;
         run.cfg.initial_loaded_user = &opts;
@@ -379,6 +393,14 @@ int main(int argc, char **argv)
         goto out;
     }
 #endif
+    if (opts.native_adapter) {
+        const char *message;
+        if (!zorn_platform_load_native(opts.native_adapter, &message)) {
+            zorn_host_error_set(&err, "E_INIT_FAILED", "cannot load native adapter: %s", message);
+            status = fail_error(&err, EXIT_START);
+            goto out;
+        }
+    }
     if (!getcwd(cwd, sizeof(cwd))) {
         zorn_host_error_set(&err, "E_INIT_FAILED", "cannot read the working directory: %s", strerror(errno));
         status = fail_error(&err, EXIT_START);

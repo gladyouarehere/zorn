@@ -18,7 +18,7 @@ pub const COMMAND: Command = Command {
 
 fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let path = &args.pos[0];
-    let ast = pipeline::parse_file(ctx, path)?;
+    let (ast, native) = pipeline::parse_build_input(ctx, path, None)?;
     let warnings = |ctx: &Ctx| ctx.diagnostics.iter().filter(|d| d.severity == Severity::Warning).count();
     if let FileKind::Patch(p) = &ast.kind {
         let result = json!({"file": path, "kind": "patch", "cell_name": p.kind.name, "base": p.kind.base,
@@ -26,7 +26,7 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
         let human = format!("{path}: patch for cell {} parses (verify it against a running process with `zorn verify`)", p.kind.name);
         return Ok(Success::with_human(result, human));
     }
-    let ir = pipeline::check(ctx, ast)?;
+    let (ir, _) = pipeline::check_build_input(ctx, ast, native.as_ref())?;
     let fin = pipeline::finalize(&ir)?;
     if ctx.has_errors() { return Err(Failure::diagnostics(&ctx.diagnostics)); }
     let w = warnings(ctx);

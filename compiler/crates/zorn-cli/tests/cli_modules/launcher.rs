@@ -24,6 +24,33 @@ fn live_run_bundle_without_recompiling() {
 }
 
 #[test]
+fn live_native_bindings_survive_zorn_edits_without_reloading_c() {
+    let t = Tmp::new("live-native");
+    t.write("math.c", include_str!("../../../../../examples/native-math/math.c"));
+    t.write("math.zornproj", include_str!("../../../../../examples/native-math/math.zornproj"));
+    let source = r#"extern "C" fn twice(x: i32) caps [native] -> i32;
+        struct S { n: i32 }
+        cell counter { state: S; caps: [native]; }
+        fn counter.init() -> S { return S { n: 1 }; }
+        fn counter.step(inout s: S, dt: f64) caps [native] -> void { s.n = twice(s.n); }
+    "#;
+    t.write("main.zorn", source);
+    let refused = t.run(&["--json", "run", "math.zornproj", "--allow-native", "--store", "native-store", "--max-ticks", "1"]);
+    assert_eq!(error_code(&refused.envelope("run")), "E_USAGE");
+    assert!(!t.path("native-store").exists());
+    let started = t.json(&["run", "math.zornproj", "--allow-native", "--detach", "--paused"], 0);
+    let socket = started["result"]["socket"].as_str().unwrap();
+    t.json(&["tick", socket, "1"], 0);
+    let base = t.json(&["source", socket], 0);
+    t.write("main.zorn", &source.replace("twice(s.n);", "twice(s.n) + 1;"));
+    t.write("math.c", "#error live edits must not recompile C\n");
+    t.json(&["apply", socket, "math.zornproj", "--base", base["result"]["ir_hash"].as_str().unwrap(), "--probation-ticks", "0"], 0);
+    t.json(&["tick", socket, "1"], 0);
+    assert_eq!(t.json(&["state", socket, "--path", "n"], 0)["result"]["value"], 5);
+    t.json(&["stop", socket], 0);
+}
+
+#[test]
 fn run_once_artifacts_refuse_flags_before_running() {
     let t = Tmp::new("once-artifacts");
     let source = t.write("once.zorn", "println(\"ran\");\n");

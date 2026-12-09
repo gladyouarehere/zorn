@@ -21,6 +21,10 @@ const zorn_platform_import_t *zorn_platform_imports(size_t *count);
 const char *const *zorn_platform_caps(size_t *count);
 const char *zorn_platform_cap_doc(const char *name);
 bool zorn_platform_write_manifest(zorn_json_t *json);
+/* Startup-only trusted standalone adapter. Its code is outside the qualified
+ * native-service closure and remains loaded for the life of the process. */
+bool zorn_platform_load_native(const char *path, const char **error);
+bool zorn_platform_has_native(void);
 
 typedef struct {
     const char *code, *name, *expected_sig, *actual_sig;

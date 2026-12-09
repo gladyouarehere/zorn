@@ -107,11 +107,7 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     check_base(args, &live.ir_hash)?;
     let emit = args.get("--emit-patch");
     let mut inputs = Vec::new();
-    let edited = if emit.is_some() {
-        pipeline::check_file_recorded(ctx, &args.pos[1], &mut inputs)?
-    } else {
-        pipeline::check_file(ctx, &args.pos[1])?
-    };
+    let edited = live.check_edited(ctx, &args.pos[1], emit.is_some().then_some(&mut inputs))?;
     let label = emit.unwrap_or("<derived-patch>");
     let derivation = derive(ctx, &live, &edited, args.get("--migrate"), label, &grants, emit.is_some().then_some(&mut inputs))?;
     let verified = &derivation.verified;

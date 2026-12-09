@@ -8,12 +8,14 @@ use std::fs::{File, Metadata};
 use std::io::{self, Read};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use zorn_syntax::{ProjectUnit, TypeKind, parse_type};
 use serde::Deserialize;
 use serde_json::{json, value::RawValue};
 
+use crate::native_project::NativeProject;
 use crate::output::{EXIT_TARGET, EXIT_USAGE, Failure};
 
 const FORMAT: &str = "zorn.project/v1";
@@ -41,6 +43,17 @@ struct Manifest<'a> {
     version: Option<&'a RawValue>,
     #[serde(default, borrow, deserialize_with = "present")]
     requires: Option<Vec<&'a RawValue>>,
+    #[serde(default, borrow, deserialize_with = "present")]
+    native: Option<&'a RawValue>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NativeManifest<'a> {
+    #[serde(borrow)]
+    sources: Vec<&'a RawValue>,
+    #[serde(borrow)]
+    libraries: Vec<&'a RawValue>,
 }
 
 fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
@@ -65,6 +78,7 @@ pub(crate) struct Descriptor {
     pub requires: Vec<Requirement>,
     pub commands: bool,
     pub element_type: Option<TypeKind>,
+    pub native: Option<NativeProject>,
 }
 
 /// One program input: unit 0 is the program, every other unit a library (DESIGN.md §10.6.6).
@@ -74,6 +88,8 @@ pub struct Project {
     pub manifests: Vec<(String, Vec<u8>)>,
     pub versions: Vec<Option<String>>,
     pub requires: Vec<Vec<Requirement>>,
+    /// Trusted native inputs selected by the root project, never by its libraries.
+    pub native: Option<NativeProject>,
 }
 
 fn invalid(path: &str, reason: &str, message: impl Display) -> Failure {
@@ -160,6 +176,9 @@ pub(crate) fn descriptor(path: &str, bytes: &[u8]) -> Result<Descriptor, Failure
     if !v3 && (manifest.version.is_some() || manifest.requires.is_some()) {
         return Err(invalid(path, "schema", format_args!("version and requires require format {FORMAT_V3}")));
     }
+    if manifest.native.is_some() && (!v3 || manifest.name.is_some()) {
+        return Err(invalid(path, "schema", "native is only valid on a root format zorn.project/v3 program"));
+    }
     let element_type = if let Some(name) = manifest.element_type {
         if manifest.name.is_none() {
             return Err(invalid(path, "schema", "element_type is only valid on a named library"));
@@ -242,7 +261,35 @@ pub(crate) fn descriptor(path: &str, bytes: &[u8]) -> Result<Descriptor, Failure
         requires.push(requirement);
     }
     duplicates(path, "requires", requires.iter().map(|r| r.name.as_str()))?;
-    Ok(Descriptor { sources, name, libraries, version, requires, commands: manifest.commands.unwrap_or(false), element_type })
+    let native = if let Some(raw) = manifest.native {
+        if !raw.get().trim_start().starts_with('{') {
+            return Err(invalid(path, "schema", "native must be an object"));
+        }
+        let native: NativeManifest = serde_json::from_str(raw.get()).map_err(|e| invalid(path, "schema", e))?;
+        if native.sources.len() > 256 || native.libraries.len() > 256 {
+            return Err(limit(path, "native_entries", "native sources and libraries are limited to 256 entries each"));
+        }
+        let sources = strings(path, "native.sources", native.sources)?;
+        for (index, source) in sources.iter().enumerate() {
+            if source.len() > 4096 || !source.strip_suffix(".c").is_some_and(|stem| {
+                stem.split('/').all(|part| spelled(part) && !part.starts_with('-') && part.len() <= 255)
+            }) {
+                return Err(invalid(path, "path", format_args!("invalid C path at native.sources[{index}]"))
+                    .with_detail("index", index.into()));
+            }
+        }
+        duplicates(path, "native.sources", sources.iter().map(String::as_str))?;
+        let libraries = strings(path, "native.libraries", native.libraries)?;
+        for (index, library) in libraries.iter().enumerate() {
+            if library.len() > 128 || !spelled(library) || library.starts_with('-') {
+                return Err(invalid(path, "schema", format_args!("native.libraries[{index}] must be a bare library name"))
+                    .with_detail("index", index.into()));
+            }
+        }
+        duplicates(path, "native.libraries", libraries.iter().map(String::as_str))?;
+        Some(NativeProject { sources: sources.into_iter().map(PathBuf::from).collect(), libraries })
+    } else { None };
+    Ok(Descriptor { sources, name, libraries, version, requires, commands: manifest.commands.unwrap_or(false), element_type, native })
 }
 
 fn open_at(dir: &File, name: &str, flags: libc::c_int) -> io::Result<File> {
@@ -426,7 +473,7 @@ fn read_with_budgets(
     let root = File::options().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY)
         .open(if parent.is_empty() { "." } else { parent }).map_err(|e| input_io(path, e))?;
     let mut reader = Reader {
-        project: Project { units: Vec::new(), manifests: Vec::new(), versions: Vec::new(), requires: Vec::new() },
+        project: Project { units: Vec::new(), manifests: Vec::new(), versions: Vec::new(), requires: Vec::new(), native: None },
         files: HashMap::new(),
         budget,
         sources: source_budget.map(|limit| SourceBudget { limit, remaining: limit }),
@@ -523,6 +570,16 @@ impl<R: FnMut(&str, Metadata) -> Result<(), Failure>> Reader<'_, R> {
         let bytes = self.budget.read(&entry, path)?;
         drop(entry);
         let descriptor = descriptor(path, &bytes)?;
+        let mut native = descriptor.native;
+        if let Some(config) = &mut native {
+            for (index, source) in config.sources.iter_mut().enumerate() {
+                let name = source.to_str().expect("validated native path");
+                let label = format!("{parent}{name}");
+                let (_, metadata) = pin_regular(dir, name).map_err(|e| at_index(input_io(&label, e), index))?;
+                (self.record)(&label, metadata).map_err(|e| at_index(e, index))?;
+                *source = std::fs::canonicalize(&label).map_err(|e| at_index(input_io(&label, e), index))?;
+            }
+        }
         let id = (metadata.dev(), metadata.ino());
         (self.record)(path, metadata)?;
         let mut members = Vec::new();
@@ -549,6 +606,7 @@ impl<R: FnMut(&str, Metadata) -> Result<(), Failure>> Reader<'_, R> {
             .and_then(|()| project.requires.try_reserve(1))
             .and_then(|()| self.files.try_reserve(1)).map_err(|e| allocation(path, e))?;
         let index = project.units.len();
+        if index == 0 { project.native = native; }
         project.units.push(ProjectUnit { name: descriptor.name, members, libraries: Vec::new(),
             commands: descriptor.commands, element_type: descriptor.element_type });
         project.manifests.push((path.to_owned(), bytes));
@@ -631,6 +689,44 @@ mod tests {
     fn assert_io(e: Failure, path: &Path) {
         assert_eq!((e.code.as_str(), e.exit), ("E_IO", EXIT_TARGET), "{e:?}");
         assert_eq!(e.details["path"], json!(path));
+    }
+
+    #[test]
+    fn native_manifest_is_root_only_and_rejects_unsafe_inputs() {
+        let parse = |format: &str, native: serde_json::Value| descriptor("test.zornproj",
+            &serde_json::to_vec(&json!({"format": format, "sources": ["a.zorn"], "native": native})).unwrap());
+        let valid = json!({"sources": ["src/math.c"], "libraries": ["m", "SDL2"]});
+        let project = parse(FORMAT_V3, valid.clone()).unwrap();
+        assert_eq!(project.native.unwrap().sources, vec![PathBuf::from("src/math.c")]);
+        assert!(parse(FORMAT_V2, valid.clone()).is_err());
+        let named = json!({"format": FORMAT_V3, "sources": ["a.zorn"], "name": "lib", "native": valid});
+        assert!(descriptor("lib.zornproj", &serde_json::to_vec(&named).unwrap()).is_err());
+        for source in ["../bad.c", "/bad.c", "-bad.c", "dir/-bad.c", "dir//bad.c", "bad.o"] {
+            assert!(parse(FORMAT_V3, json!({"sources": [source], "libraries": []})).is_err(), "{source}");
+        }
+        for library in ["-Wl,foo", "a/b", "lib.so", ""] {
+            assert!(parse(FORMAT_V3, json!({"sources": [], "libraries": [library]})).is_err(), "{library}");
+        }
+        for native in [json!(null), json!([]), json!({"sources": []}), json!({"sources": [], "libraries": [], "extra": 1})] {
+            assert!(parse(FORMAT_V3, native).is_err());
+        }
+    }
+
+    #[test]
+    fn native_sources_are_selected_from_the_root_without_symlinks() {
+        let tmp = Scratch::new("native-project").unwrap();
+        let manifest = tmp.0.join("app.zornproj");
+        fs::write(tmp.0.join("app.zorn"), "").unwrap();
+        fs::write(tmp.0.join("source.c"), "").unwrap();
+        fs::write(&manifest, serde_json::to_vec(&json!({
+            "format": FORMAT_V3, "sources": ["app.zorn"],
+            "native": {"sources": ["source.c"], "libraries": ["m"]}
+        })).unwrap()).unwrap();
+        let project = read_project_recorded(manifest.to_str().unwrap(), |_, _| {}).unwrap();
+        assert_eq!(project.native.unwrap().sources, vec![fs::canonicalize(tmp.0.join("source.c")).unwrap()]);
+        fs::remove_file(tmp.0.join("source.c")).unwrap();
+        symlink("app.zorn", tmp.0.join("source.c")).unwrap();
+        assert!(read_project_recorded(manifest.to_str().unwrap(), |_, _| {}).is_err());
     }
 
     #[test]
