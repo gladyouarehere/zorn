@@ -2336,7 +2336,9 @@ A Grid Runner author can use the live `ir_hash` to find `draw`, inspect its call
 
 This is an owner decision of 2026-12-09. A comparative benchmark measures Zorn against C, C++, Rust or another language on the same program. These benchmarks are worked one case at a time, and only the current focus case has an open ticket. It stays the focus until it runs within noise of C with GCC and with Clang, or until the owner accepts the remaining gap as the measured price of a language guarantee. Only then is the next case ticketed, normally the first entry of the queue below. A finding about another case goes into this section, not into a new ticket. Benchmarks of Zorn's own operations are not affected and are ticketed as usual: patch and live-edit latency, migration, checkpoints, guard cost and compiler scaling.
 
-**Current focus: 64-point radix-2 FFT.** The compiler can now prove bounds once for a counted loop that repeatedly indexes the same sequence and reuse sequence headers that the enclosing loop cannot change. If the proof fails, it runs the original checked loop. The FFT source, floating-point operation order, trap behavior and safepoints are unchanged.
+**Current focus: [steady `arrays`](.tickets/tk-d31aad.md).** The workload indexes a 4,096-element fixed array using a value masked with `4095`. Unlike a loop counter, this index depends on the array's contents, but the mask still bounds it to `0..4095` inclusive. Compare the checked program with same-backend C on GCC and Clang to find out whether either backend still pays for a redundant bounds check.
+
+**Completed focus: 64-point radix-2 FFT.** The owner accepted the remaining measured gap and moved on after `cbdb2d1136`. The compiler can now prove bounds once for a counted loop that repeatedly indexes the same sequence and reuse sequence headers that the enclosing loop cannot change. If the proof fails, it runs the original checked loop. The FFT source, floating-point operation order, trap behavior and safepoints are unchanged.
 
 | Backend | Before (ns/FFT) | After (ns/FFT) | Before: Zorn/C | After: Zorn/C |
 |---|---:|---:|---:|---:|
@@ -2355,7 +2357,6 @@ Run the [short comparison](bench/README.md#short-loop-one-checked-case-against-c
 
 | Ticket | Case | Cost it targets |
 |---|---|---|
-| tk-d31aad | steady `arrays` | Fixed-array indexing with masked bounds |
 | tk-9a1782 | Sieve, Mandelbrot | Integer sieve and floating-point loops |
 | tk-5cfaea | bytes CRC32 | Byte iteration and indexed loads |
 | tk-ddde89 | regex_lexer source lexer | Byte-scanning loops |
