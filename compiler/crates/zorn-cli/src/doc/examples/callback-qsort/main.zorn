@@ -1,0 +1,29 @@
+extern "C" fn sort3(a: i32, b: i32, c: i32) caps [native] -> i32;
+
+struct State {
+    order: i32,
+}
+
+cell sorter {
+    state: State;
+    caps: [native];
+}
+
+// The callback target: top-level, no caps, scalar parameters and result.
+fn compare(a: i32, b: i32) -> i32 {
+    if a < b {
+        return -1;
+    }
+    if a > b {
+        return 1;
+    }
+    return 0;
+}
+
+fn sorter.init() -> State {
+    return State { order: 0 }; // callbacks dispatch only after init
+}
+
+fn sorter.step(inout s: State, _dt: f64) caps [native] -> void {
+    s.order = sort3(3, 1, 2);
+}

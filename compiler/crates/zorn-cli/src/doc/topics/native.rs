@@ -2,4 +2,86 @@
 
 use crate::doc::model::*;
 
-pub const TOPICS: &[Topic] = &[];
+pub const TOPICS: &[Topic] = &[
+    Topic {
+        id: "native",
+        title: "Native C libraries: binding sources and --allow-native",
+        summary: "A trusted standalone project calls C headers and system libraries through binding functions written in Zorn syntax, without authoring C.",
+        aliases: &["ffi", "c", "interop", "binding", "bindings", "header", "headers", "ctype", "c_addr", "c_deref", "c_null", "c_zero",
+            "c_len", "c_cstr", "cstring", "allow-native", "sdl", "sdl3", "link", "linker", "union", "adapter"],
+        rules: &[
+            "A native project is a `zorn.project/v3` manifest with `\"native\": {\"sources\": [\"bindings.zorn\"], \"libraries\": [\"m\"]}`: `sources` is the verified application, `native.sources` the trusted binding files (`.zorn`, or `.c`), `native.libraries` linker names (`\"m\"` passes `-lm`, `\"SDL3\"` passes `-lSDL3`), never paths.",
+            "The application declares each import as `extern \"C\" fn name(...) caps [native] -> T;`; without `caps [native]` the name is looked up in the base platform (`E_EXTERN_UNKNOWN`). Every function that calls it declares `caps [native]` (`E_CAP_MISSING`) and a cell lists it in `caps: [native];` (`E_CELL_CAP_EXCEEDED`); run-once top-level statements need no declaration.",
+            "A binding file contains only `header(\"math.h\");`, `ctype(\"Alias\", \"C spelling\");`, `callback(...)` directives and `fn` definitions without `caps` (`E_NATIVE_BINDING`). Each `fn` becomes an exported C function that the application's `extern` of the same name calls; an `extern` with no binding `fn` binds directly to a linked library symbol, e.g. `sqrt` with `\"libraries\":[\"m\"]`.",
+            "Binding bodies are lowered to C, not verified: names come from the headers, operators and `cast<T>(e)` are C operators and casts with no traps or bounds checks, `let x = e;` infers the C type, call arguments are plain values (no `in`/`inout` at call sites). Statements: `let`, assignment, `if`, `while`, `for i in a..b`, `return`, `break`, `continue`, calls.",
+            "Type mapping: `bool`, `i8`..`i64`, `u8`..`u64`, `usize`, `f32`, `f64` are `bool`, `int8_t`..`uint64_t`, `size_t`, `float`, `double`; `Handle<CVoid>` is `void *`; `Handle<Name>` is `struct Name *`; a `ctype` alias is its spelling (identifiers and `*` only, no arrays or function types).",
+            "`in s: str` passes `const char *s, size_t s_len` with no NUL terminator; `in b: Bytes` passes `const uint8_t *b, size_t b_len` (`c_len(b)` is the length); scalar or handle `inout x` passes a pointer that the body uses as `x`, and `c_addr(x)` hands it to C as an out pointer (`frexp`, `strtol`'s end pointer). `inout Bytes` does not work in a binding `fn` yet.",
+            "`c_cstr(s)` of an `in str` parameter is a NUL-terminated copy freed when the binding returns; it is `c_null()` when `s` contains a NUL byte or allocation fails, so check it. A string literal in a binding is already a C string.",
+            "`c_zero()` zero-initializes a record or union and needs a typed `let` (`let mut t: Tm = c_zero();`, else `E_NATIVE_BINDING`). Name a type without a typedef with `ctype(\"Tm\", \"struct tm\")` or `ctype(\"Num\", \"union num\")` and use fields with `.`. `c_deref(p)` is `*p`; `c_null()` is `NULL`.",
+            "A pointer returned as `Handle<T>` becomes a generation-checked handle the application may store, also in cell state; `NULL` is the null handle. The application declares a nominal `struct T { unused: u8 }`. A binding that frees an `inout Handle<T>` sets it to `c_null()`; older copies are then stale and passing one traps (`TRAP_STALE_HANDLE`). Raw pointers and C records never reach the application.",
+            "`zorn check app.zornproj` verifies the application and lowers the bindings but compiles no C: a binding/`extern` signature mismatch, a header error or a missing symbol fails `build` or `run` with `E_CC_FAILED`.",
+            "Only `build` and `run` take `--allow-native`; without it they refuse a native project or bundle with `E_USAGE` (`details.reason` `native_approval_required`), and other commands reject the flag as an unknown option (`E_USAGE`). `pack`, `ir`, `package` and `diff` refuse a native project (`E_USAGE`, reason `native_project`); `zorn fmt` formats binding files.",
+            "`run --store` refuses native adapters (`E_USAGE`), and managed hosts never load them. A `patch` or `apply` may change Zorn code that calls existing imports but cannot add native code: a new `extern ... caps [native]` in a patch is `E_EXTERN_UNKNOWN`; changed bindings need a restart.",
+            "Shipping: `zorn build app.zornproj --allow-native -o app.zornbundle` writes the cell `cell-<hash>.so` and `native-adapter.so` into `app.zornbundle/`. Libraries are linked dynamically into the adapter, never copied into the bundle or `zorn-host`; `readelf -d app.zornbundle/native-adapter.so` shows `(NEEDED) Shared library: [libm.so.6]` for the example below.",
+            "Ship the bundle directory, a matching `zorn` and `zorn-host` (start with `zorn run app.zornbundle --allow-native`, no compiler or sources needed) and each library's runtime shared object on the target (`libSDL3.so.0` for `SDL3`), not its development headers. There is no static or single-file deployment.",
+        ],
+        examples: &[Example {
+            id: "native-libm",
+            kind: Kind::Binding,
+            title: "libc and libm through header-backed bindings: out pointers, C strings, a record and an owned handle",
+            files: &[
+                File { name: "app.zornproj", role: Role::Manifest, text: include_str!("../examples/native-libm/app.zornproj") },
+                File { name: "bindings.zorn", role: Role::Binding, text: include_str!("../examples/native-libm/bindings.zorn") },
+                File { name: "main.zorn", role: Role::Program, text: include_str!("../examples/native-libm/main.zorn") },
+            ],
+            entry: "app.zornproj",
+            expect: Expect::Output { stdout: "ok\n", status: 0 },
+            stdlib: &[],
+            also: &[],
+        }],
+        see: &["callback", "extern", "caps", "project", "string", "bytes"],
+        codes: &["E_NATIVE_BINDING"],
+    },
+    Topic {
+        id: "callback",
+        title: "Native callbacks: stable C function pointers into patchable Zorn",
+        summary: "`callback(...)` in a binding file gives C a function pointer that stays valid across live patches and calls the current Zorn target.",
+        aliases: &["callbacks", "function-pointer", "trampoline", "qsort"],
+        rules: &[
+            "`callback(\"wrapper\", \"target\", \"fn(i32,i32)->i32\", failure);` in a binding file defines the C function `wrapper` with that signature; each call runs the current generation's Zorn function `target`. Write the signature without spaces; types are `bool`, integers, `usize`, `f32`, `f64`, and the result may be `void` (`E_NATIVE_BINDING`).",
+            "`failure` is what C receives when dispatch fails or the target traps; a trapping target does not park the cell. A `void` callback passes the string `\"void\"`.",
+            "C libraries expect their own signatures (`int (*)(const void *, const void *)` for `qsort`): write a binding `fn` with that signature that converts the arguments and calls `wrapper`, and pass its name as the function pointer. Zorn code never holds function pointers.",
+            "The target is a top-level function with by-value scalar parameters, a scalar or no result, no `caps`, and a call graph of such user functions only: any built-in or import call disqualifies it. The cell declares `caps: [native];`. A missing or ineligible target fails startup with `E_CALLBACK_BIND`.",
+            "Callbacks dispatch only after `init` returns: in `init`, and so in a run-once program, the wrapper returns `failure`. Call them from `step`. A callback cannot read or change cell state; pass data as arguments.",
+            "A patch may change the target's body; C keeps the same pointer, and calls switch when the patch commits (probation steps still call the old body). `rollback` switches back. Removing the target, changing its signature or making it ineligible is rejected by `zorn patch` with `E_CALLBACK_MISMATCH` (`zorn verify` does not see it); changing the `callback(...)` line needs a restart.",
+        ],
+        examples: &[
+            Example {
+                id: "callback-qsort",
+                kind: Kind::Binding,
+                title: "qsort sorts with a Zorn comparison in a native cell",
+                files: &[
+                    File { name: "app.zornproj", role: Role::Manifest, text: include_str!("../examples/callback-qsort/app.zornproj") },
+                    File { name: "bindings.zorn", role: Role::Binding, text: include_str!("../examples/callback-qsort/bindings.zorn") },
+                    File { name: "main.zorn", role: Role::Cell, text: include_str!("../examples/callback-qsort/main.zorn") },
+                ],
+                entry: "app.zornproj",
+                expect: Expect::State { cell: "sorter", ticks: 1, path: "order", value: "123" },
+                stdlib: &[],
+                also: &[],
+            },
+            Example {
+                id: "callback-qsort-patch",
+                kind: Kind::Patch,
+                title: "Patching the comparison's body reverses the order without rebinding",
+                files: &[File { name: "patch.zorn", role: Role::Patch, text: include_str!("../examples/callback-qsort-patch/patch.zorn") }],
+                entry: "patch.zorn",
+                expect: Expect::Patch { base: "callback-qsort", cell: "sorter", ticks: 1, path: "order", before: "123", after: "321" },
+                stdlib: &[],
+                also: &[],
+            },
+        ],
+        see: &["native", "patch", "cell", "fn"],
+        codes: &["E_CALLBACK_BIND", "E_CALLBACK_MISMATCH"],
+    },
+];
