@@ -486,7 +486,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 let snaps = self.seq_snaps.len();
                 if pure_expr(cond) && body.kind.iter().any(|s| matches!(s.kind, StmtKind::For { .. } | StmtKind::While { .. })) {
                     let mut bases = Vec::new();
-                    if self.stable_loop_headers(body, &mut bases) {
+                    if self.stable_loop_headers(body, &mut bases) && self.repeated_seq(&bases) {
                         for base in bases {
                             let plan = self.plan(base);
                             let lv = self.resolve(&plan);
@@ -765,7 +765,9 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 } else {
                     let mut chunk = self.chunk_body(name, &ty, body);
                     let nest = (nested_site.is_none() && self.chunks.is_some() && ty == "usize")
-                        .then(|| self.nest_body(name, body).or_else(|| if short { None } else { chunk.take() })).flatten();
+                        .then(|| self.nest_body(name, body).or_else(|| {
+                            if !short && chunk.as_ref().is_some_and(|c| self.repeated_seq(&c.seqs)) { chunk.take() } else { None }
+                        })).flatten();
                     if let Some(nest) = &nest {
                         let snaps = self.seq_snaps.len();
                         for axis in &nest.inner {
@@ -840,6 +842,12 @@ impl<'p, 'a> FnLower<'p, 'a> {
     }
 
     // ----- chunks of pure counted loops ----------------------------------------------------------
+
+    /// Do not version a single-axis copy just to test each header once.
+    fn repeated_seq(&self, bases: &[&Expr]) -> bool {
+        let mut seen = std::collections::HashSet::new();
+        bases.iter().any(|e| self.prog.source.get(e.span.start..e.span.end).is_some_and(|p| !seen.insert(p)))
+    }
 
     /// With unsigned addends, a sum that fits below len proves every partial sum too.
     /// Compare against remaining capacity from right to left, so an invariant suffix
@@ -1230,7 +1238,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
             high_axes.push((axis.name, last));
         }
         // A single-axis sum can be bounded without evaluating the sum or any of its partial sums.
-        if !chunk.inner.is_empty() || !self.sum_bounds(chunk, &storage, &stores, &high_axes[0].1, &ok) {
+        if nest.is_none() || !chunk.inner.is_empty() || !self.sum_bounds(chunk, &storage, &stores, &high_axes[0].1, &ok) {
             let mut endpoints = |slf: &mut Self, expr: &Expr, lets: &[ScopedLet<'_>]| {
                 let (_, low_ok) = slf.guard_value(expr, &low_axes, false, lets, &mut memo);
                 let (high, high_ok) = slf.guard_value(expr, &high_axes, true, lets, &mut memo);

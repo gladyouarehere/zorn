@@ -474,13 +474,13 @@ fn two_output_streams_preserve_strided_bounds_and_partial_stores() {
 fn nested_while_headers_observe_resizes_and_first_short_row() {
     for (len, grow) in [(9, false), (7, false), (0, true)] {
         let extend = if grow { "fill(inout s.y, n, 1.0);" } else { "" };
-        let src = source("s.y[start + j] = s.x[j];", "3usize", 3, len, "0usize", "1usize", false)
+        let src = source("s.y[start + j] = s.x[j] + s.x[j];", "3usize", 3, len, "0usize", "1usize", false)
             .replace("for j in 0usize..n", &format!(
                 "let mut start = 0usize; while start < 9usize {{ {extend} for j in 0usize..n"))
             .replace("s.acc = acc;", "start += n; } s.acc = acc;");
         for cc in compilers() {
             let (got, _) = run(&src, cc, &[], "strided-rows");
-            let expected = init(3, 0.5).into_iter().cycle().take(if grow { 9 } else { len }).collect::<Vec<_>>();
+            let expected = init(3, 0.5).into_iter().map(|x| x + x).cycle().take(if grow { 9 } else { len }).collect::<Vec<_>>();
             assert_eq!(f64s(&got["state"]["y"]), expected);
             if len == 7 {
                 assert_eq!(got["trap"]["code"], "TRAP_INDEX_OOB");
@@ -496,7 +496,7 @@ fn sum_proofs_keep_overflow_and_the_first_failing_store() {
     for (body, off, want, site) in [
         (update, "1usize", "TRAP_INDEX_OOB", "s.y[q]"),
         (update, "18446744073709551615usize", "TRAP_INT_OVERFLOW", "p + k"),
-        ("let unused = off + j; s.y[j] = a;", "18446744073709551615usize", "TRAP_INT_OVERFLOW", "off + j"),
+        ("let unused = off + j; s.y[j] = a; s.y[j] += a;", "18446744073709551615usize", "TRAP_INT_OVERFLOW", "off + j"),
     ] {
         for r in same("addends", body, "5usize", 6, 6, off, "2usize", &[]) {
             assert_eq!(r["trap"]["code"], want);
