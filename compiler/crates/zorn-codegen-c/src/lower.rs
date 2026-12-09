@@ -841,6 +841,60 @@ impl<'p, 'a> FnLower<'p, 'a> {
 
     // ----- chunks of pure counted loops ----------------------------------------------------------
 
+    /// With unsigned addends, a sum that fits below len proves every partial sum too.
+    /// Compare against remaining capacity from right to left, so an invariant suffix
+    /// can be priced once outside a loop over its leading offset.
+    fn sum_bounds(&mut self, chunk: &ChunkBody<'_>, storage: &HashMap<usize, usize>, stores: &[Store],
+        last: &str, ok: &str) -> bool
+    {
+        let mut covered = Vec::new();
+        let mut bounds: Vec<(usize, Vec<String>)> = Vec::new();
+        for a in &chunk.fast {
+            let k = storage[&(a.index as *const Expr as usize)];
+            let mut terms = Vec::new();
+            if !self.sum_terms(a.idx, &a.lets, &chunk.name, last, &mut terms, &mut covered) { return false; }
+            if bounds.iter().any(|(s, t)| *s == k && t.starts_with(&terms)) { continue; }
+            bounds.retain(|(s, t)| *s != k || !terms.starts_with(t));
+            bounds.push((k, terms));
+        }
+        if chunk.lets.iter().any(|(v, _)| !covered.contains(&(*v as *const Expr))) { return false; }
+        while let Some((k, terms)) = bounds.pop() {
+            let mut limit = self.let_temp("usize", &format!("{}.len", stores[k].snap));
+            bounds.retain(|(s, other)| {
+                if other != &terms { return true; }
+                let len = format!("{}.len", stores[*s].snap);
+                self.line(&format!("if ({len} < {limit}) {limit} = {len};"));
+                false
+            });
+            for (j, t) in terms.iter().enumerate().rev() {
+                self.line(&format!("{ok} = {ok} && {t} < {limit};"));
+                if j != 0 { limit = self.let_temp("usize", &format!("zorn_wrapping_sub_usize({limit}, {t})")); }
+            }
+        }
+        true
+    }
+
+    fn sum_terms(&self, e: &Expr, lets: &[ScopedLet<'_>], axis: &str, last: &str, terms: &mut Vec<String>,
+        covered: &mut Vec<*const Expr>) -> bool
+    {
+        // Bound expansion of shared let trees. Larger trees keep the memoized endpoint proof.
+        if terms.len() >= 16 { return false; }
+        match &e.kind {
+            ExprKind::Binary(BinaryOp::Add, l, r) =>
+                self.sum_terms(l, lets, axis, last, terms, covered) && self.sum_terms(r, lets, axis, last, terms, covered),
+            ExprKind::Name(n) if n == axis => { terms.push(last.to_owned()); true }
+            ExprKind::Name(n) if let Some(k) = lets.iter().rposition(|(name, _, _)| name == n) => {
+                let value = lets[k].1;
+                covered.push(value);
+                self.sum_terms(value, &lets[..k], axis, last, terms, covered)
+            }
+            ExprKind::Name(n) => self.try_lookup(n).is_some_and(|b| { terms.push(b.lv); true }),
+            ExprKind::Integer(lit) => integer_value(lit).and_then(|v| names::int_const("usize", v))
+                .is_some_and(|v| { terms.push(v); true }),
+            _ => false,
+        }
+    }
+
     /// Only scalar writes and header-preserving control flow, including nested loop bounds.
     fn stable_loop_headers<'b>(&mut self, body: &'b Block, bases: &mut Vec<&'b Expr>) -> bool {
         body.kind.iter().all(|s| match &s.kind {
@@ -1168,34 +1222,37 @@ impl<'p, 'a> FnLower<'p, 'a> {
             ranges.push((lo, hi));
         }
         let mut low_axes = vec![(chunk.name.as_str(), i.to_owned())];
+        // The largest value of each induction variable is attained at the high corner.
         let mut high_axes = vec![(chunk.name.as_str(), last)];
         for (axis, (lo, hi)) in chunk.inner.iter().zip(&ranges) {
             let last = self.let_temp("usize", &format!("zorn_wrapping_sub_usize({hi}, {one})"));
             low_axes.push((axis.name, lo.clone()));
             high_axes.push((axis.name, last));
         }
-        let mut endpoints = |slf: &mut Self, expr: &Expr, lets: &[ScopedLet<'_>]| {
-            let (_, low_ok) = slf.guard_value(expr, &low_axes, false, lets, &mut memo);
-            let (high, high_ok) = slf.guard_value(expr, &high_axes, true, lets, &mut memo);
-            (high, low_ok, high_ok)
-        };
-        let mut seen = Vec::new();
-        for a in &chunk.fast {
-            let snap = snaps[&(a.base as *const Expr as usize)].clone();
-            // The same index text means the same value only under the same let declarations.
-            let key = (snap.clone(), self.prog.source.get(a.idx.span.start..a.idx.span.end),
-                a.lets.iter().map(|(_, v, _)| *v as *const Expr as usize).collect::<Vec<_>>());
-            if seen.contains(&key) { continue; }
-            seen.push(key);
-            // Subtractions can only fail at the first iteration, additions and the bound only at the last.
-            let (high, first_ok, last_ok) = endpoints(self, a.idx, &a.lets);
-            let len = self.let_temp("usize", &format!("{snap}.len"));
-            self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok} && {high} < {len};"));
-        }
-        // A `usize` let of the body that no index uses is still evaluated by the copy.
-        for (value, lets) in &chunk.lets {
-            let (_, first_ok, last_ok) = endpoints(self, value, lets);
-            self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok};"));
+        // A single-axis sum can be bounded without evaluating the sum or any of its partial sums.
+        if !chunk.inner.is_empty() || !self.sum_bounds(chunk, &storage, &stores, &high_axes[0].1, &ok) {
+            let mut endpoints = |slf: &mut Self, expr: &Expr, lets: &[ScopedLet<'_>]| {
+                let (_, low_ok) = slf.guard_value(expr, &low_axes, false, lets, &mut memo);
+                let (high, high_ok) = slf.guard_value(expr, &high_axes, true, lets, &mut memo);
+                (high, low_ok, high_ok)
+            };
+            let mut seen = Vec::new();
+            for a in &chunk.fast {
+                let snap = snaps[&(a.base as *const Expr as usize)].clone();
+                // The same index text means the same value only under the same let declarations.
+                let key = (snap.clone(), self.prog.source.get(a.idx.span.start..a.idx.span.end),
+                    a.lets.iter().map(|(_, v, _)| *v as *const Expr as usize).collect::<Vec<_>>());
+                if seen.contains(&key) { continue; }
+                seen.push(key);
+                let (high, first_ok, last_ok) = endpoints(self, a.idx, &a.lets);
+                let len = self.let_temp("usize", &format!("{snap}.len"));
+                self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok} && {high} < {len};"));
+            }
+            // A `usize` let of the body that no index uses is still evaluated by the copy.
+            for (value, lets) in &chunk.lets {
+                let (_, first_ok, last_ok) = endpoints(self, value, lets);
+                self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok};"));
+            }
         }
         let outline = self.chunks.is_some();
         if outline {

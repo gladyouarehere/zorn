@@ -489,3 +489,18 @@ fn nested_while_headers_observe_resizes_and_first_short_row() {
         }
     }
 }
+
+#[test]
+fn sum_proofs_keep_overflow_and_the_first_failing_store() {
+    let update = "let p = off + j; let q = p + k; s.x[p] += a; s.y[q] = s.x[p];";
+    for (body, off, want, site) in [
+        (update, "1usize", "TRAP_INDEX_OOB", "s.y[q]"),
+        (update, "18446744073709551615usize", "TRAP_INT_OVERFLOW", "p + k"),
+        ("let unused = off + j; s.y[j] = a;", "18446744073709551615usize", "TRAP_INT_OVERFLOW", "off + j"),
+    ] {
+        for r in same("addends", body, "5usize", 6, 6, off, "2usize", &[]) {
+            assert_eq!(r["trap"]["code"], want);
+            assert_eq!(r["trap"]["what"], site);
+        }
+    }
+}
