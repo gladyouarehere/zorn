@@ -1269,7 +1269,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
             }
         }
         self.line("/* zorn_proved_chunk */");
-        self.open(&format!("if ({ok}) {{"));
+        self.open(&format!("if (!ZORN_PRIVATE_UNLIKELY(!{ok})) {{"));
         if outline {
             self.chunk_helper(chunk, site, &stores, &storage, i, e, &ranges, nest);
         } else {
@@ -1385,7 +1385,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 self.proved_nest(chunk, &dims, &bases, 0, true);
             } else {
                 // Select once, not once per row. Dynamic loops still have their terminal poll.
-                self.open(&format!("if ({}) {{", single.join(" && ")));
+                self.open(&format!("if (!ZORN_PRIVATE_UNLIKELY(!({}))) {{", single.join(" && ")));
                 self.proved_nest(chunk, &dims, &bases, 0, true);
                 self.close("}");
                 self.open("else {");
