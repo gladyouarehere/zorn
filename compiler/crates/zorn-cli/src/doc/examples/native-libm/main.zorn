@@ -1,0 +1,29 @@
+// A nominal type for Handle<Buf>; C sees `struct Buf *`.
+struct Buf {
+    unused: u8,
+}
+
+extern "C" fn hyp(x: f64, y: f64) caps [native] -> f64;
+
+extern "C" fn split(x: f64, inout exp: i32) caps [native] -> f64;
+
+extern "C" fn parse_int(in text: str, inout used: usize) caps [native] -> i64;
+
+extern "C" fn weekday(year: i32, month: i32, day: i32) caps [native] -> i32;
+
+extern "C" fn buf_new(n: usize) caps [native] -> Handle<Buf>;
+
+extern "C" fn buf_free(inout b: Handle<Buf>) caps [native] -> void;
+
+assert hyp(3.0, 4.0) == 5.0;
+let mut e: i32 = 0;
+assert split(8.0, inout e) == 0.5; // 8 = 0.5 * 2^4
+assert e == 4;
+let mut used: usize = 0;
+assert parse_int(in "42abc", inout used) == 42;
+assert used == 2;
+assert parse_int(in "7\0", inout used) == -1; // embedded NUL
+assert weekday(2024, 2, 29) == 4; // Thursday
+let mut b = buf_new(16);
+buf_free(inout b); // b is now the null handle; older copies are stale
+println("ok");

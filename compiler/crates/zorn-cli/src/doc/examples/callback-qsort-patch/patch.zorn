@@ -1,0 +1,12 @@
+// Same name and signature, new body: qsort keeps its comparator and sorts descending.
+patch sorter base #07544172 {
+    fn compare(a: i32, b: i32) -> i32 {
+        if a > b {
+            return -1;
+        }
+        if a < b {
+            return 1;
+        }
+        return 0;
+    }
+}
