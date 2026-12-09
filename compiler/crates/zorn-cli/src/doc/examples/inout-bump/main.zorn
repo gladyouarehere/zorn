@@ -1,0 +1,19 @@
+fn bump(inout n: i32) -> void {
+    n += 1;
+}
+
+fn size(in t: String) -> usize {
+    return string_len(in t);
+}
+
+fn consume(move t: String) -> usize {
+    return string_len(in t);
+}
+
+let mut count: i32 = 41;
+bump(inout count); // the mode is repeated at the call site
+assert count == 42;
+let name = string_from("zorn");
+assert size(in name) == 4; // borrowed: name stays usable
+assert consume(move name) == 4; // moved: name is gone from here on
+println("ok");

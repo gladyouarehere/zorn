@@ -1,0 +1,25 @@
+// There is no number formatting: append the decimal digits yourself.
+fn push_u64(inout t: String, n: u64) -> void {
+    if n >= 10 {
+        push_u64(inout t, n / 10);
+    }
+    string_push_char(inout t, cast<u32>(n % 10) + 48); // 48 is '0'
+}
+
+let mut t = string_from("total: ");
+push_u64(inout t, 1205);
+let unit = string_from(" €");
+string_append(inout t, in unit); // no `+`: append in place
+assert string_len(in t) == 15 && string_char_count(in t) == 13; // bytes vs chars
+let mut i: usize = 0;
+let mut digits = 0;
+while i < string_len(in t) {
+    let c = string_char_at(in t, i); // code point at byte offset i
+    if c >= 48 && c <= 57 {
+        digits += 1;
+    }
+    i = string_next(in t, i);
+}
+assert digits == 4;
+assert string_cmp(in unit, in t) == -1 && !string_eq(in unit, in t);
+println(in t);

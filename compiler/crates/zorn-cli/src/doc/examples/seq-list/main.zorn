@@ -1,0 +1,17 @@
+let mut xs: Seq<i32> = seq_new(); // the annotation is required
+seq_push(inout xs, 10);
+seq_push(inout xs, 20);
+xs[1] += 5; // xs[i] is an element place
+let mut sum: i32 = 0;
+for i in 0..seq_len(in xs) {
+    sum += seq_get(in xs, i);
+}
+assert sum == 35 && seq_remove(inout xs, 0) == 10 && seq_len(in xs) == 1;
+let mut names: Seq<String> = seq_new(); // owned elements are allowed
+let bob = string_from("bob");
+seq_push(inout names, move bob);
+seq_push(inout names, string_from("ann"));
+string_push_str(inout names[1], "e"); // borrow an element in place
+let first = seq_remove(inout names, 0); // takes ownership out; seq_get cannot
+println(in first);
+println(in names[0]);

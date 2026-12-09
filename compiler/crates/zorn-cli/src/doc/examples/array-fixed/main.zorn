@@ -1,0 +1,21 @@
+struct Board {
+    cells: [u8; 9],
+}
+
+fn sum(in xs: [i32; 4]) -> i32 {
+    let mut total: i32 = 0;
+    for i in 0..xs.len {
+        total += xs[i];
+    }
+    return total;
+}
+
+let mut xs: [i32; 4] = [1, 2, 3, 4]; // annotate: [1, 2, 3, 4] alone is [i64; 4]
+xs[0] = 10;
+assert sum(in xs) == 19 && xs.len == 4;
+let mut b = Board { cells: [0; _] }; // `_` takes 9 from the field type
+b.cells[4] = 1;
+let grid: [[u8; 3]; 2] = [[7; 3]; 2];
+assert grid[1][2] == 7 && b.cells[4] == 1;
+assert b.cells.len == 9; // b.cells[9] is E_INDEX_OOB_CONST; a computed i >= 9 traps
+println("ok");

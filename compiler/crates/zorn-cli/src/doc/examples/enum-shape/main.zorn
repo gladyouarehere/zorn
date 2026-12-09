@@ -1,0 +1,38 @@
+enum Color {
+    Red,
+    Green,
+}
+
+enum Shape {
+    Circle(f64),
+    Empty,
+}
+
+enum Msg {
+    Text(String),
+    Quit,
+}
+
+fn area(s: Shape) -> f64 {
+    match s {
+        Shape::Circle(r) => {
+            return 3.0 * r * r;
+        },
+        Shape::Empty => {
+            return 0.0;
+        },
+    }
+}
+
+let c = Color::Green;
+assert c == Color::Green && cast<u32>(c) == 1;
+let s = Shape::Circle(2.0);
+let t = s; // Shape is Copy: s stays usable
+assert area(s) == 12.0 && area(t) == 12.0 && area(Shape::Empty) == 0.0;
+let m = Msg::Text(string_from("hi")); // owned payload, so Msg is owned
+match move m {
+    Msg::Text(text) => {
+        println(in text);
+    },
+    Msg::Quit => {},
+}

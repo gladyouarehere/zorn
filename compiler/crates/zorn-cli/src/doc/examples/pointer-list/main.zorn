@@ -1,0 +1,26 @@
+// A linked list: nodes live in an arena, `next` is an optional handle.
+struct Node {
+    value: i32,
+    next: Option<Handle<Node>>,
+}
+
+fn total(in nodes: Arena<Node>, head: Option<Handle<Node>>) -> i32 {
+    let mut sum: i32 = 0;
+    let mut cur = head;
+    while is_some(cur) {
+        let h = unwrap(cur);
+        sum += nodes[h].value;
+        cur = nodes[h].next;
+    }
+    return sum;
+}
+
+let mut nodes: Arena<Node> = arena_new();
+let mut head: Option<Handle<Node>> = None;
+for v in 1i32..4 {
+    head = Some(arena_alloc(inout nodes, Node { value: v, next: head }));
+}
+let first = unwrap(head);
+nodes[first].value = 30; // write through a handle
+assert total(in nodes, head) == 33;
+println("ok");

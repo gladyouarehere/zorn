@@ -1,0 +1,7 @@
+// Wrong: the mode belongs before the name: `inout n: i32`.
+fn bump(n: inout i32) -> void {
+    n += 1;
+}
+
+let mut count: i32 = 41;
+bump(inout count);
