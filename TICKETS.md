@@ -19,6 +19,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-d31aad](.tickets/tk-d31aad.md) | open | high | improvement | Optimize fixed-array indexing by proving masked bounds in the backend |  |
 | [tk-e963d3](.tickets/tk-e963d3.md) | open | high | improvement | Optimize checked recursion by proving safe unsigned subtractions |  |
 | [tk-3b3648](.tickets/tk-3b3648.md) | open | high | task | Optimize native ownership or Seq growth on full JSON document construction |  |
+| [tk-198d5c](.tickets/tk-198d5c.md) | open | high | bug | Focus baseline rejects valid code-generator changes |  |
 | [tk-0ca707](.tickets/tk-0ca707.md) | open | medium | task | Optimize checked arena-node field access in B+ tree lookups |  |
 | [tk-695784](.tickets/tk-695784.md) | open | medium | task | Reduce checked bucket-index overhead in integer sort |  |
 | [tk-7e502e](.tickets/tk-7e502e.md) | open | medium | task | Optimize checked queue or adjacency accesses on graph traversal |  |
