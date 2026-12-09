@@ -1,20 +1,22 @@
-patch counter base #91e4f443 {
+patch counter base #46d660eb {
     struct State {
         ticks: i64,
         total: i64,
+        seconds: f64,
         bonus: i64,
     }
 
-    migrate State#c15f7295 -> State (old) {
+    migrate State#bd323ec2 -> State (old) {
         return State { bonus: 5, ..old };
     }
 
     fn counter.init() -> State {
-        return State { ticks: 0, total: 0, bonus: 5 };
+        return State { ticks: 0, total: 0, seconds: 0.0, bonus: 5 };
     }
 
-    fn counter.step(inout s: State, _dt: f64) -> void {
+    fn counter.step(inout s: State, dt: f64) -> void {
         s.ticks += 1;
         s.total += s.bonus;
+        s.seconds += dt;
     }
 }

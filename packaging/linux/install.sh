@@ -24,6 +24,8 @@
 #   share/zorn/zorn-host.evidence.json    the qualification evidence for that build
 #   share/zorn/platform/base.zornplatform.json   the platform manifest the host implements
 #   share/zorn/skill/zorn/SKILL.md        the agent skill for this CLI (skill/zorn)
+#   share/zorn/stdlib/LIBRARY/...         the standard library sources (stdlib/), which a project
+#                                         copies in (`zorn doc map` shows the command)
 #   share/zorn/install-manifest                what this script installed (read by uninstall)
 #
 # The manifest lists every installed file with its SHA-256 and every directory the install
@@ -130,6 +132,13 @@ do_install() {
     actual=$("$host" --print-platform) || die "$host --print-platform failed"
     [ "$actual" = "$(cat "$platform")" ] || die "$host does not implement $platform; rebuild the runtime"
     [ -f "$skill" ] || die "no agent skill $skill"
+    # The standard library, file by file; names are whitespace-free so the manifest stays readable.
+    libfiles=$(cd stdlib && find . -type f ! -name '.*' | sed 's|^\./||' | LC_ALL=C sort)
+    libdirs=$(cd stdlib && find . -mindepth 1 -type d | sed 's|^\./||' | LC_ALL=C sort)
+    [ -n "$libfiles" ] || die "no standard library in stdlib/"
+    if printf '%s\n%s\n' "$libfiles" "$libdirs" | grep -q '[[:space:]]'; then
+        die "a standard library path contains whitespace"
+    fi
     # Opt-in skill registration: checked here, before anything is written.
     link=
     if [ -n "${SKILLS_DIR:-}" ]; then
@@ -152,7 +161,8 @@ do_install() {
         created="$created
 ."
     fi
-    for d in bin share share/zorn share/zorn/platform share/zorn/skill share/zorn/skill/zorn; do
+    for d in bin share share/zorn share/zorn/platform share/zorn/skill share/zorn/skill/zorn share/zorn/stdlib \
+        $(printf '%s\n' "$libdirs" | sed 's|^|share/zorn/stdlib/|'); do
         if [ ! -d "$root/$d" ]; then
             mkdir -p "$root/$d"
             created="$created
@@ -181,6 +191,11 @@ $d"
     put 0644 "$rt/zorn-host.evidence.json" share/zorn/zorn-host.evidence.json
     put 0644 "$platform" share/zorn/platform/base.zornplatform.json
     put 0644 "$skill" share/zorn/skill/zorn/SKILL.md
+    while IFS= read -r f; do
+        [ -z "$f" ] || put 0644 "stdlib/$f" "share/zorn/stdlib/$f"
+    done <<EOF
+$libfiles
+EOF
     put 0755 "$cli" bin/zorn
 
     # The skill link: a previous registration is kept while it is still ours, and a new one is

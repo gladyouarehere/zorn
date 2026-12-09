@@ -1,6 +1,6 @@
 ---
 name: zorn
-description: Inspect, edit, and recover a live Zorn cell through its CLI. Use for live state, patches, migrations, parked faults, and store-backed recovery — as a delegated managed agent (one stream, `zorn managed --fd`) or with the operator's trusted standalone tools.
+description: Write Zorn programs and inspect, edit, and recover a live Zorn cell through its CLI. Look up the language and API with `zorn doc` before writing code. Use for live state, patches, migrations, parked faults, and store-backed recovery — as a delegated managed agent (one stream, `zorn managed --fd`) or with the operator's trusted standalone tools.
 ---
 
 # Operate a live cell
@@ -12,13 +12,36 @@ Use `--json`: read `result` on success and `error.code`, `error.details`, and `d
 - You were handed a **descriptor** (e.g. fd 3) for one cell: you are a **managed agent**. Use only `zorn --json managed --fd FD METHOD` ([managed mode](#managed-mode-one-delegated-stream)). Do not look for sockets, runtime directories or a host; there is no fallback.
 - You run as the operator with the operator's own socket directory: the **standalone** v0.1 interface ([standalone mode](#standalone-mode-trusted-operator-tools)). Its clients are fully trusted and submit native code; it is never handed to an agent.
 
+## Look up the language with `zorn doc`
+
+Before writing or changing Zorn code, look it up instead of guessing syntax. The guide is compiled into the CLI, answers from any directory, and every example in it is checked against this toolchain.
+
+```sh
+zorn doc                           # the whole guide: every topic with rules and checked examples
+zorn doc let                       # one topic; common terms work too (variable, loop, borrow, ffi)
+zorn doc examples for              # a topic's examples with the commands that reproduce them
+zorn doc types                     # every type: size, range, ownership and restrictions
+zorn doc functions seq_            # built-ins, standard library and platform imports by name
+zorn doc pointer                   # what to use instead of a pointer
+zorn doc cell                      # a live cell, and when to choose one over a one-shot program
+zorn --json doc functions println  # the same as JSON: result.entries[].forms[].signature
+```
+
+`zorn doc project` shows the manifests; `zorn doc native` and `zorn doc callback` cover C libraries through header-backed bindings without authoring C. A minimal application with a native library:
+
+```json
+{"format":"zorn.project/v3","sources":["main.zorn"],"native":{"sources":["bindings.zorn"],"libraries":["SDL3"]}}
+```
+
+`header("SDL3/SDL.h");` in `bindings.zorn` names the C header the bindings are compiled against; `native.libraries` names the library to link (`-lSDL3`). An unknown word exits 2 with the nearest topics in `error.details.suggestions` and commands to try in `error.details.commands`. A diagnostic's `doc` member, and `zorn explain CODE`, name the topic that explains it.
+
 ## This skill and its toolchain
 
 `make install PREFIX=…` installs this file with the toolchain, at `PREFIX/share/zorn/skill/zorn/SKILL.md` beside `PREFIX/bin/zorn`; the copy matches the CLI it was installed with. The installed CLI prints its own prefix: `$(dirname "$(command -v zorn)")/../share/zorn/skill/zorn/SKILL.md` is the matching skill.
 
 Registration with an agent is opt-in. For Claude Code, install with `SKILLS_DIR="$HOME/.claude/skills"`: the installer adds one symbolic link, `SKILLS_DIR/zorn`, to the installed skill directory, so a reinstall updates it. It refuses, before writing anything, when `SKILLS_DIR/zorn` already exists and is not that link: rename your own skill first. `make uninstall PREFIX=…` removes the link only while it still points at that prefix. Any agent that loads `SKILL.md` directories from a folder can use the same `SKILLS_DIR` mechanism.
 
-References to `DESIGN.md`, `README.md` and `examples/` point into the Zorn source repository; the installed toolchain does not ship them, and nothing below requires them.
+The toolchain also installs the standard library sources under `PREFIX/share/zorn/stdlib`; `zorn doc map` shows the command that copies a library into a project. References to `DESIGN.md`, `README.md` and `examples/` point into the Zorn source repository; the installed toolchain does not ship them, and nothing below requires them.
 
 ## Managed mode: one delegated stream
 

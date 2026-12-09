@@ -57,6 +57,10 @@ field() {
 
 `make install` also installs the [agent skill](skill/zorn/SKILL.md) for this CLI at `$prefix/share/zorn/skill/zorn/SKILL.md`. Registering it with an agent is explicit: `make install PREFIX="$prefix" SKILLS_DIR="$HOME/.claude/skills"` adds the single link `zorn` there for Claude Code, or for another agent that loads `SKILL.md` directories from a folder. An existing `zorn` skill in that folder is refused before anything is written, and `make uninstall` removes the link only while it still points at this prefix. The skill tells an operator to address a process by the `socket` from its own launch reply, so a second process with the same cell name, or a shell without `ZORN_RUNTIME_DIR`, cannot redirect an edit.
 
+### Look up the language
+
+`zorn doc` prints the language guide by example from the installed CLI: every topic with its rules and examples, each checked against this toolchain. `zorn doc <topic>` shows one topic and also accepts common terms such as `zorn doc loop` or `zorn doc borrow`. `zorn doc types` and `zorn doc functions <filter>` list the types and the built-in, standard-library and platform functions with their exact signatures and restrictions. `zorn doc examples <topic>` gives the commands that reproduce each example. With `--json` the same catalog comes back as one envelope. A diagnostic names the topic that explains it (`= doc: zorn doc inout`). `make install` also installs the standard library sources under `$prefix/share/zorn/stdlib`.
+
 ### Call C libraries from Zorn
 
 A standalone project can use an installed library without writing a `.c` file. Put verified application code in `sources`, and trusted Zorn binding modules in `native.sources`. Link by library name, e.g. `"libraries": ["sqlite3"]` for `-lsqlite3`. A binary library alone need not describe its parameter types or record layouts: use the matching development header. The [SQLite callback test](tests/e2e/native-callback/) is a complete project; the [native math example](examples/native-math/) shows how to include existing C sources instead.
