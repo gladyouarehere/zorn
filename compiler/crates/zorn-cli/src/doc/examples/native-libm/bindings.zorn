@@ -1,0 +1,47 @@
+// Trusted binding source: lowered to C and compiled against the real headers.
+header("math.h");
+header("stdlib.h");
+header("time.h");
+ctype("CharPtr", "char *");
+ctype("Tm", "struct tm");
+
+fn hyp(x: f64, y: f64) -> f64 {
+    return hypot(x, y);
+}
+
+fn split(x: f64, inout exp: i32) -> f64 {
+    return frexp(x, c_addr(exp)); // scalar inout is a C out pointer
+}
+
+fn parse_int(in text: str, inout used: usize) -> i64 {
+    let start = c_cstr(text); // NUL-terminated copy, NULL on an embedded NUL
+    if start == c_null() {
+        return -1;
+    }
+    let mut end: CharPtr = c_null();
+    let n = strtol(start, c_addr(end), 10);
+    used = cast<usize>(end - start);
+    return n;
+}
+
+fn weekday(year: i32, month: i32, day: i32) -> i32 {
+    let mut t: Tm = c_zero();
+    t.tm_year = year - 1900;
+    t.tm_mon = month - 1;
+    t.tm_mday = day;
+    t.tm_hour = 12;
+    t.tm_isdst = -1;
+    if mktime(c_addr(t)) == -1 {
+        return -1;
+    }
+    return t.tm_wday;
+}
+
+fn buf_new(n: usize) -> Handle<Buf> {
+    return malloc(n); // void * converts to struct Buf *
+}
+
+fn buf_free(inout b: Handle<Buf>) -> void {
+    free(b);
+    b = c_null();
+}

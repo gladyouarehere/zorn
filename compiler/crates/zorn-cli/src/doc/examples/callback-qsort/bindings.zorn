@@ -1,0 +1,25 @@
+header("stdlib.h");
+ctype("ConstPtr", "const void *");
+ctype("ConstI32Ptr", "const int32_t *");
+ctype("I32Ptr", "int32_t *");
+// compare_entry(i32, i32) -> i32 calls the current generation's `compare`;
+// it returns 0 when dispatch fails or `compare` traps.
+callback("compare_entry", "compare", "fn(i32,i32)->i32", 0);
+
+fn compare_c(a: ConstPtr, b: ConstPtr) -> i32 {
+    return compare_entry(c_deref(cast<ConstI32Ptr>(a)), c_deref(cast<ConstI32Ptr>(b)));
+}
+
+fn sort3(a: i32, b: i32, c: i32) -> i32 {
+    let v: I32Ptr = malloc(12);
+    if v == c_null() {
+        return -1;
+    }
+    v[0] = a;
+    v[1] = b;
+    v[2] = c;
+    qsort(v, 3, 4, compare_c);
+    let packed = v[0] * 100 + v[1] * 10 + v[2];
+    free(v);
+    return packed;
+}
