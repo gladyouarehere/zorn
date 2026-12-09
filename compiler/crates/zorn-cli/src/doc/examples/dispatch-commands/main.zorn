@@ -1,0 +1,12 @@
+import tool;
+
+let word = string_to_bytes(in string_from("hello")); // a CLI passes arg(0)
+match tool::dispatch(in word) {
+    Some(status) => {
+        exit(status);
+    },
+    None => {
+        println("unknown command");
+        exit(64);
+    },
+}

@@ -1,0 +1,8 @@
+pub fn hello() caps [stdout] -> u8 {
+    println("hello");
+    return 0;
+}
+
+pub fn fail() -> u8 {
+    return 3;
+}

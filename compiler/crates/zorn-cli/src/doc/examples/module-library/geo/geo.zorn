@@ -1,0 +1,15 @@
+pub struct Point {
+    x: i64,
+    y: i64,
+}
+
+pub fn manhattan(in a: Point, in b: Point) -> i64 {
+    return dist(a.x, b.x) + dist(a.y, b.y);
+}
+
+fn dist(p: i64, q: i64) -> i64 {
+    if p > q {
+        return p - q;
+    }
+    return q - p;
+}
