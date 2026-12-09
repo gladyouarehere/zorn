@@ -1290,14 +1290,14 @@ impl<'p, 'a> FnLower<'p, 'a> {
             let single = dims.iter().filter(|d| !d.short).map(|d|
                 format!("zorn_wrapping_sub_usize({}, {}) <= {STRIP_ITERS}u", d.hi, d.lo)).collect::<Vec<_>>();
             if single.is_empty() {
-                self.proved_nest(chunk, &dims, &bases, 0, true);
+                self.proved_nest(chunk, &dims, &bases, 0, true, None);
             } else {
                 // Select once, not once per row. Dynamic loops still have their terminal poll.
                 self.open(&format!("if ({}) {{", single.join(" && ")));
-                self.proved_nest(chunk, &dims, &bases, 0, true);
+                self.proved_nest(chunk, &dims, &bases, 0, true, None);
                 self.close("}");
                 self.open("else {");
-                self.proved_nest(chunk, &dims, &bases, 0, false);
+                self.proved_nest(chunk, &dims, &bases, 0, false, None);
                 self.close("}");
             }
         }
@@ -1315,32 +1315,47 @@ impl<'p, 'a> FnLower<'p, 'a> {
     }
 
     fn proved_nest(&mut self, chunk: &ChunkBody<'_>, dims: &[NestDim], bases: &HashMap<usize, String>,
-        depth: usize, single: bool)
+        depth: usize, single: bool, selected: Option<&[Stmt]>)
     {
         let dim = &dims[depth];
         let (name, body) = if depth == 0 { (chunk.name.as_str(), chunk.body) }
             else { let axis = &chunk.inner[depth - 1]; (axis.name, axis.body) };
         let leaf = depth + 1 == dims.len();
-        let emit = |slf: &mut Self, prefix: &[Stmt], tail: &[Stmt]| {
+        let emit = |slf: &mut Self, arm: Option<&[Stmt]>| {
             let i = slf.let_temp("usize", &dim.lo);
             let label = if dim.short || single { slf.short_open(dim.site, "usize", &i, &dim.hi, dim.entry, None) }
                 else { slf.strip_open(dim.site, "usize", "usize", &i, &dim.hi, dim.entry, None) };
             slf.scopes.push(Vec::new());
             slf.bind(name, i, "usize");
-            slf.fast_stmts_emit(prefix, bases);
-            slf.fast_stmts_emit(tail, bases);
-            if !leaf { slf.proved_nest(chunk, dims, bases, depth + 1, single); }
+            if leaf {
+                if let Some(arm) = arm {
+                    slf.fast_stmts_emit(&body.kind[..body.kind.len()-1], bases);
+                    slf.fast_stmts_emit(arm, bases);
+                } else {
+                    slf.fast_stmts_emit(&body.kind, bases);
+                }
+            } else {
+                slf.fast_stmts_emit(&body.kind[..body.kind.len()-1], bases);
+                slf.proved_nest(chunk, dims, bases, depth + 1, single, arm);
+            }
             slf.scopes.pop();
             slf.counted_close(label);
             if single && !dim.short { slf.line(&format!("zorn_safepoint(ctx, {}u);", dim.site)); }
         };
-        // A branch on invariant scalar locals hides even disjoint stencil loads from GCC's
-        // vectorizer. Choose the arm before the row, leaving all prefix work inside the loop.
-        if leaf && single && let Some((last, prefix)) = body.kind.split_last()
+        // Select the terminal arm before the outermost axis over which its operands are stable.
+        let inner = chunk.inner.last().expect("proved nest");
+        if single && selected.is_none() && let Some(last) = inner.body.kind.last()
             && let StmtKind::If { cond, then, otherwise: Some(Else::Block(other)) } = &last.kind
         {
-            let mut written = vec![name.to_owned()];
-            collect_written(&body.kind, &mut written).expect("proved body");
+            let mut written = Vec::new();
+            for (axis, block) in std::iter::once((name, body))
+                .chain(chunk.inner[depth..].iter().map(|a| (a.name, a.body)))
+            {
+                written.push(axis.to_owned());
+                let part = if std::ptr::eq(block, inner.body) { &block.kind[..] }
+                    else { &block.kind[..block.kind.len()-1] };
+                collect_written(part, &mut written).expect("proved body");
+            }
             let mut stable = true;
             visit_all(cond, &mut |e| match &e.kind {
                 ExprKind::Integer(_) | ExprKind::Bool(_) | ExprKind::Binary(..) | ExprKind::Unary(..) => {}
@@ -1350,16 +1365,15 @@ impl<'p, 'a> FnLower<'p, 'a> {
             if stable {
                 let c = self.fast_value(cond, bases);
                 self.open(&format!("if ({c}) {{"));
-                emit(self, prefix, &then.kind);
+                emit(self, Some(&then.kind));
                 self.close("}");
                 self.open("else {");
-                emit(self, prefix, &other.kind);
+                emit(self, Some(&other.kind));
                 self.close("}");
                 return;
             }
         }
-        let stmts = if leaf { &body.kind[..] } else { &body.kind[..body.kind.len()-1] };
-        emit(self, stmts, &[]);
+        emit(self, selected);
     }
 
     /// Evaluate monotone trees at opposite corners of the iteration box. Invariants share a

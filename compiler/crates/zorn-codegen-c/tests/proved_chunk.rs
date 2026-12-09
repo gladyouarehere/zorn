@@ -406,6 +406,19 @@ fn nested(rows: usize, cols: usize, len: usize, stride: &str, checked: bool) -> 
 }
 
 #[test]
+fn nested_sweep_selects_the_right_buffer_and_checks_neighbors() {
+    for (rows, cols, len) in [(2, 0, 0), (1, 1, 3), (3, 4, 17), (3, 4, 16)] {
+        let grid = |checked| nested(rows, cols, len, "4usize", checked)
+            .replace("for r in", "for pass in 0usize..3usize { for r in")
+            .replace("if r %", "if pass %").replace("s.x[j];", "s.y[p + 1usize];")
+            .replace("} s.acc", "} } s.acc");
+        for report in same_src("sweep", &grid(false), &grid(true), &[]) {
+            assert_eq!(report["trap"]["code"].as_str(), (len == 16 || len == 3).then_some("TRAP_INDEX_OOB"));
+        }
+    }
+}
+
+#[test]
 fn nested_proof_preserves_tails_first_failure_and_poll_state() {
     for (rows, cols, len, stride, trap) in [
         (0, 3, 0, "3usize", None), (2, 0, 0, "0usize", None),
