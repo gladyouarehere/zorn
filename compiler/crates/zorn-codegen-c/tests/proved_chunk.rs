@@ -453,3 +453,19 @@ fn nested_proof_preserves_tails_first_failure_and_poll_state() {
         }
     }
 }
+
+#[test]
+fn two_output_streams_preserve_strided_bounds_and_partial_stores() {
+    let body = "let p = k * off + j; s.x[j] += s.y[p]; s.y[p + off] = s.x[j];";
+    for (len, trap) in [(15, None), (13, Some("TRAP_INDEX_OOB"))] {
+        for cc in compilers() {
+            let src = |checked| source(body, "6usize", 6, len, "3usize", "2usize", checked);
+            let (got, _) = run(&src(false), cc, &[], "two-output");
+            let (want, _) = run(&src(true), cc, &[], "checked-two-output");
+            assert_eq!(got["trap"]["code"].as_str(), trap);
+            assert_eq!(comparable(&got["trap"]), comparable(&want["trap"]));
+            assert_eq!(got["state"], want["state"]);
+            if trap.is_some() { assert_eq!(got["trap"]["what"], "s.y[p + off]"); }
+        }
+    }
+}

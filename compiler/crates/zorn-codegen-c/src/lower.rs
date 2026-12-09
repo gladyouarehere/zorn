@@ -1162,7 +1162,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
             let (_, first_ok, last_ok) = endpoints(self, value, lets);
             self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok};"));
         }
-        let outline = self.chunks.is_some();
+        // Multiple output streams can use ordinary typed pointers without pairwise alias guards.
+        let outline = self.chunks.is_some() && (nest.is_some() || stores.iter().filter(|s| s.written).nth(1).is_none());
         if outline {
             // The helper's storage is `restrict`: nothing the chunk writes may be reached through
             // the storage of another sequence. Addresses are compared as integers.
