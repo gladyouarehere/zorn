@@ -8,7 +8,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
-| [tk-901423](.tickets/tk-901423.md) | open | critical | improvement | Focus: drive gemm-ikj at n=64 to C parity (one proof per loop nest, then per-row loop overhead) |  |
+| [tk-7756e6](.tickets/tk-7756e6.md) | open | critical | task | Focus: measure and optimize checked Jacobi on a 32×32 grid |  |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-198d5c](.tickets/tk-198d5c.md) | open | high | bug | Focus baseline rejects valid code-generator changes |  |
 
@@ -24,6 +24,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-53b022](.tickets/tk-53b022.md) | done | critical | task | Admit the first runnable, pinned native-service host profile |  |
 | [tk-d2b234](.tickets/tk-d2b234.md) | done | critical | task | Run a one-line Hello World from source |  |
 | [tk-55ee78](.tickets/tk-55ee78.md) | done | critical | improvement | Optimize checked GEMM in the C backend: implement and test the measured 5.27x gap |  |
+| [tk-901423](.tickets/tk-901423.md) | done | critical | improvement | Focus: drive gemm-ikj at n=64 to C parity (one proof per loop nest, then per-row loop overhead) |  |
 | [tk-2c263f](.tickets/tk-2c263f.md) | done | high | task | &#91;P1&#93; runtime: allocation domains &#38; generational Arena (domain.c, arena.c) |  |
 | [tk-8db467](.tickets/tk-8db467.md) | done | high | task | &#91;P1&#93; al-syntax: lexer, parser, AST with trivia &#38; lossless canonical formatter |  |
 | [tk-032412](.tickets/tk-032412.md) | done | high | task | &#91;P2&#93; al-ir: typed IR, canonical JSON hashing, layout engine, manifest &#38; source rendering |  |
@@ -480,7 +481,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-5cfaea](.tickets/tk-5cfaea.md) | cancelled | medium | task | Optimize byte iteration and indexed loads used by CRC32 |  |
 | [tk-643dc9](.tickets/tk-643dc9.md) | cancelled | medium | task | Optimize the runtime or backend byte checks used by HTTP parsing |  |
 | [tk-7579ba](.tickets/tk-7579ba.md) | cancelled | medium | task | Optimize general checked operations exposed by alpha-beta search |  |
-| [tk-7756e6](.tickets/tk-7756e6.md) | cancelled | medium | task | Optimize checked stencil indexing and preserve strict floating-point results |  |
 | [tk-8d631b](.tickets/tk-8d631b.md) | cancelled | medium | task | Optimize fixed-point DSP arithmetic in the shipped backend |  |
 | [tk-94071f](.tickets/tk-94071f.md) | cancelled | medium | task | Reduce native runtime overhead on pipe reads without changing the Zorn program |  |
 | [tk-ddde89](.tickets/tk-ddde89.md) | cancelled | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
