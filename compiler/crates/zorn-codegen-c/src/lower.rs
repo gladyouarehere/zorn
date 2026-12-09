@@ -1323,23 +1323,42 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let leaf = depth + 1 == dims.len();
         let emit = |slf: &mut Self, arm: Option<&[Stmt]>| {
             let i = slf.let_temp("usize", &dim.lo);
-            let label = if dim.short || single { slf.short_open(dim.site, "usize", &i, &dim.hi, dim.entry, None) }
+            let pair = single && leaf;
+            let end = if pair {
+                let odd = format!("zorn_rem_usize(ctx, zorn_wrapping_sub_usize({}, {i}), 2u, 0u)", dim.hi);
+                slf.let_temp("usize", &format!("zorn_wrapping_sub_usize({}, {odd})", dim.hi))
+            } else { dim.hi.clone() };
+            let label = if dim.short || single { slf.short_open(dim.site, "usize", &i, &end, dim.entry, None) }
                 else { slf.strip_open(dim.site, "usize", "usize", &i, &dim.hi, dim.entry, None) };
-            slf.scopes.push(Vec::new());
-            slf.bind(name, i, "usize");
-            if leaf {
-                if let Some(arm) = arm {
-                    slf.fast_stmts_emit(&body.kind[..body.kind.len()-1], bases);
-                    slf.fast_stmts_emit(arm, bases);
+            let iteration = |slf: &mut Self| {
+                slf.scopes.push(Vec::new());
+                slf.bind(name, i.clone(), "usize");
+                if leaf {
+                    if let Some(arm) = arm {
+                        slf.fast_stmts_emit(&body.kind[..body.kind.len()-1], bases);
+                        slf.fast_stmts_emit(arm, bases);
+                    } else {
+                        slf.fast_stmts_emit(&body.kind, bases);
+                    }
                 } else {
-                    slf.fast_stmts_emit(&body.kind, bases);
+                    slf.fast_stmts_emit(&body.kind[..body.kind.len()-1], bases);
+                    slf.proved_nest(chunk, dims, bases, depth + 1, single, arm);
                 }
-            } else {
-                slf.fast_stmts_emit(&body.kind[..body.kind.len()-1], bases);
-                slf.proved_nest(chunk, dims, bases, depth + 1, single, arm);
+                slf.scopes.pop();
+            };
+            if pair {
+                slf.open("{");
+                iteration(slf);
+                slf.close("}");
+                slf.line(&format!("{i} = zorn_wrapping_add_usize({i}, 1u);"));
             }
-            slf.scopes.pop();
+            iteration(slf);
             slf.counted_close(label);
+            if pair {
+                slf.open(&format!("if ({i} < {}) {{", dim.hi));
+                iteration(slf);
+                slf.close("}");
+            }
             if single && !dim.short { slf.line(&format!("zorn_safepoint(ctx, {}u);", dim.site)); }
         };
         // Select the terminal arm before the outermost axis over which its operands are stable.
