@@ -111,6 +111,7 @@ struct Binding {
     /// An lvalue: `v_x`, or `(*v_x)` for a parameter passed by pointer.
     lv: String,
     ty: String,
+    mask: Option<u32>,
 }
 
 enum Proj {
@@ -389,8 +390,10 @@ impl<'p, 'a> FnLower<'p, 'a> {
 
     // ----- scopes ------------------------------------------------------------------------------
 
-    fn bind(&mut self, name: &str, lv: String, ty: &str) {
-        self.scopes.last_mut().expect("scope").push((name.into(), Binding { lv, ty: ty.into() }));
+    fn bind(&mut self, name: &str, lv: String, ty: &str) -> &mut Binding {
+        let scope = self.scopes.last_mut().expect("scope");
+        scope.push((name.into(), Binding { lv, ty: ty.into(), mask: None }));
+        &mut scope.last_mut().unwrap().1
     }
 
     fn lookup(&mut self, name: &str) -> Binding {
@@ -398,7 +401,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
             if let Some((_, b)) = scope.iter().rev().find(|(n, _)| n == name) { return b.clone(); }
         }
         self.prog.fail(format!("unbound name {name} in {}", self.func));
-        Binding { lv: "0".into(), ty: "i64".into() }
+        Binding { lv: "0".into(), ty: "i64".into(), mask: None }
     }
 
     fn try_lookup(&self, name: &str) -> Option<Binding> {
@@ -465,7 +468,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
 
     fn stmt(&mut self, s: &Stmt) {
         match &s.kind {
-            StmtKind::Let { name, ty, value, .. } => {
+            StmtKind::Let { name, ty, value, mutable } => {
                 let ty = match ty { Some(t) => self.written(t), None => self.ty(value) };
                 let local = names::local(name);
                 if self.ct().is_aggregate(&ty) {
@@ -477,7 +480,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
                     let c = self.c_ty(&ty);
                     self.line(&format!("{c} {local} = {v};"));
                 }
-                self.bind(name, local, &ty);
+                let mask = if !mutable && ty == "usize" { self.index_mask(value) } else { None };
+                self.bind(name, local, &ty).mask = mask;
             }
             StmtKind::Assign { place, op, value } => self.assign(s, place, *op, value),
             StmtKind::If { cond, then, otherwise } => self.if_stmt(cond, then, otherwise.as_ref()),
@@ -1360,7 +1364,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 args.push(b.lv);
                 t
             };
-            rebound.push((name, Binding { lv, ty: b.ty }));
+            rebound.push((name, Binding { lv, ty: b.ty, mask: b.mask }));
         }
         let (from, to) = (self.temp(), self.temp());
         params.extend([format!("size_t {from}"), format!("size_t {to}")]);
@@ -1779,7 +1783,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 } else {
                     let len = layout.count.unwrap_or(0);
                     let bounded = matches!(&idx.kind, ExprKind::Name(n)
-                        if self.range_bounds.iter().any(|(var, upper)| var == n && *upper <= len));
+                        if self.range_bounds.iter().any(|(var, upper)| var == n && *upper <= len))
+                        || self.index_mask(idx).is_some_and(|mask| mask < len);
                     p.projs.push(Proj::Index { idx: i, check: (!bounded).then_some((len, site)) });
                 }
                 p
@@ -1792,6 +1797,20 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 let drops = if self.ct().is_copy(&ty) { Vec::new() } else { vec![(t.clone(), ty)] };
                 Plan { root: t, projs: Vec::new(), drops }
             }
+        }
+    }
+
+    /// Inclusive bound on a successful value; the producer and checked cast still execute.
+    fn index_mask(&mut self, e: &Expr) -> Option<u32> {
+        match &e.kind {
+            ExprKind::Name(n) => self.try_lookup(n)?.mask,
+            ExprKind::Cast { truncate: false, value, .. } if self.ty(e) == "usize" => self.index_mask(value),
+            ExprKind::Binary(BinaryOp::BitAnd, a, b)
+                if matches!(self.ty(e).as_str(), "u8" | "u16" | "u32" | "u64" | "usize") =>
+            {
+                const_int(b).or_else(|| const_int(a)).and_then(|n| u32::try_from(n).ok())
+            }
+            _ => None,
         }
     }
 
