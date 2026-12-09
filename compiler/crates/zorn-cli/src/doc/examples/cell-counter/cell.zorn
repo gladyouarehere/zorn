@@ -1,0 +1,28 @@
+/// The cell state: plain data only, no pointers or borrows.
+struct State {
+    ticks: i64,
+    total: i64,
+}
+
+cell counter {
+    state: State;
+    caps: [];
+    invariant: state.total >= 0;
+}
+
+fn counter.init() -> State {
+    return State { ticks: 0, total: 0 };
+}
+
+fn counter.step(inout s: State, _dt: f64) -> void {
+    s.ticks += 1;
+    s.total += 2;
+}
+
+/// Optional; runs once on `zorn stop`.
+fn counter.destroy(inout _s: State) -> void {}
+
+/// An entry: `zorn call counter add 5`.
+fn counter.add(inout s: State, n: i64) -> void {
+    s.total += n;
+}
