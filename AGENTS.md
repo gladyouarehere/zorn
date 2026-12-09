@@ -16,6 +16,8 @@ Immediately after each commit, verify the author and committer of every outgoing
 
 Push `main` only with `agenticket push origin HEAD:main --json`, never with `git push`. `origin` has two push URLs, Codeberg and GitHub; `agenticket push` holds one lock across both, checks that they agree, and only fast-forwards. A pre-push hook rejects a plain `git push` to `main`. On `behind`, rebase onto `origin/main`, rerun the checks and push again. On `diverged`, stop and tell the user; never force-push `main`.
 
+**Synchronize the primary `main` checkout before every ticket claim, again immediately before creating a worktree, and after every publication to `main` (including `agenticket publish --push`).** Find the checkout of `refs/heads/main` with `git worktree list --porcelain`. In it, run `git fetch origin main` and `git -c merge.autoStash=false merge --ff-only --no-overwrite-ignore origin/main`; verify that `HEAD` equals `origin/main`. Create each ticket worktree from that fetched commit. If the checkout is missing, fetching fails, or Git refuses to fast-forward, stop and report the blocker. Never reset, clean or stash another person's work. Linked worktrees omit ticket files; the primary checkout holds the shared store. `agenticket publish` publishes selected records and overview rows without updating that checkout.
+
 ## Single Source of Truth & Feature Admission Gate
 
 Before writing or changing any code, **read [`DESIGN.md`](DESIGN.md)** (revision 2; §11 lists what changed from revision 1 and why).
