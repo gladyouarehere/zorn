@@ -2210,25 +2210,33 @@ impl<'p, 'a> FnLower<'p, 'a> {
         names::int_tag(&b.ty)?;
 
         let slots = (4 * keys.len()).next_power_of_two();
-        let shift = 64 - slots.ilog2();
-        let bucket = |k: i128, m| ((k as u64).wrapping_mul(m) >> shift) as usize;
-        let mul = (1..=32u64).map(|i| i.wrapping_mul(0x9e3779b97f4a7c15) | 1).find(|&m| {
-            let mut used = 0u128;
-            keys.iter().all(|&k| {
-                let bit = 1u128 << bucket(k, m);
-                let free = used & bit == 0;
-                used |= bit;
-                free
-            })
+        let bits = slots.ilog2();
+        let bucket = |k: i128, m, width| {
+            let product = (k as u64).wrapping_mul(m) & (u64::MAX >> (64 - width));
+            (product >> (width - bits)) as usize
+        };
+        let (width, mul) = [(32u32, 0x9e3779b9u64), (64, 0x9e3779b97f4a7c15)].into_iter().find_map(|(width, magic)| {
+            let mask = u64::MAX >> (64 - width);
+            (1..=32u64).map(|i| (i.wrapping_mul(magic) | 1) & mask).find(|&m| {
+                let mut used = 0u128;
+                keys.iter().all(|&k| {
+                    let bit = 1u128 << bucket(k, m, width);
+                    let free = used & bit == 0;
+                    used |= bit;
+                    free
+                })
+            }).map(|m| (width, m))
         })?;
         let mut table = vec![keys[0]; slots];
-        for k in keys { table[bucket(k, mul)] = k; }
+        for k in keys { table[bucket(k, mul, width)] = k; }
         let items: Option<Vec<_>> = table.into_iter().map(|k| names::int_const(&b.ty, k)).collect();
         let t = self.temp();
         self.line(&format!("static const {} {t}[{slots}] = {{ {} }};", self.c_ty(&b.ty), items?.join(", ")));
         let key = self.let_temp(&b.ty, &b.lv);
-        let bits = if names::is_signed(&b.ty) { format!("zorn_trunc_i64_to_u64({key})") } else { key.clone() };
-        let hash = format!("zorn_shr_u64(ctx, zorn_wrapping_mul_u64({bits}, UINT64_C({mul})), {shift}u, 0u)");
+        let from = if names::is_signed(&b.ty) { "i64" } else { "u64" };
+        let low = format!("zorn_trunc_{from}_to_u{width}({key})");
+        let shift = width - bits;
+        let hash = format!("zorn_shr_u{width}(ctx, zorn_wrapping_mul_u{width}({low}, UINT{width}_C({mul})), {shift}u, 0u)");
         Some(self.let_temp("bool", &format!("({key} == {t}[zorn_index(ctx, {hash}, {slots}u, 0u)])")))
     }
 
