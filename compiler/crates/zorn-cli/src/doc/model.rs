@@ -121,6 +121,10 @@ pub struct Example {
     /// The file passed to `zorn`: a `.zorn` program, a `.zornproj` or a patch file.
     pub entry: &'static str,
     pub expect: Expect,
+    /// Directories of the installed standard library (`<prefix>/share/zorn/stdlib/<dir>`) the
+    /// example copies next to its files before running, e.g. `["textmap"]`; its manifest then
+    /// lists `"libraries":["textmap/counts.zornproj"]`.
+    pub stdlib: &'static [&'static str],
     /// Further topics that list this example (it is shown once, under its own topic).
     pub also: &'static [&'static str],
 }

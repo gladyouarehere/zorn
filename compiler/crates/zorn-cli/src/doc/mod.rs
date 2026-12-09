@@ -81,6 +81,10 @@ mod tests {
                 assert!(!f.name.starts_with('/') && !f.name.contains(".."), "{}: file name {}", e.id, f.name);
                 assert!(f.text.ends_with('\n'), "{}: {} must end with a newline", e.id, f.name);
             }
+            for dir in e.stdlib {
+                let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../stdlib");
+                assert!(std::path::Path::new(root).join(dir).is_dir(), "{}: stdlib directory {dir} does not exist", e.id);
+            }
             for also in e.also {
                 assert!(topic(also).is_some() && *also != t.id, "{}: also {also:?}", e.id);
             }
