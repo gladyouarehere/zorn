@@ -9,6 +9,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
+| [tk-9a1782](.tickets/tk-9a1782.md) | open | high | task | Optimize checked strided marking in AWFY Sieve at 5,000 flags |  |
 | [tk-198d5c](.tickets/tk-198d5c.md) | open | high | bug | Focus baseline rejects valid code-generator changes |  |
 
 ## Closed tickets
@@ -488,7 +489,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-177c05](.tickets/tk-177c05.md) | cancelled | medium | task | Improve portable rotate and integer idiom lowering used by SHA-256 |  |
 | [tk-306d5a](.tickets/tk-306d5a.md) | cancelled | medium | task | Reduce general verified runtime startup cost to first useful output |  |
 | [tk-8bd53a](.tickets/tk-8bd53a.md) | cancelled | medium | task | Use the coverage map to find and optimize an uncovered compiler or runtime hot path |  |
-| [tk-9a1782](.tickets/tk-9a1782.md) | cancelled | medium | task | Improve checked integer-sieve and floating-loop code generation |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
