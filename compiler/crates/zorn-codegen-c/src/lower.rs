@@ -183,6 +183,8 @@ pub struct FnLower<'p, 'a> {
     entry_repeat: Option<usize>,
     /// Sequence headers read once per chunk of a pure counted loop: (lvalue, snapshot temporary).
     seq_snaps: Vec<(String, String)>,
+    /// Poll sites shared by the proved nest and its original fallback.
+    nest_sites: HashMap<usize, u32>,
     /// Receives the helper functions of proved chunks, which the caller places before this
     /// function. Without it a proved chunk runs inline, without `restrict` storage.
     chunks: Option<&'p mut String>,
@@ -200,7 +202,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         FnLower { prog, func: func.into(), drops, out: String::new(), indent: 1, next_temp: 1, next_label: 1,
             scopes: vec![Vec::new()], loops: Vec::new(), ret: Ret::Void, migration: None,
             slot_scopes: vec![HashMap::new()], mutation: 0, range_bounds: Vec::new(),
-            entry_loop: None, entry_repeat: None, seq_snaps: Vec::new(), chunks: None }
+            entry_loop: None, entry_repeat: None, seq_snaps: Vec::new(), nest_sites: HashMap::new(), chunks: None }
     }
 
     /// Emits each proved chunk as a call of a `static inline` helper appended to `sink` (see
@@ -571,7 +573,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let label = self.chunk_open(site, entry_poll);
         self.line(&format!("if (!({i} < {h})) break;"));
         let e = self.let_temp(ty, &format!("zorn_strip_end_{tag}({i}, {h}, {STRIP_ITERS}u)"));
-        if let Some(chunk) = chunk { self.chunk_prologue(chunk, site, i, &e); }
+        if let Some(chunk) = chunk { self.chunk_prologue(chunk, site, i, &e, None); }
         self.open(&format!("for (; {i} < {e}; {i} = zorn_wrapping_add_{tag}({i}, 1)) {{"));
         (label, true)
     }
@@ -649,7 +651,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         } else {
             self.line(&format!("zorn_safepoint(ctx, {site}u);"));
         }
-        if let Some(chunk) = chunk { self.chunk_prologue(chunk, site, i, h); }
+        if let Some(chunk) = chunk { self.chunk_prologue(chunk, site, i, h, None); }
         let label = self.next_label;
         self.next_label += 1;
         self.loops.push((format!("zorn_g_brk{label}"), false));
@@ -699,7 +701,8 @@ impl<'p, 'a> FnLower<'p, 'a> {
 
     fn for_stmt(&mut self, s: &Stmt, name: &str, iter: &ForIter, body: &Block) {
         let entry_poll = self.entry_loop.take() == Some(s as *const Stmt as usize);
-        let site = self.site_what(&s.span, self.header(s, body.span.start));
+        let nested_site = self.nest_sites.remove(&s.span.start);
+        let site = nested_site.unwrap_or_else(|| self.site_what(&s.span, self.header(s, body.span.start)));
         self.open("{");
         match iter {
             ForIter::Range(lo, hi) => {
@@ -744,6 +747,17 @@ impl<'p, 'a> FnLower<'p, 'a> {
                         self.loop_close(label);
                     }
                 } else {
+                    let nest = (nested_site.is_none() && self.chunks.is_some() && ty == "usize")
+                        .then(|| self.nest_body(name, body)).flatten();
+                    if let Some(nest) = &nest {
+                        let snaps = self.seq_snaps.len();
+                        for axis in &nest.inner {
+                            let id = self.site_what(&axis.stmt.span, self.header(axis.stmt, axis.body.span.start));
+                            self.nest_sites.insert(axis.stmt.span.start, id);
+                        }
+                        self.chunk_prologue(nest, site, &i, &h, Some((short, entry_poll)));
+                        self.seq_snaps.truncate(snaps);
+                    }
                     let chunk = self.chunk_body(name, &ty, body);
                     let snaps = self.seq_snaps.len();
                     let label = if short { self.short_open(site, tag, &i, &h, entry_poll, chunk.as_ref()) }
@@ -762,6 +776,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                     self.scopes.pop();
                     self.counted_close(label);
                     self.seq_snaps.truncate(snaps);
+                    if nest.is_some() { self.line(&format!("zorn_g_nest_done{site}: ;")); }
                 }
             }
             ForIter::Handles(place) => {
@@ -827,7 +842,54 @@ impl<'p, 'a> FnLower<'p, 'a> {
         // registers displace the loop state (physics `jacobi` ran 5% slower, tk-55ee78). They pay
         // off with the proved chunk, which needs them.
         let (fast, lets) = self.fast_body(name, body, &seqs)?;
-        Some(ChunkBody { name: name.into(), body, seqs, fast, lets })
+        Some(ChunkBody { name: name.into(), body, seqs, fast, lets, inner: Vec::new() })
+    }
+
+    /// A rectangular nest can have scalar work before descending (e.g. a row coefficient).
+    /// Never speculate a trapping bound: evaluate invariant bound trees with the same wrapping
+    /// arithmetic and fit predicates as indices. A rejected proof executes the original nest.
+    fn nest_body<'b>(&mut self, name: &str, body: &'b Block) -> Option<ChunkBody<'b>> {
+        let mut inner = Vec::new();
+        let mut axes = vec![name];
+        let mut parts = Vec::new();
+        let mut block = body;
+        while let Some((stmt, prefix)) = block.kind.split_last()
+            && let StmtKind::For { name, iter: ForIter::Range(lo, hi), body } = &stmt.kind
+        {
+            if self.ty(lo) != "usize" || axes.contains(&name.as_str()) { return None; }
+            axes.push(name);
+            parts.push(prefix);
+            inner.push(Axis { stmt, name, lo, hi, body });
+            block = body;
+        }
+        if inner.is_empty() { return None; }
+        parts.push(&block.kind);
+        let mut written = Vec::new();
+        let mut seqs = Vec::new();
+        for part in &parts {
+            collect_written(part, &mut written)?;
+            for s in *part {
+                if !self.pure_stmt(s) { return None; }
+                stmt_exprs(s, &mut |e| if let ExprKind::Index(base, _) = &e.kind && field_path(base) {
+                    seqs.push(base.as_ref());
+                });
+            }
+        }
+        if axes.iter().any(|a| written.iter().any(|n| n == a) || self.try_lookup(a).is_some()) { return None; }
+        seqs.retain(|base| self.ct().try_layout(&self.ty(base)).is_some_and(|l| l.kind == "seq"));
+        if seqs.is_empty() { return None; }
+        let mut f = FastScan { var: name, inner: &axes[1..], written: &written, seqs: &seqs,
+            accesses: Vec::new(), lets: Vec::new(), let_checks: Vec::new(), opaque: Vec::new(), ok: true };
+        for axis in &inner {
+            if self.affine(&f, axis.lo) != Some(false) || self.affine(&f, axis.hi) != Some(false) { return None; }
+        }
+        for part in parts {
+            self.fast_stmts(&mut f, part);
+            if !f.ok { return None; }
+        }
+        if f.accesses.is_empty() || f.accesses.len() + f.let_checks.len() > 16 { return None; }
+        let (fast, lets) = (f.accesses, f.let_checks);
+        Some(ChunkBody { name: name.into(), body, inner, seqs, fast, lets })
     }
 
     /// No statement can write a sequence header, release storage or poll.
@@ -865,7 +927,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
     fn fast_body<'b>(&mut self, var: &str, body: &'b Block, seqs: &[&'b Expr]) -> Option<(Vec<Access<'b>>, Vec<LetCheck<'b>>)> {
         let mut written = vec![var.to_string()];
         collect_written(&body.kind, &mut written)?;
-        let mut f = FastScan { var, written: &written, seqs, accesses: Vec::new(), lets: Vec::new(),
+        let mut f = FastScan { var, inner: &[], written: &written, seqs, accesses: Vec::new(), lets: Vec::new(),
             let_checks: Vec::new(), opaque: Vec::new(), ok: true };
         self.fast_stmts(&mut f, &body.kind);
         // Each access adds a few comparisons to the chunk's guard.
@@ -1000,7 +1062,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         if self.ty(e) != "usize" { return None; }
         match &e.kind {
             ExprKind::Integer(_) => Some(false),
-            ExprKind::Name(n) if n == f.var => Some(true),
+            ExprKind::Name(n) if n == f.var || f.inner.contains(&n.as_str()) => Some(true),
             ExprKind::Name(n) => match f.lets.iter().rev().find(|(l, _, _)| l == n) {
                 Some((_, _, var)) if !f.opaque.contains(n) => Some(*var),
                 Some(_) => None,
@@ -1009,9 +1071,9 @@ impl<'p, 'a> FnLower<'p, 'a> {
             ExprKind::Binary(op @ (BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul), l, r) => {
                 let (a, b) = (self.affine(f, l)?, self.affine(f, r)?);
                 match op {
-                    BinaryOp::Add if !(a && b) => Some(a || b),
+                    BinaryOp::Add if !(a && b) || !f.inner.is_empty() => Some(a || b),
                     BinaryOp::Sub if !b => Some(a),
-                    BinaryOp::Mul if !a && !b => Some(false),
+                    BinaryOp::Mul if (!a && !b) || (!f.inner.is_empty() && !(a && b)) => Some(a || b),
                     _ => None,
                 }
             }
@@ -1024,7 +1086,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
     /// chunk, then a copy of the chunk without per-element checks, which leaves `i == e`.
     /// Otherwise the original checked loop that follows runs the chunk and traps exactly where it
     /// always did.
-    fn chunk_prologue(&mut self, chunk: &ChunkBody<'_>, site: u32, i: &str, e: &str) {
+    fn chunk_prologue(&mut self, chunk: &ChunkBody<'_>, site: u32, i: &str, e: &str, nest: Option<(bool, bool)>) {
         let mut snaps = HashMap::new();
         for base in &chunk.seqs {
             let plan = self.plan(base);
@@ -1063,24 +1125,41 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let last = self.let_temp("usize", &format!("zorn_wrapping_sub_usize({e}, {one})"));
         let ok = self.let_temp("bool", &format!("({i} < {e})"));
         let mut memo = HashMap::new();
+        let mut ranges = Vec::new();
+        for axis in &chunk.inner {
+            let (lo, lo_ok) = self.guard_value(axis.lo, &[], false, &[], &mut memo);
+            let (hi, hi_ok) = self.guard_value(axis.hi, &[], false, &[], &mut memo);
+            self.line(&format!("{ok} = {ok} && {lo_ok} && {hi_ok} && {lo} < {hi};"));
+            ranges.push((lo, hi));
+        }
+        let mut low_axes = vec![(chunk.name.as_str(), i.to_owned())];
+        let mut high_axes = vec![(chunk.name.as_str(), last)];
+        for (axis, (lo, hi)) in chunk.inner.iter().zip(&ranges) {
+            let last = self.let_temp("usize", &format!("zorn_wrapping_sub_usize({hi}, {one})"));
+            low_axes.push((axis.name, lo.clone()));
+            high_axes.push((axis.name, last));
+        }
+        let mut endpoints = |slf: &mut Self, expr: &Expr, lets: &[ScopedLet<'_>]| {
+            let (_, low_ok) = slf.guard_value(expr, &low_axes, false, lets, &mut memo);
+            let (high, high_ok) = slf.guard_value(expr, &high_axes, true, lets, &mut memo);
+            (high, low_ok, high_ok)
+        };
         let mut seen = Vec::new();
         for a in &chunk.fast {
             let snap = snaps[&(a.base as *const Expr as usize)].clone();
             // The same index text means the same value only under the same let declarations.
-            let key = (snap.clone(), self.prog.text(&a.idx.span),
+            let key = (snap.clone(), self.prog.source.get(a.idx.span.start..a.idx.span.end),
                 a.lets.iter().map(|(_, v, _)| *v as *const Expr as usize).collect::<Vec<_>>());
             if seen.contains(&key) { continue; }
             seen.push(key);
             // Subtractions can only fail at the first iteration, additions and the bound only at the last.
-            let (_, first_ok) = self.guard_value(a.idx, &chunk.name, i, &a.lets, &mut memo);
-            let (high, last_ok) = self.guard_value(a.idx, &chunk.name, &last, &a.lets, &mut memo);
+            let (high, first_ok, last_ok) = endpoints(self, a.idx, &a.lets);
             let len = self.let_temp("usize", &format!("{snap}.len"));
             self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok} && {high} < {len};"));
         }
         // A `usize` let of the body that no index uses is still evaluated by the copy.
         for (value, lets) in &chunk.lets {
-            let (_, first_ok) = self.guard_value(value, &chunk.name, i, lets, &mut memo);
-            let (_, last_ok) = self.guard_value(value, &chunk.name, &last, lets, &mut memo);
+            let (_, first_ok, last_ok) = endpoints(self, value, lets);
             self.line(&format!("{ok} = {ok} && {first_ok} && {last_ok};"));
         }
         let outline = self.chunks.is_some();
@@ -1100,7 +1179,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
         self.line("/* zorn_proved_chunk */");
         self.open(&format!("if ({ok}) {{"));
         if outline {
-            self.chunk_helper(chunk, site, &stores, &storage, i, e);
+            self.chunk_helper(chunk, site, &stores, &storage, i, e, &ranges, nest);
         } else {
             let ptrs: Vec<String> = stores.iter().map(|s| format!("(({} *){}.data)", s.elem, s.snap)).collect();
             self.proved_loop(chunk, i, e, &storage, &ptrs);
@@ -1143,7 +1222,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
     /// writes, because an `inout` borrow is exclusive. The helper takes the scalars the body reads
     /// by value, and the locals it assigns and the aggregates it reads (fields) by address.
     fn chunk_helper(&mut self, chunk: &ChunkBody<'_>, site: u32, stores: &[Store], storage: &HashMap<usize, usize>,
-        i: &str, e: &str)
+        i: &str, e: &str, ranges: &[(String, String)], nest: Option<(bool, bool)>)
     {
         let mut params = vec!["zorn_ctx_t *ctx".to_string()];
         let mut args = vec!["ctx".to_string()];
@@ -1155,12 +1234,15 @@ impl<'p, 'a> FnLower<'p, 'a> {
             args.push(format!("({q}{} *){}.data", s.elem, s.snap));
             ptrs.push(t);
         }
-        let assigned = assigned_names(&chunk.body.kind);
+        let mut assigned = Vec::new();
         let mut used: Vec<String> = Vec::new();
-        for s in &chunk.body.kind {
-            stmt_exprs(s, &mut |x| if let ExprKind::Name(n) = &x.kind && *n != chunk.name && !used.contains(n) {
-                used.push(n.clone());
-            });
+        for body in std::iter::once(chunk.body).chain(chunk.inner.iter().map(|a| a.body)) {
+            assigned.extend(assigned_names(&body.kind));
+            for s in &body.kind {
+                stmt_exprs(s, &mut |x| if let ExprKind::Name(n) = &x.kind && *n != chunk.name && !used.contains(n) {
+                    used.push(n.clone());
+                });
+            }
         }
         let mut rebound = Vec::new();
         for name in used {
@@ -1183,6 +1265,17 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let (from, to) = (self.temp(), self.temp());
         params.extend([format!("size_t {from}"), format!("size_t {to}")]);
         args.extend([i.to_string(), e.to_string()]);
+        let mut dims = Vec::new();
+        if let Some((short, entry)) = nest {
+            dims.push(NestDim { lo: from.clone(), hi: to.clone(), site, short, entry });
+            for (a, (lo, hi)) in chunk.inner.iter().zip(ranges) {
+                let (l, h) = (self.temp(), self.temp());
+                params.extend([format!("size_t {l}"), format!("size_t {h}")]);
+                args.extend([lo.clone(), hi.clone()]);
+                let short = const_int(a.lo).zip(const_int(a.hi)).is_some_and(|(x,y)| y-x <= i128::from(STRIP_ITERS));
+                dims.push(NestDim { lo: l, hi: h, site: self.nest_sites[&a.stmt.span.start], short, entry: false });
+            }
+        }
         // Lower the body into the helper, with its names bound to the parameters and no slot or
         // header of the caller in reach.
         let out = std::mem::take(&mut self.out);
@@ -1190,7 +1283,24 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let slots = std::mem::replace(&mut self.slot_scopes, vec![HashMap::new()]);
         let snaps = std::mem::take(&mut self.seq_snaps);
         self.scopes.push(rebound);
-        self.proved_loop(chunk, &from, &to, storage, &ptrs);
+        if dims.is_empty() {
+            self.proved_loop(chunk, &from, &to, storage, &ptrs);
+        } else {
+            let bases = storage.iter().map(|(&idx, &k)| (idx, ptrs[k].clone())).collect();
+            let single = dims.iter().filter(|d| !d.short).map(|d|
+                format!("zorn_wrapping_sub_usize({}, {}) <= {STRIP_ITERS}u", d.hi, d.lo)).collect::<Vec<_>>();
+            if single.is_empty() {
+                self.proved_nest(chunk, &dims, &bases, 0, true);
+            } else {
+                // Select once, not once per row. Dynamic loops still have their terminal poll.
+                self.open(&format!("if ({}) {{", single.join(" && ")));
+                self.proved_nest(chunk, &dims, &bases, 0, true);
+                self.close("}");
+                self.open("else {");
+                self.proved_nest(chunk, &dims, &bases, 0, false);
+                self.close("}");
+            }
+        }
         self.scopes.pop();
         self.seq_snaps = snaps;
         self.slot_scopes = slots;
@@ -1200,22 +1310,69 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let helper = format!("static inline __attribute__((always_inline)) void {name}({})\n{{\n{body}}}\n\n", params.join(", "));
         if let Some(sink) = self.chunks.as_mut() { sink.push_str(&helper); }
         self.line(&format!("{name}({});", args.join(", ")));
-        self.line(&format!("{i} = {e};"));
+        if nest.is_some() { self.line(&format!("goto zorn_g_nest_done{site};")); }
+        else { self.line(&format!("{i} = {e};")); }
     }
 
-    /// The value of an affine tree with `j` at `at`, wrapping, and a condition under which no
-    /// checked step on the way overflows or underflows: exact for sums and differences, sufficient
-    /// for products. A subtree without `j` is evaluated once per chunk (`memo`).
-    fn guard_value(&mut self, e: &Expr, var: &str, at: &str, lets: &[ScopedLet<'_>],
-        memo: &mut HashMap<usize, (String, String)>) -> (String, String)
+    fn proved_nest(&mut self, chunk: &ChunkBody<'_>, dims: &[NestDim], bases: &HashMap<usize, String>,
+        depth: usize, single: bool)
     {
-        let key = e as *const Expr as usize;
-        let invariant = !varies(e, var, lets);
-        if invariant && let Some(v) = memo.get(&key) { return v.clone(); }
+        let dim = &dims[depth];
+        let (name, body) = if depth == 0 { (chunk.name.as_str(), chunk.body) }
+            else { let axis = &chunk.inner[depth - 1]; (axis.name, axis.body) };
+        let leaf = depth + 1 == dims.len();
+        let emit = |slf: &mut Self, prefix: &[Stmt], tail: &[Stmt]| {
+            let i = slf.let_temp("usize", &dim.lo);
+            let label = if dim.short || single { slf.short_open(dim.site, "usize", &i, &dim.hi, dim.entry, None) }
+                else { slf.strip_open(dim.site, "usize", "usize", &i, &dim.hi, dim.entry, None) };
+            slf.scopes.push(Vec::new());
+            slf.bind(name, i, "usize");
+            slf.fast_stmts_emit(prefix, bases);
+            slf.fast_stmts_emit(tail, bases);
+            if !leaf { slf.proved_nest(chunk, dims, bases, depth + 1, single); }
+            slf.scopes.pop();
+            slf.counted_close(label);
+            if single && !dim.short { slf.line(&format!("zorn_safepoint(ctx, {}u);", dim.site)); }
+        };
+        // A branch on invariant scalar locals hides even disjoint stencil loads from GCC's
+        // vectorizer. Choose the arm before the row, leaving all prefix work inside the loop.
+        if leaf && single && let Some((last, prefix)) = body.kind.split_last()
+            && let StmtKind::If { cond, then, otherwise: Some(Else::Block(other)) } = &last.kind
+        {
+            let mut written = vec![name.to_owned()];
+            collect_written(&body.kind, &mut written).expect("proved body");
+            let mut stable = true;
+            visit_all(cond, &mut |e| match &e.kind {
+                ExprKind::Integer(_) | ExprKind::Bool(_) | ExprKind::Binary(..) | ExprKind::Unary(..) => {}
+                ExprKind::Name(n) if !written.contains(n) && self.ty(e) == "usize" => {}
+                _ => stable = false,
+            });
+            if stable {
+                let c = self.fast_value(cond, bases);
+                self.open(&format!("if ({c}) {{"));
+                emit(self, prefix, &then.kind);
+                self.close("}");
+                self.open("else {");
+                emit(self, prefix, &other.kind);
+                self.close("}");
+                return;
+            }
+        }
+        let stmts = if leaf { &body.kind[..] } else { &body.kind[..body.kind.len()-1] };
+        emit(self, stmts, &[]);
+    }
+
+    /// Evaluate monotone trees at opposite corners of the iteration box. Invariants share a
+    /// cache entry across corners; varying lets are expanded at most once per endpoint.
+    fn guard_value(&mut self, e: &Expr, axes: &[(&str, String)], high: bool, lets: &[ScopedLet<'_>],
+        memo: &mut HashMap<(usize, bool), (String, String)>) -> (String, String)
+    {
+        let key = (e as *const Expr as usize, high && varies(e, axes, lets));
+        if let Some(v) = memo.get(&key) { return v.clone(); }
         let v = match &e.kind {
             ExprKind::Binary(op, l, r) => {
-                let (a, fa) = self.guard_value(l, var, at, lets, memo);
-                let (b, fb) = self.guard_value(r, var, at, lets, memo);
+                let (a, fa) = self.guard_value(l, axes, high, lets, memo);
+                let (b, fb) = self.guard_value(r, axes, high, lets, memo);
                 let fa = if fa == "true" { String::new() } else { format!("{fa} && ") };
                 let fb = if fb == "true" { String::new() } else { format!("{fb} && ") };
                 let (fits, v) = match op {
@@ -1233,15 +1390,15 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 let fits = self.let_temp("bool", &fits);
                 (self.let_temp("usize", &v), fits)
             }
-            ExprKind::Name(n) if n == var => (at.to_string(), "true".into()),
+            ExprKind::Name(n) if let Some((_, at)) = axes.iter().find(|(var, _)| var == n) => (at.clone(), "true".into()),
             // An affine let of the body, with the lets in scope where it was declared.
             ExprKind::Name(n) if let Some(k) = lets.iter().rposition(|(l, _, _)| l == n) => {
                 let value = lets[k].1;
-                self.guard_value(value, var, at, &lets[..k], memo)
+                self.guard_value(value, axes, high, &lets[..k], memo)
             }
             _ => (self.value(e, false), "true".into()),
         };
-        if invariant { memo.insert(key, v.clone()); }
+        memo.insert(key, v.clone());
         v
     }
 
@@ -2242,6 +2399,7 @@ pub fn mutates(e: &Expr) -> bool {
 struct ChunkBody<'b> {
     name: String,
     body: &'b Block,
+    inner: Vec<Axis<'b>>,
     /// Sequence places `x.f.g` (a name and fields only) indexed in the body.
     seqs: Vec<&'b Expr>,
     /// Every element access of the body, all of which run without per-element checks once its
@@ -2249,6 +2407,22 @@ struct ChunkBody<'b> {
     fast: Vec<Access<'b>>,
     /// The affine `usize` lets of the body.
     lets: Vec<LetCheck<'b>>,
+}
+
+struct Axis<'b> {
+    stmt: &'b Stmt,
+    name: &'b str,
+    lo: &'b Expr,
+    hi: &'b Expr,
+    body: &'b Block,
+}
+
+struct NestDim {
+    lo: String,
+    hi: String,
+    site: u32,
+    short: bool,
+    entry: bool,
 }
 
 /// A body let in scope: its name, value and whether it depends on the loop variable.
@@ -2277,6 +2451,7 @@ struct Store {
 
 struct FastScan<'s, 'b> {
     var: &'s str,
+    inner: &'s [&'s str],
     written: &'s [String],
     seqs: &'s [&'b Expr],
     accesses: Vec<Access<'b>>,
@@ -2329,11 +2504,11 @@ fn assigned_names(stmts: &[Stmt]) -> Vec<String> {
 }
 
 /// Whether an affine tree depends on the loop variable `var`, directly or through a body let.
-fn varies(e: &Expr, var: &str, lets: &[ScopedLet<'_>]) -> bool {
+fn varies(e: &Expr, axes: &[(&str, String)], lets: &[ScopedLet<'_>]) -> bool {
     match &e.kind {
-        ExprKind::Name(n) if n == var => true,
+        ExprKind::Name(n) if axes.iter().any(|(var, _)| var == n) => true,
         ExprKind::Name(n) => lets.iter().rev().find(|(l, _, _)| l == n).is_some_and(|(_, _, v)| *v),
-        ExprKind::Binary(_, l, r) => varies(l, var, lets) || varies(r, var, lets),
+        ExprKind::Binary(_, l, r) => varies(l, axes, lets) || varies(r, axes, lets),
         _ => false,
     }
 }

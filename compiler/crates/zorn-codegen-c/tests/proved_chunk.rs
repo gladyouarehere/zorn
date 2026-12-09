@@ -396,3 +396,60 @@ fn proved_chunks_are_clean_under_sanitizers() {
         assert!(!run.stderr.contains("Sanitizer"), "{}", run.stderr);
     }
 }
+
+fn nested(rows: usize, cols: usize, len: usize, stride: &str, checked: bool) -> String {
+    let update = "let p = r * k + j; if r % 2usize == 0usize { s.y[p] -= row * s.x[j]; } else { s.y[p] += row * s.x[j]; }";
+    source(update, &format!("{cols}usize"), cols.max(rows), len, "0usize", stride, checked)
+        .replace("for j in 0usize..n", &format!(
+            "for r in 1usize..{}usize {{ let row = s.x[r - 1usize]; for j in 0usize..n", rows + 1))
+        .replace("s.acc = acc;", "} s.acc = acc;")
+}
+
+#[test]
+fn nested_proof_preserves_tails_first_failure_and_poll_state() {
+    for (rows, cols, len, stride, trap) in [
+        (0, 3, 0, "3usize", None), (2, 0, 0, "0usize", None),
+        (3, 4, 16, "4usize", None), (2, 4097, 12291, "4097usize", None),
+        (3, 4, 14, "4usize", Some("TRAP_INDEX_OOB")),
+        (2, 4, 8, "18446744073709551615usize", Some("TRAP_INDEX_OOB")),
+    ] {
+        let fast = nested(rows, cols, len, stride, false);
+        let checked = nested(rows, cols, len, stride, true);
+        for cc in compilers() {
+            let (got, c) = run(&fast, cc, &[], "nest");
+            let (want, _) = run(&checked, cc, &[], "checked-nest");
+            assert!(c.contains("goto zorn_g_nest_done"), "{cc}: no nest proof");
+            assert_eq!(got["trap"]["code"].as_str(), trap);
+            assert_eq!(comparable(&got["trap"]), comparable(&want["trap"]));
+            assert_eq!(got["state"], want["state"]);
+        }
+    }
+    for checked in [false, true] {
+        let src = nested(2, 3, 9, "18446744073709551615usize", checked)
+            .replace("r * k + j", "(r + 1usize) * k + j");
+        for cc in compilers() {
+            let (report, _) = run(&src, cc, &[], "nest-overflow");
+            assert_eq!(report["trap"]["code"], "TRAP_INT_OVERFLOW");
+            assert_eq!(f64s(&report["state"]["y"]), init(9, 0.25));
+        }
+    }
+    for cc in compilers() {
+        let src = nested(3, 4, 16, "4usize", false);
+        let dir = TempDir::new("nest-sanitizers");
+        let mut flags = SANITIZE.to_vec();
+        // Keep Clang's ASan instrumentation without exporting its section-boundary symbols.
+        if cc == "clang" { flags.push("-fno-sanitize-address-globals-dead-stripping"); }
+        let built = build(&program(&src), dir.path(), cc, "-O1", &flags).unwrap();
+        let r = run_cell(&built.binary, true, &["--ticks".into(), "1".into()]);
+        assert_eq!(r.code, Some(0), "{}", r.stderr);
+        assert!(!r.stderr.contains("Sanitizer"), "{}", r.stderr);
+        for polls in ["1", "2", "3", "4", "5"] {
+            let args = ["--deadline-safepoints", polls];
+            let (got, _) = run(&src, cc, &args, "nest-deadline");
+            let (want, _) = run(&nested(3, 4, 16, "4usize", true), cc, &args, "checked-deadline");
+            assert_eq!(got["trap"]["code"], "TRAP_DEADLINE");
+            assert_eq!(comparable(&got["trap"]), comparable(&want["trap"]));
+            assert_eq!(got["state"], want["state"]);
+        }
+    }
+}
