@@ -119,3 +119,90 @@ fn c.step(inout s: State, dt: f64) -> void {
     let c = fs::read_to_string(dir.path().join("generated.c")).unwrap();
     assert_eq!(c.matches("zorn_strip_end_i32(").count(), 1, "{c}");
 }
+
+#[test]
+fn strided_stores_preserve_poll_and_first_fault_prefix() {
+    let ir = program(r#"
+struct State { start: i32, bound: i32, stride: i32, flags: [bool; 5000], after: i32, fill: bool }
+cell c { state: State; caps: []; }
+fn c.init() -> State { return State { start: 1, bound: 5000, stride: 1, flags: [false; _], after: 0, fill: false }; }
+fn c.step(inout s: State, dt: f64) -> void {
+    if s.fill {
+        for i in cast<usize>(s.start)..cast<usize>(s.bound) { s.flags[i] = true; }
+        return;
+    }
+    let mut k = s.start;
+    let bound = s.bound;
+    let stride = s.stride;
+    while k <= bound {
+        s.flags[cast<usize>(k - 1)] = true;
+        k = k + stride;
+    }
+    s.after = k;
+}
+"#);
+    for cc in compilers() {
+        let dir = TempDir::new("while-store");
+        build(&ir, dir.path(), cc, "-O2", &[]).unwrap();
+        fs::write(dir.path().join("probe.c"), r#"
+#include "zorn_rt.h"
+#include <assert.h>
+#include <setjmp.h>
+#include <string.h>
+static jmp_buf done;
+static unsigned polls, stop;
+static uint32_t fault;
+static const char *what;
+static void trap(zorn_ctx_t *ctx, uint32_t code, uint32_t site) {
+    (void)ctx;
+    fault = code; what = zorn_cell_describe()->trap_sites[site].what;
+    longjmp(done, 1);
+}
+static void poll(zorn_ctx_t *ctx, uint32_t site) {
+    if (!strcmp(zorn_cell_describe()->trap_sites[site].what, "while k <= bound") && ++polls == stop)
+        trap(ctx, ZORN_TRAP_INTERRUPT, site);
+}
+#define zorn_safepoint poll
+#include "generated.c"
+#undef zorn_safepoint
+static zorn_t_State s;
+static void run(int32_t start, int32_t bound, int32_t stride, unsigned stop_at, unsigned stores,
+                uint32_t code, const char *site) {
+    zorn_host_api_t api = { .trap = trap };
+    zorn_ctx_t ctx = { .api = &api };
+    s = (zorn_t_State){ .f_start = start, .f_bound = bound, .f_stride = stride };
+    polls = fault = 0; stop = stop_at; what = "";
+    if (!setjmp(done)) zorn_cell_describe()->step(&ctx, &s, 0.0);
+    assert(fault == code && !strcmp(what, site));
+    bool expected[5000] = {false};
+    int64_t k = start;
+    for (unsigned i = 0; i < stores; ++i, k += stride) expected[k-1] = true;
+    assert(!memcmp(expected, s.f_flags.e, sizeof expected));
+    assert(s.f_after == (code ? 0 : k));
+}
+int main(void) {
+    zorn_host_api_t api = { .trap = trap };
+    zorn_ctx_t ctx = { .api = &api };
+    s = (zorn_t_State){ .f_fill = true, .f_start = 1, .f_bound = 5001 };
+    if (!setjmp(done)) { zorn_cell_describe()->step(&ctx, &s, 0.0); assert(0); }
+    assert(fault == ZORN_TRAP_INDEX_OOB && !strcmp(what, "s.flags[i]"));
+    for (unsigned i = 0; i < 5000; ++i) assert(s.f_flags.e[i] == (i != 0));
+    run(0, -1, 1, 0, 0, 0, "");
+    run(2, 5000, 3, 0, 1667, 0, "");
+    run(1, 5000, 1, 2, 4096, ZORN_TRAP_INTERRUPT, "while k <= bound");
+    run(3, 5000, 0, 2, 1, ZORN_TRAP_INTERRUPT, "while k <= bound");
+    run(3, 5000, -1, 2, 1, ZORN_TRAP_INTERRUPT, "while k <= bound");
+    run(4999, 5001, 2, 0, 1, ZORN_TRAP_INDEX_OOB, "s.flags[cast<usize>(k - 1)]");
+    run(1, 1, INT32_MAX, 0, 1, ZORN_TRAP_INT_OVERFLOW, "k + stride");
+    run(0, 1, 1, 0, 0, ZORN_TRAP_CAST_RANGE, "cast<usize>(k - 1)");
+    run(INT32_MIN, 1, 1, 0, 0, ZORN_TRAP_INT_OVERFLOW, "k - 1");
+    return 0;
+}
+"#).unwrap();
+        let output = Command::new(cc).current_dir(dir.path())
+            .args(["-std=c17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "probe.c", "-o", "probe"])
+            .output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert!(Command::new(dir.path().join("probe")).status().unwrap().success(), "{cc}");
+    }
+}

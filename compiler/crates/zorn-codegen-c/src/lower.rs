@@ -619,6 +619,48 @@ impl<'p, 'a> FnLower<'p, 'a> {
         self.loop_close(label);
     }
 
+    /// For `a[cast<usize>(k - offset)] = v`, prove the entire chunk including its last
+    /// induction update. A failed guard falls through without touching the array or k.
+    fn strided_store(&mut self, body: &Block, name: &str, k: &str, step: &str, end: &str, op: &str, ty: &str) {
+        let [store, _update] = body.kind.as_slice() else { return };
+        let StmtKind::Assign { place, op: AssignOp::Set, value } = &store.kind else { return };
+        let ExprKind::Index(base, idx) = &place.kind else { return };
+        let ExprKind::Cast { truncate: false, value: index, .. } = &idx.kind else { return };
+        if !names::is_signed(ty) || !field_path(base) || !(scalar_literal(value) || field_path(value)) { return; }
+        let (var, offset) = match &index.kind {
+            ExprKind::Binary(BinaryOp::Sub, v, n) => (v.as_ref(), const_int(n)),
+            _ => (index.as_ref(), Some(0)),
+        };
+        let Some(offset) = offset.filter(|n| *n >= 0) else { return };
+        if !matches!(&var.kind, ExprKind::Name(n) if n == name) { return; }
+        let base_ty = self.ty(base);
+        let Some(array) = self.ct().try_layout(&base_ty).filter(|a| a.kind == "array") else { return };
+        let len = array.count.unwrap();
+        let elem = self.ty(place);
+        if self.ct().is_aggregate(&elem) { return; }
+        let max = names::int_range(ty).unwrap().1;
+        let high = offset + i128::from(len) - 1;
+        let upper = if high < max { format!("{end} <= {} && ", names::int_const(ty, high).unwrap()) } else { String::new() };
+        let max = names::int_const(ty, max).unwrap();
+        let offset = names::int_const(ty, offset).unwrap();
+        let tag = self.tag(ty);
+        self.open(&format!("if ({k} >= {offset} && {upper}{end} <= zorn_wrapping_sub_{tag}({max}, {step})) {{"));
+        let base = self.plan(base);
+        let lv = self.resolve(&base);
+        // A pointer-width cursor avoids re-extending the signed offset at every store.
+        let pos = self.let_temp("usize", &format!("zorn_trunc_i64_to_usize({k})"));
+        let limit = self.let_temp("usize", &format!("zorn_trunc_i64_to_usize({end})"));
+        let pitch = self.let_temp("usize", &format!("zorn_trunc_i64_to_usize({step})"));
+        self.open("do {");
+        let val = self.value(value, false);
+        self.line(&format!("{lv}.e[zorn_wrapping_sub_usize({pos}, {offset})] = {val};"));
+        self.line(&format!("{pos} = zorn_wrapping_add_usize({pos}, {pitch});"));
+        self.line(&format!("{k} = zorn_trunc_u64_to_{tag}({pos});"));
+        self.close(&format!("}} while ({pos} {op} {limit});"));
+        self.line("continue;");
+        self.close("}");
+    }
+
     /// For an increasing induction variable, bound each chunk by its numeric distance instead of
     /// maintaining a second counter in the hot loop. A positive integer stride advances at least
     /// one value per iteration; an inclusive bound therefore uses K-1 and an exclusive one K.
@@ -637,8 +679,9 @@ impl<'p, 'a> FnLower<'p, 'a> {
         let inclusive = shape.relation == BinaryOp::Le;
         let distance = if inclusive { STRIP_ITERS - 1 } else { STRIP_ITERS };
         let end = self.let_temp(&ty, &format!("zorn_strip_end_{tag}({induction}, {bound}, {distance}u)"));
-        self.open("for (;;) {");
         let op = if inclusive { "<=" } else { "<" };
+        self.strided_store(body, name, &induction, &step, &end, op, &ty);
+        self.open("for (;;) {");
         self.line(&format!("if (!({induction} {op} {end})) break;"));
         self.block(body);
         self.close("}");
@@ -764,6 +807,29 @@ impl<'p, 'a> FnLower<'p, 'a> {
                         self.line(&format!("{i} = {end};"));
                         self.loop_close(label);
                     }
+                } else if ty == "usize" && const_int(hi).is_none() && self.extent(hi).is_none()
+                    && let [store] = body.kind.as_slice()
+                    && let StmtKind::Assign { place, op: AssignOp::Set, value } = &store.kind
+                    && let ExprKind::Index(base, idx) = &place.kind
+                    && matches!(&idx.kind, ExprKind::Name(n) if n == name)
+                    && field_path(base) && scalar_literal(value)
+                    && let base_ty = self.ty(base)
+                    && let Some(len) = self.ct().try_layout(&base_ty).filter(|a| a.kind == "array").and_then(|a| a.count)
+                {
+                    let label = self.chunk_open(site, entry_poll);
+                    self.line(&format!("if ({i} >= {h}) break;"));
+                    let end = self.let_temp("usize", &format!("zorn_strip_end_usize({i}, {h}, {STRIP_ITERS}u)"));
+                    let valid = self.let_temp("usize", &format!("{end} < {len}u ? {end} : {len}u"));
+                    let plan = self.plan(base);
+                    let lv = self.resolve(&plan);
+                    let v = self.value(value, false);
+                    self.open(&format!("for (; {i} < {valid}; {i} = zorn_wrapping_add_usize({i}, 1u)) {{"));
+                    self.line(&format!("{lv}.e[{i}] = {v};"));
+                    self.close("}");
+                    // Report the first bad index after the valid prefix, not at chunk entry.
+                    let at = self.site(&place.span);
+                    self.line(&format!("if ({i} < {end}) zorn_trap(ctx, ZORN_TRAP_INDEX_OOB, {at}u);"));
+                    self.loop_close(label);
                 } else {
                     let mut chunk = self.chunk_body(name, &ty, body);
                     let nest = (nested_site.is_none() && self.chunks.is_some() && ty == "usize")
