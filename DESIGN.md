@@ -2338,7 +2338,9 @@ This is an owner decision of 2026-12-09. A comparative benchmark measures Zorn a
 
 **Profile Clang first.** Clang reached parity with its C control on Sieve and benefited more from the recent FFT and fixed-array changes. Start with the checked Clang hot loop when selecting an optimization. Keep GCC as a correctness and performance regression check: [Jacobi](.tickets/tk-7756e6.md) took 0.209 ns per interior update with GCC and 0.230 with Clang. Compare each backend with its own C control. This is a profiling priority, not a change to the default compiler or the focus exit rule.
 
-**Current focus: [IEEE CRC32 over 64 KiB](.tickets/tk-5cfaea.md).** The [unchanged kernel](bench/cross-language/bytes/workload.zorn) scans an immutable `Bytes` value and indexes a 256-entry table. Inspect the optimized byte load first: the loop ends at `bytes_len(in data)`, so a repeated bounds check may be redundant. The fixed-array study already found that both backends eliminated a masked table-index check; do not assume that is the cost here.
+**Current focus: [source lexer over 32 KiB](.tickets/tk-ddde89.md).** Compare [`run_lex`](bench/cross-language/regex_lexer/workload.zorn) with the hand-written C17 lexer on identical generated source. Unlike CRC32's fixed-count scan, token boundaries depend on the input. Profile the identifier and number loops first: does `pos < n` already eliminate the bounds check on the following byte load? Preserve token kinds, spans, error offsets and safepoints.
+
+**Completed focus: [IEEE CRC32 over 64 KiB](.tickets/tk-5cfaea.md).** The owner accepted the unchanged compiler: median checked/C time was 1.009× with Clang and 0.863× with GCC. Snapshotting the immutable `Bytes` header and exposing the source bound to the C optimizer did not improve Clang and slowed GCC. Only the [checked benchmark](bench/steady/cases/crc32.py) shipped (`3fabfba456`).
 
 **Completed focus: [AWFY Sieve at 5,000 flags](.tickets/tk-9a1782.md).** At `e25a9ff9a9`, checked time fell from 9,679 to 6,171 ns/step with Clang (1.008× C) and from 8,552 to 7,235 ns/step with GCC (1.447× C). The owner accepted the remaining GCC gap and moved on; only Clang reached parity within noise.
 
@@ -2363,7 +2365,6 @@ Run the [short comparison](bench/README.md#short-loop-one-checked-case-against-c
 
 | Ticket | Case | Cost it targets |
 |---|---|---|
-| tk-ddde89 | regex_lexer source lexer | Byte-scanning loops |
 | tk-3d41c0 | wire protobuf decode | Bounds-checked cursor reads |
 | tk-643dc9 | stream HTTP parse | Byte checks |
 | tk-695784 | sort radix | Bucket-index checks |
