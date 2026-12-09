@@ -1,0 +1,27 @@
+struct S {
+    size: u32,
+    steps: u64,
+    checksum: u64,
+}
+
+cell calls_tree {
+    state: S;
+    caps: [];
+}
+
+fn fib(n: u64) -> u64 {
+    if n < 2 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn calls_tree.init() -> S {
+    return S { size: 0, steps: 0, checksum: 0 };
+}
+
+fn calls_tree.step(inout s: S, _dt: f64) -> void {
+    let value: u64 = fib(cast<u64>(s.size));
+    s.steps = s.steps + 1;
+    s.checksum = value + s.steps * 4294967296u64;
+}

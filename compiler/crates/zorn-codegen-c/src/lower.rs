@@ -651,7 +651,11 @@ impl<'p, 'a> FnLower<'p, 'a> {
 
     fn if_stmt(&mut self, cond: &Expr, then: &Block, otherwise: Option<&Else>) {
         let c = self.value(cond, false);
-        self.open(&format!("if ({c}) {{"));
+        if otherwise.is_none() && then.kind.len() == 1 && matches!(&then.kind[0].kind, StmtKind::Return(_)) {
+            self.open(&format!("if (!ZORN_PRIVATE_UNLIKELY(!({c}))) {{"));
+        } else {
+            self.open(&format!("if ({c}) {{"));
+        }
         self.scopes.push(Vec::new());
         self.block_body(then);
         self.scopes.pop();
