@@ -9,7 +9,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-d31aad](.tickets/tk-d31aad.md) | open | high | improvement | Optimize fixed-array indexing by proving masked bounds in the backend |  |
 | [tk-198d5c](.tickets/tk-198d5c.md) | open | high | bug | Focus baseline rejects valid code-generator changes |  |
 
 ## Closed tickets
@@ -258,6 +257,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-3d41c0](.tickets/tk-3d41c0.md) | cancelled | high | task | Optimize bounds-checked cursor reads used by the wire decoder |  |
 | [tk-52455d](.tickets/tk-52455d.md) | cancelled | high | task | Optimize payload-enum match lowering in the bytecode interpreter |  |
 | [tk-7c50a0](.tickets/tk-7c50a0.md) | cancelled | high | task | Optimize runtime text operations used by Unicode word counting |  |
+| [tk-d31aad](.tickets/tk-d31aad.md) | done | high | improvement | Optimize fixed-array indexing by proving masked bounds in the backend |  |
 | [tk-e963d3](.tickets/tk-e963d3.md) | cancelled | high | improvement | Optimize checked recursion by proving safe unsigned subtractions |  |
 | [tk-3b3648](.tickets/tk-3b3648.md) | cancelled | high | task | Optimize native ownership or Seq growth on full JSON document construction |  |
 | [tk-86f07d](.tickets/tk-86f07d.md) | done | high | task | Require the measuring agent to try a general compiler or runtime optimization in every cross-implementation benchmark |  |
