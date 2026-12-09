@@ -1,15 +1,15 @@
 ---
 id: tk-5cfaea
 type: task
-status: cancelled
-priority: medium
+status: open
+priority: high
 title: Optimize byte iteration and indexed loads used by CRC32
 created_at: 2026-12-08T14:32:20Z
-updated_at: 2026-12-09T03:34:24Z
+updated_at: 2026-12-09T08:01:42Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
-tags: performance, c-parity, fast-bench, benchmark, production-optimization
-depends_on: tk-c08607
+tags: performance, c-parity, fast-bench, benchmark, production-optimization, focus
+depends_on: tk-c08607, tk-9a1782
 ---
 
 Improve the shipped language implementation using the selectable Zorn/C17 case as its reproducer. Build the short case first if missing, then freeze it for baseline and candidate. Background: bench/cross-language/bytes/{workload.zorn,native.c,byte_smoke.py,README.md}, bench/cross-language/bytes_bench.py.
@@ -44,3 +44,6 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 - 2026-12-08T15:03:00Z [omp-perf-planning] updated
 - 2026-12-08T15:09:28Z [omp-perf-planning] updated
 - 2026-12-09T03:34:24Z [claude/gemm-opus] cancel: Cancelled by owner decision 2026-12-09: comparative benchmarks (Zorn against C and other languages) are worked one case at a time. The only open comparative ticket is the focus tk-901423 (gemm-ikj at n=64). This ticket is listed in the queue in DESIGN.md §10.9; reopen it from there once the focus is done. The reproducer and the acceptance loop in this record stay valid.
+- 2026-12-09T08:01:10Z [omp-focus] updated
+- 2026-12-09T08:01:10Z [omp-focus] note: Clang-first focus: inspect production -O2 crc32 over 64 KiB before implementing. First hypothesis: a repeated bytes_get bounds/header load survives despite for i in 0..bytes_len(in data). If Clang already eliminates it, inspect the next measured cost rather than introducing a redundant proof (masked array accesses already folded on steady arrays). Keep table construction in both timed regions. Compare both backends with their own matched C, explicitly forward CC into the container and verify reported versions. Use zlib.crc32 off-clock; validate empty, known answer and changed last byte. Preserve traps and poll boundaries; confirm any win on a different immutable byte scan. Follow tk-9a1782 interleaved verified-binary protocol if tk-198d5c still prevents direct comparison.
+- 2026-12-09T08:01:42Z [omp-focus] reopen: Next and only comparative focus per DESIGN §10.9 (f52c982824): IEEE CRC32 over 64 KiB, Clang first, GCC regression check.

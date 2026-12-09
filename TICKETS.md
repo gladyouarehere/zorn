@@ -9,7 +9,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-9a1782](.tickets/tk-9a1782.md) | open | high | task | Optimize checked strided marking in AWFY Sieve at 5,000 flags |  |
+| [tk-5cfaea](.tickets/tk-5cfaea.md) | open | high | task | Optimize byte iteration and indexed loads used by CRC32 |  |
 | [tk-198d5c](.tickets/tk-198d5c.md) | open | high | bug | Focus baseline rejects valid code-generator changes |  |
 
 ## Closed tickets
@@ -261,6 +261,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-d31aad](.tickets/tk-d31aad.md) | done | high | improvement | Optimize fixed-array indexing by proving masked bounds in the backend |  |
 | [tk-e963d3](.tickets/tk-e963d3.md) | cancelled | high | improvement | Optimize checked recursion by proving safe unsigned subtractions |  |
 | [tk-3b3648](.tickets/tk-3b3648.md) | cancelled | high | task | Optimize native ownership or Seq growth on full JSON document construction |  |
+| [tk-9a1782](.tickets/tk-9a1782.md) | done | high | task | Optimize checked strided marking in AWFY Sieve at 5,000 flags |  |
 | [tk-86f07d](.tickets/tk-86f07d.md) | done | high | task | Require the measuring agent to try a general compiler or runtime optimization in every cross-implementation benchmark |  |
 | [tk-b5f283](.tickets/tk-b5f283.md) | cancelled | high | bug | focus --baseline refuses every compiler change: setup.cells bundle&#95;hash is compared |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
@@ -479,7 +480,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-eeeca0](.tickets/tk-eeeca0.md) | cancelled | medium | task | Optimize checked Seq column access during group-by |  |
 | [tk-0aca4e](.tickets/tk-0aca4e.md) | cancelled | medium | task | Optimize general Bytes append/growth on compression workloads |  |
 | [tk-454233](.tickets/tk-454233.md) | cancelled | medium | task | Reduce production runtime overhead in the shipped word-count invocation |  |
-| [tk-5cfaea](.tickets/tk-5cfaea.md) | cancelled | medium | task | Optimize byte iteration and indexed loads used by CRC32 |  |
 | [tk-643dc9](.tickets/tk-643dc9.md) | cancelled | medium | task | Optimize the runtime or backend byte checks used by HTTP parsing |  |
 | [tk-7579ba](.tickets/tk-7579ba.md) | cancelled | medium | task | Optimize general checked operations exposed by alpha-beta search |  |
 | [tk-8d631b](.tickets/tk-8d631b.md) | cancelled | medium | task | Optimize fixed-point DSP arithmetic in the shipped backend |  |
