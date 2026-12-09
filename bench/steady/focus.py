@@ -208,11 +208,20 @@ def summarize(pairs):
             "ratio_range": [min(ratios), max(ratios)]}
 
 
+def comparison_setup(setup):
+    """Generated C identifies the artifact measured, not the workload to reproduce."""
+    if not isinstance(setup, dict) or "cells" not in setup:
+        return setup
+    return {**setup, "cells": [{k: v for k, v in cell.items() if k != "bundle_hash"}
+                               for cell in setup["cells"]]}
+
+
 def compare(base, current):
     if not isinstance(base, dict) or base.get("format") != current["format"]:
         raise ValueError(f"baseline format {base.get('format') if isinstance(base, dict) else None!r} "
                          f"is not {current['format']}; remeasure the baseline")
-    if any(base.get(k) != current[k] for k in ("case", "unit", "units", "setup", "result", "result_final")):
+    if (any(base.get(k) != current.get(k) for k in ("case", "unit", "units", "phase", "result", "result_final"))
+            or comparison_setup(base.get("setup")) != comparison_setup(current["setup"])):
         raise ValueError("baseline has different workload, measurement setup or checksums")
     old = summarize(base.get("pairs_ns_per_unit"))
     new = current["summary"]
@@ -222,7 +231,8 @@ def compare(base, current):
     advance = (checked <= .90 and ratio <= .90 and .95 <= control <= 1.05 and
                new["ratio_range"][1] < old["ratio_range"][0])
     return {"decision": "advance" if advance else "hold", "checked_vs_base": checked,
-            "c_vs_base": control, "paired_ratio_vs_base": ratio}
+            "c_vs_base": control, "paired_ratio_vs_base": ratio,
+            "baseline_bundle_hashes": [cell["bundle_hash"] for cell in base["setup"].get("cells", [])]}
 
 
 def epoch(name):
