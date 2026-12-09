@@ -10,6 +10,13 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
+| [tk-9d434e](.tickets/tk-9d434e.md) | open | medium | bug | A dotted function name without a matching cell is accepted in a run-once program |  |
+| [tk-159600](.tickets/tk-159600.md) | open | medium | bug | A native binding fn with an inout Bytes parameter fails with E&#95;CC&#95;FAILED (zn&#95;inout&#95;buf undeclared) |  |
+| [tk-1633a5](.tickets/tk-1633a5.md) | open | medium | bug | A comment on an import directly before the main block makes build and run fail with E&#95;INTERNAL |  |
+| [tk-2042c0](.tickets/tk-2042c0.md) | open | medium | bug | Native callbacks return their failure value until init returns, so they never reach Zorn in run-once programs or init |  |
+| [tk-9e9130](.tickets/tk-9e9130.md) | open | medium | bug | zorn verify accepts a patch that changes a bound callback target's signature; only zorn patch reports E&#95;CALLBACK&#95;MISMATCH |  |
+| [tk-5d3b81](.tickets/tk-5d3b81.md) | open | low | bug | Text-mode zorn run prints the host's raw JSON error line on stderr when a run-once program traps |  |
+| [tk-68d7ed](.tickets/tk-68d7ed.md) | open | low | bug | x--; reports E&#95;PARSE&#95;UNEXPECTED&#95;TOKEN instead of E&#95;PARSE&#95;NO&#95;INCREMENT |  |
 
 ## Closed tickets
 
