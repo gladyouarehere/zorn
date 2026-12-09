@@ -187,7 +187,10 @@ fn compiler_diagnostics_survive_remote_verification() {
         respond(&mut server, id, json!({"ok":false,"error":{"code":"E_PARSE_TOO_DEEP","message":"too deep","details":{"diagnostics":ds}}}));
     });
     let invalid = cli(&["managed", "verify"], Some(&client), &input, None, 1);
-    assert_eq!(invalid["diagnostics"], diagnostics);
+    // The remote diagnostic arrives unchanged; the CLI adds the guide topic of its code (§8.3.1).
+    let mut expected = diagnostics.clone();
+    expected[0]["doc"] = json!({"topic": "syntax", "command": "zorn doc syntax"});
+    assert_eq!(invalid["diagnostics"], expected);
     job.join().unwrap();
 }
 
