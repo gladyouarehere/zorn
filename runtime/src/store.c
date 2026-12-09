@@ -1073,7 +1073,9 @@ static bool probe_cell(const char *so_path, const char *gen_dir, char **name, ch
         memcpy(&fn, &sym, sizeof(fn));
         d = sym ? fn() : NULL;
     }
-    bool ok = d && d->abi_version == ZORN_RT_ABI_VERSION && d->descriptor_size == sizeof(*d) &&
+    bool ok = d && d->abi_version == ZORN_RT_ABI_VERSION &&
+              (d->descriptor_size == sizeof(*d) ||
+               d->descriptor_size == offsetof(zorn_cell_descriptor_t, callbacks)) &&
               valid_ident(d->cell_name) && is_hex64(d->ir_hash);
     if (ok && !d->step) {
         zorn_host_error_set(err, "E_USAGE", "--store does not apply to a run-once program");

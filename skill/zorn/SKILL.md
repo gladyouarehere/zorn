@@ -67,6 +67,16 @@ Rules for a correct submission:
 
 The prototype trusts same-user control clients to submit native bundles.
 
+### Write a standalone application against a C library
+
+You do not need to author C. In a `zorn.project/v3` manifest, put application `.zorn` files in `sources` and the trusted binding `.zorn` files in `native.sources`. `native.libraries` contains linker names, not paths (`["sqlite3"]` links `-lsqlite3`). Use `zorn check app.zornproj`, then `zorn run app.zornproj --allow-native` after reviewing the bindings and libraries. This is not a managed-agent operation.
+
+Declare imports in the application as `extern "C" fn … caps [native] -> …;`. In a binding file, use `header("library.h");` for the real C types, macros and functions. For example, with `header("stdlib.h");`, a binding `fn remainder(a: i32, b: i32) -> i32 { let qr: div_t = div(a, b); return qr.rem; }` reads a struct returned by value (call only for valid C division inputs). For native records or unions use a typed local initialized with `c_zero()`, access nested fields with `.`, and use `c_addr(local)` for C output pointers. `c_null()` is a native null pointer. An opaque `Handle<T>` can cross into application state; a raw pointer or native record containing one cannot. `in str` and byte buffers are length-delimited; don't let C retain borrowed storage.
+
+Use `ctype("TimeSpec", "struct timespec");` to name a header type that has no C typedef. For an `in str` parameter, `c_cstr(s)` makes a call-scoped NUL-terminated copy. Check for `c_null()` (embedded NUL or allocation failure); do not store the pointer in the library. A literal in a trusted binding is already a C string.
+
+If C retains a callback, use a stable binding entry. `callback("dispatch_poll", "poll", "fn()->i32", 1);` routes to the current verified pure `fn poll() -> i32` and returns the explicit failure value `1` when dispatch fails. An ordinary binding function can adapt the library's argument types before calling `dispatch_poll()`. Patch `poll` in the verified source; changing trusted binding code requires a restart.
+
 ### Keep the target from the launch
 
 A `<target>` is a cell name, `<name>-<pid>`, a pid or a socket path. Names are not unique: two launches of one program both run a cell called, say, `game`. **Address the process you launched by the `socket` from its own launch reply** (`zorn --json run … --detach`): an explicit socket path names exactly one process and needs no runtime-directory variable, so a new shell or a default `ZORN_RUNTIME_DIR` cannot redirect it. The reply's `id` (`<name>-<pid>`) also works in a shell with the same runtime directory. Save the whole reply; do not take the target from `list`, and do not use the reply's `ir_hash` as a patch base later, since the program may have changed since the launch.

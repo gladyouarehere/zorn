@@ -1,6 +1,6 @@
 //! The whole generated translation unit of a cell (DESIGN.md §6 "Generated-Code Contract", §7.1).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use zorn_check::{Options, Platform, check_program};
@@ -338,6 +338,11 @@ fn generate_checked_mode(canon: &ProgramIr, fin: FinalIr, opts: &GenOptions, pat
     if let Some(m) = &migration { c.push_str(&m.code); }
     let metadata_start = c.len();
     c.push_str(&hooks);
+    let (callbacks, callback_count) = if fin.manifest.caps.iter().any(|cap| cap == "native") {
+        callback_targets(&mut c, items, &ct, &entry_sites, &mut checked)
+    } else {
+        ("NULL", 0)
+    };
     c.push_str(&ct.reflection());
     c.push('\n');
     trap_table(&mut c, &sites);
@@ -361,6 +366,7 @@ fn generate_checked_mode(canon: &ProgramIr, fin: FinalIr, opts: &GenOptions, pat
     writeln!(c, "    .imports = {imports},\n    .import_count = {}u,", manifest.imports.len()).unwrap();
     writeln!(c, "    .caps = {caps},\n    .cap_count = {}u,", manifest.caps.len()).unwrap();
     writeln!(c, "    .invariants = {invariants},\n    .invariant_count = {}u,", texts.len()).unwrap();
+    writeln!(c, "    .callbacks = {callbacks},\n    .callback_count = {callback_count}u,").unwrap();
     writeln!(c, "    .init = zorn_g_init,\n    .step = {step_hook},\n    .destroy = {destroy},\n    .check_invariants = zorn_g_check_invariants,").unwrap();
     match &migration {
         Some(m) => writeln!(c, "    .migrate_from_hash = \"{}\",\n    .migrate = zorn_g_migrate,", m.from_hash).unwrap(),
@@ -372,6 +378,76 @@ fn generate_checked_mode(canon: &ProgramIr, fin: FinalIr, opts: &GenOptions, pat
     let fragments = fragments.map(|(prelude, units)| FragmentPlan { prelude, units, metadata_start });
     Ok(Generated { c_source: c, manifest, ir_json: fin.ir_json, ir_hash: fin.ir_hash, source, trap_sites: sites,
         checked_functions: checked, cell_name: cell, fragments })
+}
+
+/// Only import-free call graphs can run on a callback's independent context.
+fn callback_targets(c: &mut String, items: &[Item], ct: &CTypes<'_>, sites: &BTreeMap<String, u32>,
+    checked: &mut Vec<String>) -> (&'static str, usize)
+{
+    let functions: BTreeMap<String, &Function> = items.iter().filter_map(|item| match &item.kind {
+        ItemKind::Function(f) => Some((qname(&f.signature.name), f)),
+        _ => None,
+    }).collect();
+    let mut reverse: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut unsafe_functions = BTreeSet::new();
+    let mut pending = Vec::new();
+    for (name, f) in &functions {
+        let mut unsafe_call = f.signature.caps.as_ref().is_some_and(|caps| !caps.is_empty());
+        zorn_ir::visit_block_exprs(&f.body, |expr| {
+            if let ExprKind::Call(callee, _) = &expr.kind {
+                let callee = qname(callee);
+                if functions.contains_key(&callee) {
+                    reverse.entry(callee).or_default().push(name.clone());
+                } else {
+                    unsafe_call = true;
+                }
+            }
+        });
+        if unsafe_call && unsafe_functions.insert(name.clone()) { pending.push(name.clone()); }
+    }
+    while let Some(name) = pending.pop() {
+        if let Some(callers) = reverse.get(&name) {
+            for caller in callers {
+                if unsafe_functions.insert(caller.clone()) { pending.push(caller.clone()); }
+            }
+        }
+    }
+
+    let mut entries = Vec::new();
+    for (name, f) in &functions {
+        let sig = &f.signature;
+        if sig.name.member.is_some() || unsafe_functions.contains(name) { continue; }
+        let mut types = Vec::new();
+        for param in &sig.params {
+            let ty = zorn_ir::type_name(&param.ty);
+            if param.mode != Mode::Value || names::primitive_c(&ty).is_none() { break; }
+            types.push(ty);
+        }
+        if types.len() != sig.params.len() { continue; }
+        let ret = sig.ret.as_ref().map(zorn_ir::type_name);
+        if ret.as_deref().is_some_and(|ty| names::primitive_c(ty).is_none()) { continue; }
+        let signature = format!("fn({})->{}", types.join(","), ret.as_deref().unwrap_or("void"));
+        let thunk = format!("zorn_g_callback_{}", entries.len());
+        let args = types.iter().enumerate().map(|(i, ty)| format!(", *(const {} *)args[{i}]", ct.c(ty)))
+            .collect::<String>();
+        let call = format!("{}(ctx{args})", names::fn_name(name));
+        writeln!(c, "static void {thunk}(zorn_ctx_t *ctx, const void *const *args, void *result)\n{{").unwrap();
+        c.push_str(&entry_check(sites[name]));
+        match ret {
+            Some(ty) => writeln!(c, "    *({} *)result = {call};", ct.c(&ty)).unwrap(),
+            None => writeln!(c, "    {call};").unwrap(),
+        }
+        c.push_str("}\n\n");
+        checked.push(thunk.clone());
+        entries.push((name, signature, thunk));
+    }
+    if entries.is_empty() { return ("NULL", 0); }
+    c.push_str("static const zorn_callback_target_t zorn_g_callbacks[] = {\n");
+    for (name, sig, thunk) in &entries {
+        writeln!(c, "    {{ {}, {}, {thunk} }},", names::c_string(name), names::c_string(sig)).unwrap();
+    }
+    c.push_str("};\n\n");
+    ("zorn_g_callbacks", entries.len())
 }
 
 /// Keep every language entry check, but make small, non-recursive scalar helpers available to the

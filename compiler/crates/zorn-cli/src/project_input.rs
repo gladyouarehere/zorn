@@ -271,10 +271,10 @@ pub(crate) fn descriptor(path: &str, bytes: &[u8]) -> Result<Descriptor, Failure
         }
         let sources = strings(path, "native.sources", native.sources)?;
         for (index, source) in sources.iter().enumerate() {
-            if source.len() > 4096 || !source.strip_suffix(".c").is_some_and(|stem| {
+            if source.len() > 4096 || !source.strip_suffix(".c").or_else(|| source.strip_suffix(".zorn")).is_some_and(|stem| {
                 stem.split('/').all(|part| spelled(part) && !part.starts_with('-') && part.len() <= 255)
             }) {
-                return Err(invalid(path, "path", format_args!("invalid C path at native.sources[{index}]"))
+                return Err(invalid(path, "path", format_args!("invalid native path at native.sources[{index}]"))
                     .with_detail("index", index.into()));
             }
         }
@@ -287,7 +287,7 @@ pub(crate) fn descriptor(path: &str, bytes: &[u8]) -> Result<Descriptor, Failure
             }
         }
         duplicates(path, "native.libraries", libraries.iter().map(String::as_str))?;
-        Some(NativeProject { sources: sources.into_iter().map(PathBuf::from).collect(), libraries })
+        Some(NativeProject { sources: sources.into_iter().map(PathBuf::from).collect(), libraries, bindings: Vec::new() })
     } else { None };
     Ok(Descriptor { sources, name, libraries, version, requires, commands: manifest.commands.unwrap_or(false), element_type, native })
 }
@@ -575,7 +575,11 @@ impl<R: FnMut(&str, Metadata) -> Result<(), Failure>> Reader<'_, R> {
             for (index, source) in config.sources.iter_mut().enumerate() {
                 let name = source.to_str().expect("validated native path");
                 let label = format!("{parent}{name}");
-                let (_, metadata) = pin_regular(dir, name).map_err(|e| at_index(input_io(&label, e), index))?;
+                let (entry, metadata) = pin_regular(dir, name).map_err(|e| at_index(input_io(&label, e), index))?;
+                if name.ends_with(".zorn") {
+                    let bytes = self.budget.read(&entry, &label).map_err(|e| at_index(e, index))?;
+                    config.bindings.push((label.clone(), bytes));
+                }
                 (self.record)(&label, metadata).map_err(|e| at_index(e, index))?;
                 *source = std::fs::canonicalize(&label).map_err(|e| at_index(input_io(&label, e), index))?;
             }
@@ -718,12 +722,15 @@ mod tests {
         let manifest = tmp.0.join("app.zornproj");
         fs::write(tmp.0.join("app.zorn"), "").unwrap();
         fs::write(tmp.0.join("source.c"), "").unwrap();
+        fs::write(tmp.0.join("binding.zorn"), "header(\"time.h\");").unwrap();
         fs::write(&manifest, serde_json::to_vec(&json!({
             "format": FORMAT_V3, "sources": ["app.zorn"],
-            "native": {"sources": ["source.c"], "libraries": ["m"]}
+            "native": {"sources": ["source.c", "binding.zorn"], "libraries": ["m"]}
         })).unwrap()).unwrap();
         let project = read_project_recorded(manifest.to_str().unwrap(), |_, _| {}).unwrap();
-        assert_eq!(project.native.unwrap().sources, vec![fs::canonicalize(tmp.0.join("source.c")).unwrap()]);
+        let native = project.native.unwrap();
+        assert_eq!(native.sources, vec![fs::canonicalize(tmp.0.join("source.c")).unwrap(), fs::canonicalize(tmp.0.join("binding.zorn")).unwrap()]);
+        assert_eq!(native.bindings[0].1, b"header(\"time.h\");");
         fs::remove_file(tmp.0.join("source.c")).unwrap();
         symlink("app.zorn", tmp.0.join("source.c")).unwrap();
         assert!(read_project_recorded(manifest.to_str().unwrap(), |_, _| {}).is_err());

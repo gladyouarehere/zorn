@@ -3758,6 +3758,18 @@ static void test_event_records(void)
 #undef BAD
 #undef EDIT
 
+static void test_legacy_descriptor(void)
+{
+    path_t root = new_dir("legacy"), store;
+    CHECK(snprintf(store.p, sizeof(store.p), "%s/store", root.p) > 0);
+    session_t se;
+    open_ok(&se, store.p, &(launch_t){.cell = "cell_counter_legacy"});
+    close_session(&se);
+    open_ok(&se, store.p, &(launch_t){.restore = true});
+    CHECK(zorn_host_generation(se.h) == 1);
+    close_session(&se);
+}
+
 static void *cell_main(void *arg)
 {
     (void)arg;
@@ -3766,6 +3778,7 @@ static void *cell_main(void *arg)
         void (*fn)(void);
     } tests[] = {
         {"default_dir", test_default_dir}, {"committed_patch_grants", test_committed_patch_grants},
+        {"legacy_descriptor", test_legacy_descriptor},
         {"create_and_reopen", test_create_and_reopen}, {"result_anchors", test_result_anchors},
         {"replay", test_replay}, {"rollbacks", test_rollbacks}, {"snapshot_rollback", test_snapshot_rollback},
         {"replay_oom", test_replay_oom},

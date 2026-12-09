@@ -3,6 +3,7 @@
 
 #include "zorn_rt.h"
 #include "zorn_json.h"
+#include "zorn_callback.h"
 
 typedef struct {
     const char *mode, *type;
@@ -25,6 +26,8 @@ bool zorn_platform_write_manifest(zorn_json_t *json);
  * native-service closure and remains loaded for the life of the process. */
 bool zorn_platform_load_native(const char *path, const char **error);
 bool zorn_platform_has_native(void);
+/* 0: initialized or absent, nonzero: adapter rejected initialization. */
+int zorn_platform_init_callbacks(const zorn_callback_host_t *host, bool *present);
 
 typedef struct {
     const char *code, *name, *expected_sig, *actual_sig;

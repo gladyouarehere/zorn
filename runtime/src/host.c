@@ -45,7 +45,7 @@ typedef struct code {
     const zorn_cell_descriptor_t *d;
     zorn_fnptr_t *imports;
     char ir_hash[65], state_hash[65];
-    unsigned refs;
+    _Atomic unsigned refs;
 } code_t;
 
 /* A state instance owns one allocation domain (DESIGN.md §7.7). */
@@ -88,6 +88,28 @@ typedef struct host_ctx {
     zorn_host_t *host;
 } host_ctx_t;
 
+typedef struct callback_bridge callback_bridge_t;
+typedef struct callback_token {
+    callback_bridge_t *bridge;
+    char *name, *sig;
+    struct callback_token *next;
+} callback_token_t;
+
+struct callback_bridge {
+    zorn_callback_host_t api;
+    pthread_mutex_t lock;
+    pthread_cond_t idle;
+    zorn_host_t *host;
+    code_t *published;
+    callback_token_t *tokens;
+    unsigned calls;
+    bool binding;
+};
+
+/* The adapter can retain its wrapper and tokens forever; it cannot be rebound
+ * to another host incarnation without silently changing their meaning. */
+static _Atomic bool callback_adapter_claimed;
+
 struct zorn_host {
     zorn_resources_t resources;
     zorn_capture_t *capture;
@@ -100,8 +122,9 @@ struct zorn_host {
     zorn_host_config_t cfg;
     char *gen_dir, *cell_name;
     uint64_t image_counter;
-    size_t images_loaded;
+    _Atomic size_t images_loaded;
 
+    callback_bridge_t *callbacks;
     gen_rec_t active;
     inst_t live;
     gen_rec_t ring[ZORN_HOST_RING]; /* superseded generations, oldest first */
@@ -533,6 +556,16 @@ void zorn_host_image_unload(zorn_host_t *host, zorn_host_image_t *img)
     host->images_loaded--;
 }
 
+static const zorn_callback_target_t *callback_find(const zorn_cell_descriptor_t *d,
+                                                    const char *name, const char *sig)
+{
+    if (d->descriptor_size < sizeof(*d)) return NULL;
+    for (uint32_t i = 0; i < d->callback_count; i++)
+        if (!strcmp(d->callbacks[i].name, name) && !strcmp(d->callbacks[i].sig, sig))
+            return &d->callbacks[i];
+    return NULL;
+}
+
 static bool hash_ok(const char *h, bool optional)
 {
     if (!h) return optional;
@@ -561,12 +594,22 @@ static const char *descriptor_problem(const zorn_cell_descriptor_t *d, bool init
         if (!d->caps[i]) return "malformed capability";
     for (uint32_t i = 0; i < d->invariant_count; i++)
         if (!d->invariants[i]) return "malformed invariant";
+    if (d->descriptor_size >= sizeof(*d)) {
+        if (d->callback_count && !d->callbacks) return "missing callback table";
+        for (uint32_t i = 0; i < d->callback_count; i++) {
+            const zorn_callback_target_t *t = &d->callbacks[i];
+            if (!t->name || !*t->name || !t->sig || !*t->sig || !t->invoke)
+                return "malformed callback target";
+            for (uint32_t j = 0; j < i; j++)
+                if (!strcmp(t->name, d->callbacks[j].name)) return "duplicate callback target";
+        }
+    }
     return NULL;
 }
 
 static void code_unref(zorn_host_t *host, code_t *c)
 {
-    if (!c || --c->refs) return;
+    if (!c || atomic_fetch_sub(&c->refs, 1) != 1) return;
     zorn_host_image_unload(host, c->image);
     free(c->imports);
     free(c);
@@ -576,7 +619,9 @@ static void code_unref(zorn_host_t *host, code_t *c)
 /* Only abi_version and descriptor_size may be read before this check passes. */
 static bool abi_gate(const zorn_cell_descriptor_t *d, bool initial, zorn_host_error_t *err)
 {
-    if (d->abi_version != ZORN_RT_ABI_VERSION || d->descriptor_size != sizeof(*d)) {
+    if (d->abi_version != ZORN_RT_ABI_VERSION ||
+        (d->descriptor_size != offsetof(zorn_cell_descriptor_t, callbacks) &&
+         d->descriptor_size != sizeof(*d))) {
         zorn_host_error_set(err, "E_ABI_MISMATCH", "descriptor ABI %u (size %u), host ABI %u (size %zu)",
                           d->abi_version, d->descriptor_size, ZORN_RT_ABI_VERSION, sizeof(*d));
         zorn_host_error_u64(err, "abi_version", d->abi_version);
@@ -619,7 +664,7 @@ static code_t *code_load(zorn_host_t *host, const char *so_path, bool initial, z
     c->image = img;
     c->d = d;
     c->imports = slots;
-    c->refs = 1;
+    atomic_init(&c->refs, 1);
     copy_text(c->ir_hash, sizeof(c->ir_hash), d->ir_hash);
     copy_text(c->state_hash, sizeof(c->state_hash), d->state_type_hash);
     return c;
@@ -783,6 +828,192 @@ ZORN_SERVICE static void api_seq_remove(zorn_ctx_t *ctx, zorn_seq_t *s, size_t i
                                       void *out, uint32_t site)
 {
     if (!zorn_seq_remove_in(s, i, size, out)) zorn_guard_trap(ctx, ZORN_TRAP_INDEX_OOB, site);
+}
+
+typedef struct callback_call {
+    const zorn_callback_target_t *target;
+    const void *const *args;
+    void *result;
+    zorn_host_api_t api;
+    size_t quota;
+    uint32_t deadline;
+    int status;
+} callback_call_t;
+
+ZORN_SERVICE static void callback_invoke(zorn_ctx_t *ctx, void *arg)
+{
+    callback_call_t *call = arg;
+    void (*entry)(zorn_ctx_t *, const void *const *, void *) = call->target->invoke;
+    entry(ctx, call->args, call->result);
+}
+
+static void *callback_thread(void *arg)
+{
+    callback_call_t *call = arg;
+    zorn_ctx_host_t base = {0};
+    zorn_ctx_t ctx = {.api = &call->api, .host = &base};
+    atomic_init(&ctx.poll, 0);
+    base.domain = zorn_domain_create(call->quota);
+    if (!base.domain) return NULL;
+    zorn_guard_t *guard = zorn_guard_create(&ctx, 0);
+    if (guard) {
+        zorn_guard_result_t result;
+        zorn_guard_run(guard, callback_invoke, call, call->deadline, &result);
+        call->status = result.kind == ZORN_GUARD_OK ? 0 : 1;
+        zorn_guard_destroy(guard);
+    }
+    zorn_domain_destroy(base.domain);
+    return NULL;
+}
+
+static int callback_bind(void *user, const char *name, const char *sig, void **out)
+{
+    callback_bridge_t *bridge = user;
+    if (!name || !sig || !out) return 1;
+    pthread_mutex_lock(&bridge->lock);
+    if (!bridge->binding || !bridge->published ||
+        !callback_find(bridge->published->d, name, sig)) {
+        pthread_mutex_unlock(&bridge->lock);
+        return 1;
+    }
+    callback_token_t *token = calloc(1, sizeof(*token));
+    if (token) {
+        token->name = strdup(name);
+        token->sig = strdup(sig);
+    }
+    if (!token || !token->name || !token->sig) {
+        if (token) { free(token->name); free(token->sig); free(token); }
+        pthread_mutex_unlock(&bridge->lock);
+        return 1;
+    }
+    token->bridge = bridge;
+    token->next = bridge->tokens;
+    bridge->tokens = token;
+    *out = token;
+    pthread_mutex_unlock(&bridge->lock);
+    return 0;
+}
+
+static int callback_call(void *opaque, const void *const *args, void *result)
+{
+    if (!opaque) return 1;
+    callback_token_t *token = opaque;
+    callback_bridge_t *bridge = token->bridge;
+    pthread_mutex_lock(&bridge->lock);
+    zorn_host_t *host = bridge->host;
+    code_t *code = bridge->published;
+    const zorn_callback_target_t *target =
+        code ? callback_find(code->d, token->name, token->sig) : NULL;
+    if (!host || !target) {
+        pthread_mutex_unlock(&bridge->lock);
+        return 1;
+    }
+    atomic_fetch_add(&code->refs, 1);
+    bridge->calls++;
+    callback_call_t call = {.target = target, .args = args, .result = result,
+                            .api = host->api, .quota = host->cfg.mem_limit,
+                            .deadline = host->cfg.step_deadline_ms, .status = 1};
+    pthread_mutex_unlock(&bridge->lock);
+    if (zorn_host_run_cell_thread(0, callback_thread, &call, NULL)) call.status = 1;
+    pthread_mutex_lock(&bridge->lock);
+    code_unref(host, code);
+    if (!--bridge->calls) pthread_cond_broadcast(&bridge->idle);
+    pthread_mutex_unlock(&bridge->lock);
+    return call.status;
+}
+
+static bool callback_compatible(zorn_host_t *host, const code_t *code, zorn_host_error_t *err)
+{
+    callback_bridge_t *bridge = host->callbacks;
+    if (!bridge) return true;
+    pthread_mutex_lock(&bridge->lock);
+    for (callback_token_t *t = bridge->tokens; t; t = t->next) {
+        if (!callback_find(code->d, t->name, t->sig)) {
+            zorn_host_error_set(err, "E_CALLBACK_MISMATCH",
+                                "bound callback %s is missing or has a different signature", t->name);
+            zorn_host_error_str(err, "callback", t->name);
+            zorn_host_error_str(err, "signature", t->sig);
+            pthread_mutex_unlock(&bridge->lock);
+            return false;
+        }
+    }
+    pthread_mutex_unlock(&bridge->lock);
+    return true;
+}
+
+static void callback_publish(zorn_host_t *host, code_t *code)
+{
+    callback_bridge_t *bridge = host->callbacks;
+    if (!bridge) return;
+    pthread_mutex_lock(&bridge->lock);
+    if (!bridge->host) {
+        pthread_mutex_unlock(&bridge->lock);
+        return;
+    }
+    atomic_fetch_add(&code->refs, 1);
+    code_t *old = bridge->published;
+    bridge->published = code;
+    code_unref(host, old);
+    pthread_mutex_unlock(&bridge->lock);
+}
+
+static void callback_shutdown(zorn_host_t *host)
+{
+    callback_bridge_t *bridge = host->callbacks;
+    if (!bridge) return;
+    pthread_mutex_lock(&bridge->lock);
+    bridge->host = NULL;
+    bridge->binding = false;
+    code_t *old = bridge->published;
+    bridge->published = NULL;
+    code_unref(host, old);
+    while (bridge->calls) pthread_cond_wait(&bridge->idle, &bridge->lock);
+    pthread_mutex_unlock(&bridge->lock);
+}
+
+static bool callback_start(zorn_host_t *host, zorn_host_error_t *err)
+{
+    bool present = false;
+    zorn_platform_init_callbacks(NULL, &present);
+    if (!present || host->cfg.controlled) return true;
+    if (atomic_exchange(&callback_adapter_claimed, true)) {
+        zorn_host_error_set(err, "E_CALLBACK_BIND", "native callback adapter already belongs to a host");
+        return false;
+    }
+    callback_bridge_t *bridge = calloc(1, sizeof(*bridge));
+    if (!bridge) {
+        atomic_store(&callback_adapter_claimed, false);
+        zorn_host_error_set(err, "E_OOM", "cannot allocate callback dispatch");
+        return false;
+    }
+    if (pthread_mutex_init(&bridge->lock, NULL)) {
+        atomic_store(&callback_adapter_claimed, false);
+        free(bridge);
+        zorn_host_error_set(err, "E_OOM", "cannot initialize callback dispatch");
+        return false;
+    }
+    if (pthread_cond_init(&bridge->idle, NULL)) {
+        atomic_store(&callback_adapter_claimed, false);
+        pthread_mutex_destroy(&bridge->lock);
+        free(bridge);
+        zorn_host_error_set(err, "E_OOM", "cannot initialize callback dispatch");
+        return false;
+    }
+    bridge->host = host;
+    bridge->binding = true;
+    bridge->api = (zorn_callback_host_t){ZORN_CALLBACK_ABI_VERSION, sizeof(bridge->api),
+                                         bridge, callback_bind, callback_call};
+    host->callbacks = bridge;
+    callback_publish(host, host->active.code);
+    int status = zorn_platform_init_callbacks(&bridge->api, &present);
+    pthread_mutex_lock(&bridge->lock);
+    bridge->binding = false;
+    pthread_mutex_unlock(&bridge->lock);
+    if (status) {
+        zorn_host_error_set(err, "E_CALLBACK_BIND", "native adapter could not bind its callbacks");
+        return false;
+    }
+    return true;
 }
 
 void zorn_host_run_guarded(zorn_host_t *host, zorn_domain_t *domain, const zorn_fnptr_t *imports,
@@ -1073,6 +1304,7 @@ uint64_t zorn_host_history_append(zorn_host_t *host, const zorn_host_history_ent
 
 void zorn_host_stop_service(zorn_host_t *host)
 {
+    callback_shutdown(host);
     host->stopped = true;
     atomic_store(&host->exit_status, ZORN_HOST_EXIT_FAULT);
     atomic_store(&host->exit_requested, true);
@@ -1337,6 +1569,7 @@ static void fill_commit(zorn_host_t *host, const trial_t *t, uint64_t gen, uint6
 static bool run_trial(zorn_host_t *host, trial_t *t, zorn_host_error_t *err, uint64_t *old_gen,
                       uint64_t *new_gen)
 {
+    if (!callback_compatible(host, t->code, err)) return reject(host, t, err, NULL);
     inst_t *run = t->in_place ? &host->live : &t->cand;
     if (!zorn_host_check_invariants(host, t->code->d, t->code->imports, run->state, run->domain,
                                   t->deadline, &err->fault)) {
@@ -1435,6 +1668,7 @@ static bool run_trial(zorn_host_t *host, trial_t *t, zorn_host_error_t *err, uin
     }
     if (t->drop_parent_state || prev.snap.invalid) inst_free(&prev.snap);
     t->snap = t->cand = (inst_t){0};
+    if (vote == VOTE_COMMIT) callback_publish(host, t->code);
 
     zorn_host_history_entry_t e;
     entry_init(host, &e, t->kind, "active");
@@ -1623,7 +1857,8 @@ static bool do_patch(zorn_host_t *host, const patch_req_t *p, zorn_host_error_t 
     if (!t.code) return reject(host, &t, err, p->ir_hash);
     if (!lineage_check(host, t.code->d, p->ir_hash, p->base_ir_hash, host->active.code->ir_hash,
                        host->active.code->state_hash, err) ||
-        !resolve_imports(host, t.code, t.grants, t.grant_count, err))
+        !resolve_imports(host, t.code, t.grants, t.grant_count, err) ||
+        !callback_compatible(host, t.code, err))
         return reject(host, &t, err, p->ir_hash);
     if (!t.code->d->migrate && !p->snapshot_full && p->probation > 0) {
         zorn_host_error_set(err, "E_BAD_REQUEST",
@@ -1724,7 +1959,7 @@ static bool start_rollback(zorn_host_t *host, trial_t *t, gen_rec_t *target, boo
         return false;
     }
     t->code = target->code;
-    t->code->refs++;
+    atomic_fetch_add(&t->code->refs, 1);
     if (snapshot) {
         if (!inst_clone(host, t->code->d, &target->snap, &t->cand)) {
             zorn_host_error_set(err, "E_OOM", "cannot restore the snapshot");
@@ -1858,14 +2093,21 @@ bool zorn_host_finalize(zorn_host_t *host, zorn_host_error_t *err)
         return false;
     }
     host->shutdown_done = true;
-    if (!host->live.state || host->live.invalid) return true;
+    if (!host->live.state || host->live.invalid) {
+        callback_shutdown(host);
+        return true;
+    }
     const zorn_cell_descriptor_t *d = host->active.code->d;
-    if (host->status == ZORN_HOST_PARKED || !d->destroy) return true;
+    if (host->status == ZORN_HOST_PARKED || !d->destroy) {
+        callback_shutdown(host);
+        return true;
+    }
     call_t c = {.state = host->live.state};
     zorn_guard_result_t r;
     invoke(host, host->active.code, host->live.domain, call_destroy, &c, host->cfg.step_deadline_ms, &r);
     if (r.kind != ZORN_GUARD_OK)
         zorn_host_fault_describe(host, d->trap_sites, d->trap_site_count, &r, "destroy", &host->last_fault);
+    callback_shutdown(host);
     return true;
 }
 
@@ -2886,6 +3128,7 @@ static bool start_recovered(zorn_host_t *host, code_t *code, zorn_host_error_t *
 
 static void host_free(zorn_host_t *host)
 {
+    callback_shutdown(host);
     if (host->unit_data_destroy) host->unit_data_destroy(host, host->unit_data);
     observation_guard_close(host);
     zorn_window_capture_forget(&host->resources);
@@ -3023,7 +3266,7 @@ zorn_host_t *zorn_host_create(const zorn_host_config_t *cfg, zorn_json_t *err_js
         atomic_init(&h->exit_requested, false);
         atomic_init(&h->exit_status, 0);
         h->last_fault.invariant_index = -1;
-        if (create_steps(h, cfg, &err)) return h;
+        if (create_steps(h, cfg, &err) && callback_start(h, &err)) return h;
         if (h->active.code) gen_release(h, &h->active);
         host_free(h);
     } else {

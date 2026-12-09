@@ -57,9 +57,9 @@ field() {
 
 `make install` also installs the [agent skill](skill/zorn/SKILL.md) for this CLI at `$prefix/share/zorn/skill/zorn/SKILL.md`. Registering it with an agent is explicit: `make install PREFIX="$prefix" SKILLS_DIR="$HOME/.claude/skills"` adds the single link `zorn` there for Claude Code, or for another agent that loads `SKILL.md` directories from a folder. An existing `zorn` skill in that folder is refused before anything is written, and `make uninstall` removes the link only while it still points at this prefix. The skill tells an operator to address a process by the `socket` from its own launch reply, so a second process with the same cell name, or a shell without `ZORN_RUNTIME_DIR`, cannot redirect an edit.
 
-### Call your own C code
+### Call C libraries from Zorn
 
-The [native math example](examples/native-math/) calls `int32_t twice(int32_t)` from `math.c`. Its Zorn binding is `extern "C" fn twice(x: i32) caps [native] -> i32;`. In the root `.zornproj` (`zorn.project/v3`), `native.sources` lists project-relative C translation units and `native.libraries` lists system library names (`"m"` for `-lm`). Neither the compiler nor the host needs a library-specific entry.
+A standalone project can use an installed library without writing a `.c` file. Put verified application code in `sources`, and trusted Zorn binding modules in `native.sources`. Link by library name, e.g. `"libraries": ["sqlite3"]` for `-lsqlite3`. A binary library alone need not describe its parameter types or record layouts: use the matching development header. The [SQLite callback test](tests/e2e/native-callback/) is a complete project; the [native math example](examples/native-math/) shows how to include existing C sources instead.
 
 ```sh
 zorn check examples/native-math/math.zornproj
@@ -68,9 +68,11 @@ zorn run examples/native-math/math.zornproj --allow-native
 
 `check` verifies the Zorn declarations without executing C. `build` and `run` require explicit trust: `--allow-native` compiles or loads an adapter with the operator's privileges. The ordinary `--grant` check still applies. `build` puts the adapter beside the cell binary; pass the **bundle directory** to `run` on the same ABI with the shared libraries installed. Native inputs are not portable Zorn packages and cannot be introduced through managed submissions or loaded from the durable store.
 
-Use scalar arguments/results, `inout` scalars for C output pointers, and `Handle<T>` for opaque `struct T *`. A borrowed `in str`, `in Bytes` or `inout Bytes` passes a pointer **and** a `size_t` byte count without copying. Strings have no guaranteed NUL terminator; byte buffers may be empty. The pointer is valid only during the call. For a different signature (e.g. a C string alone, varargs, callbacks or a struct by value), write a C shim in your project.
+For a direct ABI match, use an `extern "C" fn` with `caps [native]`. Scalars pass by value, `inout` scalars as output pointers, and `Handle<T>` as an opaque `struct T *`. A borrowed `in str`, `in Bytes` or `inout Bytes` passes a pointer **and** a `size_t` byte count, not a NUL-terminated string. Do not retain pointers to Zorn storage.
 
-Bindings must match the C declarations. Free opaque resources through an `inout Handle<T>` shim (`struct T **`) that clears or replaces the slot: otherwise aliases can outlive the C object. C must not retain pointers to Zorn storage. Its effects are not rolled back; a crash or bad pointer is not a recoverable Zorn type error.
+For any conversion, define the matching function in a trusted `.zorn` binding module. `header("stdlib.h");` brings in C declarations. For example, `let qr: div_t = div(a, b); return qr.rem;` reads the result of a C function that returns a struct by value. `c_zero()` initializes a native record, `c_addr(x)` takes an output address, and `c_null()` supplies a null pointer. Header types and field access belong in the binding; decisions about the application's behavior belong in the verified source. When freeing opaque resources, clear or replace the caller's `inout Handle<T>` so aliases cannot outlive the object.
+
+For a callback that must survive a patch, give C the adapter entry, **not** the address of the implementation. The SQLite project registers a progress handler once. Editing its verified `poll` function changes whether the next query completes; rollback restores the original behavior without reopening the database. The native adapter itself stays fixed at launch. Native calls are trusted: the verifier cannot undo their effects or turn a bug in the external library into a recoverable Zorn trap.
 
 ### Diagnose and run a first program
 

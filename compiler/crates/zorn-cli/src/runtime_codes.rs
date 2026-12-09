@@ -76,6 +76,18 @@ macro_rules! trap_outcome {
 }
 
 pub const RUNTIME_CODES: &[RuntimeCode] = &[
+    error(
+        "E_CALLBACK_BIND", "Native callback registration failed",
+        "At startup the trusted adapter could not bind its required targets to this host.",
+        "A binding names on_poll but the cell defines no compatible stateless callback target.",
+        "Match the target name and scalar signature to a pure, import-free top-level function; start a fresh standalone host.",
+    ),
+    error(
+        "E_CALLBACK_MISMATCH", "A live native callback would lose its target",
+        "The candidate generation removed a bound function or changed its callable signature. It was not published.",
+        "A native library still holds a fn()->i32 callback, but a patch changes its return type to i64.",
+        "Keep the bound function's name and ABI and patch its body, or restart with a new binding.",
+    ),
     // ---------------------------------------------------------------- every method (§8.2)
     error(
         "E_BAD_REQUEST",

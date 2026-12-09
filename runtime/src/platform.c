@@ -670,6 +670,15 @@ bool zorn_platform_has_native(void)
     return native_handle != NULL;
 }
 
+int zorn_platform_init_callbacks(const zorn_callback_host_t *host, bool *present)
+{
+    void *symbol = native_handle ? dlsym(native_handle, "zorn_native_callbacks_init") : NULL;
+    int (*init)(const zorn_callback_host_t *) = NULL;
+    memcpy(&init, &symbol, sizeof init);
+    *present = init != NULL;
+    return init && host ? init(host) : 0;
+}
+
 const zorn_platform_import_t *zorn_platform_imports(size_t *count)
 {
     *count = sizeof imports / sizeof imports[0];

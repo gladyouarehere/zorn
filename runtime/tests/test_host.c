@@ -6,6 +6,7 @@
 #include "fixtures/cell_tm_counter.h"
 
 #include <dirent.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -3945,6 +3946,125 @@ static void test_cell_stack(void)
     CHECK(rec_find("log:tm-init", 0) >= 0);
 }
 
+typedef int (*callback_test_fn)(int32_t, void *, int32_t *);
+static callback_test_fn callback_test_call;
+static int32_t callback_during_commit;
+static bool callback_observer(void *user, zorn_host_t *host, const zorn_host_commit_t *commit,
+                              zorn_host_error_t *err)
+{
+    (void)user;
+    (void)host;
+    (void)err;
+    if (commit->transition != ZORN_HOST_TR_START && callback_during_commit) {
+        int32_t result = 0;
+        CHECK(callback_test_call(10, NULL, &result) == 0 && result == callback_during_commit);
+    }
+    return true;
+}
+typedef struct callback_test_worker {
+    _Atomic int flags[2];
+    int status;
+    int32_t result;
+} callback_test_worker_t;
+
+static void *callback_test_blocked(void *arg)
+{
+    callback_test_worker_t *worker = arg;
+    worker->status = callback_test_call(10, worker->flags, &worker->result);
+    return NULL;
+}
+
+static void *callback_test_release_on_shutdown(void *arg)
+{
+    callback_test_worker_t *worker = arg;
+    int32_t result;
+    while (!callback_test_call(10, NULL, &result)) sleep_ms(1);
+    atomic_store(&worker->flags[1], 1);
+    return NULL;
+}
+
+static void test_callback_dispatch(void)
+{
+    char adapter[1024];
+    CHECK(realpath(fx("callback_adapter"), adapter));
+    const char *why = NULL;
+    CHECK(zorn_platform_load_native(adapter, &why));
+    void *handle = dlopen(adapter, RTLD_NOW | RTLD_LOCAL);
+    CHECK(handle);
+    void *symbol = dlsym(handle, "callback_test_call");
+    memcpy(&callback_test_call, &symbol, sizeof callback_test_call);
+    CHECK(callback_test_call);
+
+    zorn_host_config_t cfg;
+    config(&cfg);
+    reset_recorder();
+    veto_next = false;
+    const zorn_host_observer_t callback_recorder = {NULL, callback_observer, NULL};
+    zorn_host_config_add_observer(&cfg, &callback_recorder);
+    zorn_host_config_add_observer(&cfg, &recorder);
+    live_host_t l = start(&cfg, "callback_v1");
+    int32_t result = 0;
+    CHECK(callback_test_call(10, NULL, &result) == 0 && result == 11);
+    CHECK(callback_test_call(INT32_MIN, NULL, &result) != 0);
+    ticks(l.h, 1);
+    CHECK(state_i64(l.h, "count") == 11);
+
+    callback_test_worker_t worker = {0};
+    pthread_t thread;
+    CHECK(pthread_create(&thread, NULL, callback_test_blocked, &worker) == 0);
+    while (!atomic_load(&worker.flags[0])) sleep_ms(1);
+
+    veto_next = true;
+    callback_during_commit = 11;
+    reply_t r = patch(l.h, "callback_v2", IR_C2, IR_C1, "\"probation_ticks\":0");
+    expect_error(&r, "E_STORE_WRITE");
+    drop(&r);
+    veto_next = false;
+    CHECK(callback_test_call(10, NULL, &result) == 0 && result == 11);
+    patch_ok(l.h, "callback_v2", IR_C2, IR_C1, "\"probation_ticks\":0");
+    CHECK(callback_test_call(10, NULL, &result) == 0 && result == 12);
+    callback_during_commit = 0;
+    ticks(l.h, 1);
+    CHECK(state_i64(l.h, "count") == 12);
+
+    r = patch(l.h, "callback_removed", IR_C3, IR_C2, "\"probation_ticks\":0");
+    expect_error(&r, "E_CALLBACK_MISMATCH");
+    drop(&r);
+    r = patch(l.h, "callback_mismatch", IR_C3, IR_C2, "\"probation_ticks\":0");
+    expect_error(&r, "E_CALLBACK_MISMATCH");
+    drop(&r);
+    CHECK(callback_test_call(10, NULL, &result) == 0 && result == 12);
+
+    uint64_t previous = 1, current = 3;
+    for (unsigned i = 0; i < 10; i++) {
+        r = call(l.h, "rollback", "{\"generation\":%llu,\"probation_ticks\":0}",
+                 (unsigned long long)previous);
+        expect_ok(&r);
+        uint64_t next = (uint64_t)num(&r, "result.new_gen");
+        drop(&r);
+        CHECK(callback_test_call(10, NULL, &result) == 0 && result == (i % 2 ? 12 : 11));
+        previous = current;
+        current = next;
+    }
+    atomic_store(&worker.flags[1], 1);
+    CHECK(pthread_join(thread, NULL) == 0);
+    CHECK(worker.status == 0 && worker.result == 11);
+    callback_test_worker_t closing = {0};
+    pthread_t releaser;
+    CHECK(pthread_create(&thread, NULL, callback_test_blocked, &closing) == 0);
+    while (!atomic_load(&closing.flags[0])) sleep_ms(1);
+    CHECK(pthread_create(&releaser, NULL, callback_test_release_on_shutdown, &closing) == 0);
+    stop(&l);
+    CHECK(pthread_join(releaser, NULL) == 0);
+    CHECK(pthread_join(thread, NULL) == 0);
+    CHECK(closing.status == 0 && closing.result == 12);
+    CHECK(callback_test_call(10, NULL, &result) != 0);
+    r = create_fails(&cfg, "callback_v1");
+    expect_error(&r, "E_CALLBACK_BIND");
+    drop(&r);
+    CHECK(dlclose(handle) == 0);
+}
+
 /* ---- main ------------------------------------------------------------------------ */
 
 static void *cell_main(void *arg)
@@ -3980,6 +4100,7 @@ static void *cell_main(void *arg)
         {"forced_signals", test_forced_signals}, /* first: asserts the process is not yet tainted */
         {"invalid_state", test_invalid_state},
         {"tier2", test_tier2}, /* last: a tier-2 event taints the process */
+        {"callback_dispatch", test_callback_dispatch},
     };
     const char *only = getenv("ZORN_TEST_HOST_ONLY");
     for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {

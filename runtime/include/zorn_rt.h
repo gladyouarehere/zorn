@@ -164,6 +164,11 @@ typedef struct zorn_trap_site {
 
 typedef struct zorn_import { const char *name, *sig, *cap; } zorn_import_t;
 
+typedef struct zorn_callback_target {
+    const char *name, *sig;
+    void (*invoke)(zorn_ctx_t *, const void *const *args, void *result);
+} zorn_callback_target_t;
+
 typedef struct zorn_cell_descriptor {
     uint32_t abi_version, descriptor_size;
     const char *cell_name;
@@ -187,6 +192,9 @@ typedef struct zorn_cell_descriptor {
     int32_t (*check_invariants)(zorn_ctx_t *, const void *state);
     const char *migrate_from_hash;
     void (*migrate)(zorn_ctx_t *, const void *old_state, void *new_state);
+    /* Optional additive tail; descriptor_size gates access. */
+    const zorn_callback_target_t *callbacks;
+    uint32_t callback_count;
 } zorn_cell_descriptor_t;
 
 typedef struct zorn_unit_descriptor {

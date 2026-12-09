@@ -17,6 +17,8 @@ pub struct NativeProject {
     pub sources: Vec<PathBuf>,
     /// Bare system library names, without the `lib` prefix or file extension.
     pub libraries: Vec<String>,
+    /// Binding bytes captured from pinned, operator-selected project members.
+    pub bindings: Vec<(String, Vec<u8>)>,
 }
 
 /// Compile a trusted adapter separately from the verified cell bundle.
@@ -31,6 +33,7 @@ pub fn build_adapter(generated: &str, native: &NativeProject, output_dir: &Path)
     for (name, contents) in [
         ("adapter.c", generated),
         ("zorn_platform.h", include_str!("../../../../runtime/include/zorn_platform.h")),
+        ("zorn_callback.h", include_str!("../../../../runtime/include/zorn_callback.h")),
         ("zorn_json.h", include_str!("../../../../runtime/include/zorn_json.h")),
         ("zorn_rt.h", zorn_codegen_c::RT_HEADER),
     ] {
@@ -40,9 +43,13 @@ pub fn build_adapter(generated: &str, native: &NativeProject, output_dir: &Path)
     let cc = std::env::var("CC").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "cc".into());
     let mut words = cc.split_whitespace();
     let mut command = Command::new(words.next().expect("nonempty compiler command"));
-    command.args(words).args(["-std=c17", "-fPIC", "-shared", "-Wl,-z,defs", "-Wl,-z,now", "-Wl,--no-as-needed"])
+    command.args(words).args(["-std=c17", "-fPIC", "-shared", "-Wl,-z,defs", "-Wl,-z,now", "-Wl,--no-as-needed",
+        "-Werror=implicit-function-declaration", "-Werror=incompatible-pointer-types", "-Werror=int-conversion"])
         .arg("-I").arg(&scratch.0).arg(scratch.0.join("adapter.c"));
-    command.args(&native.sources);
+    for source in &native.sources {
+        if let Some(parent) = source.parent() { command.arg("-I").arg(parent); }
+    }
+    command.args(native.sources.iter().filter(|p| p.extension().is_some_and(|ext| ext == "c")));
     for library in &native.libraries { command.arg(format!("-l{library}")); }
     let built = scratch.0.join(ADAPTER_FILE);
     command.arg("-o").arg(&built);
@@ -69,7 +76,7 @@ mod tests {
         fs::create_dir(&src).unwrap();
         fs::write(src.join("local.h"), "#define ANSWER 42\n").unwrap();
         fs::write(src.join("input.c"), "#include \"local.h\"\nint native_answer(void) { return ANSWER; }\n").unwrap();
-        let inputs = NativeProject { sources: vec![src.join("input.c")], libraries: vec![] };
+        let inputs = NativeProject { sources: vec![src.join("input.c")], libraries: vec![], bindings: vec![] };
         let generated = "#include \"zorn_platform.h\"\nextern int native_answer(void);\nint adapter(void) { return native_answer(); }\n";
         assert!(build_adapter(generated, &inputs, &tmp.0).unwrap().is_file());
         let error = build_adapter("extern int missing(void); int adapter(void) { return missing(); }\n", &inputs, &tmp.0).unwrap_err();

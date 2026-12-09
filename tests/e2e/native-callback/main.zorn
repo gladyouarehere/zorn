@@ -1,0 +1,18 @@
+struct sqlite3 { unused: u8 }
+extern "C" fn db_open() caps [native] -> Handle<sqlite3>;
+extern "C" fn db_query(db: Handle<sqlite3>) caps [native] -> i32;
+extern "C" fn db_close(inout db: Handle<sqlite3>) caps [native] -> void;
+
+struct State { db: Handle<sqlite3>, status: i32 }
+cell dbtest { state: State; caps: [native]; }
+
+fn poll() -> i32 { return 0; }
+fn dbtest.init() caps [native] -> State {
+    return State { db: db_open(), status: -1 };
+}
+fn dbtest.step(inout s: State, dt: f64) caps [native] -> void {
+    s.status = db_query(s.db);
+}
+fn dbtest.destroy(inout s: State) caps [native] -> void {
+    db_close(inout s.db);
+}

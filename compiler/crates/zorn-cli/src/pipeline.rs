@@ -215,7 +215,7 @@ fn require_base_project(native: Option<&NativeProject>) -> Result<(), Failure> {
 
 pub fn native_permission(allow: bool) -> Result<(), Failure> {
     if allow { return Ok(()); }
-    Err(Failure::new(crate::output::EXIT_USAGE, "E_USAGE", "this project uses native code; review its C sources and libraries, then pass --allow-native",
+    Err(Failure::new(crate::output::EXIT_USAGE, "E_USAGE", "this project uses native code; review its binding sources and libraries, then pass --allow-native",
         json!({"reason":"native_approval_required"})))
 }
 
@@ -228,6 +228,9 @@ pub fn standalone_platform(granted: &[String], ast: &Program) -> Result<Option<P
 }
 
 pub fn check_build_input(ctx: &mut Ctx, ast: Program, native: Option<&NativeProject>) -> Result<(ProgramIr, Option<Platform>), Failure> {
+    if let Some(native) = native {
+        crate::native_binding::lower(&native.bindings).map_err(|message| Failure::new(EXIT_DIAGNOSTICS, "E_NATIVE_BINDING", message, json!({"platform":"native"})))?;
+    }
     let platform = native.map(|_| Platform::with_native(&ast)).transpose().map_err(native_signature_error)?;
     let ir = check_inner(ctx, ast, None, platform.as_ref().unwrap_or_else(|| Platform::base()))?;
     Ok((ir, platform))
@@ -245,7 +248,11 @@ pub fn build_file(ctx: &mut Ctx, path: &str, out_dir: &Path, allow_native: bool)
 }
 
 pub fn build_native(ir: &ProgramIr, platform: &Platform, native: &NativeProject, dir: &Path) -> Result<BundleReport, Failure> {
-    let adapter = zorn_codegen_c::native_adapter(ir).map_err(native_signature_error)?;
+    let mut adapter = zorn_codegen_c::native_adapter(ir).map_err(native_signature_error)?;
+    adapter.push_str(&crate::native_binding::lower(&native.bindings).map_err(|message| Failure::new(EXIT_DIAGNOSTICS, "E_NATIVE_BINDING", message, json!({"platform":"native"})))?);
+    if !native.bindings.is_empty() {
+        adapter.push_str(&crate::native_binding::import_prototypes(&ir.ast).map_err(native_signature_error)?);
+    }
     let report = build_bundle(ir, platform, dir, &BuildOptions::default()).map_err(codegen_failure)?;
     build_adapter(&adapter, native, dir)?;
     Ok(report)

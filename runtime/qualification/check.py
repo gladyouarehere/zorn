@@ -33,7 +33,7 @@ FORMAT = 'zorn-host-profile 1'
 NATIVE = ('memcpy', 'memmove', 'memset', 'memcmp', '__stack_chk_fail')
 # Each function the host passes to zorn_host_run_guarded.
 DISPATCH = ('call_init', 'call_step', 'call_inv', 'call_migrate', 'call_destroy', 'call_eval', 'call_exec',
-            'store_call_init')
+            'store_call_init', 'callback_invoke')
 # Entry points through which a frame registers a cancellation cleanup handler.
 CLEANUP = {'__pthread_register_cancel', '__pthread_register_cancel_defer', '_pthread_cleanup_push',
            '_pthread_cleanup_push_defer', '__pthread_cleanup_push', '__libc_cleanup_push_defer'}

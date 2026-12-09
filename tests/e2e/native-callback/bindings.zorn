@@ -1,0 +1,25 @@
+header("sqlite3.h");
+callback("dispatch_poll", "poll", "fn()->i32", 1);
+
+fn stable_poll(unused: Handle<CVoid>) -> i32 {
+    return dispatch_poll();
+}
+
+fn db_open() -> Handle<sqlite3> {
+    let mut db: Handle<sqlite3> = c_null();
+    if sqlite3_open(":memory:", c_addr(db)) != SQLITE_OK {
+        sqlite3_close(db);
+        return c_null();
+    }
+    sqlite3_progress_handler(db, 1, stable_poll, c_null());
+    return db;
+}
+
+fn db_query(db: Handle<sqlite3>) -> i32 {
+    return sqlite3_exec(db, "SELECT 1", c_null(), c_null(), c_null());
+}
+
+fn db_close(inout db: Handle<sqlite3>) -> void {
+    sqlite3_close(db);
+    db = c_null();
+}

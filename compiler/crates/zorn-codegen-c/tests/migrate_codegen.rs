@@ -1042,3 +1042,79 @@ fn nested_owned_sequences_migrate_and_clone_without_touching_the_old_state() {
     }));
     assert_eq!(patched["old_digest_before"], patched["old_digest_after"]);
 }
+
+#[test]
+fn callback_targets_follow_patch_generation() {
+    let source = r#"
+        struct State { n: i32 }
+        cell app { state: State; caps: [native]; }
+        fn transform(x: i32) -> i32 { return x + 1; }
+        fn app.init() -> State { return State { n: 0 }; }
+        fn app.step(inout s: State, dt: f64) -> void { }
+    "#;
+    let (ast, diagnostics) = zorn_syntax::parse_program(source, "test.zorn");
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let ast = ast.unwrap();
+    let platform = Platform::with_native(&ast).unwrap();
+    let (mut ir, diagnostics) = zorn_ir::lower(ast);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let diagnostics = zorn_check::check_program(&mut ir, &platform, &Options { warnings: false });
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let fin = zorn_ir::finalize(&ir, None).unwrap();
+    let ir = zorn_ir::parse(&fin.ir_json).unwrap();
+    let base_dir = TempDir::new("callback-base");
+    let opts = BuildOptions { cc: Some(cc().into()), opt: "-O2".into(), extra_cflags: vec![],
+        stack: StackPolicy::Qualify, lineage: None };
+    let base = zorn_codegen_c::build_bundle(&ir, &platform, base_dir.path(), &opts).unwrap();
+    let source = format!("patch app base #{} {{ fn transform(x: i32) -> i32 {{ return x + 9; }} }}", fin.ir_hash);
+    let (ast, diagnostics) = zorn_syntax::parse_program(&source, "patch.zorn");
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let FileKind::Patch(decl) = ast.unwrap().kind else { panic!("expected patch") };
+    let caps = vec!["native".to_string()];
+    let outcome = verify_patch(&ir, &caps, &caps, &decl, &platform, &Options { warnings: false });
+    assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+    let patch = PatchBuild::new(&ir, &outcome, &source).unwrap();
+    let patch_dir = TempDir::new("callback-patch-bundle");
+    let built = build_patch_bundle(&patch, &platform, patch_dir.path(), &opts).unwrap();
+    let dir = TempDir::new("callback-patch");
+    let source = dir.path().join("test.c");
+    let exe = dir.path().join("test");
+    std::fs::write(&source, r#"
+#include "zorn_rt.h"
+#include <assert.h>
+#include <dlfcn.h>
+#include <string.h>
+static int32_t call(const char *path) {
+    void *lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    assert(lib);
+    void *symbol = dlsym(lib, "zorn_cell_describe");
+    const zorn_cell_descriptor_t *(*describe)(void);
+    memcpy(&describe, &symbol, sizeof describe);
+    assert(describe);
+    const zorn_cell_descriptor_t *d = describe();
+    const zorn_callback_target_t *target = NULL;
+    for (uint32_t i = 0; i < d->callback_count; ++i)
+        if (!strcmp(d->callbacks[i].name, "transform")) target = &d->callbacks[i];
+    assert(target && !strcmp(target->sig, "fn(i32)->i32"));
+    zorn_ctx_t ctx = {0};
+    int32_t x = 5, result = 0;
+    const void *args[] = { &x };
+    target->invoke(&ctx, args, &result);
+    dlclose(lib);
+    return result;
+}
+int main(int argc, char **argv) {
+    assert(argc == 3);
+    assert(call(argv[1]) == 6);
+    assert(call(argv[2]) == 14);
+    return 0;
+}
+"#).unwrap();
+    let output = std::process::Command::new(cc())
+        .args(["-std=c17", "-O2", "-Wall", "-Wextra", "-Werror"])
+        .arg("-I").arg(repo().join("runtime/include")).arg(&source).arg("-ldl").arg("-o").arg(&exe)
+        .output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let output = std::process::Command::new(exe).arg(&base.binary).arg(&built.binary).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+}
