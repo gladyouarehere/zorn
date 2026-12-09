@@ -1,16 +1,21 @@
 ---
 id: tk-ddde89
 type: task
-status: cancelled
+status: open
 priority: medium
 title: Optimize checked byte-scanning loops used by the source lexer
 created_at: 2026-12-08T14:32:20Z
-updated_at: 2026-12-09T03:34:24Z
+updated_at: 2026-12-09T09:22:17Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
-tags: performance, c-parity, fast-bench, benchmark, production-optimization
-depends_on: tk-c08607
+tags: performance, c-parity, fast-bench, benchmark, production-optimization, focus
+depends_on: tk-c08607, tk-5cfaea
 ---
+
+## Current focus after CRC32
+Use `oracle.py:source_fixture(32768)` (SHA-256 `78ff7c7690c2441aaa927a397929ef213b9e4b8bb46d4f59f349300dd08313b8`). Checked with `lex_expected`: 7,860 tokens, span/kind hash 3471826322, counts [1866,674,607,153,449,3975,136]. An unterminated string in `let x="bad` reports byte 6. Run the independent oracle outside the timer.
+
+Profile Clang first, compare each backend to its own C17 control, and check GCC for regression. In `workload.zorn:run_lex` inspect the identifier/digit scans guarded by `pos < n` and the one-byte lookahead. Determine in optimized code whether a redundant byte-load check survives before changing lowering. CRC32 already rejected blanket immutable-header snapshots. Preserve short-circuit evaluation, first trap and required while polls. Where tk-198d5c blocks `--baseline`, retain the originals and interleave verified binaries only after checking identical fixture, controls, oracle, compiler flags and CPU. Run `bench/docker/run.sh focus --prepare -- source-lexer` outside the timed budget.
 
 Improve the shipped language implementation using the selectable Zorn/C17 case as its reproducer. Build the short case first if missing, then freeze it for baseline and candidate. Background: bench/cross-language/regex_lexer/{workload.zorn,kernels.c,native.c,oracle.py,README.md}.
 
@@ -44,3 +49,5 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 - 2026-12-08T15:03:01Z [omp-perf-planning] updated
 - 2026-12-08T15:09:28Z [omp-perf-planning] updated
 - 2026-12-09T03:34:24Z [claude/gemm-opus] cancel: Cancelled by owner decision 2026-12-09: comparative benchmarks (Zorn against C and other languages) are worked one case at a time. The only open comparative ticket is the focus tk-901423 (gemm-ikj at n=64). This ticket is listed in the queue in DESIGN.md §10.9; reopen it from there once the focus is done. The reproducer and the acceptance loop in this record stay valid.
+- 2026-12-09T09:21:59Z [omp-focus-handoff] updated
+- 2026-12-09T09:22:17Z [omp-focus-handoff] reopen: Selected as next comparative focus for an implementing agent, per DESIGN §10.9 (71555611ed). Use the pinned 32 KiB fixture and Clang first.

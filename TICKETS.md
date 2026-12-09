@@ -9,8 +9,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-5cfaea](.tickets/tk-5cfaea.md) | open | high | task | Optimize byte iteration and indexed loads used by CRC32 |  |
 | [tk-198d5c](.tickets/tk-198d5c.md) | open | high | bug | Focus baseline rejects valid code-generator changes |  |
+| [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
 
 ## Closed tickets
 
@@ -257,6 +257,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-f93307](.tickets/tk-f93307.md) | cancelled | high | task | Reduce the cost of owned Seq growth and reclamation in the runtime |  |
 | [tk-3d41c0](.tickets/tk-3d41c0.md) | cancelled | high | task | Optimize bounds-checked cursor reads used by the wire decoder |  |
 | [tk-52455d](.tickets/tk-52455d.md) | cancelled | high | task | Optimize payload-enum match lowering in the bytecode interpreter |  |
+| [tk-5cfaea](.tickets/tk-5cfaea.md) | done | high | task | Optimize byte iteration and indexed loads used by CRC32 |  |
 | [tk-7c50a0](.tickets/tk-7c50a0.md) | cancelled | high | task | Optimize runtime text operations used by Unicode word counting |  |
 | [tk-d31aad](.tickets/tk-d31aad.md) | done | high | improvement | Optimize fixed-array indexing by proving masked bounds in the backend |  |
 | [tk-e963d3](.tickets/tk-e963d3.md) | cancelled | high | improvement | Optimize checked recursion by proving safe unsigned subtractions |  |
@@ -484,7 +485,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-7579ba](.tickets/tk-7579ba.md) | cancelled | medium | task | Optimize general checked operations exposed by alpha-beta search |  |
 | [tk-8d631b](.tickets/tk-8d631b.md) | cancelled | medium | task | Optimize fixed-point DSP arithmetic in the shipped backend |  |
 | [tk-94071f](.tickets/tk-94071f.md) | cancelled | medium | task | Reduce native runtime overhead on pipe reads without changing the Zorn program |  |
-| [tk-ddde89](.tickets/tk-ddde89.md) | cancelled | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
 | [tk-fc92bc](.tickets/tk-fc92bc.md) | cancelled | medium | task | Optimize a shared production hot path identified by the sub-minute C-parity tour |  |
 | [tk-177c05](.tickets/tk-177c05.md) | cancelled | medium | task | Improve portable rotate and integer idiom lowering used by SHA-256 |  |
 | [tk-306d5a](.tickets/tk-306d5a.md) | cancelled | medium | task | Reduce general verified runtime startup cost to first useful output |  |

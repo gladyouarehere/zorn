@@ -1,16 +1,13 @@
 ---
 id: tk-5cfaea
 type: task
-status: open
+status: done
 priority: high
 title: Optimize byte iteration and indexed loads used by CRC32
 created_at: 2026-12-08T14:32:20Z
-updated_at: 2026-12-09T08:41:26Z
+updated_at: 2026-12-09T09:22:17Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
-workspace_branch: agent/crc32-5cfaea
-handoff_reason: released
-handoff_by: omp-crc32
 tags: performance, c-parity, fast-bench, benchmark, production-optimization, focus
 depends_on: tk-c08607, tk-9a1782
 ---
@@ -70,3 +67,5 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 - 2026-12-09T08:41:26Z [omp-crc32] note: gcc fnv1a same frozen bytes workload, second consumer, base/candidate ns per byte and paired Zorn/C: A [1.0639698505401611,1.060309648513794,0.9938389551244986,0.9950912903841028,"6369e5c5"], B [1.0653280019760132,1.0639355182647705,1.0017858983909294,1.0031599999094647,"6369e5c5"]
 - 2026-12-09T08:41:26Z [omp-crc32] note: Warm focus wall seconds (base/A/B): Clang 4.72/4.98/6.42; GCC 5.78/5.69/5.79. Checks: cargo test --manifest-path compiler/Cargo.toml --locked -p zorn-codegen-c --test byte_scan --test byte_fill; same command --test codegen counted_loops_poll_once_per_chunk; python3 -B -m unittest discover -s bench/steady/cases -p test_crc32.py. Green: 5 Rust tests and 1 Python test, including original trap site and 4097-byte state prefix, known vectors and corrupt tail. No full qualification. B overlaps the base Clang ratios and regresses GCC 16.7% in absolute time. The masked table access is already check-free, CRC depends on the preceding table load, and conditional table-build while loops must keep per-iteration polls per §7.4. No further evidence-backed 10% mechanism without changing the workload. Recommend accept unchanged compiler.
 - 2026-12-09T08:41:26Z [omp-crc32] release: Benchmark integrated in 3fabfba456. No production change on main. Rejected trials 1419ef22dd / 0d01d2ad8e preserved on agent/crc32-5cfaea. Clang ~1.009x C, GCC ~0.86x C unchanged. Both trials held on Clang and regressed GCC. Release open for owner acceptance, not another qualification.
+- 2026-12-09T09:21:20Z [omp-focus-handoff] claimed (ttl=20m)
+- 2026-12-09T09:22:17Z [omp-focus-handoff] done: Owner accepted unchanged compiler and requested next benchmark. Selector shipped 3fabfba456; focus transition 71555611ed. Source-lexer fixture, oracle, and four registry links checked.
