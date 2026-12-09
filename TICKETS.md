@@ -9,6 +9,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
+| [tk-76181e](.tickets/tk-76181e.md) | open | high | bug | Sanitizer host profile rejects resource token window paths |  |
 | [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
 
 ## Closed tickets
@@ -265,6 +266,9 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-86f07d](.tickets/tk-86f07d.md) | done | high | task | Require the measuring agent to try a general compiler or runtime optimization in every cross-implementation benchmark |  |
 | [tk-b5f283](.tickets/tk-b5f283.md) | cancelled | high | bug | focus --baseline refuses every compiler change: setup.cells bundle&#95;hash is compared |  |
 | [tk-198d5c](.tickets/tk-198d5c.md) | done | high | bug | Focus baseline rejects valid code-generator changes |  |
+| [tk-76f48d](.tickets/tk-76f48d.md) | done | high | task | Generate typed callback entry targets for patchable Zorn functions |  |
+| [tk-ba75de](.tickets/tk-ba75de.md) | done | high | task | Compile header-backed trusted native bindings written in Zorn |  |
+| [tk-bf1fad](.tickets/tk-bf1fad.md) | done | high | task | Route stable native callbacks to the published generation and retain in-flight code |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
