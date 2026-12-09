@@ -184,3 +184,14 @@ prompt, model, effort, flags, sandbox and probe. Compare `outcome`,
 `time_to_first_successful_check_s`, `syntax_corrections.count`, `docs_consulted` and `tool_calls`.
 Model output varies from run to run, so an improvement needs several runs on each side. A single
 earlier run, and especially a non-blind one, proves nothing.
+
+## Recorded runs
+
+Both runs used the same harness, prompt, model, effort, sandbox and probe; only the toolchain differs.
+
+| Record | Toolchain | Outcome | First successful check | Session | Tool calls | Failed checks before it | Lookups |
+|---|---|---|---|---|---|---|---|
+| `2026-12-09-bdcb3a9-claude-code.json` | `bdcb3a9`, no `zorn doc` | 609 frames, no C | 42.7 s | 278 s | 43 | 11 | `zorn help`, `SKILL.md` |
+| `2026-12-09-6f6790f-claude-code.json` | `6f6790f`, with `zorn doc` | 606 frames, no C | 45.4 s | 56 s | 5 | 0 | skill, `zorn doc`, `zorn doc sdl`, `zorn doc native` |
+
+One run per toolchain suggests a difference; it does not measure one (see above).
