@@ -2,6 +2,7 @@
 //! contract of complete programs (DESIGN.md §4.7, §4.8, §5.1–5.5).
 mod body;
 mod borrow;
+pub mod builtins;
 mod caps;
 mod consts;
 pub mod diff;
@@ -24,7 +25,7 @@ use zorn_syntax::{
 };
 use serde_json::json;
 
-use body::{BUILTINS, Body, Extra, FRAME_LIMIT, OldCtx};
+use body::{Body, Extra, FRAME_LIMIT, OldCtx};
 pub use migrate::{CheckedBody, CheckedMigrate, MigrationPlan};
 pub use patch::{Certified, PatchBase, PatchOutcome, ReuseReport, verify_patch, verify_patch_with};
 pub use reuse::{Certificate, Certificates, CheckBase, CheckReport};
@@ -476,7 +477,7 @@ fn declarations(items: &[Item], out: &mut Vec<Diagnostic>) {
     }
     let signature = |item: &Item, sig: &Signature, out: &mut Vec<Diagnostic>| {
         let name = qname(&sig.name);
-        if sig.name.member.is_none() && (BUILTINS.contains(&name.as_str()) || name == "handles") {
+        if sig.name.member.is_none() && (builtins::lookup(&name).is_some() || name == "handles") {
             out.push(error("E_RESERVED_NAME", item.diagnostic_span(), format!("{name} is a built-in name"), json!({"name": name})));
         }
         for p in &sig.params { hashes(&p.ty, out); }
