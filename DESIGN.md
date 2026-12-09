@@ -2336,7 +2336,16 @@ A Grid Runner author can use the live `ir_hash` to find `draw`, inspect its call
 
 This is an owner decision of 2026-12-09. A comparative benchmark measures Zorn against C, C++, Rust or another language on the same program. These benchmarks are worked one case at a time, and only the current focus case has an open ticket. It stays the focus until it runs within noise of C with GCC and with Clang, or until the owner accepts the remaining gap as the measured price of a language guarantee. Only then is the next case ticketed, normally the first entry of the queue below. A finding about another case goes into this section, not into a new ticket. Benchmarks of Zorn's own operations are not affected and are ticketed as usual: patch and live-edit latency, migration, checkpoints, guard cost and compiler scaling.
 
-**Current focus.** [tk-c64cba](.tickets/tk-c64cba.md): the unchanged 64-point radix-2 FFT. Its butterfly loop already takes the proved-chunk path. Measure time per transform against same-backend C with both GCC and Clang before choosing a change. Check all 64 complex bins against a direct DFT, as well as Parseval energy.
+**Current focus: 64-point radix-2 FFT.** The compiler can now prove bounds once for a counted loop that repeatedly indexes the same sequence and reuse sequence headers that the enclosing loop cannot change. If the proof fails, it runs the original checked loop. The FFT source, floating-point operation order, trap behavior and safepoints are unchanged.
+
+| Backend | Before (ns/FFT) | After (ns/FFT) | Before: Zorn/C | After: Zorn/C |
+|---|---:|---:|---:|---:|
+| Clang 23.1.5 | 889.3 | 677.3 | 1.801 | 1.373 |
+| GCC 16.2.1 | 727.2 | 708.7 | 1.469 | 1.437 |
+
+These are medians from 48 interleaved before/after rounds per backend on one Intel Core Ultra 7 255H core, pinned but not frequency-locked. Clang time fell in all 48 pairs (median paired reduction 23.5%); GCC time fell in 43 (2.6%). The median paired change of each native C control was below 0.1%. Each sample checked all 8,192 transforms against the direct DFT and Parseval energy. A separate four-neighbor stencil also improved on both backends. This is a compiler improvement, not C parity or a reason to change the default backend.
+
+Run the [short comparison](bench/README.md#short-loop-one-checked-case-against-c) with `bench/docker/run.sh focus --cpu "$CPU" -- fft`. [tk-c64cba](.tickets/tk-c64cba.md) records the qualification protocol, revisions, checksums and raw pairs.
 
 **Completed focus.** The owner accepted the unchanged compiler for [32×32 Jacobi](.tickets/tk-7756e6.md). Over 200 steps, the median Zorn/C ratios were 0.663 with GCC and 1.026 with Clang. Neither moving buffer selection outside the row loop nor pairing inner iterations met the advance rule. The checked benchmark stays; neither compiler change shipped.
 
