@@ -1,0 +1,11 @@
+let a = 40;          // immutable, type inferred: an unsuffixed integer is i64
+let b: i32 = 2;      // immutable, explicit type
+let mut c = 0;       // mutable, inferred (i64)
+let mut d: u8 = 250; // mutable, explicit type
+
+c = a + 2;           // assignment needs `let mut`
+d += 5;              // compound assignment; one more would trap (TRAP_INT_OVERFLOW)
+assert c == 42;
+assert d == 255;
+assert b * 2 == 4;
+println("ok");
