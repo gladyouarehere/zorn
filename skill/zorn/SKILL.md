@@ -1,6 +1,6 @@
 ---
 name: zorn
-description: Write Zorn programs and inspect, edit, and recover a live Zorn cell through its CLI. Look up the language and API with `zorn doc` before writing code. Use for live state, patches, migrations, parked faults, and store-backed recovery — as a delegated managed agent (one stream, `zorn managed --fd`) or with the operator's trusted standalone tools.
+description: Write Zorn programs and change running apps in place. For follow-up edits, patch the existing cell rather than rebuilding and relaunching it. Use `zorn doc` for syntax and APIs. Covers standalone and delegated managed edits, migrations, faults and recovery.
 ---
 
 # Operate a live cell
@@ -11,6 +11,13 @@ Use `--json`: read `result` on success and `error.code`, `error.details`, and `d
 
 - You were handed a **descriptor** (e.g. fd 3) for one cell: you are a **managed agent**. Use only `zorn --json managed --fd FD METHOD` ([managed mode](#managed-mode-one-delegated-stream)). Do not look for sockets, runtime directories or a host; there is no fallback.
 - You run as the operator with the operator's own socket directory: the **standalone** v0.1 interface ([standalone mode](#standalone-mode-trusted-operator-tools)). Its clients are fully trusted and submit native code; it is never handed to an agent.
+
+**A request to change a running app means change that instance.** Keep the user's window, process and state. Do not stop it, launch a second copy, or treat a successful build as delivery.
+
+- **Standalone:** Use the saved launch socket, or match the project in `zorn --json list`; ask if ambiguous. Read `zorn --json source TARGET` and save its `result.ir_hash`. Compare it with `zorn --json check PROJECT` **before** editing; reconcile any difference. Edit the verified project sources, then use `zorn --json apply TARGET PROJECT --base HASH` on that same socket. Alternatively patch live first, then carry the accepted edit into the original project files without flattening the project or overwriting other edits.
+- **Managed:** Use only the delegated `source` → `verify` → `submit` path below. A pending proposal is not live. If you have no writable project, return the accepted source change to its owner instead of claiming files were saved.
+- **Done means live and saved:** Confirm the new generation on the same target and observe the requested effect (the next frame for a visual change). Keep the accepted behavior in the project for its next launch. A temporary `exec` edit is not a permanent source change. If a patch is rejected, fix the diagnostic or supply a migration; do not restart to bypass it.
+- **Restart is the exception:** For example, changing a loaded native adapter or its linked libraries requires a new process; changing verified logic that calls it does not. Leave the app running, explain the exact boundary and ask before closing it. For new interactive apps, put changing behavior in verified `step` or its helpers; keep the trusted adapter thin.
 
 ## Look up the language with `zorn doc`
 

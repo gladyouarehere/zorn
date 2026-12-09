@@ -113,6 +113,9 @@ pub const TOPICS: &[Topic] = &[
         aliases: &["inspect", "eval", "exec", "repl", "debug", "debugger", "attach", "running", "checkpoint", "pause",
             "resume", "parked", "history"],
         rules: &[
+            "When asked to change a running app, patch that instance; do not stop it or start another. In standalone mode use the saved launch socket, or identify the project via `zorn --json list`. In managed mode use only the delegated source/verify/submit stream.",
+            "For a permanent standalone edit, compare the unedited project's `zorn --json check PROJECT` hash with `result.ir_hash` from `zorn --json source TARGET`; reconcile differences first. Edit the project files and `zorn --json apply TARGET PROJECT --base HASH`, or patch live first and carry the accepted edit back into those files. Confirm the new generation and the requested effect on the same instance.",
+            "A rejected patch or state layout change is not a reason to relaunch: fix it or migrate. If the change really needs a new process (for example a different native adapter), explain why and get approval before closing the running app.",
             "A `<target>` is the cell name, `<name>-<pid>`, the pid or the socket path; a name shared by several processes is `E_TARGET_AMBIGUOUS`. Give every command the same `--socket-dir DIR`, before the command name.",
             "`zorn list` lists processes; `zorn inspect <t> [--brief]` shows status, generation, `ir_hash`, `state_type_hash`, tick and `last_fault`; `zorn source <t>` prints the running source.",
             "`zorn state <t> --path a.b[3]` reads a sub-value (`--depth`, `--limit`, `--offset` page large ones); a bad path is `E_PATH_INVALID`, one through `None` `E_PATH_NONE`.",
