@@ -102,7 +102,8 @@ pub enum Expect {
     /// A cell: started paused, after `ticks` steps `zorn state <cell> --path <path>` returns
     /// the JSON `value`.
     State { cell: &'static str, ticks: u64, path: &'static str, value: &'static str },
-    /// A patch for the running cell of example `base`: after `ticks` steps the state at `path`
+    /// A patch for the running cell of example `base` (an example with [`Expect::State`], native
+    /// or not): after `ticks` steps the state at `path`
     /// is `before`; `zorn verify` and `zorn patch` (one probation step) succeed; after `ticks`
     /// more steps it is `after`.
     Patch { base: &'static str, cell: &'static str, ticks: u64, path: &'static str, before: &'static str, after: &'static str },
