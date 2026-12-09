@@ -1,0 +1,15 @@
+struct State {
+    n: i64,
+}
+
+cell c {
+    state: State;
+}
+
+fn c.init() -> State {
+    return State { n: 0 };
+}
+
+fn c.step(inout s: State) -> void {
+    s.n += 1;
+}

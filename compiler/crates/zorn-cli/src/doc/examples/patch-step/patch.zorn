@@ -1,0 +1,6 @@
+patch counter base #91e4f443 {
+    fn counter.step(inout s: State, _dt: f64) -> void {
+        s.ticks += 1;
+        s.total += 10;
+    }
+}
