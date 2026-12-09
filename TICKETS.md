@@ -266,6 +266,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-86f07d](.tickets/tk-86f07d.md) | done | high | task | Require the measuring agent to try a general compiler or runtime optimization in every cross-implementation benchmark |  |
 | [tk-b5f283](.tickets/tk-b5f283.md) | cancelled | high | bug | focus --baseline refuses every compiler change: setup.cells bundle&#95;hash is compared |  |
 | [tk-198d5c](.tickets/tk-198d5c.md) | done | high | bug | Focus baseline rejects valid code-generator changes |  |
+| [tk-10b470](.tickets/tk-10b470.md) | done | high | task | Integrate and qualify header bindings and stable callbacks in a native Zorn app |  |
 | [tk-76f48d](.tickets/tk-76f48d.md) | done | high | task | Generate typed callback entry targets for patchable Zorn functions |  |
 | [tk-ba75de](.tickets/tk-ba75de.md) | done | high | task | Compile header-backed trusted native bindings written in Zorn |  |
 | [tk-bf1fad](.tickets/tk-bf1fad.md) | done | high | task | Route stable native callbacks to the published generation and retain in-flight code |  |
