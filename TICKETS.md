@@ -8,8 +8,8 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
-| [tk-c64cba](.tickets/tk-c64cba.md) | open | critical | task | Focus: measure and optimize the checked 64-point FFT |  |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
+| [tk-d31aad](.tickets/tk-d31aad.md) | open | high | improvement | Optimize fixed-array indexing by proving masked bounds in the backend |  |
 | [tk-198d5c](.tickets/tk-198d5c.md) | open | high | bug | Focus baseline rejects valid code-generator changes |  |
 
 ## Closed tickets
@@ -23,6 +23,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-db5d5d](.tickets/tk-db5d5d.md) | done | critical | task | Bound native stack consumption before freezing the entry-check ABI |  |
 | [tk-53b022](.tickets/tk-53b022.md) | done | critical | task | Admit the first runnable, pinned native-service host profile |  |
 | [tk-d2b234](.tickets/tk-d2b234.md) | done | critical | task | Run a one-line Hello World from source |  |
+| [tk-c64cba](.tickets/tk-c64cba.md) | done | critical | task | Focus: measure and optimize the checked 64-point FFT |  |
 | [tk-7756e6](.tickets/tk-7756e6.md) | done | critical | task | Focus: measure and optimize checked Jacobi on a 32×32 grid |  |
 | [tk-55ee78](.tickets/tk-55ee78.md) | done | critical | improvement | Optimize checked GEMM in the C backend: implement and test the measured 5.27x gap |  |
 | [tk-901423](.tickets/tk-901423.md) | done | critical | improvement | Focus: drive gemm-ikj at n=64 to C parity (one proof per loop nest, then per-row loop overhead) |  |
@@ -257,7 +258,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-3d41c0](.tickets/tk-3d41c0.md) | cancelled | high | task | Optimize bounds-checked cursor reads used by the wire decoder |  |
 | [tk-52455d](.tickets/tk-52455d.md) | cancelled | high | task | Optimize payload-enum match lowering in the bytecode interpreter |  |
 | [tk-7c50a0](.tickets/tk-7c50a0.md) | cancelled | high | task | Optimize runtime text operations used by Unicode word counting |  |
-| [tk-d31aad](.tickets/tk-d31aad.md) | cancelled | high | improvement | Optimize fixed-array indexing by proving masked bounds in the backend |  |
 | [tk-e963d3](.tickets/tk-e963d3.md) | cancelled | high | improvement | Optimize checked recursion by proving safe unsigned subtractions |  |
 | [tk-3b3648](.tickets/tk-3b3648.md) | cancelled | high | task | Optimize native ownership or Seq growth on full JSON document construction |  |
 | [tk-86f07d](.tickets/tk-86f07d.md) | done | high | task | Require the measuring agent to try a general compiler or runtime optimization in every cross-implementation benchmark |  |

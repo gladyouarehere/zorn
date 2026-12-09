@@ -1,15 +1,15 @@
 ---
 id: tk-d31aad
 type: improvement
-status: cancelled
+status: open
 priority: high
 title: Optimize fixed-array indexing by proving masked bounds in the backend
 created_at: 2026-12-08T14:34:11Z
-updated_at: 2026-12-09T03:34:24Z
+updated_at: 2026-12-09T06:53:21Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
-tags: performance, c-parity, fast-bench, optimization, production-optimization
-depends_on: tk-6bbc67
+tags: performance, c-parity, fast-bench, optimization, production-optimization, focus
+depends_on: tk-6bbc67, tk-c64cba
 ---
 
 The success criterion is faster checked production code relative to real C, not a faster benchmark fixture. bench/programs/arrays.zorn computes `j=cast<usize>(s.a[i-1] & 4095)` and indexes a 4096-element array. Existing range_bounds handles counted-loop variables; this ticket tests the separate data-dependent masked-unsigned-index fact, not a repeat of loop range elision.
@@ -37,3 +37,5 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 - 2026-12-08T15:05:30Z [omp-perf-planning] updated
 - 2026-12-08T15:09:27Z [omp-perf-planning] updated
 - 2026-12-09T03:34:24Z [claude/gemm-opus] cancel: Cancelled by owner decision 2026-12-09: comparative benchmarks (Zorn against C and other languages) are worked one case at a time. The only open comparative ticket is the focus tk-901423 (gemm-ikj at n=64). This ticket is listed in the queue in DESIGN.md §10.9; reopen it from there once the focus is done. The reproducer and the acceptance loop in this record stay valid.
+- 2026-12-09T06:53:21Z [omp-fft] reopen: Sole active comparative focus after tk-c64cba. Baseline the unchanged steady arrays case with both GCC and Clang. A literal mask of 4095 bounds the data-dependent index into 4096 elements; verify that the optimized code still pays for it before changing lowering. Confirm any win on a second ordinary masked-index program, checking the other backend for regressions.
+- 2026-12-09T06:53:21Z [agent] updated

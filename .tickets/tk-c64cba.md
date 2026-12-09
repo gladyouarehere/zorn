@@ -1,16 +1,13 @@
 ---
 id: tk-c64cba
 type: task
-status: open
+status: done
 priority: critical
 title: Focus: measure and optimize the checked 64-point FFT
 created_at: 2026-12-08T14:31:05Z
-updated_at: 2026-12-09T06:46:18Z
+updated_at: 2026-12-09T06:53:21Z
 created_by: omp-perf-planning
 model: openai-codex/gpt-6.2-astra
-workspace_branch: agent/fft-qualified-c64cba
-handoff_reason: released
-handoff_by: omp-fft
 tags: performance, c-parity, fast-bench, benchmark, production-optimization, focus
 depends_on: tk-c08607, tk-7756e6
 ---
@@ -111,3 +108,5 @@ Apply AGENTS.md § Comparative benchmarks: the measurement is the starting line,
 - 2026-12-09T06:46:18Z [omp-fft] note: Qualification block clang 4 (ns/transform [round,base Z,base C,G Z,G C]): [[33,913.8131103515625,495.7733154296875,702.010986328125,496.17529296875],[34,895.207275390625,501.0537109375,687.8472900390625,497.2662353515625],[35,901.293701171875,495.4893798828125,685.2012939453125,501.5360107421875],[36,888.739501953125,496.3668212890625,683.087646484375,493.1383056640625],[37,919.326904296875,495.5953369140625,723.266845703125,508.94140625],[38,935.73388671875,519.8865966796875,718.6011962890625,514.9034423828125],[39,971.35400390625,544.494384765625,698.044189453125,509.89599609375],[40,950.8133544921875,528.314208984375,758.2061767578125,546.107177734375]]
 - 2026-12-09T06:46:18Z [omp-fft] note: Qualification block clang 5 (ns/transform [round,base Z,base C,G Z,G C]): [[41,961.724609375,539.49169921875,723.211669921875,533.845947265625],[42,981.9700927734375,531.3544921875,724.0294189453125,529.0264892578125],[43,949.906494140625,538.48046875,721.8037109375,531.4837646484375],[44,954.9100341796875,536.0841064453125,729.223876953125,532.81103515625],[45,944.69677734375,529.4368896484375,726.8846435546875,535.4144287109375],[46,918.819580078125,514.75830078125,717.0848388671875,511.36669921875],[47,917.1162109375,508.2275390625,699.6864013671875,519.1173095703125],[48,935.5509033203125,517.126953125,711.314697265625,519.56591796875]]
 - 2026-12-09T06:46:18Z [omp-fft] note: Qualification totals: 384 samples, 3145728 checked transforms, 5.835s measurement loop (excluding builds). Spectrum dft-sha256:fd22b140fcc862ff4e3b70e43b84798cc24a7203ac2752dd78a7195f02d03f39. Six block-median Zorn/C ranges: Clang before 1.785–1.813 after 1.363–1.396; individual ratios also disjoint (1.748–1.920 vs 1.314–1.450). GCC before 1.453–1.485 after 1.426–1.446; individual ratios overlap. Median paired G/base time, control, normalized: Clang 0.764845/0.999705/0.764986; GCC 0.973987/0.999637/0.973663.
+- 2026-12-09T06:52:50Z [omp-fft] claimed (ttl=30m)
+- 2026-12-09T06:53:21Z [omp-fft] done: Owner accepted the shipped cbdb2d1136 result and requested the next focus. Not C parity: Clang 1.373x C, GCC 1.437x C. 48 paired rounds/backend; 15 codegen and 2 FFT oracle tests passed; both integrated focus runs passed. Raw checked results published. Next: masked fixed-array indexing, tk-d31aad.
