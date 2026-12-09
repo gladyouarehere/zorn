@@ -182,7 +182,7 @@ pub struct FnLower<'p, 'a> {
     /// The first loop/repeat can share the entry poll only when nothing observable precedes it.
     entry_loop: Option<usize>,
     entry_repeat: Option<usize>,
-    /// Sequence headers read once per chunk of a pure counted loop: (lvalue, snapshot temporary).
+    /// Stable sequence and Bytes headers: (lvalue, borrowed snapshot temporary).
     seq_snaps: Vec<(String, String)>,
     /// Poll sites shared by the proved nest and its original fallback.
     nest_sites: HashMap<usize, u32>,
@@ -452,7 +452,23 @@ impl<'p, 'a> FnLower<'p, 'a> {
     // ----- statements --------------------------------------------------------------------------
 
     fn block_body(&mut self, b: &Block) {
-        for s in &b.kind { self.stmt(s); }
+        let mut stmts = b.kind.as_slice();
+        while let Some((stmt, rest)) = stmts.split_first() {
+            if let Some((base, n)) = byte_scan(stmt, rest) {
+                let plan = self.plan(base);
+                let lv = self.resolve(&plan);
+                let snap = self.temp();
+                self.line(&format!("const zorn_bytes_t {snap} = {lv};"));
+                self.seq_snaps.push((lv, snap));
+                self.stmt(stmt);
+                for s in &rest[..n] { self.stmt(s); }
+                self.seq_snaps.pop();
+                stmts = &rest[n..];
+            } else {
+                self.stmt(stmt);
+                stmts = rest;
+            }
+        }
         if let Some(names) = self.drops.block_exits.get(&b.span.start).cloned() { self.drop_names(&names); }
     }
 
@@ -2493,7 +2509,11 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 let bytes_ty = self.ty(&args[0].value);
                 let (plan, owned) = self.builtin_receiver(&args[0].value, &bytes_ty);
                 let rest: Vec<String> = (1..args.len()).map(|i| self.value(&args[i].value, arg_later(i))).collect();
-                let lv = self.resolve(&plan);
+                let mut lv = self.resolve(&plan);
+                if matches!(name, "bytes_len" | "bytes_get")
+                    && let Some((_, snap)) = self.seq_snaps.iter().rev().find(|(base, _)| *base == lv) {
+                    lv.clone_from(snap);
+                }
                 let result = match name {
                     "bytes_len" | "seq_len" => Some(self.let_temp("usize", &format!("zorn_bytes_len(&({lv}))"))),
                     "bytes_clear" => { self.line(&format!("zorn_bytes_clear(&({lv}));")); None }
@@ -2871,6 +2891,57 @@ fn place_root(e: &Expr) -> Option<&str> {
         ExprKind::Field(base, _) | ExprKind::Index(base, _) => place_root(base),
         _ => None,
     }
+}
+
+/// A saved Bytes extent and the following cursor loop can use the same checked descriptor.
+/// Only simple field paths qualify: resolving the snapshot itself cannot trap or run user code.
+fn byte_scan<'a>(stmt: &'a Stmt, rest: &[Stmt]) -> Option<(&'a Expr, usize)> {
+    let StmtKind::Let { name, value, .. } = &stmt.kind else { return None };
+    let ExprKind::Call(q, args) = &value.kind else { return None };
+    if q.name != "bytes_len" || q.member.is_some() { return None; }
+    let [arg] = args.as_slice() else { return None };
+    let base = &arg.value;
+    if !field_path(base) { return None; }
+    let i = rest.iter().position(|s| !matches!(s.kind, StmtKind::Let { .. }))?;
+    let StmtKind::While { cond, body } = &rest[i].kind else { return None };
+    let mut guard = cond.as_ref();
+    while let ExprKind::Binary(BinaryOp::And, left, _) = &guard.kind { guard = left; }
+    let ExprKind::Binary(BinaryOp::Lt | BinaryOp::Le, _, limit) = &guard.kind else { return None };
+    if !matches!(&limit.kind, ExprKind::Name(n) if n == name) { return None; }
+
+    fn covers(place: &Expr, base: &Expr) -> bool {
+        same_fields(place, base) || matches!(&base.kind, ExprKind::Field(parent, _) if covers(place, parent))
+    }
+    fn stores(s: &Stmt, base: &Expr) -> bool {
+        let block = |b: &Block| b.kind.iter().any(|s| stores(s, base));
+        match &s.kind {
+            StmtKind::Assign { place, .. } => covers(place, base),
+            StmtKind::While { body, .. } | StmtKind::For { body, .. } => block(body),
+            StmtKind::Match { arms, .. } => arms.kind.iter().any(|a| block(&a.kind.1)),
+            StmtKind::If { then, otherwise, .. } => block(then) || match otherwise {
+                Some(Else::If(s)) => stores(s, base), Some(Else::Block(b)) => block(b), None => false,
+            },
+            _ => false,
+        }
+    }
+    if body.kind.iter().any(|s| stores(s, base)) { return None; }
+    let mut stable = true;
+    let mut reads = false;
+    let mut visit = |e: &Expr| match &e.kind {
+        ExprKind::Call(q, args) => {
+            stable &= !args.iter().any(|a| a.mode == Mode::InOut && covers(&a.value, base));
+            reads |= q.name == "bytes_get" && q.member.is_none() && args.first().is_some_and(|a| same_fields(&a.value, base));
+        }
+        ExprKind::Move(p) if covers(p, base) => stable = false,
+        ExprKind::Struct { rest: Some(n), .. } if Some(n.as_str()) == place_root(base) => stable = false,
+        _ => {}
+    };
+    for s in &rest[..i] {
+        if let StmtKind::Let { value, .. } = &s.kind { zorn_ir::visit_exprs(value, &mut visit); }
+    }
+    zorn_ir::visit_exprs(cond, &mut visit);
+    zorn_ir::visit_block_exprs(body, visit);
+    (stable && reads).then_some((base, i + 1))
 }
 
 fn byte_fill(body: &Block) -> Option<(&Expr, &str, &Expr)> {
