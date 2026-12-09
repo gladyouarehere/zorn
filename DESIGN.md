@@ -2332,6 +2332,88 @@ A Grid Runner author can use the live `ir_hash` to find `draw`, inspect its call
 
 **Admission (§2.3).** (1–2) Navigation adds no cell state, GC, escaping borrow or update point. Observations hold bounded copies outside cell state. (3) IR and Live Schema IDL remain the source of static definitions and layouts. Location maps and optional evidence are projections (§§3, 6). (4) Visual input is limited to explicitly opted-in, authorized application frames through the existing capability/provider boundary. There is no ambient capture, mandatory instrumentation or new core runtime library. Mutation retains the existing host verifier, caps and approval gates. (5) Exact selections, bounded results and structured stale, unsupported, ambiguous and empty outcomes tell authors whether there is an edit target. (6) Queries return defined values or structured refusals without executing cell code. (7) Frame observations are external, ephemeral evidence, excluded from checkpoint and replay state. Replaying a query requires the same program and recorded observation. Verified edits retain the existing lineage and deterministic cell semantics.
 
+### 10.9 Comparative performance: one case at a time
+
+This is an owner decision of 2026-12-09. A comparative benchmark measures Zorn against C, C++, Rust or another language on the same program. These benchmarks are worked one case at a time, and only the current focus case has an open ticket. It stays the focus until it runs within noise of C with GCC and with Clang, or until the owner accepts the remaining gap as the measured price of a language guarantee. Only then is the next case ticketed, normally the first entry of the queue below. A finding about another case goes into this section, not into a new ticket. Benchmarks of Zorn's own operations are not affected and are ticketed as usual: patch and live-edit latency, migration, checkpoints, guard cost and compiler scaling.
+
+**Current focus.** The case is `gemm-ikj` at n = 64 (`bench/steady/cases/gemm-ikj.py`, timed with `bench/docker/run.sh focus`): [tk-901423](.tickets/tk-901423.md). After tk-55ee78 (fc0887c) it runs at 1.20x C with GCC and 1.32x with Clang, down from 5.57x and 7.72x. With GCC at n = 256 and 512 it reaches 1.01x and 0.99x, so what remains is a cost per row, not per element. The guard runs once per inner loop instead of once per loop nest. In a hand-edited experiment, proving the whole nest once took the host A/B from 1.26x to 1.16x C. About 20 instructions of loop bookkeeping per row account for the rest.
+
+**Queue.** These tickets were open on 2026-12-09 and were cancelled so that only the focus case remains. Their records keep the reproducer and the acceptance loop. Reopen the next one with `agenticket reopen` when the focus is done. The proposed order puts cases with the focus mechanism first, then other indexed loops, calls, arena handles and runtime services.
+
+| Ticket | Case | Cost it targets |
+|---|---|---|
+| tk-7756e6 | physics `jacobi` | Stencil indexing. Already a proved chunk since fc0887c (1.04x C with GCC, 0.95x with Clang); measure again first. |
+| tk-c64cba | numeric FFT | Butterfly accesses. The loop takes the proved-chunk path since fc0887c; measure again first. |
+| tk-d31aad | steady `arrays` | Fixed-array indexing with masked bounds |
+| tk-9a1782 | Sieve, Mandelbrot | Integer sieve and floating-point loops |
+| tk-5cfaea | bytes CRC32 | Byte iteration and indexed loads |
+| tk-ddde89 | regex_lexer source lexer | Byte-scanning loops |
+| tk-3d41c0 | wire protobuf decode | Bounds-checked cursor reads |
+| tk-643dc9 | stream HTTP parse | Byte checks |
+| tk-695784 | sort radix | Bucket-index checks |
+| tk-7e502e | graph BFS | Queue and adjacency accesses |
+| tk-eeeca0 | columnar group-by | Seq column access |
+| tk-177c05 | bytes SHA-256 | Rotate and integer idioms |
+| tk-8d631b | audio block | Fixed-point DSP arithmetic |
+| tk-e67ce7 | steady `calls` tree and depth | Recursive calls and deep call chains |
+| tk-e963d3 | steady `calls` | Unsigned subtractions in recursion |
+| tk-7579ba | game alpha-beta | Checked operations in search |
+| tk-0ca707 | btree lookup | Arena-node field access |
+| tk-a70177 | ecs tick | Arena-handle iteration |
+| tk-52455d | vm dispatch | Payload-enum match lowering |
+| tk-f93307 | steady seq-append | Owned Seq growth and reclamation |
+| tk-3b3648 | JSON document | Seq growth while building a document |
+| tk-0aca4e | bytes LZ4 | Bytes append and growth |
+| tk-7c50a0 | stream UTF-8 words | Runtime text operations |
+| tk-867c8b | hashmap lookups | String-key comparison |
+| tk-94071f | sysio pipe read | Runtime overhead on pipe reads |
+| tk-454233 | word_count CLI | Runtime overhead of the shipped invocation |
+| tk-306d5a | startup to first output | Verified runtime startup |
+| tk-8bd53a | coverage map | Pick an uncovered hot path |
+| tk-fc92bc | C-parity tour | A shared hot path from the tour |
+
+**Not yet ticketed.** These comparisons are built or measured but have no ticket. They come after the queue, unless a focus result makes one urgent.
+- physics Barnes-Hut: 2.68x C with GCC and 1.81x with Clang (2026-12-09, after fc0887c). Its time goes into the recursive `force` function: calls, arena handles and `zorn_sqrt_f64` through the import table.
+- steady `matrix`: 1.73x C with GCC (2026-12-09, after fc0887c). It uses fixed arrays, which the proved path does not cover. Its floating-point reduction is not vectorized in either language.
+- AWFY: Bounce, CD, DeltaBlue, Havlak, Json, List, NBody, Permute, Richards, Storage, Towers.
+- Benchmarks Game: fannkuch-redux, spectral-norm, binary-trees, fasta, revcomp.
+- Other cases without a ticket:
+  - kernels: Queens;
+  - numeric: rasterizer;
+  - sort: quicksort, mergesort, heapsort, binary search;
+  - graph: Dijkstra, A*, topological sort;
+  - game: MCTS, Game of Life;
+  - columnar: filter, hash join;
+  - vm: AST evaluator;
+  - wire: MessagePack, CBOR, WebSocket framing;
+  - bytes: FNV-1a;
+  - btree: WAL recovery;
+  - regex: NFA and DFA;
+  - structured parsers: TOML, YAML subset, XML, S-expressions;
+  - text: substring search, CSV and log parsing;
+  - HTTP server load, memory footprint, binary size and compile time, Linux applications.
+
+**Done.** These tickets from earlier comparative work are closed. Each result is the one recorded in the ticket at the time.
+
+| Ticket | Change | Recorded result |
+|---|---|---|
+| tk-55ee78 | Proved sequence-loop chunks run without checks in `restrict` helpers | gemm-ikj 5.57x → 1.20x C (GCC), 7.72x → 1.32x (Clang); jacobi 2.38x → 1.04x (GCC), 3.25x → 0.95x (Clang) |
+| tk-ecb580 | Native domain growth of owned Strings | 256 KiB ASCII 167 → 100 µs (C++ 141 µs); Bytes LZ4 734 → 477 µs |
+| tk-aaa64e | Skip proven ASCII words in strict UTF-8 validation | 256 KiB valid ASCII 214 → 170 µs; range normalized to C++ [1.346, 1.556] → [1.145, 1.275] |
+| tk-d35040 | textmap `remove()` in amortized O(1) | maps suite: 204 ms for 12,000 cycles, 381 ms for 24,000 |
+| tk-3dee1c | Strip-mine bounded non-unit-stride while loops | Clang regressions on Mandelbrot and Sieve diagnosed |
+| tk-b8d307 | Attribute the Sieve, Queens and Mandelbrot gaps | Integrated in b084d39 |
+| tk-436a5b | Remove redundant polls in array-repeat initializers, coalesce leaf-helper checks | Remainder in §10.7 |
+| tk-d3cabe | Byte-fill lowering for constant ranges of 16 to 4096 iterations | One safepoint before each such fill |
+| tk-3c9d49 | Clang overflow-check cost in `arith` | Clang 1.63x → 1.43x C, GCC 1.08x → 1.04x |
+| tk-06326c | Elide repeated arena generation checks, hoist bounds checks | particles: GCC 1.11x, Clang 2.70x C |
+| tk-581455 | Attribute the Clang particle-handle cost | Traced to arena traversal and dynamic addressing |
+| tk-6d7506 | Strip-mined back-edge polls in counted loops (A35) | matrix 1.36x / 0.91x C (GCC / Clang) at the time |
+| tk-c3bac3 | Cheaper function-entry and overflow checks | Header only; generated code unchanged |
+| tk-766da5 | Budget for the recursive calls benchmark | Documented as a measured v0.1 exception; traps unchanged |
+
+Tools: [tk-6bbc67](.tickets/tk-6bbc67.md) and [tk-c08607](.tickets/tk-c08607.md) built the focus loop, which times one checked case against matched C in seconds. [tk-51a8fd](.tickets/tk-51a8fd.md) built the `gemm-ikj` case.
+
 ## 11. Amendment Log (Revision 2)
 
 Revision 1 was the initial canon. Revision 2 changed the following. *Verified* means the mechanism or failure was reproduced in a throwaway C experiment with gcc 16 and clang 23 before being written down.

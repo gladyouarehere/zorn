@@ -25,8 +25,10 @@ Other environment settings: `ZORN_HOST` (default `runtime/build/zorn-host`),
 
 **Policy.** Benchmarks fail only on errors: a build or run error, a missing row or unit in the
 output, or a workload that does not reach the result of its C reference. Budgets are targets
-and are reported as `within_budget`, never enforced. Every exceeded budget has a follow-up
-ticket (see RESULTS.md).
+and are reported as `within_budget`, never enforced. An exceeded budget for one of Zorn's own
+operations gets a follow-up ticket (see RESULTS.md). A gap against C or another language is
+recorded in [DESIGN.md §10.9](../DESIGN.md#109-comparative-performance-one-case-at-a-time)
+and is ticketed only when it becomes the single focus case.
 
 ### Short loop: one checked case against C
 
