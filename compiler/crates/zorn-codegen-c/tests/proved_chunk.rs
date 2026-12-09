@@ -469,3 +469,23 @@ fn two_output_streams_preserve_strided_bounds_and_partial_stores() {
         }
     }
 }
+
+#[test]
+fn nested_while_headers_observe_resizes_and_first_short_row() {
+    for (len, grow) in [(9, false), (7, false), (0, true)] {
+        let extend = if grow { "fill(inout s.y, n, 1.0);" } else { "" };
+        let src = source("s.y[start + j] = s.x[j];", "3usize", 3, len, "0usize", "1usize", false)
+            .replace("for j in 0usize..n", &format!(
+                "let mut start = 0usize; while start < 9usize {{ {extend} for j in 0usize..n"))
+            .replace("s.acc = acc;", "start += n; } s.acc = acc;");
+        for cc in compilers() {
+            let (got, _) = run(&src, cc, &[], "strided-rows");
+            let expected = init(3, 0.5).into_iter().cycle().take(if grow { 9 } else { len }).collect::<Vec<_>>();
+            assert_eq!(f64s(&got["state"]["y"]), expected);
+            if len == 7 {
+                assert_eq!(got["trap"]["code"], "TRAP_INDEX_OOB");
+                assert_eq!(got["trap"]["what"], "s.y[start + j]");
+            } else { assert!(got["trap"].is_null(), "{got}"); }
+        }
+    }
+}

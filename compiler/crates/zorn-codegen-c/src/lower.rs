@@ -483,6 +483,21 @@ impl<'p, 'a> FnLower<'p, 'a> {
             StmtKind::If { cond, then, otherwise } => self.if_stmt(cond, then, otherwise.as_ref()),
             StmtKind::While { cond, body } => {
                 let site = self.site_what(&s.span, self.header(s, body.span.start));
+                let snaps = self.seq_snaps.len();
+                if pure_expr(cond) && body.kind.iter().any(|s| matches!(s.kind, StmtKind::For { .. } | StmtKind::While { .. })) {
+                    let mut bases = Vec::new();
+                    if self.stable_loop_headers(body, &mut bases) {
+                        for base in bases {
+                            let plan = self.plan(base);
+                            let lv = self.resolve(&plan);
+                            if !self.seq_snaps.iter().any(|(l, _)| *l == lv) {
+                                let t = self.temp();
+                                self.line(&format!("const zorn_seq_t {t} = {lv};"));
+                                self.seq_snaps.push((lv, t));
+                            }
+                        }
+                    }
+                }
                 if let Some(shape) = monotone_while(cond, body)
                     && names::int_tag(&self.ty(shape.induction)).is_some()
                     && [shape.induction, shape.bound, shape.stride].into_iter().all(|e| {
@@ -500,6 +515,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                     self.block(body);
                     self.loop_close(label);
                 }
+                self.seq_snaps.truncate(snaps);
             }
             StmtKind::For { name, iter, body } => self.for_stmt(s, name, iter, body),
             StmtKind::Match { value, arms } => self.match_stmt(s, value, &arms.kind, arms.span.start),
@@ -824,6 +840,25 @@ impl<'p, 'a> FnLower<'p, 'a> {
     }
 
     // ----- chunks of pure counted loops ----------------------------------------------------------
+
+    /// Only scalar writes and header-preserving control flow, including nested loop bounds.
+    fn stable_loop_headers<'b>(&mut self, body: &'b Block, bases: &mut Vec<&'b Expr>) -> bool {
+        body.kind.iter().all(|s| match &s.kind {
+            StmtKind::For { iter: ForIter::Range(lo, hi), body, .. } =>
+                pure_expr(lo) && pure_expr(hi) && self.stable_loop_headers(body, bases),
+            StmtKind::While { cond, body } => pure_expr(cond) && self.stable_loop_headers(body, bases),
+            _ if self.pure_stmt(s) => {
+                stmt_exprs(s, &mut |e| {
+                    if let ExprKind::Index(base, _) = &e.kind && field_path(base)
+                        && self.ct().try_layout(&self.ty(base)).is_some_and(|l| l.kind == "seq") {
+                        bases.push(base);
+                    }
+                });
+                true
+            }
+            _ => false,
+        })
+    }
 
     /// Facts about the body of `for name in lo..hi` (`usize`) that let each chunk read its sequence
     /// headers once and, when the chunk is proved free of traps, run without per-element checks.
