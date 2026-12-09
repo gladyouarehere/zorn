@@ -214,7 +214,7 @@ pub const TOPICS: &[Topic] = &[
         title: "Functions",
         summary: "`fn name(params) -> Type { }` with an explicit return type, explicit `return` and no overloading, closures or methods.",
         aliases: &["function", "func", "def", "procedure", "return", "returns", "parameter", "parameters", "param",
-            "params", "argument", "arguments", "call", "recursion", "void", "closure", "closures", "lambda"],
+            "params", "argument", "arguments", "call", "recursion", "void", "lambda"],
         rules: &[
             "`fn name(a: T, b: U) -> R { }`: the return type is required, `-> void` for none (`E_PARSE_MISSING_RETURN_TYPE`). Effects go in `caps [...]` before `->` (`zorn doc caps`).",
             "Return with `return e;`; a final expression without `return` is `E_PARSE_TAIL_EXPR`. Every path of a non-`void` function returns (`E_MISSING_RETURN`): an `if` counts only with `else`, a `while` never.",

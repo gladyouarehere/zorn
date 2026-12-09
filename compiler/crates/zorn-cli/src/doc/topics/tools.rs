@@ -6,8 +6,8 @@ pub const TOPICS: &[Topic] = &[Topic {
     id: "diagnostics",
     title: "Diagnostics, JSON output, exit codes and zorn doc",
     summary: "Every error has a stable code that `zorn explain` explains, `--json` reports it in one structured envelope, and `zorn doc` is the language guide.",
-    aliases: &["diagnostic", "error", "errors", "warning", "warnings", "explain", "json", "fix", "fixes", "exit-code",
-        "exit-codes", "help", "doc", "docs", "guide", "reference"],
+    aliases: &["diagnostic", "error", "errors", "warning", "warnings", "explain", "json", "fix", "fixes", "help", "doc",
+        "docs", "guide"],
     rules: &[
         "Human output goes to stderr: `error[CODE]: message`, `--> file:line:col`, the source line with `^` under the span, and a `= fix: ...` line per suggested edit. Warnings (`W_...`) do not fail a command.",
         "A diagnostic whose code has a guide topic adds `= doc: zorn doc <topic>`; in JSON it has `\"doc\": {\"topic\": \"<topic>\", \"command\": \"zorn doc <topic>\"}`. `zorn explain CODE` names the topic too.",
