@@ -2336,7 +2336,11 @@ A Grid Runner author can use the live `ir_hash` to find `draw`, inspect its call
 
 This is an owner decision of 2026-12-09. A comparative benchmark measures Zorn against C, C++, Rust or another language on the same program. These benchmarks are worked one case at a time, and only the current focus case has an open ticket. It stays the focus until it runs within noise of C with GCC and with Clang, or until the owner accepts the remaining gap as the measured price of a language guarantee. Only then is the next case ticketed, normally the first entry of the queue below. A finding about another case goes into this section, not into a new ticket. Benchmarks of Zorn's own operations are not affected and are ticketed as usual: patch and live-edit latency, migration, checkpoints, guard cost and compiler scaling.
 
-**Current focus: [AWFY Sieve at 5,000 flags](.tickets/tk-9a1782.md).** The marking loop writes `flags[k - 1]` and advances `k` by the current prime. The [previous study](bench/cross-language/codegen-study/README.md) found that polling less often helped Clang but slowed GCC; bounds and overflow branches remained. Compare the unchanged sieve with its matched C17 implementation on both backends. Test whether one range proof per chunk can replace repeated checks while preserving the first trap and all preceding writes.
+**Profile Clang first.** Clang reached parity with its C control on Sieve and benefited more from the recent FFT and fixed-array changes. Start with the checked Clang hot loop when selecting an optimization. Keep GCC as a correctness and performance regression check: [Jacobi](.tickets/tk-7756e6.md) took 0.209 ns per interior update with GCC and 0.230 with Clang. Compare each backend with its own C control. This is a profiling priority, not a change to the default compiler or the focus exit rule.
+
+**Current focus: [IEEE CRC32 over 64 KiB](.tickets/tk-5cfaea.md).** The [unchanged kernel](bench/cross-language/bytes/workload.zorn) scans an immutable `Bytes` value and indexes a 256-entry table. Inspect the optimized byte load first: the loop ends at `bytes_len(in data)`, so a repeated bounds check may be redundant. The fixed-array study already found that both backends eliminated a masked table-index check; do not assume that is the cost here.
+
+**Completed focus: [AWFY Sieve at 5,000 flags](.tickets/tk-9a1782.md).** At `e25a9ff9a9`, checked time fell from 9,679 to 6,171 ns/step with Clang (1.008× C) and from 8,552 to 7,235 ns/step with GCC (1.447× C). The owner accepted the remaining GCC gap and moved on; only Clang reached parity within noise.
 
 **Completed focus: [steady `arrays`](.tickets/tk-d31aad.md).** Both backends already removed the masked bounds check. Forwarding the previous fixed-array element in short Clang loops instead reduced checked time from 467 to 271 µs per step (`c364608bc1`; Zorn/C 1.097 to 0.638). The GCC binary was byte-identical. An independent prefix CRC32 scan confirmed the Clang improvement.
 
@@ -2359,7 +2363,6 @@ Run the [short comparison](bench/README.md#short-loop-one-checked-case-against-c
 
 | Ticket | Case | Cost it targets |
 |---|---|---|
-| tk-5cfaea | bytes CRC32 | Byte iteration and indexed loads |
 | tk-ddde89 | regex_lexer source lexer | Byte-scanning loops |
 | tk-3d41c0 | wire protobuf decode | Bounds-checked cursor reads |
 | tk-643dc9 | stream HTTP parse | Byte checks |
