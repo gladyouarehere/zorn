@@ -1,0 +1,11 @@
+let a = 42; // no suffix, no expected type: i64
+let b: u8 = 0xff; // hex; the annotation gives the literal its type
+let c = 0b1010u8; // binary with a type suffix
+let d = 7usize;
+let e = 2.5; // f64
+let f = 1.5f32;
+let g: f64 = 3.0; // `3` alone is an integer and cannot be an f64
+let t = true;
+assert a + 1 == 43 && b == 255 && c == 10 && d == 7;
+assert e < 3.0 && f > 1.0f32 && g == 3.0 && t;
+println("ok");
