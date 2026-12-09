@@ -469,3 +469,25 @@ fn two_output_streams_preserve_strided_bounds_and_partial_stores() {
         }
     }
 }
+
+#[test]
+fn strided_swaps_keep_prior_stores_when_second_sequence_is_short() {
+    let body = "if j < off { let x = s.x[j]; s.x[j] = s.x[j + k]; s.x[j + k] = x;
+                             let b = s.y[j]; s.y[j] = s.y[j + k]; s.y[j + k] = b; }";
+    for len in [4, 5] {
+        for cc in compilers() {
+            let src = source(body, "3usize", 5, len, "3usize", "2usize", true);
+            let (got, _) = run(&src, cc, &[], "strided-swaps");
+            let (mut x, mut y) = (init(5, 0.5), init(len, 0.25));
+            for j in 0..3 {
+                x.swap(j, j + 2);
+                if j + 2 == len { break; }
+                y.swap(j, j + 2);
+            }
+            assert_eq!(f64s(&got["state"]["x"]), x);
+            assert_eq!(f64s(&got["state"]["y"]), y);
+            if len == 4 { assert_eq!(got["trap"]["what"], "s.y[j + k]"); }
+            else { assert!(got["trap"].is_null()); }
+        }
+    }
+}
