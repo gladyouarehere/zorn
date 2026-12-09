@@ -9,7 +9,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
 | [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-1371dd](.tickets/tk-1371dd.md) | open | high | bug | runtime/tests/test&#95;abi.c fails to compile: zorn&#95;cell&#95;descriptor&#95;t is 208 bytes since the callback tail |  |
 | [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
 
 ## Closed tickets
@@ -271,6 +270,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-ba75de](.tickets/tk-ba75de.md) | done | high | task | Compile header-backed trusted native bindings written in Zorn |  |
 | [tk-bf1fad](.tickets/tk-bf1fad.md) | done | high | task | Route stable native callbacks to the published generation and retain in-flight code |  |
 | [tk-76181e](.tickets/tk-76181e.md) | done | high | bug | Sanitizer host profile rejects resource token window paths |  |
+| [tk-1371dd](.tickets/tk-1371dd.md) | done | high | bug | runtime/tests/test&#95;abi.c fails to compile: zorn&#95;cell&#95;descriptor&#95;t is 208 bytes since the callback tail |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
