@@ -6,10 +6,19 @@
 //! the public declarations of the shipped `stdlib/` sources. Nothing is read from disk, so an
 //! installed `zorn` answers from any directory and never consults a source checkout.
 
+pub mod api;
 pub mod model;
+mod notes;
+pub mod render;
+pub mod search;
 mod topics;
+pub mod types;
+
+use serde_json::{Value, json};
 
 pub use model::*;
+pub use render::Page;
+use search::Hit;
 
 /// Words that select an inventory instead of a topic (`zorn doc types`, ...).
 pub const RESERVED_WORDS: &[&str] = &["topics", "types", "functions", "examples"];
@@ -32,6 +41,86 @@ pub fn examples() -> impl Iterator<Item = (&'static Topic, &'static Example)> {
 /// The topic a diagnostic code points to, if any.
 pub fn topic_for_code(code: &str) -> Option<&'static str> {
     topics().find(|t| t.codes.contains(&code)).map(|t| t.id)
+}
+
+/// The `doc` member of a diagnostic or explanation whose code has a topic.
+pub fn link(code: &str) -> Option<Value> {
+    topic_for_code(code).map(|t| json!({"topic": t, "command": format!("zorn doc {t}")}))
+}
+
+/// What `zorn doc` was asked for.
+pub enum Request<'a> {
+    /// `zorn doc`: the whole guide.
+    Guide,
+    /// `zorn doc topics`.
+    Topics,
+    /// `zorn doc <word>...`.
+    Lookup(&'a str),
+    /// `zorn doc types [filter]`.
+    Types(Option<&'a str>),
+    /// `zorn doc functions [filter]`.
+    Functions(Option<&'a str>),
+    /// `zorn doc examples [topic]`.
+    Examples(Option<&'a str>),
+}
+
+/// A query that matched nothing: the message, the nearest candidates and commands to try.
+pub struct Miss {
+    pub message: String,
+    pub query: String,
+    pub suggestions: Value,
+    pub commands: Vec<String>,
+}
+
+fn miss(query: &str, wanted: &str) -> Miss {
+    let near_topics = search::near_topics(query, 5);
+    let near_functions = search::near_functions(query, 5);
+    let near_types = search::near_types(query, 3);
+    let mut commands: Vec<String> = near_topics.iter().take(2).map(|t| format!("zorn doc {}", t.id)).collect();
+    if let Some(f) = near_functions.first() { commands.push(format!("zorn doc functions {f}")); }
+    commands.push("zorn doc topics".into());
+    let nearest: Vec<String> = near_topics.iter().map(|t| t.id.to_string())
+        .chain(near_functions.iter().map(|f| f.to_string()))
+        .chain(near_types.iter().map(|t| t.to_string())).take(6).collect();
+    let hint = if nearest.is_empty() { String::new() } else { format!("; nearest: {}", nearest.join(", ")) };
+    Miss {
+        message: format!("no {wanted} matches {query:?}{hint}; `zorn doc topics` lists every topic"),
+        query: query.into(),
+        suggestions: json!({
+            "topics": near_topics.iter().map(|t| json!({"id": t.id, "title": t.title, "command": format!("zorn doc {}", t.id)})).collect::<Vec<_>>(),
+            "functions": near_functions,
+            "types": near_types,
+        }),
+        commands,
+    }
+}
+
+/// Answer one request from the compiled-in catalog.
+pub fn answer(request: &Request) -> Result<Page, Miss> {
+    match *request {
+        Request::Guide => Ok(render::guide()),
+        Request::Topics => Ok(render::topic_list()),
+        Request::Lookup(q) => match search::resolve(q) {
+            Some(Hit::Topic { topic, by }) => Ok(render::topic(topic, q, by)),
+            Some(Hit::Function(f)) => Ok(render::functions(&[f], Some(q), "name")),
+            Some(Hit::Types(rows)) => Ok(render::types_page(&rows, Some(q))),
+            Some(Hit::Functions(list)) => Ok(render::functions(&list, Some(q), "partial")),
+            None => Err(miss(q, "topic, function or type")),
+        },
+        Request::Types(filter) => {
+            let rows = types::matching(filter);
+            if rows.is_empty() { Err(miss(filter.unwrap_or_default(), "type")) } else { Ok(render::types_page(&rows, filter)) }
+        }
+        Request::Functions(filter) => {
+            let list = api::matching(filter);
+            if list.is_empty() { Err(miss(filter.unwrap_or_default(), "function")) } else { Ok(render::functions(&list, filter, "filter")) }
+        }
+        Request::Examples(None) => Ok(render::examples_page(None)),
+        Request::Examples(Some(q)) => match search::topic_word(q) {
+            Some((t, _)) => Ok(render::examples_page(Some(t))),
+            None => Err(miss(q, "topic")),
+        },
+    }
 }
 
 #[cfg(test)]

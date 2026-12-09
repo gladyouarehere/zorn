@@ -31,12 +31,13 @@ pub fn entries() -> Vec<(&'static str, Value)> {
         for info in *table {
             let kind = if info.code.starts_with("W_") { "warning" } else { "diagnostic" };
             out.push((info.code, json!({"code": info.code, "source": source, "kind": kind, "title": info.title,
-                "explanation": info.explanation, "example": info.example, "fix": info.fix_hint})));
+                "explanation": info.explanation, "example": info.example, "fix": info.fix_hint,
+                "doc": zorn_cli::doc::link(info.code)})));
         }
     }
     for rc in RUNTIME_CODES {
         out.push((rc.code, json!({"code": rc.code, "source": "runtime", "kind": rc.kind, "title": rc.title,
-            "explanation": rc.explanation, "example": rc.example, "fix": rc.remedy})));
+            "explanation": rc.explanation, "example": rc.example, "fix": rc.remedy, "doc": zorn_cli::doc::link(rc.code)})));
     }
     out
 }
@@ -53,7 +54,8 @@ pub fn lookup(code: &str) -> Vec<Value> {
 
 fn render(entry: &Value) -> String {
     let s = |k: &str| entry[k].as_str().unwrap_or("").to_string();
-    format!("{} — {} [{}]\n\n{}\n\nexample: {}\nfix:     {}\n", s("code"), s("title"), s("source"), s("explanation"), s("example"), s("fix"))
+    let doc = entry["doc"]["command"].as_str().map(|c| format!("doc:     {c}\n")).unwrap_or_default();
+    format!("{} — {} [{}]\n\n{}\n\nexample: {}\nfix:     {}\n{doc}", s("code"), s("title"), s("source"), s("explanation"), s("example"), s("fix"))
 }
 
 fn run(_ctx: &mut Ctx, args: &Args) -> Outcome {

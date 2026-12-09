@@ -235,11 +235,21 @@ pub fn envelope_text(ctx: &Ctx, command: &str, outcome: &Outcome, extra: Map<Str
             envelope.insert("error".into(), json!({"code": f.code, "message": f.message, "details": f.details}));
         }
     }
-    envelope.insert("diagnostics".into(), remote.cloned().unwrap_or_else(|| json!(&ctx.diagnostics)));
+    let mut diagnostics = remote.cloned().unwrap_or_else(|| json!(&ctx.diagnostics));
+    link_topics(&mut diagnostics);
+    envelope.insert("diagnostics".into(), diagnostics);
     let kept = outcome.as_ref().map_or(&[][..], |s| &s.kept[..]);
     encode_envelope(&envelope, kept).unwrap_or_else(|_| {
         r#"{"ok":false,"command":"","error":{"code":"E_INTERNAL","message":"cannot encode the result","details":{}},"diagnostics":[]}"#.into()
     })
+}
+
+/// Adds `doc: {topic, command}` to each diagnostic whose code has a guide topic (DESIGN.md §8.3).
+fn link_topics(diagnostics: &mut Value) {
+    for d in diagnostics.as_array_mut().into_iter().flatten() {
+        let link = d.get("code").and_then(Value::as_str).and_then(crate::doc::link);
+        if let (Some(link), Some(object)) = (link, d.as_object_mut()) { object.insert("doc".into(), link); }
+    }
 }
 
 /// An intentionally closed pipe is not an error; a failed artifact write is.
@@ -307,6 +317,7 @@ pub fn render_diagnostic(d: &Diagnostic, source: Option<&String>) -> String {
         let sep = if file.is_empty() { "" } else { ":" };
         out.push_str(&format!("  = fix: {} (replace {file}{sep}{}:{} with `{}`)\n", fix.description, fix.span.line, fix.span.col, fix.replacement));
     }
+    if let Some(topic) = crate::doc::topic_for_code(d.code) { out.push_str(&format!("  = doc: zorn doc {topic}\n")); }
     out
 }
 
