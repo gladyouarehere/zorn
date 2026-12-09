@@ -1,0 +1,16 @@
+let a: u8 = 200;
+assert wrapping_add(a, 100) == 44; // modular; `a + 100` would trap
+assert -7 / 2 == -3 && -7 % 2 == -1; // truncation toward zero
+let one: u32 = 1;
+assert one << 31 == 2147483648; // the shift amount is a u32
+assert 6 & 3 == 2; // comparison binds looser than `&`
+let xs: [i64; 2] = [1, 2];
+let i: usize = 9;
+// `&&` short-circuits: xs[9] is never read
+if i < 2 && xs[i] == 1 {
+    println("unreachable");
+}
+let mut n = 1;
+n += 1; // there is no `n++`
+assert 0 < n && n < 3; // comparisons do not chain
+println("ok");
