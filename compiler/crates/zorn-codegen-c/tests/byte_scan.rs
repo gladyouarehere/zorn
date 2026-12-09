@@ -19,6 +19,7 @@ fn scan(inout s: State, ahead: usize) -> void {
         i += 1;
     }
 }
+fn at(in b: Bytes, i: usize) -> u8 { return bytes_get(in b, i); }
 fn clear(inout b: Buffer) -> usize { bytes_clear(inout b.data); return 0; }
 fn c.step(inout s: State, dt: f64) -> void {
     if dt == 3.0 {
@@ -31,6 +32,12 @@ fn c.step(inout s: State, dt: f64) -> void {
         while i < n && bytes_get(in s.buf.data, i) != 0 {
             s.sum += 1; i += 1;
             if i == 1 { s.buf = Buffer { data: bytes_new() }; }
+        }
+    } else if dt == 5.0 {
+        let n = bytes_len(in s.buf.data);
+        let mut i = 0usize;
+        while i < n && bytes_get(in s.buf.data, i) != 0 {
+            s.sum += cast<u32>(at(in s.buf.data, i + 1)); i += 1;
         }
     } else {
         if dt == 2.0 { bytes_clear(inout s.buf.data); }
@@ -48,6 +55,7 @@ fn c.step(inout s: State, dt: f64) -> void {
             (1, 0, 7, "TRAP_INDEX_OOB", "bytes_get(in s.buf.data, i + ahead)"),
             (3, 0, 0, "TRAP_INDEX_OOB", "bytes_get(in s.buf.data, i)"),
             (4, 0, 1, "TRAP_INDEX_OOB", "bytes_get(in s.buf.data, i)"),
+            (5, 0, 7, "TRAP_INDEX_OOB", "bytes_get(in b, i)"),
             (0, 5, 4, "TRAP_DEADLINE", "while i < n && bytes_get(in s.buf.data, i) != 0"),
         ] {
             let mut args = vec!["--ticks".into(), "1".into(), "--dt".into(), dt.to_string()];

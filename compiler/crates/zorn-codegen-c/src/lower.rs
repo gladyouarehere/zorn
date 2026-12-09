@@ -2051,6 +2051,7 @@ impl<'p, 'a> FnLower<'p, 'a> {
                 self.let_temp(&ty, &expr)
             }
             ExprKind::Binary(op @ (BinaryOp::And | BinaryOp::Or), l, r) => {
+                if *op == BinaryOp::Or && let Some(v) = self.integer_membership(e) { return v; }
                 let a = self.value(l, later || mutates(r));
                 let t = self.let_temp("bool", &a);
                 let test = if *op == BinaryOp::And { t.clone() } else { format!("!{t}") };
@@ -2180,6 +2181,57 @@ impl<'p, 'a> FnLower<'p, 'a> {
         self.counted_close(label);
     }
 
+    /// Long disjunctions of literal equalities on one scalar have no effects to short-circuit.
+    /// A collision-free bucket selects one candidate; full equality still rejects every nonmember.
+    fn integer_membership(&mut self, e: &Expr) -> Option<String> {
+        let mut left = e;
+        for _ in 1..8 {
+            let ExprKind::Binary(BinaryOp::Or, l, _) = &left.kind else { return None };
+            left = l;
+        }
+        let mut keys = Vec::new();
+        let mut name = None;
+        let mut tree = e;
+        loop {
+            let (next, term) = match &tree.kind {
+                ExprKind::Binary(BinaryOp::Or, l, r) => (Some(l.as_ref()), r.as_ref()),
+                _ => (None, tree),
+            };
+            let ExprKind::Binary(BinaryOp::Eq, v, k) = &term.kind else { return None };
+            let ExprKind::Name(n) = &v.kind else { return None };
+            if name.replace(n).is_some_and(|prev| prev != n) || keys.len() == 32 { return None; }
+            keys.push(const_int(k)?);
+            match next { Some(t) => tree = t, None => break }
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        if keys.len() < 8 || keys.last()? - keys[0] < 64 { return None; } // Dense sets already compile to bit tests.
+        let b = self.try_lookup(name?)?;
+        names::int_tag(&b.ty)?;
+
+        let slots = (4 * keys.len()).next_power_of_two();
+        let shift = 64 - slots.ilog2();
+        let bucket = |k: i128, m| ((k as u64).wrapping_mul(m) >> shift) as usize;
+        let mul = (1..=32u64).map(|i| i.wrapping_mul(0x9e3779b97f4a7c15) | 1).find(|&m| {
+            let mut used = 0u128;
+            keys.iter().all(|&k| {
+                let bit = 1u128 << bucket(k, m);
+                let free = used & bit == 0;
+                used |= bit;
+                free
+            })
+        })?;
+        let mut table = vec![keys[0]; slots];
+        for k in keys { table[bucket(k, mul)] = k; }
+        let items: Option<Vec<_>> = table.into_iter().map(|k| names::int_const(&b.ty, k)).collect();
+        let t = self.temp();
+        self.line(&format!("static const {} {t}[{slots}] = {{ {} }};", self.c_ty(&b.ty), items?.join(", ")));
+        let key = self.let_temp(&b.ty, &b.lv);
+        let bits = if names::is_signed(&b.ty) { format!("zorn_trunc_i64_to_u64({key})") } else { key.clone() };
+        let hash = format!("zorn_shr_u64(ctx, zorn_wrapping_mul_u64({bits}, UINT64_C({mul})), {shift}u, 0u)");
+        Some(self.let_temp("bool", &format!("({key} == {t}[zorn_index(ctx, {hash}, {slots}u, 0u)])")))
+    }
+
     fn tag(&mut self, ty: &str) -> &'static str {
         match names::int_tag(ty) {
             Some(t) => t,
@@ -2306,7 +2358,11 @@ impl<'p, 'a> FnLower<'p, 'a> {
             c_args.push(match v {
                 ArgVal::Value(v) => v.clone(),
                 ArgVal::Place(plan, mode, ty) => {
-                    let lv = self.resolve(plan);
+                    let mut lv = self.resolve(plan);
+                    if callee.import.is_none() && *mode == Mode::In && ty == "Bytes"
+                        && let Some((_, snap)) = self.seq_snaps.iter().rev().find(|(base, _)| *base == lv) {
+                        lv.clone_from(snap);
+                    }
                     if *mode == Mode::InOut || ct.is_aggregate(ty) { format!("&({lv})") } else { lv }
                 }
                 ArgVal::InTemp(t, ty) => {

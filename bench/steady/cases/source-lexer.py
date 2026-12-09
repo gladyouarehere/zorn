@@ -1,5 +1,6 @@
 """Source lexer over 32 KiB against regex_lexer/kernels.c, ns per input byte."""
 from pathlib import Path
+import os
 import runpy
 
 from steady import steady
@@ -8,7 +9,7 @@ from steady.focus import sha256
 BENCH = Path(steady.BENCH)
 SRC = BENCH / 'cross-language/regex_lexer'
 oracle = runpy.run_path(str(SRC / 'oracle.py'))
-SIZE, SCANS = 32768, 16
+SIZE, SCANS, WARM_PAIRS = 32768, 16, 4
 
 
 def expected(data):
@@ -50,10 +51,16 @@ def prepare(ctx):
     fixture = oracle['source_fixture'](SIZE)
     data.write_bytes(fixture)
     want = expected(fixture)
-    return {'unit': 'byte', 'units': SIZE * SCANS, 'phase': 'complete in-memory tokenization, one guarded step or C lex call per scan',
+    prep = {'unit': 'byte', 'units': SIZE * SCANS, 'phase': 'complete in-memory tokenization, one guarded step or C lex call per scan',
             'setup': {'bytes_per_scan': SIZE, 'tokens_per_scan': want[1], 'fresh_processes_per_sample': SCANS,
-                      'fixture_sha256': sha256(data), 'c_sha256': sha256(ref), 'c_flags': flags},
+                      'warmup_pairs': WARM_PAIRS, 'fixture_sha256': sha256(data), 'c_sha256': sha256(ref), 'c_flags': flags},
             'expected': want, 'commands': commands}
+    if ctx.cpu is not None:
+        os.sched_setaffinity(0, {ctx.cpu})
+        for i in range(WARM_PAIRS):
+            for side in (('c', 'zorn') if i % 2 else ('zorn', 'c')):
+                sample(ctx, prep, side)
+    return prep
 
 
 def sample(ctx, prep, side):
