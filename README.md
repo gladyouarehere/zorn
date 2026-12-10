@@ -1,6 +1,43 @@
 # zorn
 
-Zorn is a programming language that lets you or a coding agent change an app while it runs. The app keeps its state, so you can change how a game works and keep playing from the same spot. Zorn checks each edit before it runs, compiles to C and needs no garbage collector.
+Zorn is a systems language that lets you inspect and change a program while it runs. It compiles to C and runs without a garbage collector.
+
+## A running total
+
+Save this as `total.zorn`. The total starts at zero. Each time Zorn calls `step`, the loop adds 1, 2 and 3 to the total.
+
+```zorn
+struct State { total: i64 }
+
+cell counter { state: State; }
+
+fn counter.init() -> State {
+    return State { total: 0 };
+}
+
+fn counter.step(inout s: State, _dt: f64) -> void {
+    for n in 1..4 {
+        s.total += n;
+    }
+}
+```
+
+Start it paused so you can run the loop one step at a time.
+
+```sh
+zorn run total.zorn --paused --detach
+zorn tick counter
+zorn eval counter 'state.total'     # 6
+```
+
+Set the total to 100 in the running program. The next step picks up from there.
+
+```sh
+zorn exec counter 'state.total = 100;'
+zorn tick counter
+zorn eval counter 'state.total'     # 106
+zorn stop counter
+```
 
 ## Install
 
@@ -14,18 +51,6 @@ make install
 Zorn runs on x86-64 Linux with glibc. Building it requires Rust, a C17 compiler, make, binutils and Python 3. Keep `~/.local/bin` on your `PATH`.
 
 The skill installer covers Claude Code, Codex, OpenCode, Antigravity, Pi, Oh My Pi, Cursor, Windsurf, DeepSeek Harness and the shared `~/.agents/skills` directory. Omit `--all` to install for detected harnesses only.
-
-## Try a live edit
-
-Open your coding agent in the repository and ask it to launch the included 3D scene. The demo needs a Linux display and the SDL2 development files.
-
-> Run the 3D sandbox with `sh examples/sandbox/run.sh` and leave it open.
-
-Walk around with **W/A/S/D**. While the scene is running, give the same agent one more instruction.
-
-> Turn the moving car bright blue.
-
-The car changes color while it drives. Your camera stays where you left it. Close the window to stop the demo. [Scene controls and manual edit commands](examples/sandbox/)
 
 ## Learn more
 
