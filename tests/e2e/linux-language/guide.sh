@@ -9,7 +9,7 @@ command -v Xvfb >/dev/null || skip 'guide acceptance requires Xvfb'
 command -v pkg-config >/dev/null && pkg-config --exists sdl2 x11 xtst libpulse-simple ||
     skip 'SDL2, X11, XTest and PulseAudio development files required'
 
-# The README blocks run from the checkout root, wherever this script was started:
+# The GUIDE.md blocks run from the checkout root, wherever this script was started:
 # tests/e2e/run.sh starts it from tests/e2e/linux-language.
 root=$(cd "$(dirname "$0")/../../.." && pwd -P)
 cd "$root"
@@ -43,7 +43,7 @@ block() {
         inside && /^```$/ { done = 1; exit }
         inside { print }
         END { if (!done) exit 1 }
-    ' "$root/README.md" > "$tmp/block.sh"
+    ' "$root/GUIDE.md" > "$tmp/block.sh"
     . "$tmp/block.sh"
 }
 

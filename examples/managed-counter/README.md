@@ -17,7 +17,7 @@ demo completed, `1` a step did not behave as documented (the transcript says whi
 a prerequisite is missing (nothing was started), `130` interrupted. It removes everything
 it created on every exit path.
 
-The standalone [Quickstart](../../README.md#quickstart) and [counter example](../counter/)
+The standalone [Quickstart](../../GUIDE.md#quickstart) and [counter example](../counter/)
 are the **trusted** v0.1 interface for the operator's own tools. Never give an agent a
 standalone socket or runtime directory instead of a managed stream: standalone clients
 submit native code.

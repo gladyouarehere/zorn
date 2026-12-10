@@ -19,7 +19,7 @@ block() {
 }
 
 launch_demo() {
-    block README.md launch || e2e_fail 'launching the documented counter'
+    block GUIDE.md launch || e2e_fail 'launching the documented counter'
     if [ "$(json_field "$started" ok)" != true ]; then
         code=$(json_field "$started" error.code)
         reason=$(json_field "$started" error.details.reason 2>/dev/null || true)
@@ -40,28 +40,28 @@ assert_counter() {
 }
 
 launch_demo
-block README.md apply
+block GUIDE.md apply
 assert_field "$query" result.value 82
 assert_counter 2 1 47
-block README.md code-rollback
+block GUIDE.md code-rollback
 assert_counter 3 2 50
-block README.md migrate
+block GUIDE.md migrate
 assert_counter 4 3 56
 zr state counter --path multiplier; assert_exit 0
 assert_field "$ZORN_OUT" result.value 2
-block README.md snapshot-rollback
+block GUIDE.md snapshot-rollback
 assert_field "$(cat "$work/refused.json")" error.code E_ROLLBACK_NEEDS_MIGRATION
 assert_field "$snapshot" result.discarded_ticks 1
 assert_counter 5 2 50
-block README.md restart
+block GUIDE.md restart
 assert_field "$stopped" result.stopped true
 assert_field "$restored" result.store.restored true
 [ ! -e "$(json_field "$started" result.socket)" ] || e2e_fail 'old socket survived restart'
 assert_counter 5 2 50
-block README.md cleanup
+block GUIDE.md cleanup
 assert_field "$stopped" result.stopped true
 [ ! -e "$work" ] || e2e_fail 'quickstart left temporary files'
-echo 'PASS guide: README quickstart'
+echo 'PASS guide: GUIDE.md quickstart'
 
 skill=skill/zorn/SKILL.md
 launch_demo
@@ -86,7 +86,7 @@ assert_field "$ZORN_OUT" result.entries.-1.kind exec
 assert_field "$ZORN_OUT" result.entries.-1.gen 2
 block "$skill" repair
 assert_field "$resumed" result.status running
-block README.md cleanup
+block GUIDE.md cleanup
 assert_field "$stopped" result.stopped true
 [ ! -e "$work" ] || e2e_fail 'skill left temporary files'
 echo 'PASS guide: agent skill'
