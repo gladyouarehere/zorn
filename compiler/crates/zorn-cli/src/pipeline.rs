@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use zorn_check::{Certificates, Options, PatchBase, PatchOutcome, Platform, verify_patch, verify_patch_with};
 use zorn_codegen_c::{BuildOptions, BundleReport, CodegenError, PatchBuild, build_bundle, build_bundle_preserving, build_patch_bundle};
-use zorn_ir::{FinalIr, Manifest, ProgramIr};
+use zorn_ir::{FinalIr, Lineage, Manifest, ProgramIr};
 use zorn_syntax::{Diagnostic, FileKind, Patch, Program, diag::Severity};
 use serde_json::{Value, json};
 
@@ -248,14 +248,41 @@ pub fn build_file(ctx: &mut Ctx, path: &str, out_dir: &Path, allow_native: bool)
 }
 
 pub fn build_native(ir: &ProgramIr, platform: &Platform, native: &NativeProject, dir: &Path) -> Result<BundleReport, Failure> {
+    let report = build_bundle(ir, platform, dir, &BuildOptions::default()).map_err(codegen_failure)?;
+    build_native_adapter(ir, native, dir)?;
+    Ok(report)
+}
+
+/// The trusted adapter for `ir`, beside the cell binary in `dir`.
+pub fn build_native_adapter(ir: &ProgramIr, native: &NativeProject, dir: &Path) -> Result<PathBuf, Failure> {
     let mut adapter = zorn_codegen_c::native_adapter(ir).map_err(native_signature_error)?;
     adapter.push_str(&crate::native_binding::lower(&native.bindings).map_err(|message| Failure::new(EXIT_DIAGNOSTICS, "E_NATIVE_BINDING", message, json!({"platform":"native"})))?);
     if !native.bindings.is_empty() {
         adapter.push_str(&crate::native_binding::import_prototypes(&ir.ast).map_err(native_signature_error)?);
     }
-    let report = build_bundle(ir, platform, dir, &BuildOptions::default()).map_err(codegen_failure)?;
-    build_adapter(&adapter, native, dir)?;
-    Ok(report)
+    build_adapter(&adapter, native, dir)
+}
+
+/// A joint native patch: the verified cell patch plus its replacement adapter in `dir`.
+pub fn build_native_patch(live: &Live, v: &Verified, native: &NativeProject, platform: &Platform, dir: &Path)
+    -> Result<(BundleReport, PathBuf), Failure>
+{
+    let build = PatchBuild::new(&live.ir, &v.outcome, &v.source).map_err(codegen_failure)?;
+    let adapter = build_native_adapter(&build.merged, native, dir)?;
+    let report = build_patch_bundle(&build, platform, dir, &BuildOptions::default()).map_err(codegen_failure)?;
+    Ok((report, adapter))
+}
+
+/// An adapter-only native apply: the unchanged program built as a patch of `base_ir_hash`, which
+/// lets the host accept the replacement adapter without a code change (DESIGN.md A110).
+pub fn build_native_unchanged(ir: &ProgramIr, native: &NativeProject, platform: &Platform, dir: &Path,
+    base_ir_hash: &str,
+) -> Result<(BundleReport, PathBuf), Failure> {
+    let opts = BuildOptions { lineage: Some(Lineage { base_ir_hash: base_ir_hash.into(), migration: None }),
+        ..BuildOptions::default() };
+    let adapter = build_native_adapter(ir, native, dir)?;
+    let report = build_bundle(ir, platform, dir, &opts).map_err(codegen_failure)?;
+    Ok((report, adapter))
 }
 
 pub use crate::package::rebuild as build_package;
@@ -341,22 +368,27 @@ impl Live {
         self.native_platform.as_ref().unwrap_or_else(|| Platform::base())
     }
 
-    pub fn check_edited(&self, ctx: &mut Ctx, path: &str, inputs: Option<&mut Vec<(PathBuf, Metadata)>>) -> Result<ProgramIr, Failure> {
-        let (ast, native) = parse_build_input(ctx, path, inputs)?;
-        if self.native_platform.is_none() { require_base_project(native.as_ref())?; }
-        // A live edit can call existing bindings, never build or switch the native adapter.
+    /// Checks an already parsed edit against the live platform. A native project needs a live
+    /// target that was started with an adapter: a patch never installs one.
+    pub fn check_ast(&self, ctx: &mut Ctx, ast: Program, native: Option<&NativeProject>) -> Result<ProgramIr, Failure> {
+        if native.is_some() && self.native_platform.is_none() { require_base_project(native)?; }
         check_inner(ctx, ast, None, self.platform())
     }
 
     pub fn verify(&self, patch: &Patch, extra_grants: &[String]) -> PatchOutcome {
+        self.verify_with(patch, extra_grants, self.platform())
+    }
+
+    /// Verifies against `platform`, which may be the candidate's registry for a joint native apply.
+    pub fn verify_with(&self, patch: &Patch, extra_grants: &[String], platform: &Platform) -> PatchOutcome {
         let start = (std::env::var_os("ZORN_PHASE_TRACE").as_deref() == Some(std::ffi::OsStr::new("1")))
             .then(phase_clock).flatten();
         let outcome = if let Some(base) = &self.base {
             let patch_base = PatchBase { ir: &self.ir, ir_hash: &self.ir_hash, ir_json: &base.ir_json, source: &base.source,
                 manifest: &base.manifest, certificates: base.certificates.as_ref() };
-            verify_patch_with(&patch_base, true, &self.granted, extra_grants, patch, self.platform(), &Options::default())
+            verify_patch_with(&patch_base, true, &self.granted, extra_grants, patch, platform, &Options::default())
         } else {
-            verify_patch(&self.ir, &self.granted, extra_grants, patch, self.platform(), &Options::default())
+            verify_patch(&self.ir, &self.granted, extra_grants, patch, platform, &Options::default())
         };
         if start.is_some() { verification_trace(start, &self.ir_hash, &outcome); }
         if let (Some(base), Some(merged), Some(certified)) = (&self.base, &outcome.merged, &outcome.certified) {

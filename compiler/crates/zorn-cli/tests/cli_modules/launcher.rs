@@ -170,6 +170,63 @@ fn live_run_measured_dt_reaches_the_cell() {
 }
 
 #[test]
+fn live_configure_retimes_the_scheduler_and_preserves_the_cell() {
+    let t = Tmp::new("configure");
+    let Some(started) = start(&t, "launch_flags.zorn", &["--paused", "--tick-ms", "10", "--dt", "measured"])
+        else { return skip_note() };
+    let before = t.json(&["inspect", "flags"], 0)["result"].clone();
+    assert_eq!((&before["status"], &before["timing"]["tick_ms"]), (&json!("paused"), &json!(10)), "{before}");
+    let state = t.json(&["state", "flags"], 0)["result"].clone();
+
+    let v = t.json(&["configure", "flags", "--tick-ms", "40"], 0);
+    assert_eq!(v["result"], json!({"tick_ms": 40}), "{v}");
+    // Re-arming the period changes none of the process, generation, state or paused status.
+    let after = t.json(&["inspect", "flags"], 0)["result"].clone();
+    for field in ["cell_name", "generation", "tick", "ir_hash", "state_type_hash", "status"] {
+        assert_eq!(after[field], before[field], "configure changed {field}: {after}");
+    }
+    assert_eq!(after["timing"]["tick_ms"], json!(40), "{after}");
+    assert_eq!(t.json(&["state", "flags"], 0)["result"], state);
+    let pid = started["pid"].clone();
+    let listed = t.json(&["list"], 0)["result"]["processes"].clone();
+    assert!(listed.as_array().unwrap().iter().any(|p| p["pid"] == pid), "the same process {pid} is still running: {listed}");
+    // Setting the same value is a no-op.
+    assert_eq!(t.json(&["configure", "flags", "--tick-ms", "40"], 0)["result"], json!({"tick_ms": 40}));
+
+    // The fixture records its second invocation. Consume the first with a paused tick.
+    t.json(&["tick", "flags"], 0);
+    assert_eq!(t.json(&["state", "flags", "--path", "max_dt"], 0)["result"]["value"], json!(0.04));
+    // The first scheduled step after resume uses the new nominal dt (DESIGN §7.2): the
+    // re-armed scheduler runs the cell, and 0.04 s is the period configure installed.
+    t.json(&["resume", "flags"], 0);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let v = t.json(&["state", "flags", "--path", "second_dt"], 0);
+        let dt = v["result"]["value"].as_f64().unwrap();
+        if dt != 0.0 {
+            assert_eq!(dt, 0.04, "expected the configured nominal dt: {v}");
+            break;
+        }
+        assert!(Instant::now() < deadline, "the configured scheduler did not step: {v}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // While running, re-arming takes effect from the change: a 5 s period stops the scheduler,
+    // and 20 ms starts it again without a restart.
+    let steps = || t.json(&["state", "flags", "--path", "steps"], 0)["result"]["value"].as_u64().unwrap();
+    t.json(&["configure", "flags", "--tick-ms", "5000"], 0);
+    let stopped = steps();
+    std::thread::sleep(Duration::from_millis(150));
+    assert_eq!(steps(), stopped, "the scheduler kept the previous period");
+    t.json(&["configure", "flags", "--tick-ms", "20"], 0);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while steps() == stopped {
+        assert!(Instant::now() < deadline, "the re-armed scheduler did not resume");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    t.json(&["stop", "flags"], 0);
+}
+
+#[test]
 fn live_run_mem_limit_traps_an_arena_allocation() {
     for (tag, flags, expected_len) in [
         ("unlimited", &["--paused"][..], 1),

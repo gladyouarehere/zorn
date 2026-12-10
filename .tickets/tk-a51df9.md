@@ -5,7 +5,7 @@ status: done
 priority: medium
 title: Load a 3D model into the running sandbox
 created_at: 2026-12-07T22:51:11Z
-updated_at: 2026-12-08T06:37:05Z
+updated_at: 2026-12-08T06:37:52Z
 created_by: claude
 tags: sandbox-showcase, assets
 depends_on: tk-dc4d07
@@ -100,3 +100,4 @@ Keep the sandbox original: no names, assets, levels or look of an existing game.
 - 2026-12-08T06:36:14Z [swarm/omp] note: Verified: sandbox-model.sh (38 malformed cases, live HUD migration and accepted-frame model picks); sandbox.sh; sandbox-pick.sh; sandbox-parallel.sh; sandbox-showcase.sh; Python comparison/parallel tests and a 32x18 generated headless fixture check, also in the benchmark container. On this host at 320x180, 10k tiny overlapping triangles: baseline median 2.548 ms, with-model median 10.723 ms, delta 8.175 ms, p95 11.340 ms. Full make test was not run.
 - 2026-12-08T06:36:53Z [swarm/omp] heartbeat (ttl=30m)
 - 2026-12-08T06:37:05Z [swarm/omp] done: Implemented and integrated f5fe69cfff672ce30de7528965fe1518514b03a6 on both main remotes. Passed sandbox-model.sh (38 invalid inputs, model picking and HUD migration), sandbox.sh, sandbox-pick.sh, sandbox-parallel.sh, sandbox-showcase.sh; 12 benchmark adapter tests and generated 32x18 fixture check on host and in benchmark container. 320x180: 10k tiny overlapping triangles added 8.175 ms median; total 10.723 ms, p95 11.340 ms. Full make test not run.
+- 2026-12-08T06:37:52Z [swarm/omp] note: Feature commit f5fe69cfff672ce30de7528965fe1518514b03a6 is on both release remotes.

@@ -72,7 +72,9 @@ For a direct ABI match, use an `extern "C" fn` with `caps [native]`. Scalars pas
 
 For any conversion, define the matching function in a trusted `.zorn` binding module. `header("stdlib.h");` brings in C declarations. For example, `let qr: div_t = div(a, b); return qr.rem;` reads the result of a C function that returns a struct by value. `c_zero()` initializes a native record, `c_addr(x)` takes an output address, and `c_null()` supplies a null pointer. Header types and field access belong in the binding; decisions about the application's behavior belong in the verified source. When freeing opaque resources, clear or replace the caller's `inout Handle<T>` so aliases cannot outlive the object.
 
-For a callback that must survive a patch, give C the adapter entry, **not** the address of the implementation. The SQLite project registers a progress handler once. Editing its verified `poll` function changes whether the next query completes; rollback restores the original behavior without reopening the database. The native adapter itself stays fixed at launch. Native calls are trusted: the verifier cannot undo their effects or turn a bug in the external library into a recoverable Zorn trap.
+To edit a running standalone native project, record `result.generation` and `result.ir_hash` from `zorn --json inspect TARGET --brief`. If `result.native_adapter_patch` is true, review your native source and library changes and use `zorn apply TARGET PROJECT --base HASH --base-generation GEN --allow-native`. This replaces the binding and the verified code together without reopening native objects. An ordinary code patch does not replace bindings. Native calls are trusted: the verifier cannot undo their effects or turn a bug in an external library into a recoverable Zorn trap.
+
+For a callback that must survive a patch, give C the adapter entry, **not** the address of the implementation. The SQLite project registers a progress handler once. Editing its verified `poll` function changes whether the next query completes; rollback restores the original behavior without reopening the database.
 
 ### Diagnose and run a first program
 
@@ -162,6 +164,8 @@ zorn --json stop "$server_id" >"$work/server-stopped.json"
 ### Play and change a game
 
 The [grid runner](examples/grid-runner/) keeps its player, score and window across a live edit. The providers are separate processes; their private socket paths must fit the Linux Unix-socket limit. This walkthrough captures the scoring sound to `score.pcm`, so it is silent and needs no audio server. For audible playback, remove `--capture "$work/score.pcm"` from the sound-provider command.
+
+To change the standalone game's tick interval without resetting its position or score, use `zorn configure TARGET --tick-ms 8`. This requests one tick every eight milliseconds; the display and renderer still determine the presented frame rate.
 
 <!-- guide: linux-game -->
 ```sh

@@ -563,9 +563,48 @@ static const zorn_platform_import_t imports[] = {
 static const char *const caps[] = {"args", "clock", "event", "files", "log", "poll", "process", "sound", "stderr", "stdin", "stdout", "tcp", "window"};
 
 enum { NATIVE_IMPORT_MAX = 4096, NATIVE_PARAM_MAX = 128, NATIVE_TEXT_MAX = 4096 };
-static const zorn_platform_import_t *native_imports;
-static size_t native_count;
-static void *native_handle;
+enum { NATIVE_ADAPTER_MAX = 256, NATIVE_HANDLE_MAX = 4096 };
+#define NATIVE_HANDLE_BASE UINT32_C(0x40000000)
+
+/* A loaded adapter generation. Nothing here is unloaded after validation: an
+ * admitted call may finish on it, a foreign library may hold a wrapper address
+ * it passed out, and live handles name objects its code created. */
+typedef struct {
+    void *handle;
+    const zorn_platform_import_t *imports;
+    size_t count;
+    uint64_t generation;
+    bool published;
+    bool reloadable; /* exports zorn_native_adapter_abi() == ZORN_NATIVE_ADAPTER_ABI */
+    bool callbacks;  /* exports zorn_native_callbacks_init */
+} native_adapter_t;
+
+static native_adapter_t native_adapters[NATIVE_ADAPTER_MAX];
+static size_t native_adapter_count;
+static uint64_t native_current; /* published generation, 0: none */
+static uint64_t native_staged;  /* staged generation, 0: none */
+static uint64_t native_next_generation = 1;
+static _Atomic bool native_callbacks_bound;
+
+static native_adapter_t *native_adapter_slot(uint64_t generation)
+{
+    if (!generation) return NULL;
+    for (size_t i = 0; i < native_adapter_count; i++)
+        if (native_adapters[i].generation == generation) return &native_adapters[i];
+    return NULL;
+}
+
+static const native_adapter_t *native_adapter_current(void)
+{
+    return native_adapter_slot(native_current);
+}
+
+/* Passed to every adapter generation: the table itself is process state, so
+ * replacing a DSO cannot fork handle identity. */
+static const zorn_native_handle_api_t native_handle_api = {
+    ZORN_NATIVE_HANDLE_ABI, sizeof native_handle_api,
+    zorn_native_handle_put, zorn_native_handle_get, zorn_native_handle_invalidate
+};
 
 static bool native_text(const char *s)
 {
@@ -635,48 +674,181 @@ static bool native_entry_valid(const zorn_platform_import_t *p)
     return written >= 0 && (size_t)written < sizeof sig - used && strcmp(sig, p->sig) == 0;
 }
 
-bool zorn_platform_load_native(const char *path, const char **error)
+static bool native_table_valid(const zorn_platform_import_t *table, size_t count)
+{
+    if (count > NATIVE_IMPORT_MAX || (count && !table)) return false;
+    for (size_t i = 0; i < count; i++) {
+        if (!native_entry_valid(&table[i])) return false;
+        for (size_t j = 0; j < sizeof imports / sizeof imports[0]; j++)
+            if (strcmp(table[i].name, imports[j].name) == 0) return false;
+        for (size_t j = 0; j < i; j++)
+            if (strcmp(table[i].name, table[j].name) == 0) return false;
+    }
+    return true;
+}
+
+/* Open and validate one adapter without admitting it to the registry. */
+static bool native_adapter_open(const char *path, const char **error, native_adapter_t *out)
 {
     *error = "invalid native adapter";
-    if (native_handle || !path || path[0] != '/') return false;
+    if (!path || path[0] != '/') return false;
     void *handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (!handle) { *error = dlerror(); return false; }
-    void *symbol = dlsym(handle, "zorn_native_imports_v1");
+    void *symbol = dlsym(handle, ZORN_NATIVE_IMPORTS_SYMBOL);
     const zorn_platform_import_t *(*get_imports)(size_t *) = NULL;
     memcpy(&get_imports, &symbol, sizeof get_imports);
-    if (!get_imports) { *error = "missing zorn_native_imports_v1"; dlclose(handle); return false; }
+    if (!get_imports) { *error = "missing " ZORN_NATIVE_IMPORTS_SYMBOL; dlclose(handle); return false; }
     size_t count = 0;
     const zorn_platform_import_t *table = get_imports(&count);
-    if (count > NATIVE_IMPORT_MAX || (count && !table)) goto invalid;
-    for (size_t i = 0; i < count; i++) {
-        if (!native_entry_valid(&table[i])) goto invalid;
-        for (size_t j = 0; j < sizeof imports / sizeof imports[0]; j++)
-            if (strcmp(table[i].name, imports[j].name) == 0) goto invalid;
-        for (size_t j = 0; j < i; j++)
-            if (strcmp(table[i].name, table[j].name) == 0) goto invalid;
+    if (!native_table_valid(table, count)) {
+        *error = "malformed native adapter import table";
+        dlclose(handle);
+        return false;
     }
-    native_imports = table;
-    native_count = count;
-    native_handle = handle;
+    symbol = dlsym(handle, ZORN_NATIVE_CALLBACKS_SYMBOL);
+    bool callbacks = symbol != NULL;
+    symbol = dlsym(handle, ZORN_NATIVE_ADAPTER_ABI_SYMBOL);
+    uint32_t (*abi)(void) = NULL;
+    memcpy(&abi, &symbol, sizeof abi);
+    bool reloadable = abi && abi() == ZORN_NATIVE_ADAPTER_ABI;
+    symbol = dlsym(handle, ZORN_NATIVE_HANDLES_SYMBOL);
+    int (*handle_api)(const zorn_native_handle_api_t *) = NULL;
+    memcpy(&handle_api, &symbol, sizeof handle_api);
+    if (handle_api && handle_api(&native_handle_api) != 0) {
+        *error = "native adapter rejected the handle API";
+        dlclose(handle);
+        return false;
+    }
+    *out = (native_adapter_t){.handle = handle, .imports = table, .count = count,
+                              .reloadable = reloadable, .callbacks = callbacks};
     return true;
-invalid:
-    *error = "malformed native adapter import table";
-    dlclose(handle);
-    return false;
+}
+
+/* Admit a validated adapter. Failure closes it before any code of it ran. */
+static bool native_adapter_register(native_adapter_t *adapter, const char **error)
+{
+    if (native_adapter_count == NATIVE_ADAPTER_MAX || !native_next_generation) {
+        *error = "too many native adapter generations";
+        dlclose(adapter->handle);
+        return false;
+    }
+    adapter->generation = native_next_generation++;
+    native_adapters[native_adapter_count++] = *adapter;
+    return true;
+}
+
+bool zorn_platform_load_native(const char *path, const char **error)
+{
+    if (native_current) {
+        *error = "a native adapter is already loaded";
+        return false;
+    }
+    native_adapter_t adapter;
+    if (!native_adapter_open(path, error, &adapter)) return false;
+    if (!native_adapter_register(&adapter, error)) return false;
+    native_adapters[native_adapter_count - 1].published = true;
+    native_current = native_adapters[native_adapter_count - 1].generation;
+    return true;
 }
 
 bool zorn_platform_has_native(void)
 {
-    return native_handle != NULL;
+    return native_adapter_current() != NULL;
+}
+
+uint64_t zorn_platform_native_generation(void)
+{
+    return native_current;
+}
+
+bool zorn_platform_native_patch_supported(void)
+{
+    const native_adapter_t *current = native_adapter_current();
+    return current && current->reloadable && !current->callbacks &&
+           !atomic_load_explicit(&native_callbacks_bound, memory_order_acquire);
+}
+
+bool zorn_platform_native_stage(const char *path, uint64_t base_generation,
+                                uint64_t *generation, const char **error)
+{
+    if (generation) *generation = 0;
+    const native_adapter_t *current = native_adapter_current();
+    if (!current) {
+        *error = "no native adapter is loaded";
+        return false;
+    }
+    if (!current->reloadable) {
+        *error = "the running native adapter is not reload-capable";
+        return false;
+    }
+    if (current->callbacks || atomic_load_explicit(&native_callbacks_bound, memory_order_acquire)) {
+        *error = "native callbacks are registered for the process lifetime";
+        return false;
+    }
+    if (!base_generation || base_generation != native_current) {
+        *error = "the native adapter generation changed";
+        return false;
+    }
+    if (native_staged) {
+        *error = "another native adapter generation is staged";
+        return false;
+    }
+    native_adapter_t adapter;
+    if (!native_adapter_open(path, error, &adapter)) return false;
+    if (!adapter.reloadable) {
+        *error = "the candidate native adapter is not reload-capable";
+        dlclose(adapter.handle);
+        return false;
+    }
+    if (adapter.callbacks) {
+        *error = "the candidate native adapter exports process-lifetime callbacks";
+        dlclose(adapter.handle);
+        return false;
+    }
+    if (!native_adapter_register(&adapter, error)) return false;
+    uint64_t staged = native_adapters[native_adapter_count - 1].generation;
+    native_staged = staged;
+    if (generation) *generation = staged;
+    return true;
+}
+
+bool zorn_platform_native_publish(uint64_t generation)
+{
+    native_adapter_t *adapter = native_adapter_slot(generation);
+    if (!adapter || generation != native_staged) return false;
+    adapter->published = true;
+    native_current = generation;
+    native_staged = 0;
+    return true;
+}
+
+bool zorn_platform_native_select(uint64_t generation)
+{
+    const native_adapter_t *adapter = native_adapter_slot(generation);
+    if (!adapter || !adapter->published) return false;
+    native_current = generation;
+    return true;
+}
+
+void zorn_platform_native_discard(uint64_t generation)
+{
+    if (generation && generation == native_staged) native_staged = 0;
+    /* The DSO stays loaded: a discarded candidate may have run during
+     * probation or handed a wrapper address to foreign code. */
 }
 
 int zorn_platform_init_callbacks(const zorn_callback_host_t *host, bool *present)
 {
-    void *symbol = native_handle ? dlsym(native_handle, "zorn_native_callbacks_init") : NULL;
+    const native_adapter_t *current = native_adapter_current();
+    void *symbol = current ? dlsym(current->handle, ZORN_NATIVE_CALLBACKS_SYMBOL) : NULL;
     int (*init)(const zorn_callback_host_t *) = NULL;
     memcpy(&init, &symbol, sizeof init);
     *present = init != NULL;
-    return init && host ? init(host) : 0;
+    if (!init || !host) return 0;
+    /* Registration and its tokens live for the process lifetime, even when a
+     * later bind fails, so replacement is refused from here on. */
+    atomic_store_explicit(&native_callbacks_bound, true, memory_order_release);
+    return init(host);
 }
 
 const zorn_platform_import_t *zorn_platform_imports(size_t *count)
@@ -749,19 +921,109 @@ static bool same(const char *a, const char *b)
     return a == b || (a && b && strcmp(a, b) == 0);
 }
 
-bool zorn_platform_resolve(const zorn_import_t *wanted, uint32_t wanted_count,
+/* ==== Stable native handles ================================================= */
+
+/* Identity outlives any single adapter generation: the slot keeps its own copy
+ * of the nominal name and the pointer stays owned by the provider. */
+typedef struct {
+    void *ptr;
+    uint32_t gen;
+    bool live;
+    char *type;
+} native_handle_slot_t;
+
+static native_handle_slot_t native_handles[NATIVE_HANDLE_MAX];
+static atomic_flag native_handle_lock = ATOMIC_FLAG_INIT;
+
+static void native_handle_enter(zorn_ctx_t *ctx)
+{
+    for (unsigned i = 0; i < 10000; ++i)
+        if (!atomic_flag_test_and_set_explicit(&native_handle_lock, memory_order_acquire)) return;
+    zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
+}
+
+static void native_handle_leave(void)
+{
+    atomic_flag_clear_explicit(&native_handle_lock, memory_order_release);
+}
+
+zorn_handle_t zorn_native_handle_put(zorn_ctx_t *ctx, void *ptr, const char *type)
+{
+    if (!ptr) return (zorn_handle_t){0};
+    if (!native_text(type)) zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
+    zorn_handle_t h = {0};
+    bool wrong_type = false;
+    native_handle_enter(ctx);
+    for (uint32_t i = 0; i < NATIVE_HANDLE_MAX; ++i)
+        if (native_handles[i].live && native_handles[i].ptr == ptr) {
+            if (strcmp(native_handles[i].type, type)) wrong_type = true;
+            else h = (zorn_handle_t){NATIVE_HANDLE_BASE + i, native_handles[i].gen};
+            break;
+        }
+    if (!wrong_type && !h.gen) for (uint32_t i = 0; i < NATIVE_HANDLE_MAX; ++i)
+        if (!native_handles[i].live && native_handles[i].gen != UINT32_MAX) {
+            native_handles[i].type = strdup(type);
+            if (!native_handles[i].type) break;
+            native_handles[i].ptr = ptr;
+            native_handles[i].live = true;
+            ++native_handles[i].gen;
+            h = (zorn_handle_t){NATIVE_HANDLE_BASE + i, native_handles[i].gen};
+            break;
+        }
+    native_handle_leave();
+    if (wrong_type) zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
+    if (!h.gen) zorn_trap(ctx, ZORN_TRAP_OOM, 0);
+    return h;
+}
+
+void *zorn_native_handle_get(zorn_ctx_t *ctx, zorn_handle_t handle, const char *type)
+{
+    if (!handle.index && !handle.gen) return NULL;
+    if (!native_text(type)) zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
+    void *ptr = NULL;
+    native_handle_enter(ctx);
+    uint32_t i = handle.index - NATIVE_HANDLE_BASE;
+    if (i < NATIVE_HANDLE_MAX && native_handles[i].live && native_handles[i].gen == handle.gen &&
+        !strcmp(native_handles[i].type, type)) ptr = native_handles[i].ptr;
+    native_handle_leave();
+    if (!ptr) zorn_trap(ctx, ZORN_TRAP_STALE_HANDLE, 0);
+    return ptr;
+}
+
+void zorn_native_handle_invalidate(zorn_ctx_t *ctx, zorn_handle_t handle, const char *type)
+{
+    if (!native_text(type)) zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
+    native_handle_enter(ctx);
+    uint32_t i = handle.index - NATIVE_HANDLE_BASE;
+    if (i < NATIVE_HANDLE_MAX && native_handles[i].live && native_handles[i].gen == handle.gen &&
+        !strcmp(native_handles[i].type, type)) {
+        native_handles[i].live = false;
+        native_handles[i].ptr = NULL;
+        free(native_handles[i].type);
+        native_handles[i].type = NULL;
+    }
+    native_handle_leave();
+}
+
+/* ==== Import resolution ===================================================== */
+
+bool zorn_platform_resolve_at(uint64_t generation, const zorn_import_t *wanted, uint32_t wanted_count,
                          const char *const *granted, uint32_t granted_count,
                          bool allow_run_once, zorn_fnptr_t *slots_out, zorn_platform_error_t *err)
 {
+    const native_adapter_t *adapter = generation ? native_adapter_slot(generation) : native_adapter_current();
+    /* A generation is resolvable only while published or staged. A discarded
+     * candidate keeps its DSO loaded but provides no imports. */
+    if (adapter && !adapter->published && adapter != native_adapter_slot(native_staged)) adapter = NULL;
     for (uint32_t i = 0; i < wanted_count; ++i) {
         const zorn_import_t *w = &wanted[i];
         const zorn_platform_import_t *p = NULL;
         for (size_t j = 0; j < sizeof imports / sizeof imports[0]; ++j) {
             if (same(imports[j].name, w->name)) { p = &imports[j]; break; }
         }
-        if (!p) {
-            for (size_t j = 0; j < native_count; ++j) {
-                if (same(native_imports[j].name, w->name)) { p = &native_imports[j]; break; }
+        if (!p && adapter) {
+            for (size_t j = 0; j < adapter->count; ++j) {
+                if (same(adapter->imports[j].name, w->name)) { p = &adapter->imports[j]; break; }
             }
         }
         const char *code = NULL;
@@ -780,4 +1042,12 @@ bool zorn_platform_resolve(const zorn_import_t *wanted, uint32_t wanted_count,
         slots_out[i] = p->fn;
     }
     return true;
+}
+
+bool zorn_platform_resolve(const zorn_import_t *wanted, uint32_t wanted_count,
+                         const char *const *granted, uint32_t granted_count,
+                         bool allow_run_once, zorn_fnptr_t *slots_out, zorn_platform_error_t *err)
+{
+    return zorn_platform_resolve_at(0, wanted, wanted_count, granted, granted_count,
+                                    allow_run_once, slots_out, err);
 }

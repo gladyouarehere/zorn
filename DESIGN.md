@@ -3,7 +3,7 @@
 > **Status:** Authoritative design canon, revision 2. v0.1 qualified the trusted standalone prototype; v0.2.0 qualified one supervised cell; v0.3.0 qualified reproducible multi-file programs and offline patch authoring; v0.4.0 qualified [fixed-array extents](#103-v04-fixed-array-extents); v0.5.0 qualified the [exact-base managed handoff](#104-v05-exact-base-managed-handoff) on the same x86-64 Linux/glibc profile; v0.6.0 qualified [disk-backed cold restart](#105-v06-disk-backed-cold-restart) for one recorded QEMU guest, ext4 and virtual-disk combination. [Tested revisions, platform and limits](tests/verification/README.md). Linux language 1.0 qualified the §10.6 applications and budgets on one recorded x86-64 Linux/glibc workstation. Qualification attaches to a tested revision.
 > **Role of this document:** Single Source of Truth. Every language feature, compiler pass, runtime mechanism, ABI field, and future proposal MUST be evaluated against the principles and admission rubric in this document before implementation.
 > **Revision 2** is the result of a full design review. Section 11 lists every amendment, why it was made, and which ones were checked by experiment.
-> **Repository handoff:** Before every ticket claim, immediately before creating a worktree, and after publishing code or ticket records, the primary local `main` checkout must match the freshly fetched `origin/main`. Start the worktree from that commit. If a safe fast-forward is blocked, preserve local work and report the blocker. See [Git commits and pushes](AGENTS.md#git-commits-and-pushes).
+> **Repository handoff:** Claim through the shared ticket store; base each new ticket worktree on a freshly fetched `origin/main` commit. The primary checkout need not be clean or current and is not updated during claims or publication. See [Git commits and pushes](AGENTS.md#git-commits-and-pushes).
 
 ---
 
@@ -98,7 +98,7 @@ The standalone verifier, capability checks, traps, state migrations and rollback
 - **Mid-function update points / control-flow migration.** Swapping code underneath an active stack frame (the hard part of *Kitsune*-style DSU) is out of scope. Long-running work must be structured as repeated entry-point invocations.
 - **Asynchronous unwinding as a correctness mechanism.** `siglongjmp` out of a signal handler that interrupted arbitrary code is a last-resort backstop for unverified native code only (§7.4), never the way verified code is stopped.
 - **Raw pointers, function pointers, or code addresses in cell state or passed from the cell to native code.** A110's trusted adapter may pass its own stable entry address to a foreign library.
-- **Ambient bindings to arbitrary native symbols.** Managed cells and ordinary standalone cells use only the base platform. A trusted standalone operator can select additional typed imports at build and launch (A109); a patch cannot load libraries.
+- **Ambient bindings to arbitrary native symbols.** Managed cells and ordinary standalone cells use only the base platform. Only a trusted standalone operator can select additional typed imports at launch (A109) or explicitly replace that adapter together with the verified cell (A112, §8.5). Cell code cannot load a library.
 - **Exceptions / stack unwinding in the language.** Recoverable conditions are values (`Option`); unrecoverable ones are traps.
 
 ### 2.3 Feature Admission Rubric (Gate for Every Future Feature)
@@ -909,6 +909,8 @@ while (host->running) {
 
 `dt` is in **seconds**. By default it is the nominal tick period (`tick_ms / 1000`), so runs are reproducible. With `--dt measured`, the first scheduled step uses nominal `dt`; subsequent scheduled steps use the time since the previous step started, clamped to `[0, 10 × nominal]`. Explicit `tick` requests and probation steps always use nominal `dt`. If `init` traps or the invariants fail after `init`, there is no state to park: start-up fails with `E_INIT_FAILED` and a non-zero exit status.
 
+The standalone operator can change `tick_ms` at an update point with `configure`. A different interval rearms the periodic deadline one new period from the change; the same interval leaves the deadline alone. It does not force a tick, resume a paused or parked cell, or cancel an outstanding readiness wait. Subsequent nominal `dt` calculations use the new period. This setting belongs to the host process, not the cell state, generation, checkpoint or grant set.
+
 ### 7.3 Atomic Swap State Machine
 
 A standalone or legacy private `patch` request carries `so_path`, `ir_hash`, `base_ir_hash`, `probation_ticks` (default 1, may be 0), `deadline_ms` (default 200), `snapshot` (`full` | `none`, default `full`), optional `grant` list, and `note`. The request is queued; at the next update point the cell thread copies the binary into the process's private generation directory (§7.9) and runs:
@@ -1132,6 +1134,7 @@ For standalone and legacy private host requests, each request line may contain a
 | `rollback` | §7.6: `{ "generation"?, "mode": "code" | "snapshot" }`. |
 | `resume` | Leave the parked state after re-checking invariants, or the paused state. |
 | `pause`, `tick` | §7.5: stop stepping; run `count` steps while paused. |
+| `configure` | Standalone operator only: change the host tick interval without restarting the cell (§7.2). |
 | `interrupt` | Request `TRAP_INTERRUPT` at the next safepoint; answered by the RPC thread. |
 | `history` | Ordered generation history (§7.6); each entry's `timestamp` is Unix time in milliseconds. With a store, committed entries include `commit_id`, `parent_commit` and `artifact_id` across restarts (§7.8). |
 | `eval`, `exec` | §8.6. |
@@ -1152,6 +1155,7 @@ Parameters (defaults in parentheses), results, and method-specific errors:
 | `rollback` | `generation` (see §7.6), `mode` (`"code"`), `probation_ticks` (1), `deadline_ms` (200) | `old_gen`, `new_gen`, `mode`, `discarded_ticks` (snapshot mode) | `E_ROLLBACK_NEEDS_MIGRATION`, `E_ROLLBACK_UNAVAILABLE`, `E_STORE_WRITE`, and the probation errors of `patch` |
 | `resume` | — | `status` | `E_NOT_PARKED` (the cell is running), `E_INVARIANT_VIOLATION` |
 | `pause` | — | `status`, `tick` | |
+| `configure` | `tick_ms` (required positive `u32`, milliseconds) | `tick_ms` | `E_BAD_REQUEST` for invalid input |
 | `tick` | `count` (1) | `ticks_run`, `tick`, `status` | `E_NOT_PAUSED`; a failing step stops the batch, parks the cell and is returned as `E_STEP_TRAP`, `E_STEP_TIMEOUT` or `E_INVARIANT_VIOLATION` with `details.fault` and `details.ticks_run` (§7.5); `E_STORE_WRITE` with `details.ticks_run` when a periodic checkpoint fails. Completed steps are not undone. |
 | `interrupt` | — | `interrupted` (false when no entry was running) | |
 | `history` | — | `entries` | |
@@ -1206,10 +1210,11 @@ zorn call <target> <fn> [json-args...]   # invoke an entry function
 zorn repl <target> [program.zorn]          # interactive session over these commands (§8.6.1)
 zorn verify <target> <patch.zorn>          # dry-run a patch against the live program
 zorn patch <target> <patch.zorn> [--probation-ticks N] [--deadline-ms N] [--snapshot full|none] [--grant caps] [--note TEXT]
-zorn apply <target> <program.zorn> (--base HASH | --assume-current) [--migrate m.zorn] [--dry-run] [--emit-patch FILE]
+zorn apply <target> <program.zorn> (--base HASH | --assume-current) [--migrate m.zorn] [--dry-run] [--emit-patch FILE] [--allow-native [--base-generation N]]
 zorn rollback <target> [--gen N] [--mode code|snapshot]
 zorn resume <target>
 zorn pause <target>
+zorn configure <target> --tick-ms N      # live host setting, not a cell state edit
 zorn tick <target> [N]                   # single-step a paused cell
 zorn interrupt <target>
 zorn history <target>
@@ -1326,7 +1331,13 @@ Each compiler crate publishes its codes in a table (code, title, explanation, mi
 - *Delivery:* each accepted call is one sink line, exactly once, in issue order (integers in decimal, floats with `DBL_DECIMAL_DIG` significant digits).
 - *Overflow:* the first record that does not fit is dropped, and so is every later record of the same activation, even one that would fit. The delivered lines are therefore always a gap-free prefix of the issued ones. If any record was dropped, the prefix is followed by exactly one line `zorn: <N> log records dropped`, where N counts the dropped calls.
 
-Adding functionality to the base platform means adding a reviewed provider. A standalone operator may instead select project native sources and link libraries (A109). Each additional binding requires `caps [native]`; its adapter is fixed at startup, outside the verified cell bundle. Borrowed strings and byte buffers use a pointer and a `size_t` byte count (no implied terminator, call-duration only). Scalar `inout` maps to an output pointer. Opaque native pointers map to nominal, generation-checked handles; replacement through `inout Handle<T>` invalidates aliases. A patch cannot introduce new native code. Managed and store-backed hosts do not load these adapters.
+Adding functionality to the base platform means adding a reviewed provider. A standalone operator may instead select project native sources and link libraries (A109). Each additional binding requires `caps [native]`; its adapter is outside the verified cell bundle. Borrowed strings and byte buffers use a pointer and a `size_t` byte count (no implied terminator, call-duration only). Scalar `inout` maps to an output pointer. Opaque native pointers map to nominal, generation-checked handles; replacement through `inout Handle<T>` invalidates aliases. Managed and store-backed hosts do not load these adapters.
+
+**Joint native edits (A112).** Only on a standalone host already launched with a compatible trusted native adapter and grant, `inspect.native_adapter_patch` in the result advertises joint replacement. An operator who has reviewed the new bindings and linked libraries can use `apply --allow-native` on the native project. Approval is for this application of the native code, not for future requests by the cell. The `patch` RPC then includes `native_adapter_path` and pins both `base_generation` and `base_ir_hash`. A binding-only edit can keep the same cell IR hash but commits a new generation. Use `--base-generation` to pin the generation observed before editing. A managed stream, ordinary cell patch or `exec` cannot install native code.
+
+At the update point the host checks lineage, loads a private copy, validates the candidate import table, and resolves the candidate cell against it. Code, bindings and any state migration pass or fail the same trial. Subsequent calls and rollbacks use the selected generation's bindings. Existing nominal handles keep their identities; a new binding must respect the lifetime and native type of each object it consumes. The host does not rerun `init`, migrate arbitrary C globals, rebind callbacks retained by a third party, or undo I/O or native destruction performed by trusted code. Replacements involving an unsupported adapter or registered callback interface are refused, not silently treated as code-only edits. Cell schema, IR, GC, borrow, quiescence and managed authority rules do not change.
+
+The host retains admitted native images for the process lifetime: even a failed probation may have handed an address to a foreign library. The limit is 256 admitted adapter images including the initial one; reaching it refuses further adapter replacements without stopping the app. Ordinary verified-only edits and tick changes do not consume adapter slots.
 
 **Standalone grants.** A process starts with the capabilities granted at launch (`--grant`; by default exactly the cell's declared `caps`). A patch may not need more than is granted. Extending the grant set requires an explicit `--grant` on the request, which is recorded in the history and the journal.
 
@@ -2557,3 +2568,5 @@ Revision 1 was the initial canon. Revision 2 changed the following. *Verified* m
 | A108 | Refuse raw-window watermark reads and strict frame guards after a native signal taints the host (§2.3). | A signal can interrupt a successful window send before its sequence is recorded; restarting reacquires the external resources without changing cell state, IR or capabilities. |
 | A109 | Admit project-owned C sources and system libraries as an explicitly selected standalone platform extension. Project bindings declare `caps [native]`. A generated host-side adapter registers exact signatures and converts supported C ABI arguments; the cell binary still calls through the checked import table. `--allow-native` selects trusted code at build/run, never via a managed request, live patch or stored path. | A Zorn application can call a project function such as `twice(i32)` or use an independently linked library without rebuilding Zorn. Native functions are as trusted as the operator: Zorn cannot bound their stack/time, undo their effects, or validate their C implementations and declarations. Opaque native resources are process-local, not checkpointable pointers. |
 | A110 | Admit header-backed Zorn source in the trusted standalone adapter and stable foreign callback entry points for verified stateless functions (§2.3). The operator selects the native ABI at startup; a patch can replace the verified implementation, not install a library or adapter. | A library can keep its original callback pointer across a live edit. An old call pins its code image rather than blocking publication or executing unloaded code. No raw pointer becomes cell state. |
+| A111 | Let a standalone operator set the host's periodic tick interval at an update point (§7.2, §8.2). | Timing can change without reopening the app or resetting its state. This changes neither cell authority nor the stored generation. |
+| A112 | Let a trusted standalone operator explicitly submit a native adapter and verified cell as a single generation (§8.5), amending A109/A110's startup-only binding rule for compatible adapters. | An application can add a native operation after launch and use its existing window, device and state. No new authority for managed agents, no replay claim for external effects, and no replacement underneath active cell frames. |

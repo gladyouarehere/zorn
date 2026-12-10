@@ -1161,6 +1161,55 @@ static void test_wire(void)
     free(dir);
 }
 
+/* ---- §8.2: standalone host-local configure (tick_ms) -------------------------------------- */
+
+static void test_configure(void)
+{
+    char *dir = new_dir("configure");
+    host_t h;
+    start(&h, &(spawn_opts_t){.cell = "cell_counter_v1", .dir = dir,
+                              .args = {"--tick-ms", "5000", "--paused"}});
+    /* Required integer 1..UINT32_MAX: every malformed form changes nothing. */
+    static const char *const bad[] = {
+        "{\"v\":1,\"id\":\"c\",\"method\":\"configure\"}",
+        "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{}}",
+        "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{\"tick_ms\":null}}",
+        "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{\"tick_ms\":0}}",
+        "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{\"tick_ms\":-1}}",
+        "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{\"tick_ms\":\"7\"}}",
+        "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{\"tick_ms\":7.5}}",
+        "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{\"tick_ms\":true}}",
+        "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{\"tick_ms\":4294967296}}",
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        reply_t r = call(&h, "%s", bad[i]);
+        EXPECT(r, err_is(&r, "E_BAD_REQUEST") && is_str(&r, "error.details.param", "tick_ms"));
+        drop(&r);
+    }
+    reply_t r = call(&h, "{\"v\":1,\"id\":\"i\",\"method\":\"inspect\",\"params\":{\"brief\":true}}");
+    EXPECT(r, ok_reply(&r) && is_u64(&r, "result.timing.tick_ms", 5000) &&
+              is_str(&r, "result.status", "paused") && is_u64(&r, "result.tick", 0) &&
+              is_u64(&r, "result.generation", 1) && is_str(&r, "result.ir_hash", IR_C1));
+    drop(&r);
+
+    r = call(&h, "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{\"tick_ms\":7}}");
+    EXPECT(r, ok_reply(&r) && is_u64(&r, "result.tick_ms", 7));
+    drop(&r);
+    r = call(&h, "{\"v\":1,\"id\":\"c\",\"method\":\"configure\",\"params\":{\"tick_ms\":7}}"); /* no-op */
+    EXPECT(r, ok_reply(&r) && is_u64(&r, "result.tick_ms", 7));
+    drop(&r);
+    tick(&h, 3);
+    r = call(&h, "{\"v\":1,\"id\":\"i\",\"method\":\"inspect\",\"params\":{\"brief\":true}}");
+    EXPECT(r, ok_reply(&r) && is_u64(&r, "result.timing.tick_ms", 7) &&
+              is_str(&r, "result.status", "paused") && is_u64(&r, "result.tick", 3) &&
+              is_u64(&r, "result.generation", 1) && is_str(&r, "result.ir_hash", IR_C1));
+    drop(&r);
+    CHECK(state_count(&h) == 3);
+    shutdown_host(&h);
+    CHECK(rmdir(dir) == 0);
+    free(dir);
+}
+
 /* ---- AC4: concurrent patches (replays of the tk-61831f model schedules) ------------------- */
 
 static int64_t winner_mult(const char *ir)
@@ -2107,6 +2156,10 @@ static void test_control_fd(void)
 
     reply_t r = cl_call(&c, "{\"v\":1,\"id\":\"ping\",\"method\":\"ping\"}");
     EXPECT(r, ok_reply(&r) && is_str(&r, "id", "ping") && is_u64(&r, "result.pid", (uint64_t)h.pid));
+    drop(&r);
+    /* Host-local configuration is standalone-operator only (DESIGN.md §8.2). */
+    r = cl_call(&c, "{\"v\":1,\"id\":\"cfg\",\"method\":\"configure\",\"params\":{\"tick_ms\":7}}");
+    EXPECT(r, err_is(&r, "E_UNKNOWN_METHOD"));
     drop(&r);
     const char *inspect = "{\"v\":1,\"id\":\"inspect\",\"method\":\"inspect\",\"params\":{\"brief\":true}}";
     r = cl_call(&c, inspect);
@@ -3139,7 +3192,7 @@ static void test_wire3_negotiate(void)
     EXPECT(r, ok3(&r) && u64_of(&r, "result.bytes") > 0 && is_u64(&r, "result.tick", 0) && !jget(&r, "result.path"));
     drop(&r);
     /* Wire 1 forms and other methods do not exist on wire 3. */
-    const char *gone[] = {"source", "history", "rollback", "tick", "eval", "exec", "interrupt", "install_seed"};
+    const char *gone[] = {"source", "history", "rollback", "tick", "configure", "eval", "exec", "interrupt", "install_seed"};
     for (size_t i = 0; i < sizeof(gone) / sizeof(gone[0]); i++) {
         r = w3(&c, "{\"v\":3,\"id\":\"g\",\"method\":\"%s\",\"params\":{}}", gone[i]);
         EXPECT(r, err3(&r, "E_UNKNOWN_METHOD") && is_str(&r, "error.details.method", gone[i]));
@@ -3822,7 +3875,7 @@ int main(void)
         {"model_a_trap", test_model_a_trap}, {"model_b_trap", test_model_b_trap},
         {"model_migration_trap", test_model_migration_trap},
         {"model_a_b_r", test_model_a_b_r}, {"model_a_timeout_b_r", test_model_a_timeout_b_r},
-        {"wire", test_wire}, {"schedules", test_schedules}, {"wake", test_wake},
+        {"wire", test_wire}, {"configure", test_configure}, {"schedules", test_schedules}, {"wake", test_wake},
         {"busy", test_busy}, {"exits", test_exits}, {"startup", test_startup}, {"flags", test_flags},
         {"directory_owner", test_directory_owner}, {"discovery", test_discovery},
         {"default_timeout", test_default_timeout},

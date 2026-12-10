@@ -12,6 +12,7 @@ mod build;
 mod call;
 mod check;
 mod checkpoint;
+mod configure;
 mod diff;
 mod explain;
 mod fmt;
@@ -77,6 +78,7 @@ pub const COMMANDS: &[&Command] = &[
     &rollback::COMMAND,
     &resume::COMMAND,
     &pause::COMMAND,
+    &configure::COMMAND,
     &tick::COMMAND,
     &interrupt::COMMAND,
     &history::COMMAND,

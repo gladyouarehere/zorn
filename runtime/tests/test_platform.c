@@ -662,6 +662,90 @@ static void rounding_sweeps(void) {
     }
 }
 
+/* One process-wide identity table shared by every adapter generation. The
+ * copies below stand in for two adapters naming the same nominal type. */
+static void native_handles(void) {
+    int first, second;
+    char type[16] = "Thing";
+    zorn_handle_t a = zorn_native_handle_put(NULL, &first, type);
+    assert(a.index >= UINT32_C(0x40000000) && a.gen);
+    assert(zorn_native_handle_get(NULL, a, "Thing") == &first);
+    zorn_handle_t again = zorn_native_handle_put(NULL, &first, "Thing");
+    assert(again.index == a.index && again.gen == a.gen);
+    /* The slot keeps its own name: the caller's literal may disappear. */
+    memcpy(type, "Other", 6);
+    assert(zorn_native_handle_get(NULL, a, "Thing") == &first);
+    zorn_native_handle_invalidate(NULL, a, "Thing");
+    zorn_handle_t next = zorn_native_handle_put(NULL, &first, "Thing");
+    assert(next.index == a.index && next.gen != a.gen);
+    zorn_handle_t b = zorn_native_handle_put(NULL, &second, "Thing");
+    assert(zorn_native_handle_get(NULL, b, "Thing") == &second);
+    assert(zorn_native_handle_get(NULL, (zorn_handle_t){0}, "Thing") == NULL);
+    zorn_handle_t none = zorn_native_handle_put(NULL, NULL, "Thing");
+    assert(none.index == 0 && none.gen == 0);
+    zorn_native_handle_invalidate(NULL, b, "Thing");
+    zorn_native_handle_invalidate(NULL, next, "Thing");
+    char qualified[301];
+    memset(qualified, 'T', sizeof qualified - 1);
+    qualified[sizeof qualified - 1] = '\0';
+    b = zorn_native_handle_put(NULL, &second, qualified);
+    assert(zorn_native_handle_get(NULL, b, qualified) == &second);
+    zorn_native_handle_invalidate(NULL, b, qualified);
+}
+
+static const zorn_import_t native_probe = {
+    "native_probe", "fn native_probe(i32) caps [native] -> i32", "native"
+};
+
+static bool native_probe_resolve(uint64_t generation, zorn_fnptr_t *slot) {
+    const char *grants[] = {"native"};
+    zorn_platform_error_t err = {0};
+    return zorn_platform_resolve_at(generation, &native_probe, 1, grants, 1, false, slot, &err);
+}
+
+static int32_t native_probe_call(uint64_t generation) {
+    zorn_fnptr_t slot = NULL;
+    assert(native_probe_resolve(generation, &slot));
+    int32_t (*fn)(zorn_ctx_t *, int32_t) = (int32_t (*)(zorn_ctx_t *, int32_t))slot;
+    return fn(NULL, 40);
+}
+
+/* A replacement is generation-scoped: the candidate resolves before it is
+ * published, the previous generation stays resolvable for rollback, and a
+ * discarded candidate provides no imports. */
+static void native_adapter_generations(void) {
+    const char *build = getenv("ZORN_BUILD_DIR");
+    if (!build) return; /* fixture paths are provided by make test */
+    char a[1024], b[1024], callbacks[1024];
+    snprintf(a, sizeof a, "%s/tests/fixtures/native_adapter_v2_a.so", build);
+    snprintf(b, sizeof b, "%s/tests/fixtures/native_adapter_v2_b.so", build);
+    snprintf(callbacks, sizeof callbacks, "%s/tests/fixtures/native_adapter_v2_callbacks.so", build);
+    const char *why = NULL;
+    assert(zorn_platform_load_native(a, &why));
+    assert(zorn_platform_native_generation() == 1);
+    assert(zorn_platform_native_patch_supported());
+    assert(native_probe_call(0) == 41);
+
+    uint64_t staged = 0;
+    assert(zorn_platform_native_stage(b, 1, &staged, &why));
+    assert(staged == 2 && native_probe_call(staged) == 42);
+    assert(native_probe_call(0) == 41); /* not published yet */
+    assert(zorn_platform_native_publish(staged));
+    assert(zorn_platform_native_generation() == 2 && native_probe_call(0) == 42);
+    /* Rollback redirects resolution while the previous DSO stays loaded. */
+    assert(zorn_platform_native_select(1) && native_probe_call(0) == 41);
+    assert(zorn_platform_native_select(2) && native_probe_call(0) == 42);
+
+    /* Process-lifetime callbacks and a stale base fail closed before loading. */
+    assert(!zorn_platform_native_stage(callbacks, 2, &staged, &why));
+    assert(!zorn_platform_native_stage(a, 1, &staged, &why));
+    assert(zorn_platform_native_stage(a, 2, &staged, &why) && staged == 3);
+    zorn_platform_native_discard(staged);
+    zorn_fnptr_t slot = NULL;
+    assert(!native_probe_resolve(staged, &slot)); /* discarded: no native import */
+    assert(native_probe_call(0) == 42);
+}
+
 int main(void) {
     pure_math();
     rounding_sweeps();
@@ -671,5 +755,7 @@ int main(void) {
     utf8_log_round_trip();
     output_records();
     program_args();
+    native_handles();
+    native_adapter_generations();
     return 0;
 }

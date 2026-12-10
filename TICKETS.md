@@ -8,9 +8,16 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
-| [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
-| [tk-76181e](.tickets/tk-76181e.md) | open | high | bug | Sanitizer host profile rejects resource token window paths |  |
 | [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
+| [tk-9d434e](.tickets/tk-9d434e.md) | open | medium | bug | A dotted function name without a matching cell is accepted in a run-once program |  |
+| [tk-159600](.tickets/tk-159600.md) | open | medium | bug | A native binding fn with an inout Bytes parameter fails with E&#95;CC&#95;FAILED (zn&#95;inout&#95;buf undeclared) |  |
+| [tk-1633a5](.tickets/tk-1633a5.md) | open | medium | bug | A comment on an import directly before the main block makes build and run fail with E&#95;INTERNAL |  |
+| [tk-2042c0](.tickets/tk-2042c0.md) | open | medium | bug | Native callbacks return their failure value until init returns, so they never reach Zorn in run-once programs or init |  |
+| [tk-9e9130](.tickets/tk-9e9130.md) | open | medium | bug | zorn verify accepts a patch that changes a bound callback target's signature; only zorn patch reports E&#95;CALLBACK&#95;MISMATCH |  |
+| [tk-5d3b81](.tickets/tk-5d3b81.md) | open | low | bug | Text-mode zorn run prints the host's raw JSON error line on stderr when a run-once program traps |  |
+| [tk-68d7ed](.tickets/tk-68d7ed.md) | open | low | bug | x--; reports E&#95;PARSE&#95;UNEXPECTED&#95;TOKEN instead of E&#95;PARSE&#95;NO&#95;INCREMENT |  |
+| [tk-46f9e0](.tickets/tk-46f9e0.md) | open | low | bug | cli.rs DESIGN&#95;8&#95;2&#95;CODES fixture lacks E&#95;NAVIGATION&#95;STALE&#95;SELECTION |  |
+| [tk-a7c1d6](.tickets/tk-a7c1d6.md) | open | low | bug | formatter&#95;projects checks native-math with the base platform (E&#95;EXTERN&#95;UNKNOWN) |  |
 
 ## Closed tickets
 
@@ -219,6 +226,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-dabdbc](.tickets/tk-dabdbc.md) | done | high | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
 | [tk-b640f3](.tickets/tk-b640f3.md) | done | high | bug | Window provider refuses a protocol 2 open when the host publishes its first frame before the child validates the arena |  |
 | [tk-13b10c](.tickets/tk-13b10c.md) | done | high | task | Land the showcase edits on the moving sandbox without pausing its frames |  |
+| [tk-2d1b0c](.tickets/tk-2d1b0c.md) | done | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-5b5e38](.tickets/tk-5b5e38.md) | done | high | task | Add a deterministic 3D math library to stdlib |  |
 | [tk-64093b](.tickets/tk-64093b.md) | done | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | done | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
@@ -270,6 +278,9 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-76f48d](.tickets/tk-76f48d.md) | done | high | task | Generate typed callback entry targets for patchable Zorn functions |  |
 | [tk-ba75de](.tickets/tk-ba75de.md) | done | high | task | Compile header-backed trusted native bindings written in Zorn |  |
 | [tk-bf1fad](.tickets/tk-bf1fad.md) | done | high | task | Route stable native callbacks to the published generation and retain in-flight code |  |
+| [tk-76181e](.tickets/tk-76181e.md) | done | high | bug | Sanitizer host profile rejects resource token window paths |  |
+| [tk-599412](.tickets/tk-599412.md) | done | high | task | Ship zorn doc: installed, searchable language-by-example and API reference for agents |  |
+| [tk-1371dd](.tickets/tk-1371dd.md) | done | high | bug | runtime/tests/test&#95;abi.c fails to compile: zorn&#95;cell&#95;descriptor&#95;t is 208 bytes since the callback tail |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |

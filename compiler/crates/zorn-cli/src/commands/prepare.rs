@@ -72,7 +72,7 @@ fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let checked = prepare_base::check(ctx, &args.pos[0], &args.pos[1])?;
     let edited = pipeline::check_file(ctx, &args.pos[2])?;
     let derivation = apply::derive(ctx, &checked.base, &edited, migrate, "<derived-patch>",
-        diff::ceiling(&edited), None)?;
+        diff::ceiling(&edited), None, None)?;
     let source = derivation.verified.source;
     if source.len() > SOURCE_LIMIT {
         return Err(Failure::new(EXIT_USAGE, "E_USAGE",
@@ -108,7 +108,7 @@ fn streamed(ctx: &mut Ctx, args: &Args, base_source: &str, output: &str, nonce: 
     time()?;
 
     let derivation = apply::derive_with_migrations(ctx, &checked.base, &edited, &blocks,
-        "<derived-patch>", diff::ceiling(&edited))?;
+        "<derived-patch>", diff::ceiling(&edited), None)?;
     let source = derivation.verified.source.as_bytes();
     if source.len() as u64 > LOCAL_STORAGE_BYTES {
         return Err(local_limit("storage", LOCAL_STORAGE_BYTES));

@@ -1302,7 +1302,8 @@ int zorn_rpc_run(zorn_rpc_t *s)
 {
     zorn_host_t *host = s->host;
     zorn_resources_t *resources = zorn_host_resources(host);
-    uint64_t period = (uint64_t)zorn_host_tick_ms(host) * NS_PER_MS;
+    uint32_t tick_ms = zorn_host_tick_ms(host);
+    uint64_t period = (uint64_t)tick_ms * NS_PER_MS;
     uint64_t next = now_ns();
     for (;;) {
         int status = 0;
@@ -1332,6 +1333,12 @@ int zorn_rpc_run(zorn_rpc_t *s)
             /* Requests run one at a time in arrival order. */
             for (req_t *r; !zorn_host_should_exit(host, NULL) && (r = claim(s));) {
                 execute(s, r);
+                uint32_t configured = zorn_host_tick_ms(host);
+                if (configured != tick_ms) {
+                    tick_ms = configured;
+                    period = (uint64_t)tick_ms * NS_PER_MS;
+                    next = now_ns() + period;
+                }
                 atomic_store(&s->status, zorn_host_status(host));
             }
             if (zorn_host_should_exit(host, NULL) ||

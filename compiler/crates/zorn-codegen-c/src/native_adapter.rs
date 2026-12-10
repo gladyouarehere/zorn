@@ -44,57 +44,30 @@ pub fn native_adapter(ir: &ProgramIr) -> Result<String, String> {
         }
     }
     if !nominals.is_empty() {
-        out.push_str(r#"#include <string.h>
-
-/* The table owns identities, not the native objects. Providers must clear or replace
- * an inout pointer when they destroy it; a borrowed pointer must remain alive. */
-#define ZN_LIMIT 4096u
-#define ZN_BASE UINT32_C(0x40000000)
-typedef struct { void *ptr; const char *type; uint32_t gen; bool live; } zn_slot;
-static zn_slot zn_slots[ZN_LIMIT];
-static atomic_flag zn_lock = ATOMIC_FLAG_INIT;
-static void zn_enter(zorn_ctx_t *ctx) {
-    for (unsigned i = 0; i < 10000; ++i)
-        if (!atomic_flag_test_and_set_explicit(&zn_lock, memory_order_acquire)) return;
-    zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
+        out.push_str(r#"/* Opaque identity lives in the host, not this DSO, so a replacement
+ * generation sees the same handles and the old image may stay loaded. */
+static const zorn_native_handle_api_t *zn_handle_api;
+ZORN_NATIVE_ADAPTER_EXPORT int zorn_native_handles_init(const zorn_native_handle_api_t *api)
+{
+    if (!api || api->abi_version != ZORN_NATIVE_HANDLE_ABI || api->size < sizeof(*api) ||
+        !api->put || !api->get || !api->invalidate) return -1;
+    zn_handle_api = api;
+    return 0;
 }
-static void zn_leave(void) { atomic_flag_clear_explicit(&zn_lock, memory_order_release); }
-static __attribute__((unused)) void *zn_get(zorn_ctx_t *ctx, zorn_handle_t h, const char *type) {
-    if (!h.index && !h.gen) return NULL;
-    void *p = NULL;
-    zn_enter(ctx);
-    uint32_t i = h.index - ZN_BASE;
-    if (i < ZN_LIMIT && zn_slots[i].live && zn_slots[i].gen == h.gen && !strcmp(zn_slots[i].type, type)) p = zn_slots[i].ptr;
-    zn_leave();
-    if (!p) zorn_trap(ctx, ZORN_TRAP_STALE_HANDLE, 0);
-    return p;
+static __attribute__((unused)) void *zn_get(zorn_ctx_t *ctx, zorn_handle_t h, const char *type)
+{
+    if (!zn_handle_api) zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
+    return zn_handle_api->get(ctx, h, type);
 }
-static __attribute__((unused)) void zn_invalidate(zorn_ctx_t *ctx, zorn_handle_t h, const char *type) {
-    zn_enter(ctx);
-    uint32_t i = h.index - ZN_BASE;
-    if (i < ZN_LIMIT && zn_slots[i].live && zn_slots[i].gen == h.gen && !strcmp(zn_slots[i].type, type)) zn_slots[i].live = false;
-    zn_leave();
+static __attribute__((unused)) void zn_invalidate(zorn_ctx_t *ctx, zorn_handle_t h, const char *type)
+{
+    if (!zn_handle_api) zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
+    zn_handle_api->invalidate(ctx, h, type);
 }
-static __attribute__((unused)) zorn_handle_t zn_put(zorn_ctx_t *ctx, void *p, const char *type) {
-    if (!p) return (zorn_handle_t){0};
-    zorn_handle_t h = {0};
-    bool wrong_type = false;
-    zn_enter(ctx);
-    for (uint32_t i = 0; i < ZN_LIMIT; ++i)
-        if (zn_slots[i].live && zn_slots[i].ptr == p) {
-            if (strcmp(zn_slots[i].type, type)) wrong_type = true;
-            else h = (zorn_handle_t){ZN_BASE + i, zn_slots[i].gen};
-            break;
-        }
-    if (!wrong_type && !h.gen) for (uint32_t i = 0; i < ZN_LIMIT; ++i)
-        if (!zn_slots[i].live && zn_slots[i].gen != UINT32_MAX) {
-            zn_slots[i].ptr = p; zn_slots[i].type = type; zn_slots[i].live = true; ++zn_slots[i].gen;
-            h = (zorn_handle_t){ZN_BASE + i, zn_slots[i].gen}; break;
-        }
-    zn_leave();
-    if (wrong_type) zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
-    if (!h.gen) zorn_trap(ctx, ZORN_TRAP_OOM, 0);
-    return h;
+static __attribute__((unused)) zorn_handle_t zn_put(zorn_ctx_t *ctx, void *p, const char *type)
+{
+    if (!zn_handle_api) zorn_trap(ctx, ZORN_TRAP_INVALID_STATE, 0);
+    return zn_handle_api->put(ctx, p, type);
 }
 "#);
     }
@@ -176,5 +149,81 @@ static __attribute__((unused)) zorn_handle_t zn_put(zorn_ctx_t *ctx, void *p, co
         out.push_str("};\n");
     }
     writeln!(out, "const zorn_platform_import_t *zorn_native_imports_v1(size_t *count) {{ *count = {}; return {}; }}", externs.len(), if externs.is_empty() { "NULL" } else { "zn_imports" }).unwrap();
+    out.push_str("ZORN_NATIVE_ADAPTER_EXPORT uint32_t zorn_native_adapter_abi(void) { return ZORN_NATIVE_ADAPTER_ABI; }\n");
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Platform, native_adapter};
+
+    fn program(source: &str) -> zorn_ir::ProgramIr {
+        let (ast, _) = zorn_syntax::parse_program(source, "t.zorn");
+        let (mut ir, diags) = zorn_ir::lower(ast.unwrap());
+        assert!(diags.is_empty(), "{diags:?}");
+        let platform = Platform::with_native(&ir.ast).unwrap();
+        let diags = zorn_check::check_program(&mut ir, &platform, &zorn_check::Options { warnings: false });
+        assert!(diags.iter().all(|d| d.severity != zorn_syntax::diag::Severity::Error), "{diags:?}");
+        ir
+    }
+
+    /// A reload-capable adapter keeps handle identity in the runtime table, so
+    /// replacing the DSO cannot orphan a live handle or its nominal name.
+    #[test]
+    fn adapter_shares_runtime_handles_and_declares_reload_abi() {
+        let ir = program("struct Thing { n: i32 }\n\
+            extern \"C\" fn make_thing(x: i32) caps [native] -> Handle<Thing>;\n\
+            extern \"C\" fn thing_n(h: Handle<Thing>) caps [native] -> i32;\n\
+            extern \"C\" fn clear_thing(inout h: Handle<Thing>) caps [native] -> void;\n\
+            if thing_n(make_thing(1)) != 1 { exit(1); }\n\
+            println(\"ok\");\n");
+        let adapter = native_adapter(&ir).unwrap();
+        assert!(adapter.contains("uint32_t zorn_native_adapter_abi(void) { return ZORN_NATIVE_ADAPTER_ABI; }"));
+        assert!(adapter.contains("zorn_native_handles_init"));
+        assert!(adapter.contains("api->put(ctx, p, type)"));
+        assert!(adapter.contains("zn_slots") == false);
+        assert!(adapter.contains("zorn_native_adapter_abi"));
+        assert!(!adapter.contains("zorn_native_handle_get("));
+    }
+
+    /// Adapter builds link with `-Wl,-z,defs`: the generated handle shims must
+    /// take the host table at run time, not name runtime symbols at link time.
+    #[test]
+    fn generated_handle_adapter_links_without_runtime_symbols() {
+        let ir = program("struct Thing { n: i32 }\n\
+            extern \"C\" fn make_thing(x: i32) caps [native] -> Handle<Thing>;\n\
+            extern \"C\" fn thing_n(h: Handle<Thing>) caps [native] -> i32;\n\
+            extern \"C\" fn clear_thing(inout h: Handle<Thing>) caps [native] -> void;\n\
+            if thing_n(make_thing(1)) != 1 { exit(1); }\n");
+        let adapter = native_adapter(&ir).unwrap();
+        let native = "#include <stdint.h>\nstruct Thing { int32_t n; };\n\
+            struct Thing *make_thing(int32_t x) { static struct Thing t; t.n = x; return &t; }\n\
+            int32_t thing_n(struct Thing *t) { return t ? t->n : -1; }\n\
+            void clear_thing(struct Thing **t) { *t = 0; }\n";
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
+        let dir = std::env::temp_dir().join(format!("zorn-adapter-link-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, contents) in [
+            ("adapter.c", adapter.as_str()),
+            ("native.c", native),
+            ("zorn_platform.h", include_str!("../../../../runtime/include/zorn_platform.h")),
+            ("zorn_rt.h", include_str!("../../../../runtime/include/zorn_rt.h")),
+            ("zorn_json.h", include_str!("../../../../runtime/include/zorn_json.h")),
+            ("zorn_callback.h", include_str!("../../../../runtime/include/zorn_callback.h")),
+        ] {
+            std::fs::write(dir.join(name), contents).unwrap();
+        }
+        let output = std::process::Command::new("cc")
+            .args(["-std=c17", "-fPIC", "-shared", "-Wl,-z,defs", "-Wl,-z,now",
+                   "-Werror=implicit-function-declaration", "-Werror=incompatible-pointer-types",
+                   "-Werror=int-conversion", "-I"])
+            .arg(&dir)
+            .arg(dir.join("adapter.c"))
+            .arg(dir.join("native.c"))
+            .arg("-o").arg(dir.join("native-adapter.so"))
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    }
 }

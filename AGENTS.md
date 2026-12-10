@@ -16,7 +16,7 @@ Immediately after each commit, verify the author and committer of every outgoing
 
 Push `main` only with `agenticket push origin HEAD:main --json`, never with `git push`. `origin` has two push URLs, Codeberg and GitHub; `agenticket push` holds one lock across both, checks that they agree, and only fast-forwards. A pre-push hook rejects a plain `git push` to `main`. On `behind`, rebase onto `origin/main`, rerun the checks and push again. On `diverged`, stop and tell the user; never force-push `main`.
 
-**Synchronize the primary `main` checkout before every ticket claim, again immediately before creating a worktree, and after every publication to `main` (including `agenticket publish --push`).** Find the checkout of `refs/heads/main` with `git worktree list --porcelain`. In it, run `git fetch origin main` and `git -c merge.autoStash=false merge --ff-only --no-overwrite-ignore origin/main`; verify that `HEAD` equals `origin/main`. Create each ticket worktree from that fetched commit. If the checkout is missing, fetching fails, or Git refuses to fast-forward, stop and report the blocker. Never reset, clean or stash another person's work. Linked worktrees omit ticket files; the primary checkout holds the shared store. `agenticket publish` publishes selected records and overview rows without updating that checkout.
+**Fetch the code; do not merge into the live ticket store.** Use `agenticket` for claims and dependencies in the shared store. A dirty or behind primary `main` checkout is not a blocker for claiming, creating a worktree or publishing. Do not update that checkout as part of these operations: no merge, reset, clean, stash or manual reconciliation of ticket files. Publish ticket records with `agenticket publish <id> --push` and code from the implementing worktree with the guarded push above.
 
 ## Single Source of Truth & Feature Admission Gate
 
@@ -85,11 +85,18 @@ The shared ticket store is `.tickets/*.md`. **Every open ticket in `.tickets/` i
 - **Never file unworkable `--type idea` tickets.** Rough or unscheduled language/design ideas go into [`DESIGN.md` §10.7](DESIGN.md#107-unscheduled-language--authoring-ideas), not `.tickets/`. Only create tickets (`task`, `bug`, `improvement`) when they are concrete, self-contained work ready to be implemented.
 - **Do not invent tag or type filters.** The `linux-1.0` queue (all 35 tasks) is complete and historical, like `v0.6` and earlier queues. Never filter by `--tag linux-1.0` unless explicitly asked to inspect historical tickets.
 
-1. Claim **before** creating a worktree, then create each implementing agent's dedicated linked worktree from `origin/main`:
+1. Claim **before** creating a worktree. For a new worktree (not a resumed handoff), fetch and pin its code base **after** acquiring the claim:
    ```sh
    agenticket list --available --json
    agenticket claim --next --by "$AGENT_NAME" --ttl 45m --json
    ```
+   After a successful claim, inspect its handoff. Resume an existing worktree per the agenticket skill; otherwise set `$branch` and `$worktree` to unused names and run:
+   ```sh
+   git fetch origin refs/heads/main:refs/remotes/origin/main &&
+     base=$(git rev-parse --verify 'refs/remotes/origin/main^{commit}') &&
+     git worktree add --no-checkout -b "$branch" "$worktree" "$base"
+   ```
+   Apply the agenticket skill's sparse ticket exclusions, check out the tree and register the workspace. If fetching or creating the worktree fails, do not fall back to local `HEAD`; release your claim and report the failure.
    Only add `--type` (`bug`, `improvement`, `task`) or `--tag` when the user explicitly requests a focus area. Read the claimed ticket in full (`agenticket show <id> --json`), retain its claim token, and renew if needed.
 2. The structured `depends_on` field is enforced by `list --available` and `claim`; inspect `agenticket deps <id> --json`. Every new ticket gets concrete acceptance criteria, verification commands, and `--depends-on` (explicitly `''` for roots). Only wait/poll when `agenticket list --available --json` genuinely returns `[]` because every open ticket is currently claimed or blocked by `depends_on`.
 

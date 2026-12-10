@@ -20,6 +20,13 @@ patch_poll() {
     zr patch "$E2E_SOCKET" change.zorn --probation-ticks 0
 }
 query_status 0 # SQLITE_OK
+# The library still holds this adapter's callback address. A joint replacement
+# must fail closed; an ordinary patch of its verified callback remains valid.
+zr inspect "$E2E_SOCKET" --brief; assert_exit 0
+base=$(json_field "$ZORN_OUT" result.ir_hash)
+zr apply "$E2E_SOCKET" db.zornproj --base "$base" --allow-native
+assert_exit 2; assert_field "$ZORN_OUT" error.details.reason native_adapter_patch_unsupported
+query_status 0
 patch_poll 'fn poll() -> i32 { return 1; }'; assert_exit 0
 previous=$(json_field "$ZORN_OUT" result.old_gen)
 query_status 9 # SQLITE_INTERRUPT, without a second sqlite3_progress_handler call

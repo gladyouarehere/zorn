@@ -1,6 +1,6 @@
 ---
 name: zorn
-description: Inspect, edit, and recover a live Zorn cell through its CLI. Use for live state, patches, migrations, parked faults, and store-backed recovery — as a delegated managed agent (one stream, `zorn managed --fd`) or with the operator's trusted standalone tools.
+description: Write Zorn programs and patch running instances in place without losing state. Use `zorn doc` for syntax and APIs.
 ---
 
 # Operate a live cell
@@ -12,13 +12,47 @@ Use `--json`: read `result` on success and `error.code`, `error.details`, and `d
 - You were handed a **descriptor** (e.g. fd 3) for one cell: you are a **managed agent**. Use only `zorn --json managed --fd FD METHOD` ([managed mode](#managed-mode-one-delegated-stream)). Do not look for sockets, runtime directories or a host; there is no fallback.
 - You run as the operator with the operator's own socket directory: the **standalone** v0.1 interface ([standalone mode](#standalone-mode-trusted-operator-tools)). Its clients are fully trusted and submit native code; it is never handed to an agent.
 
+**Preserve the user's running instance and its state from first launch.** If a test requires interrupting that session or discarding its state, run it on an isolated second instance of the same revision instead. If that is not possible, report the test as unrun.
+
+- **Standalone:** Use the saved launch socket, or match the project in `zorn --json list`; ask if ambiguous. Read `zorn --json source TARGET` and save its `result.ir_hash`. Compare it with `zorn --json check PROJECT` **before** editing; reconcile any difference. Edit the verified project sources, then use `zorn --json apply TARGET PROJECT --base HASH` on that same socket. Alternatively patch live first, then carry the accepted edit into the original project files without flattening the project or overwriting other edits.
+- **Managed:** Use only the delegated `source` → `verify` → `submit` path below. A pending proposal is not live. If you have no writable project, return the accepted source change to its owner instead of claiming files were saved.
+- **Done means live and saved:** Confirm the new generation on the same target and observe the requested effect (the next frame for a visual change). Keep the accepted behavior in the project for its next launch. A temporary `exec` edit is not a permanent source change. If a patch is rejected, fix the diagnostic or supply a migration; do not restart to bypass it.
+- **Native changes:** Keep the existing instance. On a standalone host, `inspect --brief` reports `result.native_adapter_patch: true` when it supports replacing the adapter. Record the generation as well as the IR hash before editing. After reviewing the native sources and libraries with the operator's authorization, use `zorn --json apply TARGET PROJECT --base HASH --base-generation GEN --allow-native`. This installs the verified code and bindings together, including binding-only changes. Confirm the new operation works on the existing resources. An ordinary patch does not install native bindings. If the host cannot safely replace its adapter, leave the app running and ask before restarting.
+
+**Design for edits you did not anticipate.** Before first launch, ask which application decisions would require a restart to change, and why. Keep those decisions in verified functions and persistent data in typed cell state. Not everything belongs in `step`: any verified helper or entry can be patched for its next invocation. Expose operations through the native adapter rather than baking application behavior into it. If `init` creates a resource that embodies such a decision, give the running app a way to prepare a replacement, keep the old one on failure, and switch on success. Patching `init` does not rerun it.
+
+Demonstrate the boundary by changing an implementation that was not selected at launch, not merely a parameter. Check the effect on the same instance and check that unrelated state survived. Distinguish a state edit (`exec` in standalone mode) from a layout change (`migrate` constructs new state). Neither promises a stable memory address. Edits take effect between stateful invocations, including while the cell is paused there, not inside a blocked call or an active stack frame.
+
+## Look up the language with `zorn doc`
+
+Before writing or changing Zorn code, look it up instead of guessing syntax. The guide is compiled into the CLI, answers from any directory, and every example in it is checked against this toolchain.
+
+```sh
+zorn doc                           # the whole guide: every topic with rules and checked examples
+zorn doc let                       # one topic; common terms work too (variable, loop, borrow, ffi)
+zorn doc examples for              # a topic's examples with the commands that reproduce them
+zorn doc types                     # every type: size, range, ownership and restrictions
+zorn doc functions seq_            # built-ins, standard library and platform imports by name
+zorn doc pointer                   # what to use instead of a pointer
+zorn doc cell                      # a live cell, and when to choose one over a one-shot program
+zorn --json doc functions println  # the same as JSON: result.entries[].forms[].signature
+```
+
+`zorn doc project` shows the manifests; `zorn doc native` and `zorn doc callback` cover C libraries through header-backed bindings without authoring C. A minimal application with a native library:
+
+```json
+{"format":"zorn.project/v3","sources":["main.zorn"],"native":{"sources":["bindings.zorn"],"libraries":["SDL3"]}}
+```
+
+`header("SDL3/SDL.h");` in `bindings.zorn` names the C header the bindings are compiled against; `native.libraries` names the library to link (`-lSDL3`). An unknown word exits 2 with the nearest topics in `error.details.suggestions` and commands to try in `error.details.commands`. A diagnostic's `doc` member, and `zorn explain CODE`, name the topic that explains it.
+
 ## This skill and its toolchain
 
 `make install PREFIX=…` installs this file with the toolchain, at `PREFIX/share/zorn/skill/zorn/SKILL.md` beside `PREFIX/bin/zorn`; the copy matches the CLI it was installed with. The installed CLI prints its own prefix: `$(dirname "$(command -v zorn)")/../share/zorn/skill/zorn/SKILL.md` is the matching skill.
 
 Registration with an agent is opt-in. For Claude Code, install with `SKILLS_DIR="$HOME/.claude/skills"`: the installer adds one symbolic link, `SKILLS_DIR/zorn`, to the installed skill directory, so a reinstall updates it. It refuses, before writing anything, when `SKILLS_DIR/zorn` already exists and is not that link: rename your own skill first. `make uninstall PREFIX=…` removes the link only while it still points at that prefix. Any agent that loads `SKILL.md` directories from a folder can use the same `SKILLS_DIR` mechanism.
 
-References to `DESIGN.md`, `README.md` and `examples/` point into the Zorn source repository; the installed toolchain does not ship them, and nothing below requires them.
+The toolchain also installs the standard library sources under `PREFIX/share/zorn/stdlib`; `zorn doc map` shows the command that copies a library into a project. References to `DESIGN.md`, `README.md` and `examples/` point into the Zorn source repository; the installed toolchain does not ship them, and nothing below requires them.
 
 ## Managed mode: one delegated stream
 
@@ -75,7 +109,7 @@ Declare imports in the application as `extern "C" fn … caps [native] -> …;`.
 
 Use `ctype("TimeSpec", "struct timespec");` to name a header type that has no C typedef. For an `in str` parameter, `c_cstr(s)` makes a call-scoped NUL-terminated copy. Check for `c_null()` (embedded NUL or allocation failure); do not store the pointer in the library. A literal in a trusted binding is already a C string.
 
-If C retains a callback, use a stable binding entry. `callback("dispatch_poll", "poll", "fn()->i32", 1);` routes to the current verified pure `fn poll() -> i32` and returns the explicit failure value `1` when dispatch fails. An ordinary binding function can adapt the library's argument types before calling `dispatch_poll()`. Patch `poll` in the verified source; changing trusted binding code requires a restart.
+If C retains a callback, use a stable binding entry. `callback("dispatch_poll", "poll", "fn()->i32", 1);` routes to the current verified pure `fn poll() -> i32` and returns the explicit failure value `1` when dispatch fails. An ordinary binding function can adapt the library's argument types before calling `dispatch_poll()`. Patch `poll` in verified source; a joint adapter patch is not a way to rewrite a callback pointer already held by C.
 
 ### Keep the target from the launch
 
@@ -127,6 +161,7 @@ They change different things; pick by what should change:
 | a value in the running state | `exec TARGET 'state.f = v;'` (a verified, invariant-checked transaction) | unchanged | immediately in state; output only when the program next acts on it |
 | the program | `apply` (full source) or `verify` + `patch` (patch file) | new generation, new hash | from the next step; probation steps run first |
 | a field's type or the layout | a patch with `migrate` | new state type hash | at the swap, built from the old state |
+| host tick interval | `zorn --json configure TARGET --tick-ms 8` | unchanged | next periodic deadline; does not resume a paused cell |
 
 A state edit does not rerun anything. If the program only draws, plays or sends when its state says so, set that too, and remember that a paused cell runs no step until `tick` or `resume`. For example, the repository's grid-runner game (`examples/grid-runner/game.zorn`) presents a frame only while `dirty` is true: moving the player alone leaves the old frame on screen, and setting `dirty` redraws it on the next step.
 

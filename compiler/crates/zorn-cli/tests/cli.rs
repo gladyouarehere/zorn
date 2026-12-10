@@ -362,6 +362,31 @@ fn usage_errors_exit_2() {
 }
 
 #[test]
+fn configure_requires_one_positive_u32_tick_ms() {
+    let t = Tmp::new("configure-usage");
+    for args in [
+        &["configure"][..],
+        &["configure", "c"],
+        &["configure", "c", "--tick-ms", "0"],
+        &["configure", "c", "--tick-ms", "abc"],
+        &["configure", "c", "--tick-ms", "4294967296"],
+        &["configure", "c", "--tick-ms"],
+        &["configure", "c", "--tick-ms", "1", "extra"],
+    ] {
+        let v = t.json(args, 2);
+        assert_eq!(error_code(&v), "E_USAGE", "{args:?}: {v}");
+    }
+    // The launch bound is 1..=u32::MAX, and both ends pass usage validation.
+    for raw in ["1", "4294967295"] {
+        let v = t.json(&["configure", "absent", "--tick-ms", raw], 3);
+        assert_eq!(error_code(&v), "E_TARGET_NOT_FOUND", "{raw}: {v}");
+    }
+    let help = t.json(&["help", "configure"], 0);
+    assert_eq!((&help["result"]["name"], &help["result"]["usage"]),
+        (&json!("configure"), &json!("zorn configure <target> --tick-ms N")), "{help}");
+}
+
+#[test]
 fn fmt_check_write_and_print() {
     let t = Tmp::new("fmt");
     let ugly = t.write("ugly.zorn", "struct S{x:u8,}\n");
@@ -838,7 +863,14 @@ fn apply_emits_single_envelope_on_commit_and_refusal() {
         assert!(Path::new(p["so_path"].as_str().unwrap()).is_file(), "{p}");
         match p["note"].as_str().unwrap() {
             "refuse" => err("E_PROBATION_TRAP", json!({"rolled_back": true})),
-            "commit" => ok(json!({"old_gen": 1, "new_gen": 2, "migrated": false, "probation_ticks": 1})),
+            "commit" => {
+                assert!(p.get("base_generation").is_none(), "{p}");
+                ok(json!({"old_gen": 1, "new_gen": 2, "migrated": false, "probation_ticks": 1}))
+            }
+            "pinned" => {
+                assert_eq!(p["base_generation"], json!(1), "{p}");
+                ok(json!({"old_gen": 1, "new_gen": 2, "migrated": false, "probation_ticks": 1}))
+            }
             note => panic!("unexpected patch note {note}"),
         }
     });
@@ -852,6 +884,142 @@ fn apply_emits_single_envelope_on_commit_and_refusal() {
     assert_eq!(v["result"]["ir_hash"], edited_hash);
     assert_eq!(v["result"]["new_gen"], 2);
     assert_eq!(v["result"]["changed"], json!(["counter.step"]));
+
+    let v = t.json(&["apply", "counter", "edited.zorn", "--base", &base[..8], "--note", "pinned", "--base-generation", "1"], 0);
+    assert_eq!(v["result"]["ir_hash"], edited_hash);
+}
+
+/// A scripted host for a target whose live program has no native imports, with a chosen
+/// `caps.granted` list and `native_adapter_patch` field.
+fn scripted_native_apply_host(t: &Tmp, granted: Vec<&'static str>, capability: Value) -> String {
+    let ir = t.json(&["ir", fixture("counter.zorn").to_str().unwrap()], 0);
+    let hash = ir["result"]["ir_hash"].as_str().unwrap().to_string();
+    let source = json!({"format": "ir", "text": ir["result"]["ir"].to_string(), "ir_hash": hash});
+    let inspect = json!({"generation": 1, "ir_hash": hash, "caps": {"granted": granted}, "native_adapter_patch": capability});
+    scripted_host(t, "counter", Box::new(move |method, _| match method {
+        "inspect" => ok(inspect.clone()),
+        "source" => ok(source.clone()),
+        other => panic!("unexpected apply RPC {other}"),
+    }));
+    hash
+}
+
+fn native_project(t: &Tmp) -> PathBuf {
+    t.write("main.zorn", &std::fs::read_to_string(fixture("counter.zorn")).unwrap());
+    t.write("math.c", "int twice(int x) { return 2 * x; }\n");
+    t.write("app.zornproj", r#"{"format":"zorn.project/v3","sources":["main.zorn"],"native":{"sources":["math.c"],"libraries":[]}}"#)
+}
+
+#[test]
+fn apply_checks_base_generation_before_reading_the_edit() {
+    let t = Tmp::new("apply-generation");
+    let base = scripted_apply_host(&t, |_| panic!("a stale generation must not be submitted"));
+    let v = t.json(&["apply", "counter", "missing.zorn", "--base", &base[..8], "--base-generation", "2"], 1);
+    assert_eq!(error_code(&v), "E_PATCH_STALE_BASE");
+    assert_eq!(v["error"]["details"], json!({"active_generation": 1, "request_generation": 2}));
+    // A current generation passes the guard and reaches the ordinary read failure.
+    let v = t.json(&["apply", "counter", "missing.zorn", "--base", &base[..8], "--base-generation", "1"], 3);
+    assert_eq!(error_code(&v), "E_IO");
+}
+
+#[test]
+fn joint_apply_refuses_old_hosts_and_untrusted_targets_before_building_native() {
+    let t = Tmp::new("native-patch-old-host");
+    let project = native_project(&t);
+    let base = scripted_native_apply_host(&t, vec!["native"], Value::Null);
+    let v = t.json(&["apply", "counter", project.to_str().unwrap(), "--base", &base[..8], "--allow-native"], 2);
+    assert_eq!(error_code(&v), "E_USAGE");
+    assert_eq!(v["error"]["details"]["reason"], "native_adapter_patch_unsupported");
+
+    let t = Tmp::new("native-patch-untrusted");
+    let project = native_project(&t);
+    let base = scripted_native_apply_host(&t, vec![], json!(true));
+    let v = t.json(&["apply", "counter", project.to_str().unwrap(), "--base", &base[..8], "--allow-native"], 2);
+    assert_eq!(error_code(&v), "E_USAGE");
+    assert_eq!(v["error"]["details"]["reason"], "native_target_required");
+}
+
+fn native_counter_project(t: &Tmp) -> PathBuf {
+    t.write("main.zorn", r#"extern "C" fn twice(x: i32) caps [native] -> i32;
+struct S { n: i32 }
+cell counter { state: S; caps: [native]; }
+fn counter.init() -> S { return S { n: 1 }; }
+fn counter.step(inout s: S, dt: f64) caps [native] -> void { s.n = twice(s.n); }
+"#);
+    t.write("math.c", "int twice(int x) { return 2 * x; }\n");
+    t.write("app.zornproj", r#"{"format":"zorn.project/v3","sources":["main.zorn"],"native":{"sources":["math.c"],"libraries":[]}}"#)
+}
+
+/// The live program the scripted host serves, checked with the project's own import registry.
+fn checked_native_source(project: &Path) -> (String, Value) {
+    let mut ctx = zorn_cli::output::Ctx::new(true, None);
+    let (ast, native) = zorn_cli::pipeline::parse_build_input(&mut ctx, project.to_str().unwrap(), None).unwrap();
+    let (ir, _) = zorn_cli::pipeline::check_build_input(&mut ctx, ast, native.as_ref()).unwrap();
+    let fin = zorn_cli::pipeline::finalize(&ir).unwrap();
+    let source = json!({"format": "ir", "text": String::from_utf8(fin.ir_json).unwrap(), "ir_hash": fin.ir_hash});
+    (fin.ir_hash, source)
+}
+
+fn scripted_native_checked_host(t: &Tmp, hash: String, source: Value,
+    patch: impl Fn(&Value) -> Option<Value> + Send + 'static,
+) {
+    let inspect = json!({"generation": 1, "ir_hash": hash, "caps": {"granted": ["native"]}, "native_adapter_patch": true});
+    scripted_host(t, "counter", Box::new(move |method, params| match method {
+        "inspect" => ok(inspect.clone()),
+        "source" => ok(source.clone()),
+        "patch" => patch(params),
+        other => panic!("unexpected apply RPC {other}"),
+    }));
+}
+
+#[test]
+fn joint_apply_stages_the_replacement_adapter_with_the_patch() {
+    let t = Tmp::new("native-patch-joint");
+    let project = native_counter_project(&t);
+    let (base, source) = checked_native_source(&project);
+    let held = base.clone();
+    t.write("main.zorn", r#"extern "C" fn twice(x: i32) caps [native] -> i32;
+struct S { n: i32 }
+cell counter { state: S; caps: [native]; }
+fn counter.init() -> S { return S { n: 1 }; }
+fn counter.step(inout s: S, dt: f64) caps [native] -> void { s.n = twice(s.n) + 1; }
+"#);
+    scripted_native_checked_host(&t, base.clone(), source, move |p| {
+        assert_eq!(p["base_ir_hash"], held, "{p}");
+        assert_eq!(p["base_generation"], json!(1), "{p}");
+        assert_ne!(p["ir_hash"], held, "{p}");
+        assert!(Path::new(p["so_path"].as_str().unwrap()).is_file(), "{p}");
+        assert!(Path::new(p["native_adapter_path"].as_str().unwrap()).is_file(), "{p}");
+        ok(json!({"old_gen": 1, "new_gen": 2, "migrated": false, "probation_ticks": 1}))
+    });
+    let v = t.json(&["apply", "counter", project.to_str().unwrap(), "--base", &base[..8], "--allow-native"], 0);
+    assert_eq!(v["result"]["changed"], json!(["counter.step"]));
+    assert_eq!(v["result"]["native_adapter"], true);
+    assert!(v["result"].get("native_adapter_only").is_none(), "{v}");
+}
+
+#[test]
+fn joint_apply_installs_an_adapter_only_change_as_the_same_program() {
+    let t = Tmp::new("native-patch-adapter-only");
+    let project = native_counter_project(&t);
+    let (base, source) = checked_native_source(&project);
+    let held = base.clone();
+    // The Zorn program is unchanged; only the trusted C implementation differs.
+    t.write("math.c", "int twice(int x) { return 3 * x; }\n");
+    scripted_native_checked_host(&t, base.clone(), source, move |p| {
+        assert_eq!(p["ir_hash"], held, "{p}");
+        assert_eq!(p["base_ir_hash"], held, "{p}");
+        assert_eq!(p["base_generation"], json!(1), "{p}");
+        assert!(Path::new(p["native_adapter_path"].as_str().unwrap()).is_file(), "{p}");
+        ok(json!({"old_gen": 1, "new_gen": 2, "migrated": false, "probation_ticks": 1}))
+    });
+    let v = t.json(&["apply", "counter", project.to_str().unwrap(), "--base", &base[..8], "--allow-native", "--dry-run"], 0);
+    assert_eq!(v["result"]["changed"], json!([]));
+    assert_eq!(v["result"]["native_adapter_only"], true);
+    let v = t.json(&["apply", "counter", project.to_str().unwrap(), "--base", &base[..8], "--allow-native"], 0);
+    assert_eq!(v["result"]["ir_hash"], base);
+    assert_eq!(v["result"]["changed"], json!([]));
+    assert_eq!(v["result"]["native_adapter_only"], true);
 }
 
 /// DESIGN.md §7.8: an uncertain journal append or sync is neither a commit nor a rollback. `patch`
@@ -1008,6 +1176,33 @@ fn tick_fault_exits_4_with_completed_steps() {
     assert_eq!((&details["ticks_run"], &details["fault"]["tick"]), (&json!(1), &json!(9)), "{v}");
     assert_eq!(details["fault"]["phase"], json!("step"), "{v}");
     assert!(!details.as_object().unwrap().contains_key("rolled_back"), "{v}");
+}
+
+#[test]
+fn configure_sends_tick_ms_and_routes_host_refusals() {
+    let t = Tmp::new("configure-rpc");
+    scripted_host(&t, "cfg", Box::new(|method, params| match method {
+        "configure" => {
+            assert_eq!(params, &json!({"tick_ms": 40}));
+            ok(json!({"tick_ms": params["tick_ms"].clone()}))
+        }
+        _ => None,
+    }));
+    let v = t.json(&["configure", "cfg", "--tick-ms", "40"], 0);
+    assert_eq!(v["result"], json!({"tick_ms": 40}), "{v}");
+    let v = t.run(&["configure", "cfg", "--tick-ms", "40"]);
+    assert_eq!((v.code, v.stdout.as_str()), (Some(0), "tick_ms: 40\n"), "{}", v.stderr);
+
+    scripted_host(&t, "busy", Box::new(|method, params| match method {
+        "configure" => {
+            assert_eq!(params, &json!({"tick_ms": 1}));
+            err("E_BAD_REQUEST", json!({"reason": "tick_ms"}))
+        }
+        _ => None,
+    }));
+    let v = t.json(&["configure", "busy", "--tick-ms", "1"], 4);
+    assert_eq!(error_code(&v), "E_BAD_REQUEST", "{v}");
+    assert_eq!(v["error"]["details"]["reason"], json!("tick_ms"), "{v}");
 }
 
 #[test]

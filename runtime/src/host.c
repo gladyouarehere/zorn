@@ -45,6 +45,7 @@ typedef struct code {
     const zorn_cell_descriptor_t *d;
     zorn_fnptr_t *imports;
     char ir_hash[65], state_hash[65];
+    uint64_t adapter_gen; /* native adapter generation the imports were resolved at */
     _Atomic unsigned refs;
 } code_t;
 
@@ -665,6 +666,7 @@ static code_t *code_load(zorn_host_t *host, const char *so_path, bool initial, z
     c->d = d;
     c->imports = slots;
     atomic_init(&c->refs, 1);
+    c->adapter_gen = zorn_platform_native_generation();
     copy_text(c->ir_hash, sizeof(c->ir_hash), d->ir_hash);
     copy_text(c->state_hash, sizeof(c->state_hash), d->state_type_hash);
     return c;
@@ -677,9 +679,11 @@ static bool granted(const char *const *grants, uint32_t n, const char *cap)
     return false;
 }
 
-/* Gate 2 (imports and capabilities) against a (provisional) grant set. */
-static bool resolve_into(zorn_host_t *host, const zorn_cell_descriptor_t *d, zorn_fnptr_t *slots,
-                         const char *const *grants, uint32_t n, bool allow_run_once, zorn_host_error_t *err)
+/* Gate 2 (imports and capabilities) against a (provisional) grant set. A nonzero
+ * adapter generation resolves against that native adapter (0: the current one). */
+static bool resolve_into_at(zorn_host_t *host, uint64_t adapter_gen, const zorn_cell_descriptor_t *d,
+                            zorn_fnptr_t *slots, const char *const *grants, uint32_t n,
+                            bool allow_run_once, zorn_host_error_t *err)
 {
     if (host->cfg.controlled && granted(grants, n, "process")) {
         zorn_host_error_set(err, "E_CAP_NOT_GRANTED", "native child execution is unavailable on a controlled host");
@@ -692,7 +696,8 @@ static bool resolve_into(zorn_host_t *host, const zorn_cell_descriptor_t *d, zor
         return false;
     }
     zorn_platform_error_t pe = {0};
-    if (!zorn_platform_resolve(d->imports, d->import_count, grants, n, allow_run_once, slots, &pe)) {
+    if (!zorn_platform_resolve_at(adapter_gen, d->imports, d->import_count, grants, n, allow_run_once,
+                                  slots, &pe)) {
         zorn_host_error_set(err, pe.code, "import %s: %s", pe.name,
                           strcmp(pe.code, "E_CAP_NOT_GRANTED") == 0
                               ? "its capability is not granted"
@@ -718,9 +723,16 @@ static bool resolve_into(zorn_host_t *host, const zorn_cell_descriptor_t *d, zor
     return true;
 }
 
+static bool resolve_into(zorn_host_t *host, const zorn_cell_descriptor_t *d, zorn_fnptr_t *slots,
+                         const char *const *grants, uint32_t n, bool allow_run_once, zorn_host_error_t *err)
+{
+    return resolve_into_at(host, 0, d, slots, grants, n, allow_run_once, err);
+}
+
 static bool resolve_imports(zorn_host_t *host, code_t *c, char *const *grants, uint32_t n, zorn_host_error_t *err)
 {
-    return resolve_into(host, c->d, c->imports, (const char *const *)grants, n, false, err);
+    return resolve_into_at(host, c->adapter_gen, c->d, c->imports, (const char *const *)grants, n,
+                           false, err);
 }
 
 /* ==== Grants ================================================================ */
@@ -738,6 +750,37 @@ static bool known_cap(const char *cap)
     const char *const *caps = zorn_platform_caps(&n);
     for (size_t i = 0; i < n; i++)
         if (strcmp(caps[i], cap) == 0) return true;
+    return false;
+}
+
+/* A live adapter replacement is an operator action on a trusted standalone host
+ * started with a native adapter. NULL err: report eligibility only (inspect). */
+static bool native_adapter_patch_gate(const zorn_host_t *host, zorn_host_error_t *err)
+{
+    const char *code = NULL, *why = NULL;
+    if (host->cfg.controlled) {
+        code = "E_CAP_NOT_GRANTED";
+        why = "native adapters are unavailable on a controlled host";
+    } else if (host->cfg.store_dir || host->cfg.store.commit || host->cfg.store.load_state ||
+               host->cfg.store.first_gen) {
+        code = "E_CAP_NOT_GRANTED";
+        why = "native adapters are unavailable on a store-backed host";
+    } else if (!zorn_platform_has_native()) {
+        code = "E_CAP_NOT_GRANTED";
+        why = "the host was not started with a native adapter";
+    } else if (!granted((const char *const *)host->grants, host->grant_count, "native")) {
+        code = "E_CAP_NOT_GRANTED";
+        why = "the native capability is not granted";
+    } else if (!zorn_platform_native_patch_supported()) {
+        code = "E_NATIVE_BINDING";
+        why = "the running native adapter is not reload-capable or has bound callbacks";
+    } else {
+        return true;
+    }
+    if (err) {
+        zorn_host_error_set(err, code, "%s", why);
+        if (strcmp(code, "E_CAP_NOT_GRANTED") == 0) zorn_host_error_str(err, "cap", "native");
+    }
     return false;
 }
 
@@ -1436,12 +1479,14 @@ typedef struct trial {
     uint32_t grant_count;
     char *grant_added;
     uint64_t target_gen, target_seq, discarded;
+    uint64_t adapter_staged; /* candidate native adapter generation, 0: none */
     bool migrated, has_discarded;
     bool drop_parent_state; /* on-fault restore: never retain the faulted state */
 } trial_t;
 
 static void trial_free(zorn_host_t *host, trial_t *t)
 {
+    if (t->adapter_staged) zorn_platform_native_discard(t->adapter_staged);
     inst_free(&t->cand);
     inst_free(&t->snap);
     code_unref(host, t->code);
@@ -1652,6 +1697,20 @@ static bool run_trial(zorn_host_t *host, trial_t *t, zorn_host_error_t *err, uin
                                prev.code->ir_hash, t->code->ir_hash);
         goto rollback;
     }
+    /* A staged adapter becomes current only now; a rollback target was already
+     * published earlier. A failure here is an internal host bug, not a refusal. */
+    bool adapter_ok;
+    if (t->adapter_staged) {
+        adapter_ok = zorn_platform_native_publish(t->adapter_staged);
+        if (adapter_ok) t->adapter_staged = 0;
+    } else {
+        adapter_ok = !t->code->adapter_gen || zorn_platform_native_select(t->code->adapter_gen);
+    }
+    if (!adapter_ok) {
+        if (!err->code) zorn_host_error_set(err, "E_INTERNAL", "cannot switch the native adapter generation");
+        vote = VOTE_UNCERTAIN;
+        zorn_host_stop_service(host);
+    }
     zorn_resources_finish(&host->resources, true);
 
     /* Publish: the new generation, its state and the grants, together. */
@@ -1705,6 +1764,10 @@ rollback:
     zorn_resources_finish(&host->resources, false);
     history_release(host, &slot);
     host->active = prev;
+    /* The candidate's slots stay valid; future resolutions and units must see the
+     * adapter of the generation that is active again. */
+    if (prev.code->adapter_gen && !zorn_platform_native_select(prev.code->adapter_gen))
+        zorn_host_stop_service(host);
     if (t->in_place && ran > 0) {
         /* Probation mutated the live state: the clone is the pre-patch state. */
         inst_free(&host->live);
@@ -1721,6 +1784,7 @@ rollback:
 
 typedef struct patch_req {
     const char *so_path, *ir_hash, *base_ir_hash, *note;
+    const char *native_adapter_path; /* standalone joint replacement only */
     bool snapshot_full, has_base_generation;
     uint64_t base_generation, frame_guard_nonce;
     uint32_t probation, deadline;
@@ -1829,6 +1893,41 @@ static bool lineage_check(zorn_host_t *host, const zorn_cell_descriptor_t *d, co
     return true;
 }
 
+/* The live adapter is replaced only from a host-owned private copy: stage opens
+ * this path, never the client's, so a later write to the client file cannot change
+ * what was loaded. The copy is unlinked once stage has mapped it. */
+static bool stage_native_adapter(zorn_host_t *host, const char *src, uint64_t *generation,
+                                 zorn_host_error_t *err)
+{
+    size_t cap = strlen(host->gen_dir) + 48;
+    char *path = malloc(cap);
+    if (!path) {
+        zorn_host_error_set(err, "E_OOM", "cannot allocate the native adapter path");
+        return false;
+    }
+    int rc;
+    do {
+        snprintf(path, cap, "%s/adapter-%llu.so", host->gen_dir,
+                 (unsigned long long)++host->image_counter);
+        rc = copy_file(src, path);
+    } while (rc == EEXIST);
+    if (rc) {
+        zorn_host_error_set(err, "E_LOAD_FAILED",
+                          "cannot copy the native adapter into the generation directory: %s", strerror(rc));
+        zorn_host_error_str(err, "so_path", src);
+        free(path);
+        return false;
+    }
+    const char *why = NULL;
+    bool ok = zorn_platform_native_stage(path, zorn_platform_native_generation(), generation, &why);
+    unlink(path);
+    free(path);
+    if (!ok)
+        zorn_host_error_set(err, "E_NATIVE_BINDING", "native adapter: %s",
+                          why && *why ? why : "the adapter cannot replace the running one");
+    return ok;
+}
+
 static bool do_patch(zorn_host_t *host, const patch_req_t *p, zorn_host_error_t *err,
                      uint64_t *old_gen, uint64_t *new_gen, bool *migrated)
 {
@@ -1853,11 +1952,32 @@ static bool do_patch(zorn_host_t *host, const patch_req_t *p, zorn_host_error_t 
         zorn_host_error_u64(err, "request_generation", p->base_generation);
         return reject(host, &t, err, p->ir_hash);
     }
+    if (p->native_adapter_path) {
+        if (!p->has_base_generation) {
+            zorn_host_error_set(err, "E_BAD_REQUEST",
+                              "a patch that replaces the native adapter requires base_generation");
+            return reject(host, &t, err, p->ir_hash);
+        }
+        if (!same(p->base_ir_hash, host->active.code->ir_hash)) {
+            zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the patch was not built against the running program");
+            zorn_host_error_str(err, "active_ir_hash", host->active.code->ir_hash);
+            zorn_host_error_str(err, "request_base_ir_hash", p->base_ir_hash);
+            return reject(host, &t, err, p->ir_hash);
+        }
+        if (!native_adapter_patch_gate(host, err))
+            return reject(host, &t, err, p->ir_hash);
+    }
     t.code = code_load(host, p->so_path, false, err);
     if (!t.code) return reject(host, &t, err, p->ir_hash);
     if (!lineage_check(host, t.code->d, p->ir_hash, p->base_ir_hash, host->active.code->ir_hash,
-                       host->active.code->state_hash, err) ||
-        !resolve_imports(host, t.code, t.grants, t.grant_count, err) ||
+                       host->active.code->state_hash, err))
+        return reject(host, &t, err, p->ir_hash);
+    if (p->native_adapter_path) {
+        if (!stage_native_adapter(host, p->native_adapter_path, &t.adapter_staged, err))
+            return reject(host, &t, err, p->ir_hash);
+        t.code->adapter_gen = t.adapter_staged;
+    }
+    if (!resolve_imports(host, t.code, t.grants, t.grant_count, err) ||
         !callback_compatible(host, t.code, err))
         return reject(host, &t, err, p->ir_hash);
     if (!t.code->d->migrate && !p->snapshot_full && p->probation > 0) {
@@ -2392,7 +2512,8 @@ static void m_inspect(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_r
          kv_str(j, "restart_advice", host->tainted ? "A native signal tainted this process; restart the host." : NULL) &&
          kv_bool(j, "dirty", host->dirty) && kv_str(j, "on_fault", policies[host->cfg.on_fault]) &&
          kv_u64(j, "check_invariants", host->cfg.check_invariants) &&
-         kv_u64(j, "images_loaded", host->images_loaded);
+         kv_u64(j, "images_loaded", host->images_loaded) &&
+         kv_bool(j, "native_adapter_patch", native_adapter_patch_gate(host, NULL));
     uint64_t entries, last_seq;
     if (host->cfg.store.history_summary) {
         host->cfg.store.history_summary(host->cfg.store.user, &entries, &last_seq);
@@ -2535,10 +2656,22 @@ static void m_patch(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_rep
         !param_u32(req, reply, "probation_ticks", 1, &p.probation) ||
         !param_u32(req, reply, "deadline_ms", 200, &p.deadline) ||
         !zorn_host_param_string(req, reply, "snapshot", "full", &snapshot) ||
-        !zorn_host_param_string(req, reply, "note", "", &p.note))
+        !zorn_host_param_string(req, reply, "note", "", &p.note) ||
+        !zorn_host_param_string(req, reply, "native_adapter_path", NULL, &p.native_adapter_path))
         return;
     if (!p.so_path || !p.ir_hash || !p.base_ir_hash) {
         bad_param(reply, !p.so_path ? "so_path" : !p.ir_hash ? "ir_hash" : "base_ir_hash", "a string");
+        return;
+    }
+    if (p.native_adapter_path &&
+        (!*p.native_adapter_path || p.native_adapter_path[0] != '/')) {
+        bad_param(reply, "native_adapter_path", "an absolute shared object path");
+        return;
+    }
+    if (p.native_adapter_path && req->wire != 1) {
+        zorn_json_t *j = zorn_host_reply_error(reply, "E_CAP_NOT_GRANTED",
+                                               "native adapter patches require the standalone channel");
+        (void)(kv_str(j, "cap", "native"));
         return;
     }
     if (strcmp(snapshot, "full") != 0 && strcmp(snapshot, "none") != 0) {
@@ -2552,6 +2685,10 @@ static void m_patch(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_rep
         return;
     }
     p.has_base_generation = base_gen != NULL;
+    if (p.native_adapter_path && !p.has_base_generation) {
+        bad_param(reply, "base_generation", "present with native_adapter_path");
+        return;
+    }
     if (!zorn_host_guard_nonce(req, reply, !host->cfg.controlled, &p.frame_guard_nonce)) return;
     if (!read_grants(req, reply, &p.grant, &p.grant_n)) return;
     zorn_host_error_t err;
@@ -2678,6 +2815,27 @@ static void m_pause(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_rep
     reply_status(host, reply);
 }
 
+/* Standalone host-local settings (DESIGN.md §8.2). Nothing here touches state,
+ * generation or the store. */
+static void m_configure(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
+{
+    (void)user;
+    if (req->wire != 1 || host->cfg.controlled) {
+        zorn_host_reply_error(reply, "E_UNKNOWN_METHOD", "unknown method");
+        return;
+    }
+    const zorn_json_value_t *v = param(req, "tick_ms");
+    uint64_t tick_ms;
+    if (!zorn_json_is_integer_literal(v) || !zorn_json_get_u64(v, &tick_ms) || !tick_ms ||
+        tick_ms > UINT32_MAX) {
+        bad_param(reply, "tick_ms", "an integer from 1 to 4294967295");
+        return;
+    }
+    host->cfg.tick_ms = (uint32_t)tick_ms;
+    zorn_json_t *j = zorn_host_reply_result(reply);
+    (void)kv_u64(j, "tick_ms", tick_ms);
+}
+
 static void m_tick(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
 {
     (void)user;
@@ -2769,7 +2927,7 @@ static const struct {
     {"inspect", m_inspect}, {"source", m_source}, {"state", m_state},
     {"patch", m_patch}, {"rollback", m_rollback}, {"resume", m_resume},
     {"observation_watermark", m_observation_watermark},
-    {"pause", m_pause}, {"tick", m_tick}, {"history", m_history},
+    {"pause", m_pause}, {"configure", m_configure}, {"tick", m_tick}, {"history", m_history},
     {"shutdown", m_shutdown},
 };
 
@@ -2866,7 +3024,8 @@ void zorn_host_request_ex(zorn_host_t *host, const zorn_json_doc_t *doc, const z
         } else if (host->live.invalid && !same(method, "inspect") && !same(method, "source") &&
                    !same(method, "source_open") &&
                    !same(method, "history") && !same(method, "ping") && !same(method, "interrupt") &&
-                   !same(method, "pause") && !same(method, "shutdown") && !same(method, "rollback")) {
+                   !same(method, "pause") && !same(method, "configure") &&
+                   !same(method, "shutdown") && !same(method, "rollback")) {
             /* New extensions are state-dependent unless explicitly admitted here. */
             reply_error_text(&r, "E_STATE_INVALID", invalid_state_message);
         } else {
@@ -3223,8 +3382,8 @@ static bool create_steps(zorn_host_t *h, const zorn_host_config_t *cfg, zorn_hos
         }
         /* Synchronous streams must not hold up a live update point or a configured deadline. */
         bool blocking_io = !d->step && !cfg->step_deadline_ms;
-        ok = resolve_into(h, d, code->imports, (const char *const *)h->grants, h->grant_count, blocking_io, err) &&
-             start_fresh(h, code, err);
+        ok = resolve_into_at(h, code->adapter_gen, d, code->imports, (const char *const *)h->grants,
+                             h->grant_count, blocking_io, err) && start_fresh(h, code, err);
     }
     if (!ok) {
         code_unref(h, code);

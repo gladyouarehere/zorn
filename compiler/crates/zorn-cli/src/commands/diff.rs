@@ -57,7 +57,7 @@ pub(super) fn ceiling(edited: &ProgramIr) -> &[String] {
 fn run(ctx: &mut Ctx, args: &Args) -> Outcome {
     let base = base(ctx, &args.pos[0])?;
     let edited = pipeline::check_file(ctx, &args.pos[1])?;
-    let derivation = apply::derive(ctx, &base, &edited, args.get("--migrate"), "<derived-patch>", ceiling(&edited), None)?;
+    let derivation = apply::derive(ctx, &base, &edited, args.get("--migrate"), "<derived-patch>", ceiling(&edited), None, None)?;
     if !ctx.json { return Ok(Success::verbatim(Value::Null, derivation.verified.source)); }
     let merged = derivation.verified.outcome.merged.as_ref().expect("verified");
     let mut result = json!({

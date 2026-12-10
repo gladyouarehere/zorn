@@ -9,6 +9,7 @@ use crate::args::{Args, Spec};
 use crate::client::Client;
 use crate::output::{Ctx, Failure, Outcome, Success};
 use crate::pipeline::{self, Scratch};
+use zorn_codegen_c::BundleReport;
 
 pub const COMMAND: Command = Command {
     name: "patch",
@@ -54,9 +55,17 @@ fn refusal_outcome(f: Failure) -> Failure {
     f
 }
 
-pub(super) fn submit(client: &mut Client, live: &pipeline::Live, verified: &pipeline::Verified, mut params: Value) -> Outcome {
+pub(super) fn submit(client: &mut Client, live: &pipeline::Live, verified: &pipeline::Verified, params: Value) -> Outcome {
     let scratch = Scratch::new("patch")?;
     let report = pipeline::build_patch(live, verified, &scratch.0)?;
+    deliver(client, live, report, pipeline::verified_facts(verified, live), params, scratch)
+}
+
+/// Sends a bundle already built in `scratch`, which must outlive the host's copy of the binary.
+/// The caller adds any joint-native parameters; so_path, ir_hash and base_ir_hash are the bundle's.
+pub(super) fn deliver(client: &mut Client, live: &pipeline::Live, report: BundleReport, mut facts: Value,
+    mut params: Value, scratch: Scratch,
+) -> Outcome {
     params["so_path"] = json!(report.binary);
     params["ir_hash"] = json!(report.manifest.ir_hash);
     params["base_ir_hash"] = json!(live.ir_hash);
@@ -64,12 +73,11 @@ pub(super) fn submit(client: &mut Client, live: &pipeline::Live, verified: &pipe
         refusal_outcome(f).with_detail("ir_hash", json!(report.manifest.ir_hash)).with_detail("base_ir_hash", json!(live.ir_hash))
     })?;
     drop(scratch);
-    let mut result = pipeline::verified_facts(verified, live);
-    result["bundle_hash"] = json!(report.bundle_hash);
-    if let (Some(r), Some(h)) = (result.as_object_mut(), reply.as_object()) {
+    facts["bundle_hash"] = json!(report.bundle_hash);
+    if let (Some(r), Some(h)) = (facts.as_object_mut(), reply.as_object()) {
         for (k, v) in h { r.insert(k.clone(), v.clone()); }
     }
-    let human = format!("committed generation {} (from {}): #{} → #{}{}", result["new_gen"], result["old_gen"],
-        live.ir_hash, report.manifest.ir_hash, if result["migrated"] == json!(true) { ", state migrated" } else { "" });
-    Ok(Success::with_human(result, human))
+    let human = format!("committed generation {} (from {}): #{} → #{}{}", facts["new_gen"], facts["old_gen"],
+        live.ir_hash, report.manifest.ir_hash, if facts["migrated"] == json!(true) { ", state migrated" } else { "" });
+    Ok(Success::with_human(facts, human))
 }

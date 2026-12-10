@@ -3804,6 +3804,30 @@ static void test_park_spin_state(void)
     }
 }
 
+/* A live adapter replacement is refused unless the host was started with a
+ * reload-capable native adapter on the standalone channel. */
+static void test_native_adapter_gate(void)
+{
+    live_host_t l = start_default("cell_counter_v1");
+    reply_t r = inspect(l.h);
+    EXPECT(r, !flag(&r, "result.native_adapter_patch"));
+    drop(&r);
+    r = patch_at(l.h, fx("cell_counter_v1"), IR_C1, IR_C1,
+                 "\"base_generation\":1,\"native_adapter_path\":\"/nonexistent.so\"");
+    expect_error(&r, "E_CAP_NOT_GRANTED");
+    EXPECT(r, is_str(&r, "error.details.cap", "native"));
+    drop(&r);
+    r = patch_at(l.h, fx("cell_counter_v1"), IR_C1, IR_C1, "\"native_adapter_path\":\"/nonexistent.so\"");
+    expect_error(&r, "E_BAD_REQUEST");
+    drop(&r);
+    r = patch_at(l.h, fx("cell_counter_v1"), IR_C1, IR_C1,
+                 "\"base_generation\":1,\"native_adapter_path\":\"relative.so\"");
+    expect_error(&r, "E_BAD_REQUEST");
+    drop(&r);
+    CHECK(zorn_host_generation(l.h) == 1);
+    stop(&l);
+}
+
 /* Forced signals (§7.4, §8.2, §8.4). Must be the first test of the run that
  * raises a native signal: the guard's taint is process-wide. */
 static void test_forced_signals(void)
@@ -4096,6 +4120,7 @@ static void *cell_main(void *arg)
         {"dt_nominal_gap", test_dt_nominal_gap}, {"tick_timeout", test_tick_timeout},
         {"step_timing", test_step_timing}, {"park_spin_state", test_park_spin_state},
         {"cell_stack", test_cell_stack}, {"log_boundary", test_log_boundary}, {"run_once", test_run_once},
+        {"native_adapter_gate", test_native_adapter_gate},
         /* A native signal taints the process: the tests that raise one come last. */
         {"forced_signals", test_forced_signals}, /* first: asserts the process is not yet tainted */
         {"invalid_state", test_invalid_state},
