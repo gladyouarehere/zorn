@@ -5,7 +5,7 @@ status: done
 priority: high
 title: Meet the sandbox repeated-pick response latency budget
 created_at: 2026-12-08T05:36:47Z
-updated_at: 2026-12-08T06:39:22Z
+updated_at: 2026-12-08T06:40:16Z
 created_by: swarm/omp
 tags: sandbox-showcase, live-edit-loop
 depends_on: tk-dc4d07, tk-4ee6cd
@@ -74,3 +74,4 @@ Provide a real repeated-pick request path fast enough for a trusted sandbox fron
 - 2026-12-08T06:38:29Z [swarm/omp] heartbeat (ttl=30m)
 - 2026-12-08T06:39:22Z [swarm/omp] note: Final integrated-base acceptance on f5fe69c, with the same machine/profile/timing boundaries as the preceding note: 40 validated picks per size. 320x180 samples ms [0.790,0.855,0.847,0.853,0.810,0.890,0.847,0.834,0.806,0.834,0.763,0.771,0.807,0.774,0.750,0.787,0.771,0.642,0.659,0.658,0.639,0.650,0.655,0.655,0.649,0.675,0.651,0.646,0.643,0.653,0.636,0.632,0.639,0.634,0.648,0.657,0.994,1.026,0.885,0.821], p95 0.890 ms. 1280x720 samples ms [0.789,0.950,0.856,0.841,0.779,0.843,0.800,0.792,0.781,0.800,0.850,0.762,0.816,0.788,0.767,0.746,0.775,0.802,0.770,0.742,0.781,0.787,0.817,0.766,0.756,0.729,0.795,1.070,0.939,0.841,0.777,0.798,0.792,0.836,0.810,0.842,0.811,0.792,0.813,0.824], p95 0.939 ms. The latter run used the same compiler/host binaries as the immediately preceding verified base: intervening updates changed sandbox source, not the toolchain. This is a paused, queue-accepted frame, not continuous-render or confirmed-presentation timing.
 - 2026-12-08T06:39:22Z [swarm/omp] done: Implemented and integrated on both origin/main remotes in 8ab5e1a1e77127250e34917a880f5885bbd549d6. Checks: frontend cargo test (2 passed), sh tests/e2e/linux-language/sandbox-pick.sh, cargo test --manifest-path compiler/Cargo.toml -p zorn-cli --test cli (67 passed), and cargo test --manifest-path compiler/Cargo.toml -p zorn-cli --test reuse_cli corrupt_live_base_is_not_used_for_prepared_call (1 passed).
+- 2026-12-08T06:40:16Z [swarm/omp] note: Verified implementation published to both release remotes as 8ab5e1a1e77127250e34917a880f5885bbd549d6.

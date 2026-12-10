@@ -8,7 +8,6 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 
 | Ticket | Status | Priority | Type | Title | Claim |
 | --- | --- | --- | --- | --- | --- |
-| [tk-2d1b0c](.tickets/tk-2d1b0c.md) | open | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-ddde89](.tickets/tk-ddde89.md) | open | medium | task | Optimize checked byte-scanning loops used by the source lexer |  |
 | [tk-9d434e](.tickets/tk-9d434e.md) | open | medium | bug | A dotted function name without a matching cell is accepted in a run-once program |  |
 | [tk-159600](.tickets/tk-159600.md) | open | medium | bug | A native binding fn with an inout Bytes parameter fails with E&#95;CC&#95;FAILED (zn&#95;inout&#95;buf undeclared) |  |
@@ -227,6 +226,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-dabdbc](.tickets/tk-dabdbc.md) | done | high | bug | Grid Runner window worker is lost in about half of sessions started directly at the tick period |  |
 | [tk-b640f3](.tickets/tk-b640f3.md) | done | high | bug | Window provider refuses a protocol 2 open when the host publishes its first frame before the child validates the arena |  |
 | [tk-13b10c](.tickets/tk-13b10c.md) | done | high | task | Land the showcase edits on the moving sandbox without pausing its frames |  |
+| [tk-2d1b0c](.tickets/tk-2d1b0c.md) | done | high | task | Render depth-tested, lit triangles in Zorn for the 3D sandbox |  |
 | [tk-5b5e38](.tickets/tk-5b5e38.md) | done | high | task | Add a deterministic 3D math library to stdlib |  |
 | [tk-64093b](.tickets/tk-64093b.md) | done | high | task | Pick visible sandbox objects and their editable owners from the presented frame |  |
 | [tk-6ad281](.tickets/tk-6ad281.md) | done | high | task | Resolve plain sandbox requests to the right owner and scope without a model |  |
