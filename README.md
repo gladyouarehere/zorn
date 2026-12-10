@@ -4,7 +4,7 @@ Zorn is a systems language that lets you inspect and change a program while it r
 
 ## A running total
 
-Save this as `total.zorn`. The total starts at zero. Each time Zorn calls `step`, the loop adds 1, 2 and 3 to the total.
+Save this as `total.zorn`. The counter starts at zero and adds one on each tick.
 
 ```zorn
 struct State { total: i64 }
@@ -16,18 +16,16 @@ fn counter.init() -> State {
 }
 
 fn counter.step(inout s: State, _dt: f64) -> void {
-    for n in 1..4 {
-        s.total += n;
-    }
+    s.total += 1;
 }
 ```
 
-Start it paused so you can run the loop one step at a time.
+Start the counter paused, then advance it by one tick.
 
 ```sh
 zorn run total.zorn --paused --detach
 zorn tick counter
-zorn eval counter 'state.total'     # 6
+zorn eval counter 'state.total'     # 1
 ```
 
 Set the total to 100 in the running program. The next step picks up from there.
@@ -35,7 +33,7 @@ Set the total to 100 in the running program. The next step picks up from there.
 ```sh
 zorn exec counter 'state.total = 100;'
 zorn tick counter
-zorn eval counter 'state.total'     # 106
+zorn eval counter 'state.total'     # 101
 zorn stop counter
 ```
 
