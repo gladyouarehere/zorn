@@ -26,7 +26,7 @@ field() {
 }
 ```
 
-`make install` also installs the standard library and the [agent skill](skill/zorn/SKILL.md). To register the skill with an agent, add `SKILLS_DIR="$HOME/.claude/skills"` or another folder that holds skill directories.
+`make install` also installs the standard library and the [agent skill](skill/zorn/SKILL.md). Run `./install-skill.sh --all` from the checkout to install the skill for all supported coding harnesses.
 
 `zorn doc` is the language reference: `zorn doc <topic>`, `zorn doc types` and `zorn doc functions <filter>`. Every diagnostic names the topic that explains it.
 

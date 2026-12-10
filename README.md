@@ -1,51 +1,35 @@
 # zorn
 
-Zorn is a systems programming language for changing a program while it runs. You can replace an HTTP handler while its server keeps the listening socket, the requests already in flight and the count of requests served.
-
-Zorn compiles to C and runs without a garbage collector. Its unit of live update is a *cell*, which owns typed state and exposes functions that operate on it. A coding agent can read the running cell’s source, inspect its state and submit a patch against the exact version it inspected. The CLI provides structured diagnostics through `--json`.
+Zorn is a programming language that lets you or a coding agent change an app while it runs. The app keeps its state, so you can change how a game works and keep playing from the same spot. Zorn checks each edit before it runs, compiles to C and needs no garbage collector.
 
 ## Install
 
-Zorn supports x86-64 Linux with glibc. Install from the repository root using Rust, a C17 compiler, make, binutils and Python 3.
+Install Zorn and its agent skill from the repository root.
 
 ```sh
 make install
+./install-skill.sh --all
 ```
 
-Keep `~/.local/bin` on your `PATH`. To register the bundled [Zorn skill](skill/zorn/SKILL.md) with an agent, pass its skills directory to the installer, for example `make install SKILLS_DIR="$HOME/.claude/skills"`.
+Zorn runs on x86-64 Linux with glibc. Building it requires Rust, a C17 compiler, make, binutils and Python 3. Keep `~/.local/bin` on your `PATH`.
 
-## Change a running HTTP server
+The skill installer covers Claude Code, Codex, OpenCode, Antigravity, Pi, Oh My Pi, Cursor, Windsurf, DeepSeek Harness and the shared `~/.agents/skills` directory. Omit `--all` to install for detected harnesses only.
 
-Run these commands from the repository root with `curl` and `jq` installed. Start the server with permission to use TCP and wait for I/O, then ask the running cell which port it opened.
+## Try a live edit
 
-```sh
-zorn run examples/http-server.zornproj --grant tcp,poll --detach
-port=$(zorn eval http_server 'state.port')
-curl -fsS "http://127.0.0.1:$port/"      # ok
-```
+Open your coding agent in the repository and ask it to launch the included 3D scene. The demo needs a Linux display and the SDL2 development files.
 
-The [handler patch](examples/http-server/handler.zorn) replaces one function. Fill in the hash of the code it should replace. If someone else changes that code first, Zorn rejects the stale patch.
+> Run the 3D sandbox with `sh examples/sandbox/run.sh` and leave it open.
 
-```sh
-base=$(zorn inspect http_server --brief --json | jq -r .result.ir_hash)
-patch=$(mktemp --suffix=.zorn)
-sed "s/{{ir_hash}}/$base/" examples/http-server/handler.zorn > "$patch"
-zorn patch http_server "$patch"
+Walk around with **W/A/S/D**. While the scene is running, give the same agent one more instruction.
 
-curl -fsS "http://127.0.0.1:$port/"      # live
-zorn eval http_server 'state.requests'   # 2
-zorn stop http_server
-rm "$patch"
-```
+> Turn the moving car bright blue.
 
-Zorn verifies the patch and swaps code between calls into the cell. This handler keeps the same state layout. An edit that changes the state type must supply a migration. If the migration traps, the previous code and state stay active. The server’s end-to-end test holds a request open across both a handler change and a state migration. [Read the test](tests/e2e/linux-language/server.sh).
+The car changes color while it drives. Your camera stays where you left it. Close the window to stop the demo. [Scene controls and manual edit commands](examples/sandbox/)
 
-## Working with Zorn
+## Learn more
 
-- **Write a program.** Run `zorn doc` for the language guide, `zorn doc functions <filter>` to look up an API, or `zorn explain <code>` to understand a diagnostic.
-- **Roll back an edit or restore a checkpoint.** The guide walks through code rollback, snapshot rollback and restarting from a durable store. [Follow the walkthrough](GUIDE.md#quickstart).
-- **Repair a live fault.** Inspect the job that parked a running processor, correct its input and resume the queue. [Job processor](examples/job-processor/).
-- **Understand the guarantees.** The specification defines ownership, capabilities, traps and the live-update protocol. [Language design](DESIGN.md) · [Release history](HISTORY.md).
+Run `zorn doc` for the language guide or `zorn help` for commands. The [walkthrough](GUIDE.md) covers writing a command-line tool, changing running code and undoing an edit. The [specification](DESIGN.md) describes the language and runtime.
 
 ## License
 
