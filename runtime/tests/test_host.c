@@ -849,6 +849,23 @@ static void test_staging(void)
     EXPECT(r, is_str(&r, "result.status", "running") && num(&r, "result.generation") == 1);
     drop(&r);
     CHECK(state_i64(f.h, "count") == 0);
+
+    /* A migrating candidate keeps the old state and type gate until publish. */
+    r = stage(f.h, "cand_mig", "cell_flock_v2", IR_F2, IR_F1, 1, 3, 8, 1, NULL);
+    expect_ok(&r);
+    EXPECT(r, is_str(&r, "result.state_type_hash", HS_FLOCK2) && num(&r, "result.ran_ticks") == 1);
+    drop(&r);
+    r = inspect(f.h);
+    EXPECT(r, is_str(&r, "result.state_type_hash", HS_FLOCK1) && num(&r, "result.generation") == 1);
+    drop(&r);
+    r = publish(f.h, "cand_mig", IR_F1, 3, 8, "mk");
+    expect_ok(&r);
+    EXPECT(r, num(&r, "result.old_gen") == 1 && num(&r, "result.new_gen") == 2 &&
+              is_str(&r, "result.ir_hash", IR_F2));
+    drop(&r);
+    r = inspect(f.h);
+    EXPECT(r, is_str(&r, "result.state_type_hash", HS_FLOCK2) && is_str(&r, "result.status", "running"));
+    drop(&r);
     stop(&f);
 }
 
