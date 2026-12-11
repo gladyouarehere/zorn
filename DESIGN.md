@@ -941,6 +941,51 @@ Rollback restores cell-owned state when a snapshot exists; it never retracts a d
 
 A parked cell (§7.5) can be patched; a successful patch resumes it. Managed wire 3 uses a sealed private transfer in place of `so_path` and also gates on the exact active store commit (§8.5.1).
 
+#### Retained staging: `stage`, `publish`, `abort` (A113)
+
+A supervisor that must preview a candidate before a live swap uses the retained
+candidate methods instead of `patch`. They split the §7.3 state machine without
+changing its gates:
+
+1. **`stage`** runs the load, lineage, import and capability gates (1–3) and
+   builds the candidate state: a migrating candidate runs `migrate` into a
+   fresh domain; a code-only candidate is a reflective clone of the live state.
+   The pre-commit invariant gate (4) runs on that private instance. It then runs
+   up to `trial_ticks` bounded steps on the private instance, each followed by
+   the invariant gate, and returns a candidate ID plus a structured trial
+   result. The active generation, its state, grants, status, tick, history and
+   store are untouched; the candidate consumes a slot (at most
+   `ZORN_HOST_CANDIDATES_MAX`) until `publish` or `abort`.
+2. **`publish`** rechecks the exact base: the staged generation and IR still
+   active, the grant set unchanged, and the supplied base commit, cursor, epoch
+   and IR hash equal to the pins taken by `stage`. It applies bounded
+   `catch_up_batches` while running `active.tick - candidate.tick` catch-up
+   steps (bounded by `catch_up_ticks`, at most `ZORN_HOST_CATCHUP_TICKS_MAX`),
+   refuses `E_CATCH_UP_EXCEEDED` if either budget is crossed, checks invariants
+   again, then commits code, state and grants together under one generation
+   through the normal veto/store/publish tail. The old generation's state
+   becomes its rollback snapshot, and the shell process is unchanged.
+3. **`abort`** releases the candidate's instance, code reference, grants and
+   slot and records the attempt as `rejected` with `E_ABORTED`. A published
+   candidate cannot be aborted.
+
+A trial never contacts a provider endpoint. While the host runs candidate steps
+it sets the trial seam (`zorn_host_trial_active`): a bounded provider reads the
+pinned replay batches supplied with `stage`/`publish` instead of its live
+socket, treats `submit` as trial output captured by the host, reports the pinned
+epoch, and simulates `close` without touching the live session. The trial result
+carries the number of captured submissions, the reflective state digest and the
+bounded output digest. This is what makes a cloned candidate safe when its state
+still names the live generation's handles.
+
+A `publish` receipt stores the candidate ID, the generation and commit, the IR
+and state type hashes, the trial digest, the base commit, cursor, epoch and the
+replayed flag, under an optional idempotency key and the candidate ID. A retry
+with either key returns the stored receipt with `replayed: true` and performs
+no second commit. A failed publish leaves the active generation and the
+retained candidate intact; only a successful commit or an abort consumes the
+slot.
+
 ### 7.4 Fault Model: Three Tiers
 
 "Never crash the host on a bad patch" is delivered by three mechanisms with different strengths. The design never claims more than each can give.
@@ -1159,6 +1204,9 @@ Parameters (defaults in parentheses), results, and method-specific errors:
 | `source` | `format` (`"zorn"`) | `format`, `text`, `ir_hash` | |
 | `state` | `path` (`""` = root), `offset` (0), `limit` (64), `depth` (unlimited) | `type`, `type_hash`, `value`, `truncated`, `total` (arrays and arenas) | `E_PATH_INVALID`, `E_PATH_NONE` |
 | `patch` | `so_path`, `ir_hash`, `base_ir_hash`, `base_generation` (none), `frame_guard_nonce` (none), `probation_ticks` (1), `deadline_ms` (200), `snapshot` (`"full"`), `grant` (`[]`), `note` (`""`) | `old_gen`, `new_gen`, `migrated`, `probation_ticks` | gates: `E_LOAD_FAILED`, `E_ABI_MISMATCH`, `E_CELL_MISMATCH`, `E_BUNDLE_MISMATCH`, `E_PATCH_STALE_BASE`, `E_STATE_HASH_MISMATCH`, `E_IMPORT_UNAVAILABLE`, `E_CAP_NOT_GRANTED`, `E_NAVIGATION_STALE_SELECTION`; then `E_MIGRATION_TRAP`, `E_MIGRATION_TIMEOUT`, `E_INVARIANT_VIOLATION`, `E_PROBATION_TRAP`, `E_PROBATION_TIMEOUT`, `E_STORE_WRITE` |
+| `stage` | `candidate_id` (none), `so_path`, `ir_hash`, `base_ir_hash`, `base_generation`, `base_commit` (0), `cursor` (0), `epoch` (0), `trial_ticks` (1, at most 64), `deadline_ms` (200), `grant` (`[]`), `note` (`""`), `trial_batches` (`[]`) | `candidate_id`, `ran_ticks`, `tick`, `cursor`, `epoch`, `submissions`, `invariants`, `state_type_hash`, `state_digest`, `output_digest` | gates: the `patch` load/lineage/import/capability and invariant errors; then `E_TRIAL_TRAP`, `E_TRIAL_TIMEOUT`, `E_INVARIANT_VIOLATION`, `E_CATCH_UP_EXCEEDED`, `E_CANDIDATE_LIMIT` |
+| `publish` | `candidate_id`, `base_commit`, `base_ir_hash`, `cursor`, `epoch`, `idempotency_key` (none), `deadline_ms` (200), `catch_up_ticks` (0 = the bound), `catch_up_batches` (`[]`) | `candidate_id`, `ir_hash`, `state_type_hash`, `trial_digest`, `old_gen`, `new_gen`, `commit_id`, `generation`, `base_commit`, `cursor`, `epoch`, `ran_ticks`, `replayed` | `E_PATCH_STALE_BASE` (generation, IR, grants, commit, cursor or epoch), `E_CANDIDATE_UNKNOWN`, `E_CATCH_UP_EXCEEDED`, `E_TRIAL_TRAP`, `E_TRIAL_TIMEOUT`, `E_INVARIANT_VIOLATION`, `E_IDEMPOTENCY_CONFLICT`, `E_STORE_WRITE` |
+| `abort` | `candidate_id` | `candidate_id`, `released` | `E_CANDIDATE_UNKNOWN` |
 | `rollback` | `generation` (see §7.6), `mode` (`"code"`), `probation_ticks` (1), `deadline_ms` (200) | `old_gen`, `new_gen`, `mode`, `discarded_ticks` (snapshot mode) | `E_ROLLBACK_NEEDS_MIGRATION`, `E_ROLLBACK_UNAVAILABLE`, `E_STORE_WRITE`, and the probation errors of `patch` |
 | `resume` | — | `status` | `E_NOT_PARKED` (the cell is running), `E_INVARIANT_VIOLATION` |
 | `pause` | — | `status`, `tick` | |
@@ -1320,6 +1368,7 @@ Positions are 1-based; columns count Unicode scalar values. Trap names appear in
 | Local project and package input | `E_INPUT_RESOURCE` (an input, composition or build exceeds a required representation, exhausts an available resource or exceeds an operator quota; exit 3; §§10.1, 10.6.9). |
 | Patch invariant list | `E_PATCH_INVARIANT_LIST` (repeated clear or clear mixed with replacement predicates) |
 | Host state | `E_STATE_INVALID` (structural validation failed after a native signal; restore an independent snapshot or restart from a checkpoint) |
+| Retained staging (§7.3) | `E_TRIAL_TRAP`, `E_TRIAL_TIMEOUT`, `E_CATCH_UP_EXCEEDED`, `E_CANDIDATE_LIMIT`, `E_CANDIDATE_UNKNOWN`, `E_IDEMPOTENCY_CONFLICT`, `E_ABORTED` (the recorded rejected-attempt code of an aborted candidate) |
 | Navigation (§8.8) | `E_NAVIGATION_DENIED` (view or guard is outside the granted scope), `E_NAVIGATION_STALE_BASE` (pinned live base changed), `E_NAVIGATION_STALE_SELECTION` (display evidence, object lifetime or property binding cannot be revalidated), `E_EDIT_SCOPE_MISMATCH` (an observation-guided edit names another scope than the located owner, or a producer patch changes more than that function), `E_EDIT_UNSUPPORTED` (the located owner, value type or host cannot take an observation-guided edit; `details.reason`), §8.8.2 |
 | Native trap reporting (§7.1) | `TRAP_SIGNAL` for a numeric code above `ZORN_TRAP_SIGNAL_BASE` (tier 2: `100 + signo`); `TRAP_UNKNOWN` for an unmapped code at or below that base. These names describe `fault.code`; neither adds a numbered language trap. |
 | Warnings | `W_UNUSED_VARIABLE`, `W_UNUSED_PARAM`, `W_CAP_UNUSED`, `W_MIGRATE_UNUSED` |
@@ -2619,3 +2668,4 @@ Revision 1 was the initial canon. Revision 2 changed the following. *Verified* m
 | A110 | Admit header-backed Zorn source in the trusted standalone adapter and stable foreign callback entry points for verified stateless functions (§2.3). The operator selects the native ABI at startup; a patch can replace the verified implementation, not install a library or adapter. | A library can keep its original callback pointer across a live edit. An old call pins its code image rather than blocking publication or executing unloaded code. No raw pointer becomes cell state. |
 | A111 | Add `zorn doc`, an installed language guide by example and API reference compiled into the CLI, with function and type facts derived from the checker, the IR, the platform catalog and the shipped standard library; install the standard library sources; link diagnostics and `zorn explain` entries to the topic that explains their code (§§8.3.1, 8.4, 10.6.1). | Agents wrote Zorn by guessing from other languages: the only references were the repository's design document and examples, which the installed toolchain does not ship. One catalog with checked examples answers from any directory, cannot drift from the compiler without failing a test, and adds no language feature, IR field or ABI. |
 | A112 | Admit the base `desktop` provider: bounded nonblocking world-event batches, epoch-checked proposals, and an anchor-announced proposal limit for managed desktop cells (§10.6.23). | A managed shell needs compositor events and a candidate result without rendering, waiting or holding compositor objects on the cell stack, and without an operator-selected native adapter. |
+| A113 | Split §7.3 into retained `stage`/`publish`/`abort` host methods with a private candidate, a bounded replay supplied by the supervisor, trial-effect suppression through the trial seam, exact pin rechecks at publish and an idempotent receipt (§§7.3, 8.2, 8.4). | A supervisor must build, migrate and exercise a candidate while the user keeps working, then commit that exact candidate without a second compile or restart. Running a clone normally would mix the live generation's handles and event stream; the trial seam keeps replay deterministic and side-effect free. |

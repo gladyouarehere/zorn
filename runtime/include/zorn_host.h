@@ -308,6 +308,83 @@ typedef struct zorn_host_patch_args {
 bool zorn_host_patch(zorn_host_t *host, const zorn_host_patch_args_t *args, zorn_host_error_t *err,
                    uint64_t *old_gen, uint64_t *new_gen, bool *migrated);
 
+/* ---- Retained staging (DESIGN.md §7.3, stage/publish/abort) ---------------- */
+
+/* A verified candidate held beside the active generation. `stage` runs every
+ * patch gate, migrates or clones the pinned live state into a private instance,
+ * checks invariants and runs a bounded replay on that instance only. The active
+ * generation, its state, grants, status, tick and history are untouched. The
+ * caller may stage several candidates; publish one and abort the rest.
+ *
+ * Replay batches are exact provider payloads (a world.events batch or another
+ * delegated-contract document). During the trial every provider submit is
+ * captured in the host's trial output instead of reaching its endpoint; the
+ * result carries the output identity and the final state identity. */
+#define ZORN_HOST_CANDIDATE_ID_MAX 40
+#define ZORN_HOST_TRIAL_TICKS_MAX 64
+#define ZORN_HOST_TRIAL_BATCHES_MAX 64
+#define ZORN_HOST_TRIAL_BYTES_MAX (256u * 1024u)
+#define ZORN_HOST_CATCHUP_TICKS_MAX 256
+#define ZORN_HOST_CANDIDATES_MAX 4
+#define ZORN_HOST_RECEIPTS_MAX 8
+
+typedef struct zorn_host_stage_args {
+    const char *candidate_id; /* optional; the host assigns one when NULL/empty */
+    const char *so_path, *ir_hash, *base_ir_hash, *note;
+    uint64_t base_generation; /* exact active generation the candidate extends */
+    uint64_t base_commit;     /* opaque supervisor commit, echoed in the receipt */
+    uint64_t cursor, epoch;   /* pinned world identity, rechecked by publish */
+    uint32_t trial_ticks;     /* bounded replay steps on the private instance */
+    uint32_t deadline_ms;
+    const char **grant; /* capabilities added to the grant set */
+    uint32_t grant_count;
+    const char **trial_batch; /* optional exact replay payloads */
+    const uint64_t *trial_batch_len;
+    uint32_t trial_batch_count;
+} zorn_host_stage_args_t;
+
+typedef struct zorn_host_trial_result {
+    char candidate_id[ZORN_HOST_CANDIDATE_ID_MAX];
+    uint64_t ran_ticks, tick, cursor, epoch, submissions;
+    bool invariants;
+    char state_type_hash[65];
+    char state_digest[65];  /* sha256 over the reflective state JSON, when available */
+    char output_digest[65]; /* sha256 over the bounded trial output, always set */
+} zorn_host_trial_result_t;
+
+typedef struct zorn_host_publish_args {
+    const char *candidate_id;
+    uint64_t base_commit; /* must equal the candidate's staged commit */
+    const char *base_ir_hash;
+    uint64_t cursor, epoch; /* must equal the candidate's pinned identity */
+    const char *idempotency_key; /* optional; duplicate publishes replay the receipt */
+    uint32_t deadline_ms;
+    uint32_t catch_up_ticks; /* 0: the default bound (ZORN_HOST_CATCHUP_TICKS_MAX) */
+    const char **catch_up_batch; /* exact replay payloads applied before the swap */
+    const uint64_t *catch_up_batch_len;
+    uint32_t catch_up_batch_count;
+} zorn_host_publish_args_t;
+
+typedef struct zorn_host_receipt {
+    char candidate_id[ZORN_HOST_CANDIDATE_ID_MAX];
+    char ir_hash[65], state_type_hash[65], trial_digest[65];
+    uint64_t old_gen, new_gen, commit_id, generation;
+    uint64_t base_commit, cursor, epoch, ran_ticks;
+    bool replayed;
+} zorn_host_receipt_t;
+
+bool zorn_host_stage(zorn_host_t *host, const zorn_host_stage_args_t *args,
+                     zorn_host_trial_result_t *result, zorn_host_error_t *err);
+/* Rechecks the candidate's base commit/IR, grants, cursor, epoch and generation,
+ * applies bounded catch-up replay, then swaps code, state and grants together
+ * under the next generation and commits through the store. A failure leaves the
+ * active generation and the retained candidate intact. */
+bool zorn_host_publish(zorn_host_t *host, const zorn_host_publish_args_t *args,
+                       zorn_host_receipt_t *receipt, zorn_host_error_t *err);
+/* Releases a retained candidate's state, code and grants and records the
+ * attempt as rejected with E_ABORTED. A published candidate cannot be aborted. */
+bool zorn_host_abort(zorn_host_t *host, const char *candidate_id, zorn_host_error_t *err);
+
 /* Runs fn under the guard with allocations charged to domain and the given imports. */
 void zorn_host_run_guarded(zorn_host_t *host, zorn_domain_t *domain, const zorn_fnptr_t *imports,
                          zorn_guard_fn fn, void *arg, uint32_t deadline_ms, zorn_guard_result_t *out);

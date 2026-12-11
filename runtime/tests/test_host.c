@@ -731,7 +731,128 @@ static void test_swaps(void)
     stop(&l);
 }
 
-/* ---- 3. Gates reject before touching state ---------------------------------- */
+/* ---- 3. Retained staging: stage leaves the active generation untouched ------ */
+
+static reply_t stage(zorn_host_t *h, const char *id, const char *fixture, const char *ir, const char *base,
+                     unsigned trial, unsigned cursor, unsigned epoch, uint64_t base_generation,
+                     const char *extra)
+{
+    return call(h, "stage",
+                "{\"candidate_id\":\"%s\",\"so_path\":\"%s\",\"ir_hash\":\"%s\",\"base_ir_hash\":\"%s\","
+                "\"base_generation\":%llu,\"trial_ticks\":%u,\"cursor\":%u,\"epoch\":%u%s%s}",
+                id, fx(fixture), ir, base, (unsigned long long)base_generation, trial, cursor, epoch,
+                extra ? "," : "", extra ? extra : "");
+}
+
+static reply_t publish(zorn_host_t *h, const char *id, const char *base_ir, unsigned cursor, unsigned epoch,
+                       const char *key)
+{
+    if (key)
+        return call(h, "publish",
+                    "{\"candidate_id\":\"%s\",\"base_commit\":0,\"base_ir_hash\":\"%s\",\"cursor\":%u,"
+                    "\"epoch\":%u,\"idempotency_key\":\"%s\"}",
+                    id, base_ir, cursor, epoch, key);
+    return call(h, "publish",
+                "{\"candidate_id\":\"%s\",\"base_commit\":0,\"base_ir_hash\":\"%s\",\"cursor\":%u,"
+                "\"epoch\":%u}",
+                id, base_ir, cursor, epoch);
+}
+
+static void test_staging(void)
+{
+    live_host_t l = start_default("cell_counter_v1");
+    zorn_host_t *h = l.h;
+    ticks(h, 3);
+    CHECK(state_i64(h, "count") == 3);
+
+    reply_t r = stage(h, "cand_a", "cell_counter_v2", IR_C2, IR_C1, 1, 7, 4, 1, "\"note\":\"staged\"");
+    expect_ok(&r);
+    EXPECT(r, is_str(&r, "result.candidate_id", "cand_a") && num(&r, "result.ran_ticks") == 1);
+    EXPECT(r, num(&r, "result.tick") == 4 && num(&r, "result.cursor") == 7 && num(&r, "result.epoch") == 4);
+    EXPECT(r, num(&r, "result.submissions") == 0 && flag(&r, "result.invariants"));
+    EXPECT(r, is_str(&r, "result.state_type_hash", HS_COUNTER));
+    EXPECT(r, strlen(str(&r, "result.state_digest")) == 64 &&
+              strlen(str(&r, "result.output_digest")) == 64);
+    drop(&r);
+    /* The active generation, state, tick and grants did not move. */
+    r = inspect(h);
+    EXPECT(r, num(&r, "result.generation") == 1 && is_str(&r, "result.ir_hash", IR_C1) && num(&r, "result.tick") == 3);
+    drop(&r);
+    CHECK(state_i64(h, "count") == 3 && zorn_host_tick_count(h) == 3);
+
+
+    r = stage(h, "cand_stale", "cell_counter_v2", IR_C2, IR_C1, 1, 0, 0, 9, NULL);
+    expect_error(&r, "E_PATCH_STALE_BASE");
+    drop(&r);
+    r = stage(h, "cand_denied", "cell_counter_clock", IR_CK, IR_C1, 0, 0, 0, 1, NULL);
+    expect_error(&r, "E_CAP_NOT_GRANTED");
+    drop(&r);
+
+    /* Publish rechecks every pinned identity before anything moves. */
+    r = publish(h, "cand_a", IR_C1, 8, 4, "k1");
+    expect_error(&r, "E_PATCH_STALE_BASE");
+    drop(&r);
+    r = publish(h, "cand_a", IR_C1, 7, 5, "k1");
+    expect_error(&r, "E_PATCH_STALE_BASE");
+    drop(&r);
+    CHECK(state_i64(h, "count") == 3);
+
+    r = publish(h, "cand_a", IR_C1, 7, 4, "k1");
+    expect_ok(&r);
+    EXPECT(r, num(&r, "result.old_gen") == 1 && num(&r, "result.new_gen") == 2 &&
+              num(&r, "result.generation") == 2 && !flag(&r, "result.replayed"));
+    EXPECT(r, is_str(&r, "result.ir_hash", IR_C2) && num(&r, "result.ran_ticks") == 1);
+    drop(&r);
+    /* The candidate was cloned at tick 3 and ran one trial step: count 3 + 2. */
+    CHECK(state_i64(h, "count") == 5 && zorn_host_tick_count(h) == 4);
+    r = inspect(h);
+    EXPECT(r, is_str(&r, "result.ir_hash", IR_C2) && num(&r, "result.generation") == 2);
+    drop(&r);
+
+    /* The same idempotency key replays the receipt and submits no second scene. */
+    r = publish(h, "cand_a", IR_C1, 7, 4, "k1");
+    expect_ok(&r);
+    EXPECT(r, flag(&r, "result.replayed") && num(&r, "result.new_gen") == 2);
+    drop(&r);
+    r = inspect(h);
+    EXPECT(r, num(&r, "result.generation") == 2);
+    drop(&r);
+    CHECK(state_i64(h, "count") == 5);
+
+    /* Abort releases a retained candidate and records the attempt. */
+    r = stage(h, "cand_b", "cell_counter_v3", IR_C3, IR_C2, 0, 9, 5, 2, NULL);
+    expect_ok(&r);
+    drop(&r);
+    r = call(h, "abort", "{\"candidate_id\":\"cand_b\"}");
+    expect_ok(&r);
+    EXPECT(r, flag(&r, "result.released"));
+    drop(&r);
+    r = publish(h, "cand_b", IR_C2, 9, 5, "k2");
+    expect_error(&r, "E_CANDIDATE_UNKNOWN");
+    drop(&r);
+    size_t entries = 0;
+    const zorn_host_history_entry_t *history = zorn_host_history(h, &entries);
+    CHECK(entries >= 1 && strcmp(history[entries - 1].status, "rejected") == 0 &&
+          strcmp(history[entries - 1].error, "E_ABORTED") == 0);
+    CHECK(state_i64(h, "count") == 5);
+
+    stop(&l);
+
+    /* A trial trap (a language trap, no native signal) rejects the candidate and
+     * leaves the active generation running. */
+    live_host_t f = start_default("cell_flock_v1");
+    r = stage(f.h, "cand_fault", "cell_flock_leak", IR_F7, IR_F1, 1, 0, 0, 1, NULL);
+    expect_error(&r, "E_TRIAL_TRAP");
+    EXPECT(r, is_str(&r, "error.details.fault.phase", "trial"));
+    drop(&r);
+    r = inspect(f.h);
+    EXPECT(r, is_str(&r, "result.status", "running") && num(&r, "result.generation") == 1);
+    drop(&r);
+    CHECK(state_i64(f.h, "count") == 0);
+    stop(&f);
+}
+
+/* ---- 4. Gates reject before touching state ---------------------------------- */
 
 typedef struct gate_case {
     const char *fixture, *ir, *base, *extra, *code;
@@ -4071,7 +4192,7 @@ static void *cell_main(void *arg)
 {
     (void)arg;
     static const struct { const char *name; void (*fn)(void); } tests[] = {
-        {"basics", test_basics}, {"swaps", test_swaps}, {"gates", test_gates},
+        {"basics", test_basics}, {"swaps", test_swaps}, {"staging", test_staging}, {"gates", test_gates},
         {"migration_failures", test_migration_failures}, {"phase_trace", test_phase_trace}, {"probation", test_probation},
         {"snapshot_none", test_snapshot_none}, {"park", test_park}, {"on_fault", test_on_fault},
         {"rollback", test_rollback}, {"history", test_history}, {"loading_safety", test_loading_safety},

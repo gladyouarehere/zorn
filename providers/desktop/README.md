@@ -72,6 +72,27 @@ or `0` before the first one. It never blocks and never asks the anchor.
 slot. Copies alias one session; a restarted or checkpoint-restored cell must
 open a new one.
 
+## Retained-candidate trials
+
+A host retained candidate (`stage`/`publish`, DESIGN.md §7.3) runs its bounded
+replay on a private state clone that still names the live generation's handles.
+The provider therefore never touches its endpoint during a trial. While
+`zorn_host_trial_active(ctx)` holds:
+
+- `open` returns an invalid handle without creating a socket;
+- `events` returns only the replay batches supplied with the stage or publish
+  request, in order, and `-EAGAIN` when none remain; it never reads the live
+  session;
+- `submit` records the proposal through `zorn_host_trial_submit` as bounded
+  trial output and returns `0` (or `-ENOSPC` when the output budget is full);
+  nothing reaches the anchor;
+- `epoch` returns the pinned trial epoch, not the live session's epoch;
+- `close` returns `true` without closing the live session.
+
+The live proposal stays a single `SUBMIT` at the pinned epoch after the host
+commits. A supervisor that wants the anchor itself to discard trial traffic
+must still enforce that, but this host-side split never sends it.
+
 ## Budgets and protocol
 
 `ZORN_DESKTOP_BATCH_BUDGET` (host, bytes per `events` call, default 64 KiB) and

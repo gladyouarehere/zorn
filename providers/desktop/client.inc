@@ -2,6 +2,7 @@
  * connection; nothing here waits, allocates a packet-sized object or retains a
  * pointer into cell memory. DESIGN §10.6.23 (A112). */
 #include "zorn_resource.h"
+#include "zorn_host_trial.h"
 #include "desktop.h"
 #ifdef __linux__
 #include <sys/socket.h>
@@ -107,6 +108,8 @@ static void desktop_close_fd(long fd)
 
 ZORN_SERVICE static zorn_handle_t zorn_desktop_open(zorn_ctx_t *ctx)
 {
+    /* A retained candidate's trial must not touch the live anchor session. */
+    if (zorn_host_trial_active(ctx)) return (zorn_handle_t){0};
     if (!desktop_address_len) return (zorn_handle_t){0};
     long fd = syscall(SYS_socket, AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (fd < 0) return (zorn_handle_t){0};
@@ -136,8 +139,18 @@ ZORN_SERVICE static int64_t zorn_desktop_events(zorn_ctx_t *ctx, zorn_handle_t h
                                              uint64_t start, uint64_t count)
 {
     int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_DESKTOP, h);
-    if (fd < 0) return -EBADF;
     if (start > batch->len || count > batch->len - start || !count) return -EINVAL;
+    /* A trial reads only the supervisor's pinned replay batches, never the
+     * live anchor socket (the handle name is cloned from the active state). */
+    if (zorn_host_trial_active(ctx)) {
+        const unsigned char *data = NULL;
+        uint64_t len = 0;
+        if (!zorn_host_trial_batch(ctx, &data, &len)) return -EAGAIN;
+        if (len > count || len > batch->len - start) return -ENOSPC;
+        if (len) memcpy(batch->data + start, data, (size_t)len);
+        return (int64_t)len;
+    }
+    if (fd < 0) return -EBADF;
     if (count > desktop_batch_budget) count = desktop_batch_budget;
     desktop_session_t *session = desktop_session(fd, true);
     if (!session) return -ENOSPC;
@@ -181,8 +194,11 @@ ZORN_SERVICE static int64_t zorn_desktop_submit(zorn_ctx_t *ctx, zorn_handle_t h
                                              uint64_t start, uint64_t count, uint64_t release_epoch)
 {
     int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_DESKTOP, h);
-    if (fd < 0) return -EBADF;
     if (start > proposal->len || count > proposal->len - start || !count) return -EINVAL;
+    /* Trial output is captured by the host and never reaches the anchor. */
+    if (zorn_host_trial_active(ctx))
+        return zorn_host_trial_submit(ctx, proposal->data + start, count) ? 0 : -ENOSPC;
+    if (fd < 0) return -EBADF;
     const desktop_session_t *session = desktop_session(fd, true);
     if (count > desktop_submit_budget || (session && session->limit && count > session->limit)) return -ENOSPC;
     if (session && session->epoch && release_epoch != session->epoch) return -ESTALE;
@@ -199,6 +215,7 @@ ZORN_SERVICE static int64_t zorn_desktop_submit(zorn_ctx_t *ctx, zorn_handle_t h
  * no epoch has been observed on this session yet. */
 ZORN_SERVICE static uint64_t zorn_desktop_epoch(zorn_ctx_t *ctx, zorn_handle_t h)
 {
+    if (zorn_host_trial_active(ctx)) return zorn_host_trial_epoch(ctx);
     int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_DESKTOP, h);
     if (fd < 0) return 0;
     const desktop_session_t *session = desktop_session(fd, true);
@@ -207,6 +224,8 @@ ZORN_SERVICE static uint64_t zorn_desktop_epoch(zorn_ctx_t *ctx, zorn_handle_t h
 
 ZORN_SERVICE static bool zorn_desktop_close(zorn_ctx_t *ctx, zorn_handle_t h)
 {
+    /* The cloned handle names the live session; a trial may not close it. */
+    if (zorn_host_trial_active(ctx)) return true;
     int fd = zorn_resource_fd(ctx, ZORN_RESOURCE_DESKTOP, h);
     if (fd < 0) return false;
     const zorn_desktop_msg_t msg = {ZORN_DESKTOP_CLOSE, 0, 0, ZORN_DESKTOP_PROTOCOL, 0, 0};
