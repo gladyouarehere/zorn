@@ -19,6 +19,9 @@ typedef struct zorn_platform_import {
 } zorn_platform_import_t;
 
 const zorn_platform_import_t *zorn_platform_imports(size_t *count);
+/* Host side, before starting cells: resolve provider endpoints from the final
+ * environment. Idempotent; never called on a cell stack. */
+void zorn_platform_init_endpoints(void);
 const char *const *zorn_platform_caps(size_t *count);
 const char *zorn_platform_cap_doc(const char *name);
 bool zorn_platform_write_manifest(zorn_json_t *json);

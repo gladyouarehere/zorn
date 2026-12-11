@@ -20,6 +20,7 @@
 
 #include "../../providers/sound/client.inc"
 #include "../../providers/window/client.inc"
+#include "../../providers/desktop/client.inc"
 
 /* Every provider is reachable from cell code. Its native stack use must be
  * boundable from machine code; staged records never call the external sink
@@ -500,6 +501,7 @@ static const zorn_platform_import_t imports[] = {
      PARAMS({"value", "u32"}), "void", false},
 #include "../../providers/sound/imports.inc"
 #include "../../providers/window/imports.inc"
+#include "../../providers/desktop/imports.inc"
     {"zorn_tcp_listen", "fn zorn_tcp_listen(u16) caps [tcp] -> " TCP_LISTENER, "tcp",
      (zorn_fnptr_t)zorn_tcp_listen, "Listen on loopback, or return an invalid handle.",
      PARAMS({"value", "u16"}), TCP_LISTENER, false},
@@ -560,7 +562,7 @@ static const zorn_platform_import_t imports[] = {
     MATH_IMPORT(ceil, f64, "Round up to an integer."),
 };
 
-static const char *const caps[] = {"args", "clock", "event", "files", "log", "poll", "process", "sound", "stderr", "stdin", "stdout", "tcp", "window"};
+static const char *const caps[] = {"args", "clock", "desktop", "event", "files", "log", "poll", "process", "sound", "stderr", "stdin", "stdout", "tcp", "window"};
 
 enum { NATIVE_IMPORT_MAX = 4096, NATIVE_PARAM_MAX = 128, NATIVE_TEXT_MAX = 4096 };
 static const zorn_platform_import_t *native_imports;
@@ -695,6 +697,7 @@ const char *zorn_platform_cap_doc(const char *name)
 {
     if (strcmp(name, "args") == 0) return "Read the program's command-line arguments.";
     if (strcmp(name, "clock") == 0) return "Read the monotonic clock.";
+    if (strcmp(name, "desktop") == 0) return "Read world-event batches and submit bounded proposals to a desktop anchor.";
     if (strcmp(name, "event") == 0) return "Use nonblocking Linux event counters.";
     if (strcmp(name, "files") == 0) return "Access files beneath the configured directory.";
     if (strcmp(name, "log") == 0) return "Write to the host log sink.";
@@ -780,4 +783,12 @@ bool zorn_platform_resolve(const zorn_import_t *wanted, uint32_t wanted_count,
         slots_out[i] = p->fn;
     }
     return true;
+}
+
+/* Host side, never from cell code. Resolve provider endpoints from the final
+ * environment before the first cell starts, so no cell-stack import calls
+ * getenv (the managed stack bound may not resolve its libc implementation). */
+void zorn_platform_init_endpoints(void)
+{
+    zorn_desktop_init_endpoint();
 }

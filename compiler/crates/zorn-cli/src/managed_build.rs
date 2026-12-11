@@ -119,6 +119,7 @@ impl Profile {
                 _ => {}
             }
         }
+        roots.extend(symlink_target_roots(&roots));
         Profile {
             bwrap: bwrap.into(), runner: runner.into(), worker: worker.into(), roots, links,
             path: vec![PathBuf::from("/usr/bin")], cc: PathBuf::from("/usr/bin/cc"), limits: Limits::default(),
@@ -224,6 +225,32 @@ impl Profile {
 
 fn is_executable(path: &Path) -> bool {
     path.is_absolute() && fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// Parents of absolute symlink targets on the way to the tools a build runs,
+/// when `/usr` does not already cover them. Fedora's `/usr/bin/ld` points
+/// through `/etc/alternatives`, so the sandbox otherwise has no linker
+/// (`collect2: fatal error: cannot find 'ld'`). Bind the exact directories,
+/// never all of `/etc`.
+fn symlink_target_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut extra = Vec::new();
+    let mut pending: Vec<PathBuf> = ["cc", "ld", "as", "nm", "objdump"]
+        .iter().map(|name| Path::new("/usr/bin").join(name)).collect();
+    for _ in 0..16 {
+        let Some(path) = pending.pop() else { break };
+        let Ok(target) = fs::read_link(&path) else { continue };
+        let target = if target.is_absolute() { target } else if let Some(parent) = path.parent() {
+            parent.join(target)
+        } else { continue };
+        if !roots.iter().any(|root| target.starts_with(root)) {
+            if let Some(parent) = target.parent().filter(|p| p.is_dir()) {
+                if !extra.iter().any(|seen: &PathBuf| seen == parent) { extra.push(parent.to_owned()); }
+            }
+        }
+        pending.push(target);
+    }
+    extra.sort();
+    extra
 }
 
 fn unavailable(message: impl Into<String>, details: Value) -> Failure {

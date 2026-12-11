@@ -421,6 +421,16 @@ int main(int argc, char **argv)
     run.dir = dir;
     run.gen_dir = gen_dir;
     run.project_dir = cwd;
+    /* Provider endpoints default to a socket in the host's private runtime
+     * directory. The managed launcher clears the environment, so publish the
+     * resolved directory before any provider connects. */
+    if (!getenv("ZORN_HOST_RUNTIME_DIR") && setenv("ZORN_HOST_RUNTIME_DIR", dir, 1) != 0) {
+        zorn_host_error_set(&err, "E_INIT_FAILED", "cannot publish the runtime directory: %s", strerror(errno));
+        status = fail_error(&err, EXIT_START);
+        zorn_rpc_remove_gen_dir(gen_dir);
+        goto out;
+    }
+    zorn_platform_init_endpoints();
     zorn_transfer_ext_bind(opts.control_fd);
     for (size_t e = 0; extensions[e]; e++) {
         if (extensions[e]->pre_create && !extensions[e]->pre_create(&run.cfg, &err)) {

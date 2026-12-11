@@ -472,6 +472,19 @@ fn scratch_ceiling_fails_a_real_build_without_publishing() {
 }
 
 #[test]
+fn release_profile_binds_the_toolchain_symlink_closure() {
+    let p = release_profile();
+    let mut pending = vec![PathBuf::from("/usr/bin/ld"), PathBuf::from("/usr/bin/cc")];
+    while let Some(path) = pending.pop() {
+        let Ok(target) = fs::read_link(&path) else { continue };
+        let target = if target.is_absolute() { target } else { path.parent().unwrap().join(target) };
+        assert!(p.roots.iter().any(|root| target.starts_with(root)),
+            "{path:?} resolves to {target:?}, outside the sandbox roots {:?}", p.roots);
+        pending.push(target);
+    }
+}
+
+#[test]
 fn oversized_encoded_job_is_rejected_before_launch() {
     let p = release_profile();
     // The test exercises the private encoded limit, not the public input or canonical-source cap.
@@ -537,7 +550,11 @@ fn failed_symbol_qualification_publishes_nothing() {
     fs::create_dir(&tools).unwrap();
     symlink("/usr/bin/objdump", tools.join("objdump")).unwrap();
     script(&tools, "nm", "echo 'nm: unsupported object' >&2; exit 1");
-    let p = Profile { path: vec![tools.clone(), PathBuf::from("/usr/bin")], roots: vec![PathBuf::from("/usr"), tools.clone()],
+    // Keep the system toolchain closure, including symlink-target roots such as
+    // /etc/alternatives; only the tool search path and the extra tools mount change.
+    let mut roots = p.roots.clone();
+    roots.push(tools.clone());
+    let p = Profile { path: vec![tools.clone(), PathBuf::from("/usr/bin")], roots,
         links: p.links.clone(), ..p };
     let dest = t.0.join("out.zornbundle");
     let r = run(&p, &seed(), Some(&dest), &[]).unwrap_err();

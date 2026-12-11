@@ -369,7 +369,7 @@ static void shuffled_imports(void) {
     size_t count = 0;
     const zorn_platform_import_t *registry = zorn_platform_imports(&count);
     assert(count > 0 && count <= UINT32_MAX);
-    const char *const grants[] = {"args", "clock", "event", "files", "log", "poll", "process", "sound", "stderr", "stdin", "stdout", "tcp", "window"};
+    const char *const grants[] = {"args", "clock", "desktop", "event", "files", "log", "poll", "process", "sound", "stderr", "stdin", "stdout", "tcp", "window"};
     size_t cap_count;
     const char *const *caps = zorn_platform_caps(&cap_count);
     assert(cap_count == sizeof grants / sizeof grants[0]);
@@ -414,7 +414,8 @@ static void shuffled_imports(void) {
             if (!registry[perm[i]].run_once && strncmp(wanted[i].name, "zorn_event_", 9) != 0 &&
                 strncmp(wanted[i].name, "zorn_sound_", 9) != 0 && strncmp(wanted[i].name, "zorn_poll_", 8) != 0 &&
                 strncmp(wanted[i].name, "zorn_tcp_", 7) != 0 && strncmp(wanted[i].name, "zorn_process_", 11) != 0 &&
-                strncmp(wanted[i].name, "zorn_window_", 10) != 0)
+                strncmp(wanted[i].name, "zorn_window_", 10) != 0 &&
+                strncmp(wanted[i].name, "zorn_desktop_", 13) != 0)
                 invoke_resolved(&ctx, i, wanted[i].name, &expected);
         }
         invoke_event_counters(&ctx, wanted, (uint32_t)count);

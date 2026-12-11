@@ -314,3 +314,20 @@ fn distance(name: &str, candidate: &str, row: &mut [usize]) -> usize {
     }
     row[name.len()]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_provider_is_in_the_base_catalog() {
+        let platform = Platform::base();
+        assert!(platform.has_cap("desktop"));
+        let import = platform.imports.get("zorn_desktop_submit").expect("desktop submit import");
+        assert_eq!(import.cap.as_deref(), Some("desktop"));
+        assert_eq!(import.sig,
+            "fn zorn_desktop_submit(Handle<DesktopSession>, in Bytes, usize, usize, u64) caps [desktop] -> i64");
+        assert_eq!(platform.imports["zorn_desktop_events"].params.len(), 4);
+        assert!(!platform.has_cap("native"), "the managed catalog never admits project-native code");
+    }
+}
