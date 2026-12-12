@@ -1,0 +1,99 @@
+{
+  "name": "Zorn",
+  "scopeName": "source.zorn",
+  "fileTypes": ["zorn"],
+  "patterns": [
+    { "name": "comment.line.documentation.zorn", "match": "///.*$" },
+    { "name": "comment.line.double-slash.zorn", "match": "//.*$" },
+    {
+      "name": "string.quoted.double.zorn",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.zorn",
+          "match": "\\\\(?:[ntr0\"\\\\]|x[0-9A-Fa-f]{2}|u\\{[0-9A-Fa-f]+\\})"
+        },
+        { "name": "invalid.illegal.escape.zorn", "match": "\\\\." }
+      ]
+    },
+    { "include": "#numbers" },
+    { "include": "#cell-or-patch" },
+    {
+      "match": "\\b(fn)\\s+((?:[A-Za-z_]\\w*(?:\\.|::))?[A-Za-z_]\\w*)",
+      "captures": {
+        "1": { "name": "storage.type.function.zorn" },
+        "2": { "name": "entity.name.function.zorn" }
+      }
+    },
+    {
+      "match": "\\b(struct|enum)\\s+((?:[A-Za-z_]\\w*::)?[A-Za-z_]\\w*)",
+      "captures": {
+        "1": { "name": "storage.type.zorn" },
+        "2": { "name": "entity.name.type.zorn" }
+      }
+    },
+    {
+      "match": "\\b(import)\\s+([A-Za-z_]\\w*)\\s*(?=;)",
+      "captures": {
+        "1": { "name": "keyword.control.import.zorn" },
+        "2": { "name": "entity.name.namespace.zorn" }
+      }
+    },
+    { "name": "storage.modifier.zorn", "match": "\\bpub(?=\\s+(?:fn|enum|struct)\\b)" },
+    { "name": "storage.modifier.zorn", "match": "\\b(?:extern|mut|inout|in|move)\\b" },
+    { "name": "storage.type.zorn", "match": "\\b(?:fn|struct|enum|cell|patch|let)\\b" },
+    {
+      "match": "(?<=\\))\\s*(caps)(?=\\s*\\[)",
+      "captures": { "1": { "name": "keyword.other.zorn" } }
+    },
+    { "name": "keyword.other.zorn", "match": "\\b(?:migrate\\b|base(?=\\s*#)|dispatch(?=\\s+[A-Za-z_]\\w*\\s*\\.))" },
+    { "name": "keyword.control.zorn", "match": "\\b(?:if|else|while|for|match|return|break|continue|assert)\\b" },
+    { "name": "keyword.operator.conversion.zorn", "match": "\\b(?:cast|truncate)\\b" },
+    { "name": "invalid.illegal.reserved.zorn", "match": "\\bupdate_point\\b" },
+    { "name": "constant.language.zorn", "match": "\\b(?:true|false|Some|None|_)\\b" },
+    { "name": "storage.type.primitive.zorn", "match": "\\b(?:bool|[iu](?:8|16|32|64)|usize|f32|f64|str|void)\\b" },
+    { "name": "support.type.zorn", "match": "\\b(?:Arena|Bytes|Handle|Option|Seq|String)\\b" },
+    { "name": "entity.name.type.zorn", "match": "\\b[A-Z]\\w*\\b" },
+    { "name": "variable.function.zorn", "match": "\\b[a-z_]\\w*(?=\\s*\\()" },
+    { "name": "keyword.operator.zorn", "match": "\\.\\.|->|=>|&&|\\|\\||(?:<<|>>|[-+*/%&|^!=<>])=?|~" },
+    { "name": "punctuation.accessor.zorn", "match": "::|\\." }
+  ],
+  "repository": {
+    "numbers": {
+      "patterns": [
+        { "name": "constant.other.hash.zorn", "match": "#[0-9a-f]{8,64}\\b" },
+        {
+          "name": "constant.numeric.float.zorn",
+          "match": "\\b[0-9](?:_?[0-9])*(?:\\.[0-9](?:_?[0-9])*(?:[eE][+-]?[0-9](?:_?[0-9])*)?|[eE][+-]?[0-9](?:_?[0-9])*)(?:f32|f64)?\\b"
+        },
+        {
+          "name": "constant.numeric.integer.zorn",
+          "match": "\\b(?:0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*|0b[01](?:_?[01])*|[0-9](?:_?[0-9])*)(?:[iu](?:8|16|32|64)|usize)?\\b"
+        }
+      ]
+    },
+    "cell-or-patch": {
+      "begin": "\\b(cell|patch)\\s+([A-Za-z_]\\w*)\\s*(?:(base)\\s*(#[0-9a-f]{8,64})\\s*)?\\{",
+      "beginCaptures": {
+        "1": { "name": "storage.type.zorn" },
+        "2": { "name": "entity.name.type.cell.zorn" },
+        "3": { "name": "keyword.other.zorn" },
+        "4": { "name": "constant.other.hash.zorn" }
+      },
+      "end": "\\}",
+      "patterns": [
+        { "name": "keyword.other.member.zorn", "match": "\\b(?:state|caps|invariant)(?=\\s*:(?!:))" },
+        { "name": "keyword.other.remove.zorn", "match": "\\bremove\\s+invariants\\b|\\bremove(?=\\s+(?:fn|struct|enum|extern)\\b)" },
+        { "begin": "\\(", "end": "\\)", "patterns": [{ "include": "$self" }] },
+        { "include": "#block" },
+        { "include": "$self" }
+      ]
+    },
+    "block": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [{ "include": "#block" }, { "include": "$self" }]
+    }
+  }
+}

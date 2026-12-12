@@ -54,6 +54,8 @@ The skill installer covers Claude Code, Codex, OpenCode, Antigravity, Pi, Oh My 
 
 Run `zorn doc` for the language guide or `zorn help` for commands. The [walkthrough](GUIDE.md) covers writing a command-line tool, changing running code and undoing an edit. The [specification](DESIGN.md) describes the language and runtime.
 
+For syntax highlighting in compatible editors, associate `.zorn` files with the [TextMate grammar](syntaxes/zorn.tmLanguage.json) (`source.zorn`). GitHub counts languages through its own [Linguist registry](https://github.com/github-linguist/linguist/blob/main/lib/linguist/languages.yml).
+
 ## License
 
 [MIT](LICENSE)
