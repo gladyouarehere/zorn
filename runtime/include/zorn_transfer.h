@@ -124,6 +124,12 @@
 #define ZORN_TRANSFER_DEFAULT_IDLE_MS 60000u
 #define ZORN_TRANSFER_SCOPE_CONTROL 1 /* the scope of the single managed control stream */
 
+/* Canonical padded RFC 4648, shared with private desktop trials. Decode
+ * returns -1 for malformed/empty input or -2 for insufficient space.
+ * Encoding writes 4 * ceil(n/3) bytes without a terminating NUL. */
+long zorn_b64_decode(const char *s, size_t len, unsigned char *out, size_t cap);
+size_t zorn_b64_encode(const unsigned char *p, size_t n, char *out);
+
 typedef struct zorn_transfer zorn_transfer_t;
 
 typedef struct zorn_transfer_limits {

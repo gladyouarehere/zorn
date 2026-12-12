@@ -324,6 +324,7 @@ bool zorn_host_patch(zorn_host_t *host, const zorn_host_patch_args_t *args, zorn
 #define ZORN_HOST_TRIAL_TICKS_MAX 64
 #define ZORN_HOST_TRIAL_BATCHES_MAX 64
 #define ZORN_HOST_TRIAL_BYTES_MAX (256u * 1024u)
+#define ZORN_HOST_TRIAL_PROTOCOL "zorn.trial/v1"
 #define ZORN_HOST_CATCHUP_TICKS_MAX 256
 #define ZORN_HOST_CANDIDATES_MAX 4
 #define ZORN_HOST_RECEIPTS_MAX 8
@@ -341,11 +342,13 @@ typedef struct zorn_host_stage_args {
     const char **trial_batch; /* optional exact replay payloads */
     const uint64_t *trial_batch_len;
     uint32_t trial_batch_count;
+    bool binary; /* retain packet boundaries and require a matching trial_id at publish */
 } zorn_host_stage_args_t;
 
 typedef struct zorn_host_trial_result {
     char candidate_id[ZORN_HOST_CANDIDATE_ID_MAX];
     uint64_t ran_ticks, tick, cursor, epoch, submissions;
+    uint64_t trial_id; /* nonzero for the exact binary pass */
     bool invariants;
     char state_type_hash[65];
     char state_digest[65];  /* sha256 over the reflective state JSON, when available */
@@ -363,6 +366,7 @@ typedef struct zorn_host_publish_args {
     const char **catch_up_batch; /* exact replay payloads applied before the swap */
     const uint64_t *catch_up_batch_len;
     uint32_t catch_up_batch_count;
+    uint64_t trial_id; /* binary: last inspected pass. No further replay at publish. */
 } zorn_host_publish_args_t;
 
 typedef struct zorn_host_receipt {
@@ -370,6 +374,7 @@ typedef struct zorn_host_receipt {
     char ir_hash[65], state_type_hash[65], trial_digest[65];
     uint64_t old_gen, new_gen, commit_id, generation;
     uint64_t base_commit, cursor, epoch, ran_ticks;
+    uint64_t trial_id;
     bool replayed;
 } zorn_host_receipt_t;
 

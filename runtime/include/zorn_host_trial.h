@@ -17,10 +17,13 @@
 #include "zorn_rt.h"
 
 bool zorn_host_trial_active(const zorn_ctx_t *ctx);
-/* The next replay batch, borrowed from the stage/publish request. False: none. */
-bool zorn_host_trial_batch(const zorn_ctx_t *ctx, const unsigned char **data, uint64_t *len);
+/* The next replay batch, borrowed from the operator request. False: none.
+ * An undersized receiver invalidates the entire pass, even if the cell
+ * handles ENOSPC and continues. */
+bool zorn_host_trial_batch(const zorn_ctx_t *ctx, const unsigned char **data, uint64_t *len,
+                           uint64_t capacity);
 /* Records one proposal as trial output; false when the bounded budget is full. */
-bool zorn_host_trial_submit(const zorn_ctx_t *ctx, const void *data, uint64_t len);
+bool zorn_host_trial_submit(const zorn_ctx_t *ctx, const void *data, uint64_t len, uint64_t capacity);
 /* The pinned release epoch of the trial, or 0 outside a trial. */
 uint64_t zorn_host_trial_epoch(const zorn_ctx_t *ctx);
 

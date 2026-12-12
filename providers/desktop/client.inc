@@ -145,8 +145,9 @@ ZORN_SERVICE static int64_t zorn_desktop_events(zorn_ctx_t *ctx, zorn_handle_t h
     if (zorn_host_trial_active(ctx)) {
         const unsigned char *data = NULL;
         uint64_t len = 0;
-        if (!zorn_host_trial_batch(ctx, &data, &len)) return -EAGAIN;
-        if (len > count || len > batch->len - start) return -ENOSPC;
+        if (count > desktop_batch_budget) count = desktop_batch_budget;
+        if (!zorn_host_trial_batch(ctx, &data, &len, count)) return -EAGAIN;
+        if (len > count) return -ENOSPC;
         if (len) memcpy(batch->data + start, data, (size_t)len);
         return (int64_t)len;
     }
@@ -197,7 +198,7 @@ ZORN_SERVICE static int64_t zorn_desktop_submit(zorn_ctx_t *ctx, zorn_handle_t h
     if (start > proposal->len || count > proposal->len - start || !count) return -EINVAL;
     /* Trial output is captured by the host and never reaches the anchor. */
     if (zorn_host_trial_active(ctx))
-        return zorn_host_trial_submit(ctx, proposal->data + start, count) ? 0 : -ENOSPC;
+        return zorn_host_trial_submit(ctx, proposal->data + start, count, desktop_submit_budget) ? 0 : -ENOSPC;
     if (fd < 0) return -EBADF;
     const desktop_session_t *session = desktop_session(fd, true);
     if (count > desktop_submit_budget || (session && session->limit && count > session->limit)) return -ENOSPC;

@@ -337,7 +337,7 @@ static int b64_value(unsigned char c)
 }
 
 /* Decodes into out (cap bytes). -1: not canonical padded base64; -2: longer than cap. */
-static long b64_decode(const char *s, size_t len, unsigned char *out, size_t cap)
+long zorn_b64_decode(const char *s, size_t len, unsigned char *out, size_t cap)
 {
     if (len == 0 || len % 4) return -1;
     size_t pad = s[len - 1] == '=' ? (s[len - 2] == '=' ? 2 : 1) : 0;
@@ -362,7 +362,7 @@ static long b64_decode(const char *s, size_t len, unsigned char *out, size_t cap
     return (long)o;
 }
 
-static size_t b64_encode(const unsigned char *p, size_t n, char *out)
+size_t zorn_b64_encode(const unsigned char *p, size_t n, char *out)
 {
     size_t o = 0;
     for (size_t i = 0; i < n; i += 3) {
@@ -727,7 +727,7 @@ static bool v_get_chunk(vcall_t *c, werr_t *e)
     if (ok) {
         char sha[65];
         sha_hex(buf, (size_t)length, sha);
-        size_t n = b64_encode(buf, (size_t)length, b64);
+        size_t n = zorn_b64_encode(buf, (size_t)length, b64);
         (void)(ok_open(c->reply, 3, c->doc, c->id) && kv_u64(c->reply, "offset", offset) &&
                kv_u64(c->reply, "length", length) && kv_str(c->reply, "sha256", sha) &&
                zorn_json_key(c->reply, "data") && zorn_json_string_n(c->reply, b64, n) && ok_close(c->reply));
@@ -766,7 +766,7 @@ static bool v_put_chunk(vcall_t *c, werr_t *e)
     long n = 0;
     if (ok && (length < 1 || length > ZORN_TRANSFER_CHUNK_MAX))
         ok = fail_invalid(e, "length", "a chunk carries between 1 and 65536 bytes");
-    if (ok && (n = b64_decode(data, dlen, buf, ZORN_TRANSFER_CHUNK_MAX)) == -1)
+    if (ok && (n = zorn_b64_decode(data, dlen, buf, ZORN_TRANSFER_CHUNK_MAX)) == -1)
         ok = fail_invalid(e, "encoding", "data is not canonical padded base64");
     if (ok && (n < 0 || (uint64_t)n != length))
         ok = fail_invalid(e, "length", "the decoded data does not have the declared length");

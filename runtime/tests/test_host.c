@@ -758,6 +758,86 @@ static reply_t publish(zorn_host_t *h, const char *id, const char *base_ir, unsi
                 id, base_ir, cursor, epoch);
 }
 
+static void test_binary_staging(void)
+{
+    live_host_t l = start_default("cell_counter_v1");
+    zorn_host_t *h = l.h;
+    reply_t r = call(h, "trial_protocol", "{}");
+    expect_ok(&r);
+    EXPECT(r, is_str(&r, "result.protocol", ZORN_HOST_TRIAL_PROTOCOL));
+    EXPECT(r, num(&r, "result.max_bytes") == ZORN_HOST_TRIAL_BYTES_MAX);
+    drop(&r);
+
+    const char *empty = "\"trial_batches\":{\"protocol\":\"zorn.trial/v1\",\"packets\":[]}";
+    const char *bad[] = {
+        "\"trial_batches\":{\"protocol\":\"zorn.trial/v2\",\"packets\":[]}",
+        "\"trial_batches\":{\"protocol\":\"zorn.trial/v1\",\"packets\":[\"AB==\"]}",
+        "\"trial_batches\":{\"protocol\":\"zorn.trial/v1\",\"packets\":[\"AA==\\u0000\"]}",
+        "\"trial_batches\":{\"protocol\":\"zorn.trial/v1\",\"packets\":[false]}",
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        r = stage(h, "b", "cell_counter_v2", IR_C2, IR_C1, 1, 7, 4, 1, bad[i]);
+        expect_error(&r, "E_BAD_REQUEST");
+        drop(&r);
+    }
+    /* A grant cannot turn a live import into a private replay provider. */
+    r = stage(h, "b", "cell_counter_clock", IR_CK, IR_C1, 1, 7, 4, 1,
+              "\"grant\":[\"clock\"],\"trial_batches\":{\"protocol\":\"zorn.trial/v1\",\"packets\":[]}");
+    expect_error(&r, "E_BAD_REQUEST");
+    EXPECT(r, is_str(&r, "error.details.cap", "clock"));
+    drop(&r);
+    /* A pure counter cannot consume even one valid binary packet. */
+    r = stage(h, "b", "cell_counter_v2", IR_C2, IR_C1, 1, 7, 4, 1,
+              "\"trial_batches\":{\"protocol\":\"zorn.trial/v1\",\"packets\":[\"AP8=\"]}");
+    expect_error(&r, "E_CATCH_UP_EXCEEDED");
+    drop(&r);
+    r = stage(h, "b", "cell_counter_v2", IR_C2, IR_C1, 1, 7, 4, 1, empty);
+    expect_ok(&r);
+    long long pass = num(&r, "result.trial_id");
+    EXPECT(r, pass > 0 && is_str(&r, "result.ir_hash", IR_C2));
+    drop(&r);
+    char pin[256];
+    snprintf(pin, sizeof pin, "\"candidate_id\":\"b\",\"base_commit\":0,\"base_ir_hash\":\"%s\","
+             "\"cursor\":7,\"epoch\":4", IR_C1);
+    r = publish(h, "b", IR_C1, 7, 4, NULL);
+    expect_error(&r, "E_PATCH_STALE_BASE");
+    drop(&r);
+    ticks(h, 2);
+    r = call(h, "publish", "{%s,\"trial_id\":%lld}", pin, pass);
+    expect_error(&r, "E_PATCH_STALE_BASE");
+    drop(&r);
+    r = call(h, "catch_up", "{%s,\"trial_id\":%lld,\"to_cursor\":8,"
+             "\"catch_up_batches\":{\"protocol\":\"zorn.trial/v1\",\"packets\":[\"AP8=\"]}}", pin, pass);
+    expect_error(&r, "E_CATCH_UP_EXCEEDED");
+    drop(&r);
+    r = call(h, "trial_output", "{%s,\"trial_id\":%lld}", pin, pass);
+    expect_ok(&r);
+    EXPECT(r, num(&r, "result.tick") == 1 && count(&r, "result.packets") == 0);
+    drop(&r);
+    r = call(h, "catch_up", "{%s,\"trial_id\":%lld,\"to_cursor\":7,"
+             "\"catch_up_batches\":{\"protocol\":\"zorn.trial/v1\",\"packets\":[]}}", pin, pass);
+    expect_ok(&r);
+    long long latest = num(&r, "result.trial_id");
+    EXPECT(r, latest != pass && num(&r, "result.tick") == 2);
+    drop(&r);
+    r = call(h, "trial_output", "{%s,\"trial_id\":%lld}", pin, pass);
+    expect_error(&r, "E_PATCH_STALE_BASE");
+    drop(&r);
+    r = call(h, "abort", "{%s,\"trial_id\":%lld}", pin, pass);
+    expect_error(&r, "E_PATCH_STALE_BASE");
+    drop(&r);
+    CHECK(state_i64(h, "count") == 2);
+    r = call(h, "publish", "{%s,\"trial_id\":%lld}", pin, latest);
+    expect_ok(&r);
+    EXPECT(r, num(&r, "result.trial_id") == latest);
+    drop(&r);
+    CHECK(state_i64(h, "count") == 4 && zorn_host_tick_count(h) == 2);
+    r = call(h, "trial_output", "{%s,\"trial_id\":%lld}", pin, latest);
+    expect_error(&r, "E_CANDIDATE_UNKNOWN");
+    drop(&r);
+    stop(&l);
+}
+
 static void test_staging(void)
 {
     live_host_t l = start_default("cell_counter_v1");
@@ -4210,6 +4290,7 @@ static void *cell_main(void *arg)
     (void)arg;
     static const struct { const char *name; void (*fn)(void); } tests[] = {
         {"basics", test_basics}, {"swaps", test_swaps}, {"staging", test_staging}, {"gates", test_gates},
+        {"binary_staging", test_binary_staging},
         {"migration_failures", test_migration_failures}, {"phase_trace", test_phase_trace}, {"probation", test_probation},
         {"snapshot_none", test_snapshot_none}, {"park", test_park}, {"on_fault", test_on_fault},
         {"rollback", test_rollback}, {"history", test_history}, {"loading_safety", test_loading_safety},

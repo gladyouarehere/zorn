@@ -3,6 +3,7 @@
 #include "zorn_host.h"
 #include "zorn_host_base.h"
 #include "zorn_host_trial.h"
+#include "zorn_transfer.h"
 #include "zorn_resource.h"
 #include "zorn_store.h"
 #include "zorn_native.h"
@@ -66,6 +67,13 @@ typedef struct gen_rec {
     inst_t snap;  /* pre-commit snapshot taken when it was superseded */
 } gen_rec_t;
 
+/* One private pass. The cell stack only appends to this preallocated buffer. */
+typedef struct trial_output {
+    uint32_t count, len, lengths[ZORN_HOST_TRIAL_BATCHES_MAX];
+    bool overflow;
+    unsigned char data[ZORN_HOST_TRIAL_BYTES_MAX];
+} trial_output_t;
+
 /* A verified, retained candidate (DESIGN.md §7.3 staging). It owns the loaded
  * code, the private migrated/cloned instance and the provisional grant set. */
 typedef struct retained {
@@ -80,7 +88,9 @@ typedef struct retained {
     uint64_t base_gen, base_commit, cursor, epoch, pin_tick;
     char base_ir[65];
     uint32_t ran_ticks;
-    uint64_t submissions;
+    uint64_t trial_id, replay_bytes;
+    uint32_t replay_count, catch_up_ticks;
+    trial_output_t *output;
     bool migrated;
     char state_digest[65], output_digest[65];
 } retained_t;
@@ -88,7 +98,7 @@ typedef struct retained {
 /* A published candidate receipt retained for an idempotent replay. */
 typedef struct receipt_rec {
     bool used;
-    char key[96];
+    char key[96], base_ir[65];
     zorn_host_receipt_t receipt;
 } receipt_rec_t;
 
@@ -167,7 +177,7 @@ struct zorn_host {
 
     /* Retained staging (DESIGN.md §7.3): candidates beside the active generation. */
     retained_t cands[ZORN_HOST_CANDIDATES_MAX];
-    uint64_t next_candidate;
+    uint64_t next_candidate, next_trial;
     receipt_rec_t receipts[ZORN_HOST_RECEIPTS_MAX];
     uint32_t receipt_next;
     /* Trial replay and output, valid only during a stage/publish cell call. */
@@ -176,9 +186,7 @@ struct zorn_host {
     const uint64_t *trial_batch_len;
     uint32_t trial_batch_count, trial_batch_next;
     uint64_t trial_epoch;
-    char *trial_out;
-    size_t trial_out_len, trial_out_cap;
-    uint32_t trial_submissions;
+    trial_output_t *trial_out;
 
     zorn_host_history_entry_t *hist;
     size_t hist_len, hist_cap;
@@ -211,7 +219,8 @@ bool zorn_host_trial_active(const zorn_ctx_t *ctx)
     return h && atomic_load_explicit(&h->trial_active, memory_order_acquire);
 }
 
-bool zorn_host_trial_batch(const zorn_ctx_t *ctx, const unsigned char **data, uint64_t *len)
+bool zorn_host_trial_batch(const zorn_ctx_t *ctx, const unsigned char **data, uint64_t *len,
+                           uint64_t capacity)
 {
     zorn_host_t *h = trial_host(ctx);
     if (!h || !atomic_load_explicit(&h->trial_active, memory_order_acquire) ||
@@ -219,18 +228,23 @@ bool zorn_host_trial_batch(const zorn_ctx_t *ctx, const unsigned char **data, ui
     uint32_t i = h->trial_batch_next++;
     *data = (const unsigned char *)h->trial_batch[i];
     *len = h->trial_batch_len[i];
+    if (*len > capacity) h->trial_out->overflow = true;
     return true;
 }
 
-bool zorn_host_trial_submit(const zorn_ctx_t *ctx, const void *data, uint64_t len)
+bool zorn_host_trial_submit(const zorn_ctx_t *ctx, const void *data, uint64_t len, uint64_t capacity)
 {
     zorn_host_t *h = trial_host(ctx);
     if (!h || !atomic_load_explicit(&h->trial_active, memory_order_acquire)) return false;
-    if (!h->trial_out || h->trial_out_len > h->trial_out_cap ||
-        len > h->trial_out_cap - h->trial_out_len) return false;
-    if (len && data) memcpy(h->trial_out + h->trial_out_len, data, (size_t)len);
-    h->trial_out_len += (size_t)len;
-    h->trial_submissions++;
+    trial_output_t *out = h->trial_out;
+    if (!data || !len || len > capacity || out->count >= ZORN_HOST_TRIAL_BATCHES_MAX ||
+        len > sizeof(out->data) - out->len) {
+        out->overflow = true;
+        return false;
+    }
+    memcpy(out->data + out->len, data, (size_t)len);
+    out->lengths[out->count++] = (uint32_t)len;
+    out->len += (uint32_t)len;
     return true;
 }
 
@@ -2062,6 +2076,7 @@ static retained_t *candidate_find(zorn_host_t *host, const char *id)
 
 static void candidate_release(zorn_host_t *host, retained_t *c)
 {
+    free(c->output);
     inst_free(&c->inst);
     code_unref(host, c->code);
     grants_free(c->grants, c->grant_count);
@@ -2083,22 +2098,14 @@ static bool candidate_id_valid(const char *id)
 }
 
 static void trial_begin(zorn_host_t *host, uint64_t epoch, const char *const *batch,
-                        const uint64_t *lens, uint32_t count)
+                        const uint64_t *lens, uint32_t count, trial_output_t *output)
 {
     host->trial_batch = batch;
     host->trial_batch_len = lens;
     host->trial_batch_count = count;
     host->trial_batch_next = 0;
     host->trial_epoch = epoch;
-    if (host->trial_out_cap < ZORN_HOST_TRIAL_BYTES_MAX) {
-        char *grown = realloc(host->trial_out, ZORN_HOST_TRIAL_BYTES_MAX);
-        if (grown) {
-            host->trial_out = grown;
-            host->trial_out_cap = ZORN_HOST_TRIAL_BYTES_MAX;
-        }
-    }
-    host->trial_out_len = 0;
-    host->trial_submissions = 0;
+    host->trial_out = output;
     atomic_store_explicit(&host->trial_active, true, memory_order_release);
 }
 
@@ -2106,19 +2113,33 @@ static void trial_end(zorn_host_t *host)
 {
     atomic_store_explicit(&host->trial_active, false, memory_order_release);
     host->trial_batch = NULL;
+    host->trial_out = NULL;
     host->trial_batch_len = NULL;
     host->trial_batch_count = host->trial_batch_next = 0;
     host->trial_epoch = 0;
 }
 
-static void trial_output_digest(const zorn_host_t *host, char out[65])
+static void trial_output_digest(const trial_output_t *output, bool binary, char out[65])
 {
     zorn_sha256_t s;
     unsigned char d[32];
-    uint64_t n = host->trial_out_len;
     zorn_sha256_init(&s);
-    zorn_sha256_update(&s, &n, sizeof n);
-    if (n && host->trial_out) zorn_sha256_update(&s, host->trial_out, (size_t)n);
+    if (binary) {
+        /* Commit to boundaries as well as payloads, independent of host byte order. */
+        size_t off = 0;
+        for (uint32_t i = 0; i < output->count; i++) {
+            uint32_t len = output->lengths[i];
+            unsigned char le[4];
+            for (unsigned k = 0; k < 4; k++) le[k] = (unsigned char)(len >> (8 * k));
+            zorn_sha256_update(&s, le, sizeof le);
+            zorn_sha256_update(&s, output->data + off, len);
+            off += len;
+        }
+    } else {
+        uint64_t n = output->len;
+        zorn_sha256_update(&s, &n, sizeof n);
+        zorn_sha256_update(&s, output->data, output->len);
+    }
     zorn_sha256_final(&s, d);
     zorn_sha256_hex(d, out);
 }
@@ -2126,15 +2147,22 @@ static void trial_output_digest(const zorn_host_t *host, char out[65])
 /* Runs bounded replay steps on a private instance. Returns false with err set
  * and the host's active generation untouched. */
 static bool replay(zorn_host_t *host, code_t *code, inst_t *inst, uint32_t ticks, uint64_t epoch,
-                   const char *const *batch, const uint64_t *lens, uint32_t count, uint32_t limit,
-                   zorn_host_error_t *err, uint32_t *ran_out)
+                   const char *const *batch, const uint64_t *lens, uint32_t count,
+                   zorn_host_error_t *err, trial_output_t **captured)
 {
     uint32_t ran = 0;
     double dt = nominal_dt(host);
-    trial_begin(host, epoch, batch, lens, count);
+    trial_output_t *output = calloc(1, sizeof(*output));
+    if (!output) {
+        zorn_host_error_set(err, "E_OOM", "cannot allocate trial capture");
+        return false;
+    }
+    trial_begin(host, epoch, batch, lens, count, output);
     while (ran < ticks) {
         zorn_guard_result_t r;
-        run_step(host, code, inst, dt, host->cfg.step_deadline_ms, &r);
+        /* Keep trial work out of the active generation's timing statistics. */
+        call_t call = {.state = inst->state, .dt = dt};
+        invoke(host, code, inst->domain, call_step, &call, host->cfg.step_deadline_ms, &r);
         if (r.kind != ZORN_GUARD_OK) {
             zorn_host_fault_describe(host, code->d->trap_sites, code->d->trap_site_count, &r,
                                      "trial", &err->fault);
@@ -2149,9 +2177,9 @@ static bool replay(zorn_host_t *host, code_t *code, inst_t *inst, uint32_t ticks
             zorn_host_error_set(err, timeout ? "E_TRIAL_TIMEOUT" : "E_TRIAL_TRAP",
                                 "trial step %u %s", ran + 1,
                                 timeout ? "exceeded its deadline" : "trapped");
-            trial_end(host);
-            return false;
+            goto failed;
         }
+        inst->tick++;
         ran++;
         if (!zorn_host_check_invariants(host, code->d, code->imports, inst->state, inst->domain,
                                         host->cfg.step_deadline_ms, &err->fault)) {
@@ -2160,21 +2188,27 @@ static bool replay(zorn_host_t *host, code_t *code, inst_t *inst, uint32_t ticks
             zorn_host_error_set(err, "E_INVARIANT_VIOLATION",
                                 "invariant violated by the candidate during its trial: %s",
                                 err->fault.invariant);
-            trial_end(host);
-            return false;
+            goto failed;
+        }
+        if (output->overflow) {
+            zorn_host_error_set(err, "E_CATCH_UP_EXCEEDED", "trial packet or capture exceeds the byte or count budget");
+            goto failed;
         }
     }
-    if (host->trial_batch_next < host->trial_batch_count && (limit == 0 || ran >= limit)) {
+    if (host->trial_batch_next < host->trial_batch_count) {
         zorn_host_error_set(err, "E_CATCH_UP_EXCEEDED",
                             "the replay batches exceed the bounded step budget");
-        zorn_host_error_u64(err, "limit", limit);
+        zorn_host_error_u64(err, "batches_read", host->trial_batch_next);
         zorn_host_error_u64(err, "steps_run", ran);
-        trial_end(host);
-        return false;
+        goto failed;
     }
     trial_end(host);
-    *ran_out = ran;
+    *captured = output;
     return true;
+failed:
+    trial_end(host);
+    free(output);
+    return false;
 }
 
 static bool batch_budget(const char *const *batch, const uint64_t *lens, uint32_t count,
@@ -2201,6 +2235,24 @@ static bool batch_budget(const char *const *batch, const uint64_t *lens, uint32_
     }
     *bytes = total;
     return true;
+}
+
+static void trial_result(const retained_t *c, zorn_host_trial_result_t *result)
+{
+    if (result) {
+        memset(result, 0, sizeof(*result));
+        copy_text(result->candidate_id, sizeof(result->candidate_id), c->id);
+        result->trial_id = c->trial_id;
+        result->ran_ticks = c->ran_ticks;
+        result->tick = c->inst.tick;
+        result->cursor = c->cursor;
+        result->epoch = c->epoch;
+        result->submissions = c->output->count;
+        result->invariants = true;
+        copy_text(result->state_type_hash, sizeof(result->state_type_hash), c->code->state_hash);
+        copy_text(result->state_digest, sizeof(result->state_digest), c->state_digest);
+        copy_text(result->output_digest, sizeof(result->output_digest), c->output_digest);
+    }
 }
 
 bool zorn_host_stage(zorn_host_t *host, const zorn_host_stage_args_t *a,
@@ -2300,6 +2352,19 @@ bool zorn_host_stage(zorn_host_t *host, const zorn_host_stage_args_t *a,
         candidate_release(host, c);
         return false;
     }
+    /* Only the desktop provider has a private replay seam. A log, child
+     * process or native call would otherwise escape even a rejected pass. */
+    if (a->binary) {
+        for (uint32_t i = 0; i < c->code->d->import_count; i++) {
+            const char *cap = c->code->d->imports[i].cap;
+            if (cap && *cap && !same(cap, "desktop")) {
+                zorn_host_error_set(err, "E_BAD_REQUEST", "the import has no private replay provider");
+                zorn_host_error_str(err, "cap", cap);
+                candidate_release(host, c);
+                return false;
+            }
+        }
+    }
     if (c->code->d->migrate) {
         if (!run_migrate(host, c->code->d, c->code->imports, host->live.state, a->deadline_ms,
                          &c->inst, err)) {
@@ -2321,27 +2386,18 @@ bool zorn_host_stage(zorn_host_t *host, const zorn_host_stage_args_t *a,
         return false;
     }
     if (!replay(host, c->code, &c->inst, ticks, a->epoch, a->trial_batch, a->trial_batch_len,
-                a->trial_batch_count, ticks, err, &c->ran_ticks)) {
+                a->trial_batch_count, err, &c->output)) {
         candidate_release(host, c);
         return false;
     }
-    c->submissions = host->trial_submissions;
-    trial_output_digest(host, c->output_digest);
+    c->ran_ticks = ticks;
+    c->replay_count = a->trial_batch_count;
+    c->replay_bytes = bytes;
+    if (a->binary) c->trial_id = ++host->next_trial;
+    trial_output_digest(c->output, a->binary, c->output_digest);
     state_digest_hex(c->code->d, c->inst.state, c->state_digest);
     c->used = true;
-    if (result) {
-        memset(result, 0, sizeof(*result));
-        copy_text(result->candidate_id, sizeof(result->candidate_id), c->id);
-        result->ran_ticks = c->ran_ticks;
-        result->tick = c->inst.tick;
-        result->cursor = c->cursor;
-        result->epoch = c->epoch;
-        result->submissions = c->submissions;
-        result->invariants = true;
-        copy_text(result->state_type_hash, sizeof(result->state_type_hash), c->code->state_hash);
-        copy_text(result->state_digest, sizeof(result->state_digest), c->state_digest);
-        copy_text(result->output_digest, sizeof(result->output_digest), c->output_digest);
-    }
+    trial_result(c, result);
     return true;
 }
 
@@ -2433,14 +2489,129 @@ static receipt_rec_t *receipt_find(zorn_host_t *host, const char *key)
     return NULL;
 }
 
-static void receipt_store(zorn_host_t *host, const char *key, const zorn_host_receipt_t *r)
+static void receipt_store(zorn_host_t *host, const char *key, const char *base_ir, const zorn_host_receipt_t *r)
 {
     receipt_rec_t *rec = &host->receipts[host->receipt_next % ZORN_HOST_RECEIPTS_MAX];
     host->receipt_next++;
     memset(rec, 0, sizeof(*rec));
     rec->used = true;
     snprintf(rec->key, sizeof(rec->key), "%s", key);
+    copy_text(rec->base_ir, sizeof(rec->base_ir), base_ir);
     rec->receipt = *r;
+}
+
+static retained_t *checked_candidate(zorn_host_t *host, const zorn_host_publish_args_t *a,
+                                      zorn_host_error_t *err)
+{
+    retained_t *c = candidate_find(host, a->candidate_id);
+    if (!c) {
+        zorn_host_error_set(err, "E_CANDIDATE_UNKNOWN", "no retained candidate with this ID");
+        zorn_host_error_str(err, "candidate_id", a->candidate_id);
+        return NULL;
+    }
+    if (a->base_commit != c->base_commit) {
+        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the requested base commit differs from the staged candidate");
+        zorn_host_error_u64(err, "base_commit", a->base_commit);
+        zorn_host_error_u64(err, "staged_base_commit", c->base_commit);
+        return NULL;
+    }
+    if (!same(a->base_ir_hash, c->base_ir)) {
+        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the requested base IR differs from the staged candidate");
+        zorn_host_error_str(err, "base_ir_hash", a->base_ir_hash);
+        zorn_host_error_str(err, "staged_base_ir_hash", c->base_ir);
+        return NULL;
+    }
+    if (host->active.gen != c->base_gen || !same(host->active.code->ir_hash, c->base_ir)) {
+        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the active generation changed after the candidate was staged");
+        zorn_host_error_u64(err, "active_generation", host->active.gen);
+        zorn_host_error_u64(err, "staged_generation", c->base_gen);
+        zorn_host_error_str(err, "active_ir_hash", host->active.code->ir_hash);
+        return NULL;
+    }
+    if (!grants_equal(host->grants, host->grant_count, c->base_grants, c->base_grant_count)) {
+        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the grant set changed after the candidate was staged");
+        return NULL;
+    }
+    if (a->cursor != c->cursor) {
+        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the requested cursor differs from the pinned candidate");
+        zorn_host_error_u64(err, "cursor", a->cursor);
+        zorn_host_error_u64(err, "pinned_cursor", c->cursor);
+        return NULL;
+    }
+    if (a->epoch != c->epoch) {
+        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the requested epoch differs from the pinned candidate");
+        zorn_host_error_u64(err, "epoch", a->epoch);
+        zorn_host_error_u64(err, "pinned_epoch", c->epoch);
+        return NULL;
+    }
+    if (a->trial_id != c->trial_id) {
+        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the private trial has changed");
+        return NULL;
+    }
+    return c;
+}
+
+/* Replay on another clone. A short read, failed invariant or trap must
+ * leave the previous private state and its matching capture together. */
+static bool catch_up(zorn_host_t *host, retained_t *c, const zorn_host_publish_args_t *a,
+                     uint64_t to_cursor, zorn_host_error_t *err)
+{
+    uint64_t bytes = 0;
+    if (!batch_budget(a->catch_up_batch, a->catch_up_batch_len, a->catch_up_batch_count, &bytes, err))
+        return false;
+    if (to_cursor < c->cursor || (to_cursor != c->cursor && !a->catch_up_batch_count)) {
+        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the cursor must be monotonic and an advance requires replay");
+        return false;
+    }
+    uint32_t ticks = a->catch_up_ticks;
+    uint64_t behind = host->live.tick > c->inst.tick ? host->live.tick - c->inst.tick : 0;
+    if (c->trial_id) {
+        if (!ticks || ticks < behind || ticks > ZORN_HOST_CATCHUP_TICKS_MAX - c->catch_up_ticks ||
+            bytes > ZORN_HOST_TRIAL_BYTES_MAX - c->replay_bytes ||
+            a->catch_up_batch_count > ZORN_HOST_TRIAL_BATCHES_MAX - c->replay_count) {
+            zorn_host_error_set(err, "E_CATCH_UP_EXCEEDED", "catch-up exceeds the candidate budget or leaves ticks behind");
+            zorn_host_error_u64(err, "behind_ticks", behind);
+            return false;
+        }
+    } else {
+        /* Legacy publish uses catch_up_ticks as a ceiling on tick lag. */
+        if (!behind && !a->catch_up_batch_count) return true;
+        if (behind > ZORN_HOST_CATCHUP_TICKS_MAX || (ticks && behind > ticks)) {
+            zorn_host_error_set(err, "E_CATCH_UP_EXCEEDED", "the active generation exceeded the catch-up budget");
+            zorn_host_error_u64(err, "behind_ticks", behind);
+            return false;
+        }
+        ticks = (uint32_t)behind;
+    }
+    inst_t next = {0};
+    if (!inst_clone(host, c->code->d, &c->inst, &next)) {
+        zorn_host_error_set(err, "E_OOM", "cannot clone the retained state");
+        return false;
+    }
+    trial_output_t *output = NULL;
+    if (!replay(host, c->code, &next, ticks, c->epoch, a->catch_up_batch, a->catch_up_batch_len,
+                a->catch_up_batch_count, err, &output)) {
+        inst_free(&next);
+        return false;
+    }
+    inst_free(&c->inst);
+    c->inst = next;
+    if (c->trial_id) {
+        free(c->output);
+        c->output = output;
+        c->ran_ticks += ticks;
+        c->catch_up_ticks += ticks;
+        c->replay_count += a->catch_up_batch_count;
+        c->replay_bytes += bytes;
+        c->cursor = to_cursor;
+        c->pin_tick = host->live.tick;
+        c->trial_id = ++host->next_trial;
+        trial_output_digest(output, true, c->output_digest);
+    } else {
+        free(output);
+    }
+    state_digest_hex(c->code->d, c->inst.state, c->state_digest);
+    return true;
 }
 
 bool zorn_host_publish(zorn_host_t *host, const zorn_host_publish_args_t *a,
@@ -2471,7 +2642,10 @@ bool zorn_host_publish(zorn_host_t *host, const zorn_host_publish_args_t *a,
         done = receipt_find(host, a->candidate_id);
     }
     if (done) {
-        if (strcmp(done->receipt.candidate_id, a->candidate_id) != 0) {
+        if (!same(done->receipt.candidate_id, a->candidate_id) || done->receipt.trial_id != a->trial_id ||
+            (a->trial_id && (!same(done->base_ir, a->base_ir_hash) ||
+                             done->receipt.cursor != a->cursor || done->receipt.epoch != a->epoch ||
+                             done->receipt.base_commit != a->base_commit))) {
             zorn_host_error_set(err, "E_IDEMPOTENCY_CONFLICT", "the idempotency key belongs to another candidate");
             zorn_host_error_str(err, "candidate_id", a->candidate_id);
             zorn_host_error_str(err, "stored_candidate", done->receipt.candidate_id);
@@ -2483,70 +2657,20 @@ bool zorn_host_publish(zorn_host_t *host, const zorn_host_publish_args_t *a,
         }
         return true;
     }
-    retained_t *c = candidate_find(host, a->candidate_id);
-    if (!c) {
-        zorn_host_error_set(err, "E_CANDIDATE_UNKNOWN", "no retained candidate with this ID");
-        zorn_host_error_str(err, "candidate_id", a->candidate_id);
+    retained_t *c = checked_candidate(host, a, err);
+    if (!c) return false;
+    if (c->trial_id) {
+        if (a->catch_up_batch_count || a->catch_up_ticks) {
+            zorn_host_error_set(err, "E_BAD_REQUEST", "use catch_up before publishing a binary trial");
+            return false;
+        }
+        if (host->live.tick != c->pin_tick) {
+            zorn_host_error_set(err, "E_PATCH_STALE_BASE", "live tick advanced since the last private replay");
+            return false;
+        }
+    } else if (!catch_up(host, c, a, c->cursor, err)) {
         return false;
     }
-    if (a->base_commit != c->base_commit) {
-        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the publish base commit differs from the staged candidate");
-        zorn_host_error_u64(err, "base_commit", a->base_commit);
-        zorn_host_error_u64(err, "staged_base_commit", c->base_commit);
-        return false;
-    }
-    if (!same(a->base_ir_hash, c->base_ir)) {
-        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the publish base IR differs from the staged candidate");
-        zorn_host_error_str(err, "base_ir_hash", a->base_ir_hash);
-        zorn_host_error_str(err, "staged_base_ir_hash", c->base_ir);
-        return false;
-    }
-    if (host->active.gen != c->base_gen || !same(host->active.code->ir_hash, c->base_ir)) {
-        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the active generation changed after the candidate was staged");
-        zorn_host_error_u64(err, "active_generation", host->active.gen);
-        zorn_host_error_u64(err, "staged_generation", c->base_gen);
-        zorn_host_error_str(err, "active_ir_hash", host->active.code->ir_hash);
-        return false;
-    }
-    if (!grants_equal(host->grants, host->grant_count, c->base_grants, c->base_grant_count)) {
-        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the grant set changed after the candidate was staged");
-        return false;
-    }
-    if (a->cursor != c->cursor) {
-        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the publish cursor differs from the pinned candidate");
-        zorn_host_error_u64(err, "cursor", a->cursor);
-        zorn_host_error_u64(err, "pinned_cursor", c->cursor);
-        return false;
-    }
-    if (a->epoch != c->epoch) {
-        zorn_host_error_set(err, "E_PATCH_STALE_BASE", "the publish epoch differs from the pinned candidate");
-        zorn_host_error_u64(err, "epoch", a->epoch);
-        zorn_host_error_u64(err, "pinned_epoch", c->epoch);
-        return false;
-    }
-    uint64_t bytes = 0;
-    if (!batch_budget(a->catch_up_batch, a->catch_up_batch_len, a->catch_up_batch_count, &bytes, err))
-        return false;
-    uint32_t limit = a->catch_up_ticks ? a->catch_up_ticks : ZORN_HOST_CATCHUP_TICKS_MAX;
-    if (limit > ZORN_HOST_CATCHUP_TICKS_MAX) limit = ZORN_HOST_CATCHUP_TICKS_MAX;
-    uint64_t behind = host->live.tick > c->inst.tick ? host->live.tick - c->inst.tick : 0;
-    if (behind > limit) {
-        zorn_host_error_set(err, "E_CATCH_UP_EXCEEDED",
-                            "the active generation advanced beyond the bounded catch-up budget");
-        zorn_host_error_u64(err, "behind_ticks", behind);
-        zorn_host_error_u64(err, "limit", limit);
-        return false;
-    }
-    uint32_t ran = 0;
-    if (!replay(host, c->code, &c->inst, (uint32_t)behind, c->epoch, a->catch_up_batch,
-                a->catch_up_batch_len, a->catch_up_batch_count, limit, err, &ran))
-        return false;
-    if (host->trial_batch_next < host->trial_batch_count) {
-        zorn_host_error_set(err, "E_CATCH_UP_EXCEEDED", "catch-up batches remain after the bounded replay");
-        zorn_host_error_u64(err, "limit", limit);
-        return false;
-    }
-    state_digest_hex(c->code->d, c->inst.state, c->state_digest);
     trial_t t = {.tr = ZORN_HOST_TR_PATCH, .kind = "patch", .note = c->note, .code = c->code,
                  .cand = c->inst, .probation = c->ran_ticks, .deadline = a->deadline_ms,
                  .grants = c->grants, .grant_count = c->grant_count, .grant_added = c->grant_added,
@@ -2565,9 +2689,10 @@ bool zorn_host_publish(zorn_host_t *host, const zorn_host_publish_args_t *a,
     copy_text(output, sizeof(output), c->output_digest);
     copy_text(state_digest, sizeof(state_digest), c->state_digest);
     uint64_t base_commit = c->base_commit, cursor = c->cursor, epoch = c->epoch, ran_ticks = c->ran_ticks;
-    memset(c, 0, sizeof(*c)); /* the retained slot is released before the commit is offered */
+    uint64_t trial_id = c->trial_id;
     uint64_t old_gen = 0, new_gen = 0;
     bool ok = commit_retained(host, &t, err, &old_gen, &new_gen);
+    candidate_release(host, c);
     free(t.grant_added);
     if (!ok) {
         /* The candidate is consumed: its state/code/grants either became active or were freed. */
@@ -2591,8 +2716,9 @@ bool zorn_host_publish(zorn_host_t *host, const zorn_host_publish_args_t *a,
     r.cursor = cursor;
     r.epoch = epoch;
     r.ran_ticks = ran_ticks;
+    r.trial_id = trial_id;
     r.replayed = false;
-    receipt_store(host, key, &r);
+    receipt_store(host, key, a->base_ir_hash, &r);
     if (receipt) *receipt = r;
     return true;
 }
@@ -2989,7 +3115,9 @@ bool zorn_host_param_string(const zorn_host_req_t *req, zorn_host_reply_t *reply
         *out = fallback;
         return true;
     }
-    return (*out = zorn_json_get_string(req->doc, v, NULL)) || bad_param(reply, key, "a string");
+    size_t len = 0;
+    *out = zorn_json_get_string(req->doc, v, &len);
+    return (*out && !memchr(*out, 0, len)) || bad_param(reply, key, "a string without embedded NUL");
 }
 
 static bool param_u32(const zorn_host_req_t *req, zorn_host_reply_t *reply, const char *key,
@@ -3265,55 +3393,109 @@ static void m_patch(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_rep
            kv_bool(j, "migrated", migrated) && kv_u64(j, "probation_ticks", p.probation));
 }
 
-/* An optional array of exact replay payloads: {"batches":["...", ...]}. */
-static bool read_batches(const zorn_host_req_t *req, zorn_host_reply_t *reply, const char *key,
-                         const char ***out, uint64_t **lens_out, uint32_t *count, bool *bad)
+typedef struct replay_batches {
+    const char *data[ZORN_HOST_TRIAL_BATCHES_MAX];
+    uint64_t lengths[ZORN_HOST_TRIAL_BATCHES_MAX];
+    uint32_t count;
+    unsigned char *decoded; /* NULL for the legacy text array */
+} replay_batches_t;
+
+static void m_trial_protocol(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
 {
-    *out = NULL;
-    *lens_out = NULL;
-    *count = 0;
-    *bad = false;
+    (void)host; (void)req; (void)user;
+    zorn_json_t *j = zorn_host_reply_result(reply);
+    (void)(kv_str(j, "protocol", ZORN_HOST_TRIAL_PROTOCOL) &&
+           kv_u64(j, "max_packets", ZORN_HOST_TRIAL_BATCHES_MAX) &&
+           kv_u64(j, "max_bytes", ZORN_HOST_TRIAL_BYTES_MAX) &&
+           kv_u64(j, "max_trial_ticks", ZORN_HOST_TRIAL_TICKS_MAX) &&
+           kv_u64(j, "max_catch_up_ticks", ZORN_HOST_CATCHUP_TICKS_MAX));
+}
+
+/* The object shape forces legacy hosts to refuse even an empty binary trial.
+ * Packet lengths come from the canonical decoder, never from strlen. */
+static bool read_batches(const zorn_host_req_t *req, zorn_host_reply_t *reply, const char *key,
+                         replay_batches_t *b)
+{
     const zorn_json_value_t *array = param(req, key);
     if (!array) return true;
-    if (zorn_json_kind(array) != ZORN_JSON_ARRAY) {
-        *bad = true;
-        return bad_param(reply, key, "an array of strings");
+    if (zorn_json_kind(array) == ZORN_JSON_OBJECT) {
+        size_t len = 0;
+        const char *version = zorn_json_get_string(req->doc, zorn_json_get(req->doc, array, "protocol"), &len);
+        const zorn_json_value_t *packets = zorn_json_get(req->doc, array, "packets");
+        unsigned fields = 0;
+        for (const zorn_json_value_t *v = zorn_json_first(array); v; v = zorn_json_next(array, v)) fields++;
+        if (fields != 2 || !version || len != sizeof(ZORN_HOST_TRIAL_PROTOCOL) - 1 ||
+            !same(version, ZORN_HOST_TRIAL_PROTOCOL) || zorn_json_kind(packets) != ZORN_JSON_ARRAY)
+            return bad_param(reply, key, "a " ZORN_HOST_TRIAL_PROTOCOL " packet object");
+        array = packets;
+        b->decoded = malloc(ZORN_HOST_TRIAL_BYTES_MAX);
+        if (!b->decoded) {
+            reply_error_text(reply, "E_OOM", "cannot allocate the replay buffer");
+            return false;
+        }
     }
-    uint32_t n = 0;
-    for (const zorn_json_value_t *v = zorn_json_first(array); v; v = zorn_json_next(array, v)) n++;
-    if (n > ZORN_HOST_TRIAL_BATCHES_MAX) {
-        *bad = true;
-        zorn_json_t *j = zorn_host_reply_error(reply, "E_CATCH_UP_EXCEEDED", "too many replay batches");
-        (void)kv_u64(j, "limit", ZORN_HOST_TRIAL_BATCHES_MAX);
-        return false;
-    }
-    const char **data = calloc(n ? n : 1, sizeof(*data));
-    uint64_t *lens = calloc(n ? n : 1, sizeof(*lens));
-    if (!data || !lens) {
-        free(data);
-        free(lens);
-        *bad = true;
-        reply_error_text(reply, "E_OOM", "cannot read the replay batches");
-        return false;
-    }
-    uint32_t i = 0;
+    if (zorn_json_kind(array) != ZORN_JSON_ARRAY)
+        return bad_param(reply, key, "a replay packet object or legacy text array");
+    size_t off = 0;
     for (const zorn_json_value_t *v = zorn_json_first(array); v; v = zorn_json_next(array, v)) {
+        if (b->count == ZORN_HOST_TRIAL_BATCHES_MAX) {
+            reply_error_text(reply, "E_CATCH_UP_EXCEEDED", "too many replay packets");
+            return false;
+        }
         size_t len = 0;
         const char *text = zorn_json_get_string(req->doc, v, &len);
-        if (!text) {
-            free(data);
-            free(lens);
-            *bad = true;
-            return bad_param(reply, key, "an array of strings");
+        if (!text) return bad_param(reply, key, "string packets");
+        if (b->decoded) {
+            long n = zorn_b64_decode(text, len, b->decoded + off, ZORN_HOST_TRIAL_BYTES_MAX - off);
+            if (n == -2) {
+                reply_error_text(reply, "E_CATCH_UP_EXCEEDED", "decoded replay exceeds the byte limit");
+                return false;
+            }
+            if (n < 0) return bad_param(reply, key, "nonempty canonical base64 packets");
+            text = (const char *)b->decoded + off;
+            len = (size_t)n;
+            off += len;
         }
-        data[i] = text;
-        lens[i] = len;
-        i++;
+        b->data[b->count] = text;
+        b->lengths[b->count++] = len;
     }
-    *out = data;
-    *lens_out = lens;
-    *count = n;
     return true;
+}
+
+static void write_trial(zorn_json_t *j, const zorn_host_trial_result_t *r, const char *ir)
+{
+    if (r->trial_id)
+        (void)(kv_str(j, "protocol", ZORN_HOST_TRIAL_PROTOCOL) && kv_u64(j, "trial_id", r->trial_id) &&
+               kv_str(j, "ir_hash", ir));
+    (void)(kv_str(j, "candidate_id", r->candidate_id) && kv_u64(j, "ran_ticks", r->ran_ticks) &&
+           kv_u64(j, "tick", r->tick) && kv_u64(j, "cursor", r->cursor) &&
+           kv_u64(j, "epoch", r->epoch) && kv_u64(j, "submissions", r->submissions) &&
+           kv_bool(j, "invariants", r->invariants) && kv_str(j, "state_type_hash", r->state_type_hash) &&
+           kv_str(j, "state_digest", r->state_digest[0] ? r->state_digest : NULL) &&
+           kv_str(j, "output_digest", r->output_digest));
+}
+
+static void write_packets(zorn_host_reply_t *reply, const retained_t *c)
+{
+    const trial_output_t *out = c->output;
+    char *buf = malloc(4 * ((out->len + 2) / 3) + 1);
+    if (!buf) {
+        reply_error_text(reply, "E_OOM", "cannot encode the trial output");
+        return;
+    }
+    zorn_host_trial_result_t result;
+    trial_result(c, &result);
+    zorn_json_t *j = zorn_host_reply_result(reply);
+    write_trial(j, &result, c->code->ir_hash);
+    (void)(zorn_json_key(j, "packets") && zorn_json_array_begin(j));
+    size_t offset = 0;
+    for (uint32_t i = 0; i < out->count; i++) {
+        size_t len = zorn_b64_encode(out->data + offset, out->lengths[i], buf);
+        (void)zorn_json_string_n(j, buf, len);
+        offset += out->lengths[i];
+    }
+    (void)zorn_json_array_end(j);
+    free(buf);
 }
 
 static void m_stage(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
@@ -3322,10 +3504,7 @@ static void m_stage(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_rep
     zorn_host_stage_args_t a = {.trial_ticks = 1, .deadline_ms = 200};
     const char *candidate_id = NULL, *note = NULL;
     uint64_t base_generation = 0, base_commit = 0, cursor = 0, epoch = 0, ticks = 1, deadline = 200;
-    const char **batches = NULL;
-    uint64_t *lens = NULL;
-    uint32_t nbatches = 0;
-    bool bad = false;
+    replay_batches_t batches = {0};
     if (!zorn_host_param_string(req, reply, "candidate_id", NULL, &candidate_id) ||
         !zorn_host_param_string(req, reply, "so_path", NULL, &a.so_path) ||
         !zorn_host_param_string(req, reply, "ir_hash", NULL, &a.ir_hash) ||
@@ -3337,7 +3516,7 @@ static void m_stage(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_rep
         !zorn_host_param_u64(req, reply, "epoch", 0, &epoch) ||
         !zorn_host_param_u64(req, reply, "trial_ticks", 1, &ticks) ||
         !zorn_host_param_u64(req, reply, "deadline_ms", 200, &deadline) ||
-        !read_batches(req, reply, "trial_batches", &batches, &lens, &nbatches, &bad) ||
+        !read_batches(req, reply, "trial_batches", &batches) ||
         !read_grants(req, reply, &a.grant, &a.grant_count))
         goto done;
     if (!a.so_path || !a.ir_hash || !a.base_ir_hash) {
@@ -3356,9 +3535,10 @@ static void m_stage(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_rep
     a.epoch = epoch;
     a.trial_ticks = (uint32_t)ticks;
     a.deadline_ms = (uint32_t)deadline;
-    a.trial_batch = batches;
-    a.trial_batch_len = lens;
-    a.trial_batch_count = nbatches;
+    a.binary = batches.decoded != NULL;
+    a.trial_batch = batches.data;
+    a.trial_batch_len = batches.lengths;
+    a.trial_batch_count = batches.count;
     zorn_host_trial_result_t result;
     zorn_host_error_t err;
     zorn_host_error_init(&err);
@@ -3366,67 +3546,81 @@ static void m_stage(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_rep
         zorn_host_reply_host_error(reply, &err);
         goto done;
     }
-    zorn_json_t *j = zorn_host_reply_result(reply);
-    (void)(kv_str(j, "candidate_id", result.candidate_id) && kv_u64(j, "ran_ticks", result.ran_ticks) &&
-           kv_u64(j, "tick", result.tick) && kv_u64(j, "cursor", result.cursor) &&
-           kv_u64(j, "epoch", result.epoch) && kv_u64(j, "submissions", result.submissions) &&
-           kv_bool(j, "invariants", result.invariants) &&
-           kv_str(j, "state_type_hash", result.state_type_hash) &&
-           kv_str(j, "state_digest", result.state_digest[0] ? result.state_digest : NULL) &&
-           kv_str(j, "output_digest", result.output_digest));
+    write_trial(zorn_host_reply_result(reply), &result, a.ir_hash);
 done:
     free(a.grant);
-    free(batches);
-    free(lens);
+    free(batches.decoded);
 }
 
-static void m_publish(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
+/* Read and recheck the same pin for proposal retrieval, catch-up and publish. */
+static void m_retained(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
 {
     (void)user;
-    zorn_host_publish_args_t a = {.deadline_ms = 200};
-    const char *candidate_id = NULL, *base_ir_hash = NULL, *key = NULL;
-    uint64_t base_commit = 0, cursor = 0, epoch = 0, deadline = 200, catch_up = 0;
-    const char **batches = NULL;
-    uint64_t *lens = NULL;
-    uint32_t nbatches = 0;
-    bool bad = false;
-    if (!zorn_host_param_string(req, reply, "candidate_id", NULL, &candidate_id) ||
-        !zorn_host_param_string(req, reply, "base_ir_hash", NULL, &base_ir_hash) ||
-        !zorn_host_param_string(req, reply, "idempotency_key", "", &key) ||
-        !zorn_host_param_u64(req, reply, "base_commit", 0, &base_commit) ||
-        !zorn_host_param_u64(req, reply, "cursor", 0, &cursor) ||
-        !zorn_host_param_u64(req, reply, "epoch", 0, &epoch) ||
-        !zorn_host_param_u64(req, reply, "deadline_ms", 200, &deadline) ||
-        !zorn_host_param_u64(req, reply, "catch_up_ticks", 0, &catch_up) ||
-        !read_batches(req, reply, "catch_up_batches", &batches, &lens, &nbatches, &bad))
-        goto done;
-    if (!candidate_id || !*candidate_id || !base_ir_hash) {
-        bad_param(reply, !candidate_id || !*candidate_id ? "candidate_id" : "base_ir_hash", "a nonempty string");
-        goto done;
-    }
-    if (deadline > UINT32_MAX || catch_up > UINT32_MAX) {
-        bad_param(reply, deadline > UINT32_MAX ? "deadline_ms" : "catch_up_ticks", "an integer below 2^32");
-        goto done;
-    }
-    a.candidate_id = candidate_id;
-    a.base_commit = base_commit;
-    a.base_ir_hash = base_ir_hash;
-    a.cursor = cursor;
-    a.epoch = epoch;
-    a.idempotency_key = key && *key ? key : NULL;
-    a.deadline_ms = (uint32_t)deadline;
-    a.catch_up_ticks = (uint32_t)catch_up;
-    a.catch_up_batch = batches;
-    a.catch_up_batch_len = lens;
-    a.catch_up_batch_count = nbatches;
-    zorn_host_receipt_t receipt;
+    bool publish = same(req->method, "publish");
+    bool advance = same(req->method, "catch_up");
+    zorn_host_publish_args_t a = {0};
+    replay_batches_t batches = {0};
     zorn_host_error_t err;
     zorn_host_error_init(&err);
+    if (!zorn_host_param_string(req, reply, "candidate_id", NULL, &a.candidate_id) ||
+        !zorn_host_param_string(req, reply, "base_ir_hash", NULL, &a.base_ir_hash) ||
+        !zorn_host_param_string(req, reply, "idempotency_key", NULL, &a.idempotency_key) ||
+        !zorn_host_param_u64(req, reply, "base_commit", 0, &a.base_commit) ||
+        !zorn_host_param_u64(req, reply, "cursor", 0, &a.cursor) ||
+        !zorn_host_param_u64(req, reply, "epoch", 0, &a.epoch) ||
+        !zorn_host_param_u64(req, reply, "trial_id", 0, &a.trial_id) ||
+        !param_u32(req, reply, "deadline_ms", 200, &a.deadline_ms) ||
+        !param_u32(req, reply, "catch_up_ticks", advance ? 1 : 0, &a.catch_up_ticks) ||
+        !read_batches(req, reply, "catch_up_batches", &batches))
+        goto done;
+    if (!a.candidate_id || !*a.candidate_id || !a.base_ir_hash) {
+        bad_param(reply, !a.candidate_id || !*a.candidate_id ? "candidate_id" : "base_ir_hash", "a nonempty string");
+        goto done;
+    }
+    if ((!publish || a.trial_id) && (!a.trial_id || !param(req, "cursor") ||
+                                     !param(req, "epoch") || !param(req, "base_commit"))) {
+        bad_param(reply, "trial_id", "a nonzero trial ID with explicit cursor, epoch and base_commit");
+        goto done;
+    }
+    if ((advance && !batches.decoded) || (!advance && batches.decoded) ||
+        (!advance && a.trial_id && param(req, "catch_up_batches"))) {
+        bad_param(reply, "catch_up_batches", advance ? "a binary replay packet object" : "absent for binary trials");
+        goto done;
+    }
+    a.catch_up_batch = batches.data;
+    a.catch_up_batch_len = batches.lengths;
+    a.catch_up_batch_count = batches.count;
+    if (!publish) {
+        retained_t *c = checked_candidate(host, &a, &err);
+        if (!c) {
+            zorn_host_reply_host_error(reply, &err);
+            goto done;
+        }
+        if (advance) {
+            uint64_t to_cursor;
+            if (!zorn_json_get_u64(param(req, "to_cursor"), &to_cursor)) {
+                bad_param(reply, "to_cursor", "a non-negative integer");
+                goto done;
+            }
+            if (!catch_up(host, c, &a, to_cursor, &err)) {
+                zorn_host_reply_host_error(reply, &err);
+                goto done;
+            }
+            zorn_host_trial_result_t result;
+            trial_result(c, &result);
+            write_trial(zorn_host_reply_result(reply), &result, c->code->ir_hash);
+        } else {
+            write_packets(reply, c);
+        }
+        goto done;
+    }
+    zorn_host_receipt_t receipt;
     if (!zorn_host_publish(host, &a, &receipt, &err)) {
         zorn_host_reply_host_error(reply, &err);
         goto done;
     }
     zorn_json_t *j = zorn_host_reply_result(reply);
+    if (receipt.trial_id) (void)kv_u64(j, "trial_id", receipt.trial_id);
     (void)(kv_str(j, "candidate_id", receipt.candidate_id) && kv_str(j, "ir_hash", receipt.ir_hash) &&
            kv_str(j, "state_type_hash", receipt.state_type_hash) &&
            kv_str(j, "trial_digest", receipt.trial_digest) &&
@@ -3436,21 +3630,27 @@ static void m_publish(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_r
            kv_u64(j, "epoch", receipt.epoch) && kv_u64(j, "ran_ticks", receipt.ran_ticks) &&
            kv_bool(j, "replayed", receipt.replayed));
 done:
-    free(batches);
-    free(lens);
+    free(batches.decoded);
 }
 
 static void m_abort(zorn_host_t *host, const zorn_host_req_t *req, zorn_host_reply_t *reply, void *user)
 {
     (void)user;
     const char *candidate_id = NULL;
-    if (!zorn_host_param_string(req, reply, "candidate_id", NULL, &candidate_id)) return;
+    uint64_t trial_id;
+    if (!zorn_host_param_string(req, reply, "candidate_id", NULL, &candidate_id) ||
+        !zorn_host_param_u64(req, reply, "trial_id", 0, &trial_id)) return;
     if (!candidate_id || !*candidate_id) {
         bad_param(reply, "candidate_id", "a nonempty string");
         return;
     }
     zorn_host_error_t err;
     zorn_host_error_init(&err);
+    const retained_t *c = candidate_find(host, candidate_id);
+    if (c && param(req, "trial_id") && c->trial_id != trial_id) {
+        reply_error_text(reply, "E_PATCH_STALE_BASE", "the private trial has changed");
+        return;
+    }
     if (!zorn_host_abort(host, candidate_id, &err)) {
         zorn_host_reply_host_error(reply, &err);
         return;
@@ -3657,7 +3857,8 @@ static const struct {
     zorn_host_method_fn fn;
 } builtin_methods[] = {
     {"inspect", m_inspect}, {"source", m_source}, {"state", m_state},
-    {"patch", m_patch}, {"stage", m_stage}, {"publish", m_publish}, {"abort", m_abort},
+    {"patch", m_patch}, {"stage", m_stage}, {"publish", m_retained}, {"abort", m_abort},
+    {"trial_protocol", m_trial_protocol}, {"catch_up", m_retained}, {"trial_output", m_retained},
     {"rollback", m_rollback}, {"resume", m_resume},
     {"observation_watermark", m_observation_watermark},
     {"pause", m_pause}, {"tick", m_tick}, {"history", m_history},
@@ -4026,6 +4227,8 @@ static void host_free(zorn_host_t *host)
     free(host->capture);
     zorn_resources_destroy(&host->resources);
     inst_free(&host->live);
+    for (uint32_t i = 0; i < ZORN_HOST_CANDIDATES_MAX; i++)
+        if (host->cands[i].used) candidate_release(host, &host->cands[i]);
     for (uint32_t i = 0; i < host->ring_len; i++) gen_release(host, &host->ring[i]);
     host->ring_len = 0;
     gen_release(host, &host->active);
@@ -4154,6 +4357,7 @@ zorn_host_t *zorn_host_create(const zorn_host_config_t *cfg, zorn_json_t *err_js
         h->hctx.base.trial = h;
         h->resources.process_forbidden = cfg->controlled;
         h->next_gen = h->next_seq = 1;
+        atomic_init(&h->trial_active, false);
         atomic_init(&h->step_started, 0);
         atomic_init(&h->exit_requested, false);
         atomic_init(&h->exit_status, 0);

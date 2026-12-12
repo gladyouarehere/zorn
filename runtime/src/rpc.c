@@ -619,7 +619,8 @@ static void enqueue(zorn_rpc_t *s, conn_t *c, zorn_json_doc_t doc, uint32_t wire
 static void handle_wire3(zorn_rpc_t *s, conn_t *c, zorn_json_doc_t doc, const zorn_frame_info_t *info)
 {
     static const char *const queued[] = {"inspect", "state", "checkpoint", "resume", "shutdown",
-                                         "source_open", "patch", "stage", "publish", "abort"};
+                                         "source_open", "patch", "stage", "publish", "abort",
+                                         "trial_protocol", "catch_up", "trial_output"};
     const char *method = info->method;
     zorn_json_t j = {0};
     if (strcmp(method, "ping") == 0) {

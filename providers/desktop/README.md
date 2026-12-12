@@ -80,7 +80,7 @@ The provider therefore never touches its endpoint during a trial. While
 `zorn_host_trial_active(ctx)` holds:
 
 - `open` returns an invalid handle without creating a socket;
-- `events` returns only the replay batches supplied with the stage or publish
+- `events` returns only the replay batches supplied with the current private replay
   request, in order, and `-EAGAIN` when none remain; it never reads the live
   session;
 - `submit` records the proposal through `zorn_host_trial_submit` as bounded
@@ -89,9 +89,13 @@ The provider therefore never touches its endpoint during a trial. While
 - `epoch` returns the pinned trial epoch, not the live session's epoch;
 - `close` returns `true` without closing the live session.
 
-The live proposal stays a single `SUBMIT` at the pinned epoch after the host
-commits. A supervisor that wants the anchor itself to discard trial traffic
-must still enforce that, but this host-side split never sends it.
+On the private host control channel, negotiate `zorn.trial/v1` with
+`trial_protocol` and use the packet object described in [DESIGN §7.3](../../DESIGN.md#73-atomic-swap-state-machine).
+`trial_output` returns the ordered, exact proposals from `stage` or the latest
+successful `catch_up`. Each pass has its own ID and cursor. Exceeding an input,
+output or provider buffer budget invalidates the pass. A binary publish never
+runs another trial or forwards the captured bytes to the anchor. The supervisor
+validates and routes the selected proposal separately.
 
 ## Budgets and protocol
 

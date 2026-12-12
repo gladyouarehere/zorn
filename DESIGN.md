@@ -986,6 +986,49 @@ no second commit. A failed publish leaves the active generation and the
 retained candidate intact; only a successful commit or an abort consumes the
 slot.
 
+#### Binary desktop trials (A114)
+
+The private host control channel offers `trial_protocol`. A supervisor requiring
+`zorn.trial/v1` checks the version and limits before staging. The legacy array
+of text batches remains available. The binary form uses a different JSON type
+so an older host rejects it even when the packet list is empty.
+
+- Supply `trial_batches` as `{"protocol":"zorn.trial/v1","packets":["AP8="]}`.
+  Each entry encodes one nonempty opaque packet with canonical padded RFC 4648
+  base64. Count at most 64 packets and 262144 **decoded** bytes across stage and
+  catch-up combined. Every packet must fit the receiving provider buffer and
+  be read during the requested steps. Preserve order and packet boundaries.
+- Binary trials admit pure and desktop imports only. The host captures each
+  desktop submit separately, with the same count and byte limits per pass and
+  the provider's per-call budgets. An overflow fails the entire pass, even
+  when the cell handles the immediate refusal. The binary output digest is
+  SHA-256 over each little-endian u32 length followed by its bytes, in order.
+- In addition to the trial metadata, return `protocol`, candidate `ir_hash`
+  and a fresh host-local `trial_id`. The pin for `trial_output`, `catch_up`
+  and binary `publish` consists of `candidate_id`, `trial_id`, `base_commit`,
+  `base_ir_hash`, `cursor` and `epoch`. Recheck the retained generation and
+  grant set at each operation. The supervisor owns the meaning and continuity
+  of the event cursor. It checks the resulting proposals against that cursor.
+- `catch_up` takes the current pin, `to_cursor`, the binary packet object as
+  `catch_up_batches`, and an exact positive step count `catch_up_ticks`.
+  The new cursor cannot decrease or advance without input. The count must
+  cover any live tick lag and fit the cumulative 256-step catch-up budget.
+  Run on a fresh clone of the retained state. Success replaces its state and
+  capture together and returns a fresh trial result, even at the same cursor.
+  Failure leaves the previous pair available. `trial_output` reads only the
+  current pass and includes all submissions of that pass in `packets`.
+- Binary `publish` takes no additional replay. A stale pass or a live tick
+  after the last private pass requires reconciliation before publication.
+  Include `trial_id` and the final output digest in the idempotent receipt.
+  Release the capture on abort, publication or host destruction. No trial
+  bytes are copied into history, receipts or the delegated methods.
+
+This enables Sturm to validate a changed window's actual candidate proposals
+before activation. The host owns bounded copies outside the cell, with no
+change to IR, live schema, borrows, grants or checkpoints. Replay supplies
+the ordered inputs and pinned epoch through the existing desktop capability.
+Aborting never closes or replaces the active provider connection.
+
 ### 7.4 Fault Model: Three Tiers
 
 "Never crash the host on a bad patch" is delivered by three mechanisms with different strengths. The design never claims more than each can give.
@@ -1204,9 +1247,12 @@ Parameters (defaults in parentheses), results, and method-specific errors:
 | `source` | `format` (`"zorn"`) | `format`, `text`, `ir_hash` | |
 | `state` | `path` (`""` = root), `offset` (0), `limit` (64), `depth` (unlimited) | `type`, `type_hash`, `value`, `truncated`, `total` (arrays and arenas) | `E_PATH_INVALID`, `E_PATH_NONE` |
 | `patch` | `so_path`, `ir_hash`, `base_ir_hash`, `base_generation` (none), `frame_guard_nonce` (none), `probation_ticks` (1), `deadline_ms` (200), `snapshot` (`"full"`), `grant` (`[]`), `note` (`""`) | `old_gen`, `new_gen`, `migrated`, `probation_ticks` | gates: `E_LOAD_FAILED`, `E_ABI_MISMATCH`, `E_CELL_MISMATCH`, `E_BUNDLE_MISMATCH`, `E_PATCH_STALE_BASE`, `E_STATE_HASH_MISMATCH`, `E_IMPORT_UNAVAILABLE`, `E_CAP_NOT_GRANTED`, `E_NAVIGATION_STALE_SELECTION`; then `E_MIGRATION_TRAP`, `E_MIGRATION_TIMEOUT`, `E_INVARIANT_VIOLATION`, `E_PROBATION_TRAP`, `E_PROBATION_TIMEOUT`, `E_STORE_WRITE` |
+| `trial_protocol` | — | `protocol`, `max_packets`, `max_bytes`, `max_trial_ticks`, `max_catch_up_ticks` | |
+| `catch_up` | §7.3 binary pin, `to_cursor`, `catch_up_batches`, `catch_up_ticks` (1) | updated binary trial result | `E_CANDIDATE_UNKNOWN`, `E_PATCH_STALE_BASE`, `E_CATCH_UP_EXCEEDED`, trial errors |
+| `trial_output` | §7.3 binary pin | binary trial result and `packets` | `E_CANDIDATE_UNKNOWN`, `E_PATCH_STALE_BASE` |
 | `stage` | `candidate_id` (none), `so_path`, `ir_hash`, `base_ir_hash`, `base_generation`, `base_commit` (0), `cursor` (0), `epoch` (0), `trial_ticks` (1, at most 64), `deadline_ms` (200), `grant` (`[]`), `note` (`""`), `trial_batches` (`[]`) | `candidate_id`, `ran_ticks`, `tick`, `cursor`, `epoch`, `submissions`, `invariants`, `state_type_hash`, `state_digest`, `output_digest` | gates: the `patch` load/lineage/import/capability and invariant errors; then `E_TRIAL_TRAP`, `E_TRIAL_TIMEOUT`, `E_INVARIANT_VIOLATION`, `E_CATCH_UP_EXCEEDED`, `E_CANDIDATE_LIMIT` |
 | `publish` | `candidate_id`, `base_commit`, `base_ir_hash`, `cursor`, `epoch`, `idempotency_key` (none), `deadline_ms` (200), `catch_up_ticks` (0 = the bound), `catch_up_batches` (`[]`) | `candidate_id`, `ir_hash`, `state_type_hash`, `trial_digest`, `old_gen`, `new_gen`, `commit_id`, `generation`, `base_commit`, `cursor`, `epoch`, `ran_ticks`, `replayed` | `E_PATCH_STALE_BASE` (generation, IR, grants, commit, cursor or epoch), `E_CANDIDATE_UNKNOWN`, `E_CATCH_UP_EXCEEDED`, `E_TRIAL_TRAP`, `E_TRIAL_TIMEOUT`, `E_INVARIANT_VIOLATION`, `E_IDEMPOTENCY_CONFLICT`, `E_STORE_WRITE` |
-| `abort` | `candidate_id` | `candidate_id`, `released` | `E_CANDIDATE_UNKNOWN` |
+| `abort` | `candidate_id`, optional `trial_id` guard | `candidate_id`, `released` | `E_CANDIDATE_UNKNOWN`, `E_PATCH_STALE_BASE` |
 | `rollback` | `generation` (see §7.6), `mode` (`"code"`), `probation_ticks` (1), `deadline_ms` (200) | `old_gen`, `new_gen`, `mode`, `discarded_ticks` (snapshot mode) | `E_ROLLBACK_NEEDS_MIGRATION`, `E_ROLLBACK_UNAVAILABLE`, `E_STORE_WRITE`, and the probation errors of `patch` |
 | `resume` | — | `status` | `E_NOT_PARKED` (the cell is running), `E_INVARIANT_VIOLATION` |
 | `pause` | — | `status`, `tick` | |
@@ -2669,3 +2715,4 @@ Revision 1 was the initial canon. Revision 2 changed the following. *Verified* m
 | A111 | Add `zorn doc`, an installed language guide by example and API reference compiled into the CLI, with function and type facts derived from the checker, the IR, the platform catalog and the shipped standard library; install the standard library sources; link diagnostics and `zorn explain` entries to the topic that explains their code (§§8.3.1, 8.4, 10.6.1). | Agents wrote Zorn by guessing from other languages: the only references were the repository's design document and examples, which the installed toolchain does not ship. One catalog with checked examples answers from any directory, cannot drift from the compiler without failing a test, and adds no language feature, IR field or ABI. |
 | A112 | Admit the base `desktop` provider: bounded nonblocking world-event batches, epoch-checked proposals, and an anchor-announced proposal limit for managed desktop cells (§10.6.23). | A managed shell needs compositor events and a candidate result without rendering, waiting or holding compositor objects on the cell stack, and without an operator-selected native adapter. |
 | A113 | Split §7.3 into retained `stage`/`publish`/`abort` host methods with a private candidate, a bounded replay supplied by the supervisor, trial-effect suppression through the trial seam, exact pin rechecks at publish and an idempotent receipt (§§7.3, 8.2, 8.4). | A supervisor must build, migrate and exercise a candidate while the user keeps working, then commit that exact candidate without a second compile or restart. Running a clone normally would mix the live generation's handles and event stream; the trial seam keeps replay deterministic and side-effect free. |
+| A114 | Add opt-in binary replay, inspectable private submissions and a separately pinned catch-up pass to retained desktop staging (§§7.3, 8.2). | A desktop supervisor needs exact event and proposal bytes at the final cursor before deciding to publish. The private host channel carries bounded opaque packets without granting the delegated stream any host control. |
