@@ -281,6 +281,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-76181e](.tickets/tk-76181e.md) | done | high | bug | Sanitizer host profile rejects resource token window paths |  |
 | [tk-599412](.tickets/tk-599412.md) | done | high | task | Ship zorn doc: installed, searchable language-by-example and API reference for agents |  |
 | [tk-1371dd](.tickets/tk-1371dd.md) | done | high | bug | runtime/tests/test&#95;abi.c fails to compile: zorn&#95;cell&#95;descriptor&#95;t is 208 bytes since the callback tail |  |
+| [tk-b880f7](.tickets/tk-b880f7.md) | done | high | task | Carry bounded binary desktop replay and private proposal bytes across retained staging |  |
 | [tk-f05768](.tickets/tk-f05768.md) | done | medium | task | &#91;P7&#93; agentlang apply: derive the patch from an edited full source |  |
 | [tk-fe5ae0](.tickets/tk-fe5ae0.md) | done | medium | task | &#91;P8&#93; Benchmark suite: steady-state overhead, patch latency &#38; snapshot cost |  |
 | [tk-2def7c](.tickets/tk-2def7c.md) | done | medium | idea | Specify and check the ownership and quiescence theorem for a small language core |  |
