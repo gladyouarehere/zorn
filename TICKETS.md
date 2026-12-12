@@ -512,6 +512,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-c8663b](.tickets/tk-c8663b.md) | done | medium | task | Read trusted native inputs from the local project descriptor and build adapter libraries |  |
 | [tk-4dc94d](.tickets/tk-4dc94d.md) | done | medium | task | Require synchronization of the primary main checkout at publication boundaries |  |
 | [tk-4ea5b8](.tickets/tk-4ea5b8.md) | done | medium | task | Provide a TextMate grammar for GitHub Linguist to recognize Zorn |  |
+| [tk-18a401](.tickets/tk-18a401.md) | done | medium | task | Keep binary trial publication from a parked cell paused for operator confirmation |  |
 | [tk-0355a2](.tickets/tk-0355a2.md) | cancelled | low | idea | Content-addressed object cache for incremental patch builds |  |
 | [tk-19b2b0](.tickets/tk-19b2b0.md) | cancelled | low | idea | Language: modules, generics &#38; second-class closures |  |
 | [tk-549aab](.tickets/tk-549aab.md) | cancelled | low | idea | Multi-cell systems: interfaces, in-state mailboxes &#38; atomic patch sets |  |
