@@ -14,6 +14,7 @@ Snapshot of the ticket list. Lease status is checked when this file is refreshed
 | [tk-1633a5](.tickets/tk-1633a5.md) | open | medium | bug | A comment on an import directly before the main block makes build and run fail with E&#95;INTERNAL |  |
 | [tk-2042c0](.tickets/tk-2042c0.md) | open | medium | bug | Native callbacks return their failure value until init returns, so they never reach Zorn in run-once programs or init |  |
 | [tk-9e9130](.tickets/tk-9e9130.md) | open | medium | bug | zorn verify accepts a patch that changes a bound callback target's signature; only zorn patch reports E&#95;CALLBACK&#95;MISMATCH |  |
+| [tk-57d15f](.tickets/tk-57d15f.md) | open | medium | bug | Lower an empty ..old rest when a migration supplies every field |  |
 | [tk-5d3b81](.tickets/tk-5d3b81.md) | open | low | bug | Text-mode zorn run prints the host's raw JSON error line on stderr when a run-once program traps |  |
 | [tk-68d7ed](.tickets/tk-68d7ed.md) | open | low | bug | x--; reports E&#95;PARSE&#95;UNEXPECTED&#95;TOKEN instead of E&#95;PARSE&#95;NO&#95;INCREMENT |  |
 | [tk-46f9e0](.tickets/tk-46f9e0.md) | open | low | bug | cli.rs DESIGN&#95;8&#95;2&#95;CODES fixture lacks E&#95;NAVIGATION&#95;STALE&#95;SELECTION |  |
