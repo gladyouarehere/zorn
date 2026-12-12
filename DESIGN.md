@@ -939,7 +939,7 @@ A patch refused by gates 1–4 never became active: it gets no generation number
 
 Rollback restores cell-owned state when a snapshot exists; it never retracts a delivered log line. The v0.1 log imports stage their records during a guarded activation, and the host delivers them when that activation ends, whatever its outcome (§8.5). A log line issued during migration, an invariant check, probation or an `exec` therefore remains observable if the operation later fails. The same boundary applies to manual snapshot rollback.
 
-A parked cell (§7.5) can be patched; a successful patch resumes it. Managed wire 3 uses a sealed private transfer in place of `so_path` and also gates on the exact active store commit (§8.5.1).
+A parked cell (§7.5) can be patched; a successful patch resumes it except for fenced binary publication (A115). Managed wire 3 uses a sealed private transfer in place of `so_path` and also gates on the exact active store commit (§8.5.1).
 
 #### Retained staging: `stage`, `publish`, `abort` (A113)
 
@@ -1022,6 +1022,10 @@ so an older host rejects it even when the packet list is empty.
   Include `trial_id` and the final output digest in the idempotent receipt.
   Release the capture on abort, publication or host destruction. No trial
   bytes are copied into history, receipts or the delegated methods.
+- With `trial_protocol.parked_publish_paused: true`, successful binary
+  publication from a parked cell leaves the repaired generation paused.
+  The operator confirms external activation before invariant-checked
+  `resume`. A receipt replay never changes scheduling status.
 
 This enables Sturm to validate a changed window's actual candidate proposals
 before activation. The host owns bounded copies outside the cell, with no
@@ -2716,3 +2720,4 @@ Revision 1 was the initial canon. Revision 2 changed the following. *Verified* m
 | A112 | Admit the base `desktop` provider: bounded nonblocking world-event batches, epoch-checked proposals, and an anchor-announced proposal limit for managed desktop cells (§10.6.23). | A managed shell needs compositor events and a candidate result without rendering, waiting or holding compositor objects on the cell stack, and without an operator-selected native adapter. |
 | A113 | Split §7.3 into retained `stage`/`publish`/`abort` host methods with a private candidate, a bounded replay supplied by the supervisor, trial-effect suppression through the trial seam, exact pin rechecks at publish and an idempotent receipt (§§7.3, 8.2, 8.4). | A supervisor must build, migrate and exercise a candidate while the user keeps working, then commit that exact candidate without a second compile or restart. Running a clone normally would mix the live generation's handles and event stream; the trial seam keeps replay deterministic and side-effect free. |
 | A114 | Add opt-in binary replay, inspectable private submissions and a separately pinned catch-up pass to retained desktop staging (§§7.3, 8.2). | A desktop supervisor needs exact event and proposal bytes at the final cursor before deciding to publish. The private host channel carries bounded opaque packets without granting the delegated stream any host control. |
+| A115 | Hold a parked binary repair paused at publication (§7.3). | A supervisor must confirm the matching scene before a repaired cell can consume events or send live effects. |

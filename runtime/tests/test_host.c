@@ -765,6 +765,7 @@ static void test_binary_staging(void)
     reply_t r = call(h, "trial_protocol", "{}");
     expect_ok(&r);
     EXPECT(r, is_str(&r, "result.protocol", ZORN_HOST_TRIAL_PROTOCOL));
+    EXPECT(r, flag(&r, "result.parked_publish_paused"));
     EXPECT(r, num(&r, "result.max_bytes") == ZORN_HOST_TRIAL_BYTES_MAX);
     drop(&r);
 
@@ -835,6 +836,28 @@ static void test_binary_staging(void)
     r = call(h, "trial_output", "{%s,\"trial_id\":%lld}", pin, latest);
     expect_error(&r, "E_CANDIDATE_UNKNOWN");
     drop(&r);
+    stop(&l);
+
+    l = start_default("cell_flock_v1");
+    h = l.h;
+    ticks(h, 1);
+    patch_ok(h, "cell_flock_leak", IR_F7, IR_F1, "\"probation_ticks\":0");
+    ticks(h, 1);
+    CHECK(zorn_host_status(h) == ZORN_HOST_PARKED);
+    r = stage(h, "repair", "cell_flock_fixed", IR_F8, IR_F7, 1, 7, 4, 2, empty);
+    expect_ok(&r);
+    pass = num(&r, "result.trial_id");
+    drop(&r);
+    r = call(h, "publish", "{\"candidate_id\":\"repair\",\"base_commit\":0,\"base_ir_hash\":\"%s\","
+             "\"cursor\":7,\"epoch\":4,\"trial_id\":%lld}", IR_F7, pass);
+    expect_ok(&r);
+    drop(&r);
+    CHECK(zorn_host_status(h) == ZORN_HOST_PAUSED);
+    ticks(h, 3);
+    CHECK(state_i64(h, "count") == 12);
+    call_ok(h, "resume", NULL);
+    ticks(h, 1);
+    CHECK(state_i64(h, "count") == 22);
     stop(&l);
 }
 

@@ -2404,7 +2404,7 @@ bool zorn_host_stage(zorn_host_t *host, const zorn_host_stage_args_t *a,
 /* Commits a retained candidate: the reserve/activation/veto/publication tail of
  * run_trial without a new probation pass. Ownership of code, instance and grants
  * passes to the host on success. */
-static bool commit_retained(zorn_host_t *host, trial_t *t, zorn_host_error_t *err,
+static bool commit_retained(zorn_host_t *host, trial_t *t, bool binary, zorn_host_error_t *err,
                             uint64_t *old_gen, uint64_t *new_gen)
 {
     inst_t *run = &t->cand;
@@ -2477,7 +2477,9 @@ static bool commit_retained(zorn_host_t *host, trial_t *t, zorn_host_error_t *er
     *old_gen = prev.gen;
     *new_gen = gen;
     if (vote == VOTE_UNCERTAIN) return false;
-    if (host->status == ZORN_HOST_PARKED) set_status(host, ZORN_HOST_RUNNING);
+    /* A binary operator must confirm its external scene before live dispatch. */
+    if (host->status == ZORN_HOST_PARKED)
+        set_status(host, binary ? ZORN_HOST_PAUSED : ZORN_HOST_RUNNING);
     return true;
 }
 
@@ -2691,7 +2693,7 @@ bool zorn_host_publish(zorn_host_t *host, const zorn_host_publish_args_t *a,
     uint64_t base_commit = c->base_commit, cursor = c->cursor, epoch = c->epoch, ran_ticks = c->ran_ticks;
     uint64_t trial_id = c->trial_id;
     uint64_t old_gen = 0, new_gen = 0;
-    bool ok = commit_retained(host, &t, err, &old_gen, &new_gen);
+    bool ok = commit_retained(host, &t, trial_id != 0, err, &old_gen, &new_gen);
     candidate_release(host, c);
     free(t.grant_added);
     if (!ok) {
@@ -3405,6 +3407,7 @@ static void m_trial_protocol(zorn_host_t *host, const zorn_host_req_t *req, zorn
     (void)host; (void)req; (void)user;
     zorn_json_t *j = zorn_host_reply_result(reply);
     (void)(kv_str(j, "protocol", ZORN_HOST_TRIAL_PROTOCOL) &&
+           kv_bool(j, "parked_publish_paused", true) &&
            kv_u64(j, "max_packets", ZORN_HOST_TRIAL_BATCHES_MAX) &&
            kv_u64(j, "max_bytes", ZORN_HOST_TRIAL_BYTES_MAX) &&
            kv_u64(j, "max_trial_ticks", ZORN_HOST_TRIAL_TICKS_MAX) &&
